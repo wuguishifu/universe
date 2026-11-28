@@ -35,6 +35,15 @@ This library writes every app's `.env.local`. Secrets come from one of two sourc
 
 `nx down environment` stops the stack and keeps its data. `nx destroy environment` deletes the data too; run `nx up environment` afterwards to start fresh.
 
+### What's in `local/`
+
+| File            | What it holds                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `secrets.yaml`  | One entry per Infisical secrets path, with local values for its keys. This is what each app's `.env.local` is built from. |
+| `shared.env`    | Ports, the Garage key and buckets, and service tokens, referenced as `${NAME}` from the other files.                      |
+| `convex.env`    | Environment variables for the local Convex deployment.                                                                    |
+| `overrides.env` | Your own values (gitignored, see below).                                                                                  |
+
 ### Your own values: `local/overrides.env`
 
 Anything that needs a real third-party account is blank in `local/`: Discord bot tokens, the Gemini key, Expo, Daikin, GitHub, Resend. Apps that depend on those still start, but those features won't work until you add your own key. Put them in `tools/environment/local/overrides.env`. It's gitignored, and every key in it replaces that key in every app that has it:
@@ -108,6 +117,15 @@ Add an `environment-config.json` to the root of any app that needs environment v
 
 `secretsPaths` lists the Infisical paths to load secrets from. Paths are applied in order, so a key in a later path overrides the same key in an earlier one. Omit it if the app has no secrets.
 
-**Every secrets path also needs a local stand-in** at `local/<path>.env` (e.g. `local/projects/portfolio/web.env`) with the same keys. Use local values, `${NAME}` references to `local/shared.env`, or a blank value with a comment for anything that needs a real third-party account. With `SECRETS_SOURCE=local`, the setup command fails if one is missing. The same goes for a new Convex deployment variable: add it to `local/convex.env`.
+**Every secrets path also needs a local stand-in** in [`local/secrets.yaml`](./local/secrets.yaml), under the same path and with the same keys:
+
+```yaml
+projects/portfolio/web:
+  # Only needed for the GitHub activity section; bring your own in overrides.env.
+  GITHUB_TOKEN:
+  PRISMIC_REVALIDATE_SECRET: local-prismic-revalidate-secret
+```
+
+Use local values, `${NAME}` references to `local/shared.env`, or a blank value with a comment for anything that needs a real third-party account. With `SECRETS_SOURCE=local`, the setup command fails if a path is missing. The same goes for a new Convex deployment variable: add it to `local/convex.env`.
 
 All keys are optional; see [`environment-config.schema.json`](./environment-config.schema.json) for what they do. Unknown keys cause the setup command to fail.

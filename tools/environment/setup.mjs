@@ -2,7 +2,7 @@
 // secrets and, outside production, the Convex deployment URLs.
 //
 // Secrets come from Infisical, or with SECRETS_SOURCE=local in the root `.env`, from the committed
-// files in tools/environment/local (plus the gitignored local/overrides.env).
+// tools/environment/local/secrets.yaml (plus the gitignored local/overrides.env).
 //
 // Usage: nx setup environment (see tools/environment/README.md)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -16,8 +16,9 @@ import {
   CONVEX_ENV_FILE,
   LOCAL_DIR,
   loadOverrides,
+  loadSecrets,
   loadShared,
-  readSecretsPath,
+  SECRETS_FILE,
   toDotenvLines,
 } from './local.mjs';
 
@@ -156,25 +157,20 @@ const allSecretsPaths = [
   ),
 ];
 
-// local mode: every secrets path has a committed stand-in, local/<path>.env
+// local mode: every secrets path has a committed stand-in in local/secrets.yaml
 const readLocalSecrets = () => {
-  let shared;
+  let secrets;
   try {
-    shared = loadShared();
+    secrets = loadSecrets(loadShared());
   } catch (error) {
     fail(error.message);
   }
   return allSecretsPaths.map((path) => {
-    let values;
-    try {
-      values = readSecretsPath(path, shared);
-    } catch (error) {
-      fail(error.message);
-    }
+    const values = secrets.get(path);
     if (!values) {
       fail(
-        `no local file for secrets path /${path}\n` +
-          `       add ${LOCAL_DIR}/${path}.env with local values for its keys`,
+        `no local values for secrets path /${path}\n` +
+          `       add \`${path}:\` to ${SECRETS_FILE} with local values for its keys`,
       );
     }
     return { path, ok: true, stdout: toDotenvLines(values).join('\n') };
