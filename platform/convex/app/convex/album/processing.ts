@@ -196,9 +196,7 @@ export const selectForReprocess = mutation({
       albumId
         ? ctx.db
             .query('albumItems')
-            .withIndex('by_album_status_takenAt', (q) =>
-              q.eq('albumId', albumId),
-            )
+            .withIndex('by_album', (q) => q.eq('albumId', albumId))
         : ctx.db.query('albumItems')
     ).paginate(paginationOpts);
     const matching = page.page.filter((item) => !kind || item.kind === kind);

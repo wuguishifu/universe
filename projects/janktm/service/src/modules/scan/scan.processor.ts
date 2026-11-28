@@ -113,12 +113,7 @@ export class ScanProcessor extends WorkerHost {
     )) {
       for (const item of items) listed.add(item.original.key);
       for (let i = 0; i < items.length; i += BATCH) {
-        await this.scanBatch(
-          bucket,
-          prefix,
-          items.slice(i, i + BATCH),
-          result,
-        );
+        await this.scanBatch(bucket, prefix, items.slice(i, i + BATCH), result);
         await progress();
       }
       result.folders++;
@@ -130,10 +125,11 @@ export class ScanProcessor extends WorkerHost {
       .slice(0, MISSING_KEYS_LISTED)
       .map(({ key }) => key);
     if (prune && missing.length > 0) {
-      if (onlyAlbum === undefined && objects.length === 0) {
-        // A misconfigured bucket lists nothing too, and pruning would empty the album.
+      if (objects.length === 0) {
+        // A misconfigured bucket lists nothing too, and pruning would empty the album. To prune
+        // a folder that's really gone, run a full scan.
         throw new UnrecoverableError(
-          `Listed nothing in ${bucket}, so not pruning ${missing.length} items`,
+          `Listed nothing in ${bucket}${onlyAlbum ? ` under ${onlyAlbum}/` : ''}, so not pruning ${missing.length} items`,
         );
       }
       result.pruned = await this.prune(missing);

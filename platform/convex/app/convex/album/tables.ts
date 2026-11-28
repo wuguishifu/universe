@@ -78,5 +78,7 @@ export const albumTables = {
     lastSeenScanAt: v.optional(v.number()),
   })
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
+    /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
+    .index('by_album', ['albumId'])
     .index('by_original', ['original.bucket', 'original.key']),
 };
