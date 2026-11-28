@@ -79,6 +79,10 @@ function AppAccessCard({ app }: { app: AppAccess }) {
             name="email"
             type="email"
             placeholder="friend@example.com"
+            // Someone else's email: password managers shouldn't fill or save it.
+            autoComplete="off"
+            data-1p-ignore
+            data-bwignore="true"
             aria-label={`Email to invite to ${app.label}`}
             required
           />

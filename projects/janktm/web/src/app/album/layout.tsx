@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { AccountMenu } from '../../modules/account/account-menu';
 import { Wordmark } from '../../modules/brand/logo';
 
 export const metadata: Metadata = { title: 'Album · Jank™' };
 
+/** Behind sign-in with a `janktm` grant (see proxy.ts). */
 export default function AlbumLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -25,6 +27,9 @@ export default function AlbumLayout({
           >
             Album
           </Link>
+          <div className="ml-auto">
+            <AccountMenu />
+          </div>
         </div>
       </header>
       {children}
