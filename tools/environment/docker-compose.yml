@@ -3,6 +3,9 @@
 #
 # Host ports come from local/shared.env (or local/overrides.env); the defaults here only matter for
 # a bare `docker compose` call such as `nx down environment`.
+#
+# Every port is published on 127.0.0.1 only: Postgres trusts every client and the other services'
+# credentials are committed, so none of them should be reachable from the network.
 name: universe-local
 
 services:
@@ -12,7 +15,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_HOST_AUTH_METHOD: trust
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +27,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - '${REDIS_PORT:-6379}:6379'
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:
       - redis:/data
     healthcheck:
@@ -36,7 +39,7 @@ services:
   garage:
     image: dxflrs/garage:v2.1.0
     ports:
-      - '${GARAGE_S3_PORT:-3900}:3900'
+      - '127.0.0.1:${GARAGE_S3_PORT:-3900}:3900'
     volumes:
       - ./garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
@@ -55,8 +58,8 @@ services:
     # Fixed ports: Convex Auth fetches its JWKS from CONVEX_SITE_ORIGIN from inside this container,
     # so the host port has to be the one the backend listens on.
     ports:
-      - '3210:3210'
-      - '3211:3211'
+      - '127.0.0.1:3210:3210'
+      - '127.0.0.1:3211:3211'
     environment:
       INSTANCE_NAME: universe-local
       # local-only, so committed: admin keys stay valid across `nx destroy environment`
@@ -77,7 +80,7 @@ services:
     stop_grace_period: 10s
     stop_signal: SIGINT
     ports:
-      - '${CONVEX_DASHBOARD_PORT:-6791}:6791'
+      - '127.0.0.1:${CONVEX_DASHBOARD_PORT:-6791}:6791'
     environment:
       NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3210
     depends_on:

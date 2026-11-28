@@ -117,7 +117,25 @@ if (garageStatus.includes('NO ROLE ASSIGNED')) {
   });
   console.log('Assigned the node layout');
 }
-if (!succeeds('docker', garageArgs(['key', 'info', GARAGE_KEY_NAME]))) {
+// Garage keeps the key it imported first, and never accepts a key ID again once it's been used
+// (even after deleting it), so changed S3 credentials can't be swapped in place
+const keyInfo = spawnSync(
+  'docker',
+  garageArgs(['key', 'info', '--show-secret', GARAGE_KEY_NAME]),
+  { encoding: 'utf8' },
+);
+if (keyInfo.status === 0) {
+  if (
+    !keyInfo.stdout.includes(shared.S3_ACCESS_KEY_ID) ||
+    !keyInfo.stdout.includes(shared.S3_SECRET_ACCESS_KEY)
+  ) {
+    fail(
+      `Garage's ${GARAGE_KEY_NAME} key doesn't match S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY\n` +
+        "       Garage can't replace a key in place: put the old values back, or reset the local\n" +
+        '       stack with `nx destroy environment` (this deletes its data) and run this again',
+    );
+  }
+} else {
   garage(
     [
       'key',
