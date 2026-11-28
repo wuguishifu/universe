@@ -28,7 +28,7 @@ export default function Home() {
             className: 'h-11 px-5 text-base',
           })}
         >
-          Game night
+          Game
         </Link>
       </nav>
     </main>
