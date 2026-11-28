@@ -4,8 +4,8 @@ import { ordinal } from './format';
 import type { PartyPlayer, Standing } from './types';
 
 const MEDAL_STYLES: Record<number, string> = {
-  1: 'bg-gold text-foreground',
-  2: 'bg-silver text-foreground',
+  1: 'bg-gold text-primary-foreground',
+  2: 'bg-silver text-primary-foreground',
   3: 'bg-bronze text-primary-foreground',
 };
 

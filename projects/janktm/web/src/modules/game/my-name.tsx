@@ -82,12 +82,12 @@ export function MyName({
           aria-label="Your name"
           autoFocus
           autoComplete="off"
-          className="h-8 w-full min-w-0 rounded-md border border-white/30 bg-white/15 px-2 text-sm font-semibold outline-none placeholder:text-white/50 focus:border-white/70"
+          className="h-8 w-full min-w-0 rounded-md border border-accent-foreground/30 bg-accent-foreground/10 px-2 text-sm font-semibold outline-none placeholder:text-accent-foreground/50 focus:border-accent-foreground/70"
         />
         <button
           type="submit"
           disabled={saving || !draft.trim()}
-          className="h-8 shrink-0 rounded-md bg-white px-2.5 text-sm font-semibold text-accent disabled:opacity-60"
+          className="h-8 shrink-0 rounded-md bg-accent-foreground px-2.5 text-sm font-semibold text-accent disabled:opacity-60"
         >
           Save
         </button>
