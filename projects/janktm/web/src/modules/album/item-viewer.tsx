@@ -219,7 +219,8 @@ function NavButton({
 
 /**
  * A video plays its 1080p preview. A photo shows its thumbnail, scaled up, until the display image
- * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held.
+ * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held (by
+ * pointer, or Space/Enter).
  */
 function Media({ item }: { item: Item }) {
   const [showMotion, setShowMotionState] = useState(false);
@@ -285,6 +286,16 @@ function Media({ item }: { item: Item }) {
             onPointerDown={() => setShowMotion(true)}
             onPointerUp={() => setShowMotion(false)}
             onPointerCancel={() => setShowMotion(false)}
+            onKeyDown={(e) => {
+              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                setShowMotion(true);
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') setShowMotion(false);
+            }}
+            onBlur={() => setShowMotion(false)}
             className="absolute top-2 left-2"
           >
             <LiveBadge className="block px-2 py-1 text-xs" />

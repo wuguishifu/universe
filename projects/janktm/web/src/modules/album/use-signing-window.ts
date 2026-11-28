@@ -15,13 +15,20 @@ const currentWindow = () => Math.floor(Date.now() / SIGNING_WINDOW_MS);
 export function useSigningWindow(): number {
   const [window, setWindow] = useState(currentWindow);
   useEffect(() => {
-    // A second late, so the client's clock is past the boundary when it reads it.
-    const untilNext = (window + 1) * SIGNING_WINDOW_MS - Date.now() + 1000;
-    const timer = setTimeout(
-      () => setWindow(currentWindow()),
-      Math.max(untilNext, 0),
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    // Reschedules every time, even when the window hasn't moved (the clock stepped back), since
+    // an unchanged window wouldn't rerun an effect keyed on it.
+    const schedule = () => {
+      // A second late, so the client's clock is past the boundary when it reads it.
+      const untilNext =
+        (currentWindow() + 1) * SIGNING_WINDOW_MS - Date.now() + 1000;
+      timer = setTimeout(() => {
+        setWindow(currentWindow());
+        schedule();
+      }, untilNext);
+    };
+    schedule();
     return () => clearTimeout(timer);
-  }, [window]);
+  }, []);
   return window;
 }
