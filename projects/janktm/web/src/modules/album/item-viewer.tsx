@@ -223,12 +223,9 @@ function NavButton({
  * pointer, or Space/Enter).
  */
 function Media({ item }: { item: Item }) {
-  const [showMotion, setShowMotionState] = useState(false);
-  const [motionPlaying, setMotionPlaying] = useState(false);
-  const setShowMotion = (show: boolean) => {
-    setShowMotionState(show);
-    if (!show) setMotionPlaying(false);
-  };
+  // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
+  const [hovering, setHovering] = useState(false);
+  const [held, setHeld] = useState(false);
 
   if (item.kind === 'video' && item.preview) {
     return (
@@ -246,8 +243,8 @@ function Media({ item }: { item: Item }) {
   return (
     <div
       className="relative size-full"
-      onPointerEnter={(e) => e.pointerType === 'mouse' && setShowMotion(true)}
-      onPointerLeave={() => setShowMotion(false)}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setHovering(true)}
+      onPointerLeave={() => setHovering(false)}
     >
       {item.thumb && (
         <img
@@ -266,36 +263,23 @@ function Media({ item }: { item: Item }) {
       )}
       {item.isLivePhoto && item.hover && (
         <>
-          {showMotion && (
-            <video
-              src={item.hover.url}
-              autoPlay
-              muted
-              loop
-              playsInline
-              onPlaying={() => setMotionPlaying(true)}
-              className={cn(
-                'absolute inset-0 size-full object-contain transition-opacity',
-                motionPlaying ? 'opacity-100' : 'opacity-0',
-              )}
-            />
-          )}
+          {(hovering || held) && <MotionVideo src={item.hover.url} />}
           <button
             type="button"
             aria-label="Play Live Photo"
-            onPointerDown={() => setShowMotion(true)}
-            onPointerUp={() => setShowMotion(false)}
-            onPointerCancel={() => setShowMotion(false)}
+            onPointerDown={() => setHeld(true)}
+            onPointerUp={() => setHeld(false)}
+            onPointerCancel={() => setHeld(false)}
             onKeyDown={(e) => {
               if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
                 e.preventDefault();
-                setShowMotion(true);
+                setHeld(true);
               }
             }}
             onKeyUp={(e) => {
-              if (e.key === ' ' || e.key === 'Enter') setShowMotion(false);
+              if (e.key === ' ' || e.key === 'Enter') setHeld(false);
             }}
-            onBlur={() => setShowMotion(false)}
+            onBlur={() => setHeld(false)}
             className="absolute top-2 left-2"
           >
             <LiveBadge className="block px-2 py-1 text-xs" />
@@ -303,5 +287,24 @@ function Media({ item }: { item: Item }) {
         </>
       )}
     </div>
+  );
+}
+
+/** A Live Photo's motion, fading in once it's actually playing (fresh each time it's shown). */
+function MotionVideo({ src }: { src: string }) {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <video
+      src={src}
+      autoPlay
+      muted
+      loop
+      playsInline
+      onPlaying={() => setPlaying(true)}
+      className={cn(
+        'absolute inset-0 size-full object-contain transition-opacity',
+        playing ? 'opacity-100' : 'opacity-0',
+      )}
+    />
   );
 }
