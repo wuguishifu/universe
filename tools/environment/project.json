@@ -16,6 +16,30 @@
       "options": {
         "command": "node ./tools/environment/setup.mjs"
       }
+    },
+    "up": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ./tools/environment/up.mjs"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker compose -f ./tools/environment/docker-compose.yml down"
+      }
+    },
+    "destroy": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker compose -f ./tools/environment/docker-compose.yml down --volumes"
+      }
+    },
+    "grant": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ./tools/environment/grant.mjs"
+      }
     }
   }
 }
