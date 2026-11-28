@@ -1,0 +1,310 @@
+'use client';
+
+import { useQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  XIcon,
+} from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { preload } from 'react-dom';
+
+import { buttonVariants, cn, Spinner } from '@libs/web-ui';
+import { api } from '@platform/convex-contracts';
+
+import { MonitorMark } from '../brand/logo';
+
+import { LiveBadge } from './album-items';
+import { formatBytes, formatTakenAt } from './format';
+import { useSigningWindow } from './use-signing-window';
+
+type Item = NonNullable<FunctionReturnType<typeof api.album.items.get>>;
+
+const SWIPE_PX = 50;
+
+/**
+ * One item, full screen. As a modal (opened from the grid) closing goes back in history, to the
+ * grid as it was; as a page (a direct link) it links to the album. Moving between items replaces
+ * the history entry either way, so one Back always leaves the viewer.
+ */
+export function ItemViewer({
+  slug,
+  itemId,
+  mode,
+}: {
+  slug: string;
+  itemId: string;
+  mode: 'modal' | 'page';
+}) {
+  const router = useRouter();
+  const signingWindow = useSigningWindow();
+  const item = useQuery(api.album.items.get, { itemId, signingWindow });
+
+  const albumHref = `/album/${slug}`;
+  const hrefFor = (id: string) => `/album/${slug}/${id}`;
+
+  const latest = {
+    close: () => (mode === 'modal' ? router.back() : router.push(albumHref)),
+    prev: () =>
+      item?.prev && router.replace(hrefFor(item.prev.id), { scroll: false }),
+    next: () =>
+      item?.next && router.replace(hrefFor(item.next.id), { scroll: false }),
+  };
+  // Kept in a ref so the key listener doesn't resubscribe on every render.
+  const actions = useRef(latest);
+  useEffect(() => {
+    actions.current = latest;
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A focused video's arrow keys seek.
+      if (e.target instanceof HTMLVideoElement && e.key !== 'Escape') return;
+      if (e.key === 'Escape') actions.current.close();
+      else if (e.key === 'ArrowLeft') actions.current.prev();
+      else if (e.key === 'ArrowRight') actions.current.next();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The grid underneath shouldn't scroll.
+  useEffect(() => {
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  // Neighbors' images, so stepping through is instant.
+  for (const neighbor of [item?.prev, item?.next]) {
+    if (neighbor?.display) preload(neighbor.display.url, { as: 'image' });
+  }
+
+  const swipeStart = useRef<number | null>(null);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal
+      aria-label={item?.name ?? 'Photo'}
+      className="fixed inset-0 z-50 flex flex-col bg-[#081a28]"
+    >
+      <header className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+        {mode === 'modal' ? (
+          <button
+            type="button"
+            onClick={() => actions.current.close()}
+            aria-label="Close"
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+          >
+            <XIcon />
+          </button>
+        ) : (
+          <Link
+            href={albumHref}
+            aria-label="Back to the album"
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+          >
+            <XIcon />
+          </Link>
+        )}
+        <div className="min-w-0 flex-1">
+          {item && (
+            <>
+              <p className="truncate text-sm font-semibold">{item.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {[
+                  formatTakenAt(item.takenAt),
+                  item.width && item.height && `${item.width} × ${item.height}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </>
+          )}
+        </div>
+        {item && (
+          <a
+            href={item.original.url}
+            download={item.name}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            <DownloadIcon />
+            <span className="hidden sm:inline">Original</span>
+            <span className="text-muted-foreground">
+              {formatBytes(item.original.sizeBytes)}
+            </span>
+          </a>
+        )}
+      </header>
+
+      <div
+        className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-16"
+        onTouchStart={(e) => {
+          swipeStart.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const start = swipeStart.current;
+          const end = e.changedTouches[0]?.clientX;
+          swipeStart.current = null;
+          if (start === null || end === undefined) return;
+          if (end - start > SWIPE_PX) actions.current.prev();
+          else if (start - end > SWIPE_PX) actions.current.next();
+        }}
+      >
+        {item === undefined ? (
+          <Spinner className="size-6 text-muted-foreground" />
+        ) : item === null ? (
+          <div className="flex flex-col items-center gap-4 text-center">
+            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            <p className="text-muted-foreground">
+              This one isn&apos;t available.
+            </p>
+            <Link href={albumHref} className="text-primary hover:underline">
+              Back to the album
+            </Link>
+          </div>
+        ) : (
+          // Keyed so a new item starts fresh (no old frame while the next loads).
+          <Media key={item.id} item={item} />
+        )}
+
+        {item?.prev && (
+          <NavButton
+            side="left"
+            href={hrefFor(item.prev.id)}
+            label="Previous"
+          />
+        )}
+        {item?.next && (
+          <NavButton side="right" href={hrefFor(item.next.id)} label="Next" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NavButton({
+  side,
+  href,
+  label,
+}: {
+  side: 'left' | 'right';
+  href: string;
+  label: string;
+}) {
+  const Icon = side === 'left' ? ChevronLeftIcon : ChevronRightIcon;
+  return (
+    <Link
+      href={href}
+      replace
+      scroll={false}
+      aria-label={label}
+      className={cn(
+        'absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/70 text-foreground backdrop-blur transition-colors hover:bg-primary hover:text-primary-foreground sm:flex',
+        side === 'left' ? 'left-3' : 'right-3',
+      )}
+    >
+      <Icon className="size-6" />
+    </Link>
+  );
+}
+
+/**
+ * A video plays its 1080p preview. A photo shows its thumbnail, scaled up, until the display image
+ * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held (by
+ * pointer, or Space/Enter).
+ */
+function Media({ item }: { item: Item }) {
+  // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
+  const [hovering, setHovering] = useState(false);
+  const [held, setHeld] = useState(false);
+
+  if (item.kind === 'video' && item.preview) {
+    return (
+      <video
+        src={item.preview.url}
+        poster={item.display?.url}
+        controls
+        autoPlay
+        playsInline
+        className="max-h-full max-w-full rounded-sm"
+      />
+    );
+  }
+
+  return (
+    <div
+      className="relative size-full"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setHovering(true)}
+      onPointerLeave={() => setHovering(false)}
+    >
+      {item.thumb && (
+        <img
+          src={item.thumb.url}
+          alt=""
+          aria-hidden
+          className="absolute inset-0 size-full object-contain"
+        />
+      )}
+      {item.display && (
+        <img
+          src={item.display.url}
+          alt={item.name}
+          className="absolute inset-0 size-full object-contain"
+        />
+      )}
+      {item.isLivePhoto && item.hover && (
+        <>
+          {(hovering || held) && <MotionVideo src={item.hover.url} />}
+          <button
+            type="button"
+            aria-label="Play Live Photo"
+            onPointerDown={() => setHeld(true)}
+            onPointerUp={() => setHeld(false)}
+            onPointerCancel={() => setHeld(false)}
+            onKeyDown={(e) => {
+              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                setHeld(true);
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') setHeld(false);
+            }}
+            onBlur={() => setHeld(false)}
+            className="absolute top-2 left-2"
+          >
+            <LiveBadge className="block px-2 py-1 text-xs" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A Live Photo's motion, fading in once it's actually playing (fresh each time it's shown). */
+function MotionVideo({ src }: { src: string }) {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <video
+      src={src}
+      autoPlay
+      muted
+      loop
+      playsInline
+      onPlaying={() => setPlaying(true)}
+      className={cn(
+        'absolute inset-0 size-full object-contain transition-opacity',
+        playing ? 'opacity-100' : 'opacity-0',
+      )}
+    />
+  );
+}

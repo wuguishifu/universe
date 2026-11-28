@@ -82,12 +82,12 @@ export function MyName({
           aria-label="Your name"
           autoFocus
           autoComplete="off"
-          className="h-8 w-full min-w-0 rounded-md border border-white/30 bg-white/15 px-2 text-sm font-semibold outline-none placeholder:text-white/50 focus:border-white/70"
+          className="h-8 w-full min-w-0 rounded-md border border-input bg-background/60 px-2 text-sm font-semibold outline-none placeholder:text-muted-foreground focus:border-ring"
         />
         <button
           type="submit"
           disabled={saving || !draft.trim()}
-          className="h-8 shrink-0 rounded-md bg-white px-2.5 text-sm font-semibold text-accent disabled:opacity-60"
+          className="h-8 shrink-0 rounded-md bg-primary px-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
         >
           Save
         </button>
@@ -100,7 +100,7 @@ export function MyName({
         </button>
       </div>
       {error && (
-        <p role="alert" className="text-xs font-medium">
+        <p role="alert" className="text-xs font-medium text-destructive">
           {error}
         </p>
       )}

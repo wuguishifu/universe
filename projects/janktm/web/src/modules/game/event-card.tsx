@@ -157,7 +157,7 @@ function RoundSection({
           <h4 className="font-semibold">Round {round + 1}</h4>
           {multiplier !== 1 && (
             <>
-              <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-foreground">
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
                 {multiplierLabel(multiplier)} points
               </span>
               <span className="text-xs text-muted-foreground">
