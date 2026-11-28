@@ -1,16 +1,30 @@
 // Writes a `.env.local` next to every app's `environment-config.json`, filled with that app's
-// Infisical secrets and, outside production, the local Convex deployment URLs.
+// secrets and, outside production, the Convex deployment URLs.
+//
+// Secrets come from Infisical, or with SECRETS_SOURCE=local in the root `.env`, from the committed
+// files in tools/environment/local (plus the gitignored local/overrides.env).
 //
 // Usage: nx setup environment (see tools/environment/README.md)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
+import {
+  CONVEX_CLOUD_ENV_BACKUP,
+  CONVEX_ENV_FILE,
+  LOCAL_DIR,
+  loadOverrides,
+  loadShared,
+  readSecretsPath,
+  toDotenvLines,
+} from './local.mjs';
+
 const CONFIG_FILENAME = 'environment-config.json';
 const ALLOWED_KEYS = ['$schema', 'secretsPaths', 'hasConvex', 'publicPrefix'];
 const INFISICAL_ENVIRONMENT_MAP = { development: 'dev', production: 'prod' };
+const SECRETS_SOURCES = ['infisical', 'local'];
 
 const fail = (message) => {
   console.error(`ERROR: ${message}`);
@@ -33,6 +47,18 @@ if (!INFISICAL_ENVIRONMENT) {
   fail(
     `unknown ENVIRONMENT "${ENVIRONMENT}", expected one of: ${Object.keys(INFISICAL_ENVIRONMENT_MAP).join(', ')}`,
   );
+}
+
+const SECRETS_SOURCE =
+  rootEnv.SECRETS_SOURCE || process.env.SECRETS_SOURCE || 'infisical';
+if (!SECRETS_SOURCES.includes(SECRETS_SOURCE)) {
+  fail(
+    `unknown SECRETS_SOURCE "${SECRETS_SOURCE}", expected one of: ${SECRETS_SOURCES.join(', ')}`,
+  );
+}
+const isLocal = SECRETS_SOURCE === 'local';
+if (isLocal && ENVIRONMENT !== 'development') {
+  fail('SECRETS_SOURCE=local only works with ENVIRONMENT=development');
 }
 
 const { infisicalDomain, infisicalProjectId } = JSON.parse(
@@ -91,6 +117,32 @@ for (const configFile of new Set(configFiles)) {
 
 if (apps.length === 0) fail(`No ${CONFIG_FILENAME} files found`);
 
+// MARK: pick the convex deployment
+
+const readConvexEnv = () =>
+  existsSync(CONVEX_ENV_FILE)
+    ? dotenv.parse(readFileSync(CONVEX_ENV_FILE))
+    : undefined;
+
+// `nx up environment` points the convex app at the local backend and keeps the cloud deployment's
+// `.env.local` aside, so switching back to Infisical puts it back
+const isSelfHosted = (env) => Boolean(env?.CONVEX_SELF_HOSTED_URL);
+if (isLocal && !isSelfHosted(readConvexEnv())) {
+  fail(
+    `${CONVEX_ENV_FILE} doesn't point at the local convex backend, run \`nx up environment\` first`,
+  );
+}
+if (ENVIRONMENT !== 'production' && !isLocal && isSelfHosted(readConvexEnv())) {
+  if (!existsSync(CONVEX_CLOUD_ENV_BACKUP)) {
+    fail(
+      `${CONVEX_ENV_FILE} points at the local convex backend\n` +
+        '       run `nx convex convex-app -- dev --configure` to pick a cloud deployment',
+    );
+  }
+  console.log(`Restoring ${CONVEX_ENV_FILE} from ${CONVEX_CLOUD_ENV_BACKUP}`);
+  copyFileSync(CONVEX_CLOUD_ENV_BACKUP, CONVEX_ENV_FILE);
+}
+
 // MARK: copy secrets
 
 const stripLeadingSlash = (path) => path.replace(/^\//, '');
@@ -104,22 +156,57 @@ const allSecretsPaths = [
   ),
 ];
 
+// local mode: every secrets path has a committed stand-in, local/<path>.env
+const readLocalSecrets = () => {
+  let shared;
+  try {
+    shared = loadShared();
+  } catch (error) {
+    fail(error.message);
+  }
+  return allSecretsPaths.map((path) => {
+    let values;
+    try {
+      values = readSecretsPath(path, shared);
+    } catch (error) {
+      fail(error.message);
+    }
+    if (!values) {
+      fail(
+        `no local file for secrets path /${path}\n` +
+          `       add ${LOCAL_DIR}/${path}.env with local values for its keys`,
+      );
+    }
+    return { path, ok: true, stdout: toDotenvLines(values).join('\n') };
+  });
+};
+
 // verify the CLI session once before fetching in parallel
 // without a valid session, every parallel `infisical secrets` call starts its own browser login flow
 // this check triggers at most one login flow if the session is missing or expired
-const tokenCheck = spawnSync(
-  'infisical',
-  ['user', 'get', 'token', '--plain', '--silent', '--domain', infisicalDomain],
-  { stdio: ['inherit', 'ignore', 'inherit'] },
-);
-if (tokenCheck.error?.code === 'ENOENT') {
-  fail('infisical CLI not found, see tools/environment/README.md');
-}
-if (tokenCheck.status !== 0) {
-  fail(
-    'infisical CLI is not authenticated, run `nx auth environment` and try again',
+const checkInfisicalSession = () => {
+  const tokenCheck = spawnSync(
+    'infisical',
+    [
+      'user',
+      'get',
+      'token',
+      '--plain',
+      '--silent',
+      '--domain',
+      infisicalDomain,
+    ],
+    { stdio: ['inherit', 'ignore', 'inherit'] },
   );
-}
+  if (tokenCheck.error?.code === 'ENOENT') {
+    fail('infisical CLI not found, see tools/environment/README.md');
+  }
+  if (tokenCheck.status !== 0) {
+    fail(
+      'infisical CLI is not authenticated, run `nx auth environment` and try again',
+    );
+  }
+};
 
 const fetchSecrets = (path) =>
   new Promise((resolve) => {
@@ -148,7 +235,14 @@ const fetchSecrets = (path) =>
     child.on('close', (code) => resolve({ path, ok: code === 0, stdout }));
   });
 
-const results = await Promise.all(allSecretsPaths.map(fetchSecrets));
+if (isLocal) {
+  console.log(`Loading secrets from ${LOCAL_DIR}`);
+} else {
+  checkInfisicalSession();
+}
+const results = isLocal
+  ? readLocalSecrets()
+  : await Promise.all(allSecretsPaths.map(fetchSecrets));
 const failed = results.filter(({ ok }) => !ok);
 for (const { path } of failed) {
   console.error(`ERROR: failed to load secrets from infisical path: /${path}`);
@@ -180,6 +274,8 @@ const dedupeDotenv = (lines) => {
   return [...values.values()];
 };
 
+const overrides = isLocal ? loadOverrides() : {};
+
 // apps are paths relative to the repo root (e.g. `platform/transcription/service`)
 for (const { dir, config } of apps) {
   const lines = [
@@ -197,6 +293,16 @@ for (const { dir, config } of apps) {
     lines.push(...dedupeDotenv(secretLines));
   }
 
+  // local mode: overrides.env fills in (or replaces) keys the app already has
+  if (isLocal) {
+    for (const [index, line] of lines.entries()) {
+      const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
+      if (key && key !== 'ENVIRONMENT' && key in overrides) {
+        lines[index] = toDotenvLines({ [key]: overrides[key] })[0];
+      }
+    }
+  }
+
   writeFileSync(join(dir, '.env.local'), `${lines.join('\n')}\n`);
 }
 
@@ -209,12 +315,10 @@ if (ENVIRONMENT === 'production') {
   process.exit(0);
 }
 
-const CONVEX_ENV_FILE = 'platform/convex/app/.env.local';
-if (!existsSync(CONVEX_ENV_FILE)) fail('convex .env.local missing');
+const convexEnv = readConvexEnv();
+if (!convexEnv) fail('convex .env.local missing');
 
-const { CONVEX_URL, CONVEX_SITE_URL } = dotenv.parse(
-  readFileSync(CONVEX_ENV_FILE),
-);
+const { CONVEX_URL, CONVEX_SITE_URL } = convexEnv;
 if (!CONVEX_URL || !CONVEX_SITE_URL)
   fail('CONVEX_URL or CONVEX_SITE_URL missing');
 

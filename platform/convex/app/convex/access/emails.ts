@@ -8,6 +8,7 @@ import { components } from '../_generated/api';
  * The one-time codes Convex Auth emails (auth.ts): one to verify an address before its first
  * sign-in, one to reset a password. Sent through the Resend component, which needs RESEND_API_KEY,
  * from AUTH_EMAIL_FROM (e.g. `Universe <auth@example.com>`, on a domain verified in Resend).
+ * With AUTH_LOG_CODES=true (local deployments), the codes are logged instead of sent.
  */
 const resend = new Resend(components.resend, { testMode: false });
 
@@ -37,6 +38,13 @@ function otpProvider(
       { identifier: email, token },
       ctx?: GenericActionCtx<GenericDataModel>,
     ) {
+      // Local deployments (tools/environment) have no Resend account, so the code goes to the
+      // Convex logs instead. Never set this on a real deployment.
+      if (process.env.AUTH_LOG_CODES === 'true') {
+        // eslint-disable-next-line no-console -- the Convex logs are where the code is read from
+        console.log(`[AUTH_LOG_CODES] ${subject} (${email}): ${token}`);
+        return;
+      }
       if (!ctx) {
         throw new Error(
           'Convex Auth did not pass a ctx to send the email with',

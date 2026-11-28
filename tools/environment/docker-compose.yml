@@ -1,0 +1,92 @@
+# The local stack behind `SECRETS_SOURCE=local` (see README.md). Start it with `nx up environment`,
+# which also bootstraps Garage, Postgres and Convex, rather than with `docker compose up` directly.
+#
+# Host ports come from local/shared.env (or local/overrides.env); the defaults here only matter for
+# a bare `docker compose` call such as `nx down environment`.
+name: universe-local
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready --username postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  garage:
+    image: dxflrs/garage:v2.1.0
+    ports:
+      - '${GARAGE_S3_PORT:-3900}:3900'
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      # the image has no shell, only the garage binary
+      test: ['CMD', '/garage', 'status']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  convex:
+    image: ghcr.io/convex/convex-backend:3d585751a2de8c9066dc3fc5ac18340c1ef48810
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    # Fixed ports: Convex Auth fetches its JWKS from CONVEX_SITE_ORIGIN from inside this container,
+    # so the host port has to be the one the backend listens on.
+    ports:
+      - '3210:3210'
+      - '3211:3211'
+    environment:
+      INSTANCE_NAME: universe-local
+      # local-only, so committed: admin keys stay valid across `nx destroy environment`
+      INSTANCE_SECRET: 998398ddb9b0e4eee598fa94490a435691256e96ad32411dd917e8ed2524b062
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      DISABLE_BEACON: 'true'
+      DOCUMENT_RETENTION_DELAY: '172800'
+    volumes:
+      - convex:/convex/data
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 2s
+      start_period: 10s
+
+  convex-dashboard:
+    image: ghcr.io/convex/convex-dashboard:3d585751a2de8c9066dc3fc5ac18340c1ef48810
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - '${CONVEX_DASHBOARD_PORT:-6791}:6791'
+    environment:
+      NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3210
+    depends_on:
+      convex:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  redis:
+  garage-meta:
+  garage-data:
+  convex:
