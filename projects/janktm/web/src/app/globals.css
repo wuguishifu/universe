@@ -42,25 +42,27 @@
   --radius: 0.75rem;
   color-scheme: dark;
 
-  /* The logo: navy, white, and the monitor's cyan. */
+  /* The logo's navy and cyan are accents. Surfaces are near-neutral
+     charcoal with only a faint lean toward the navy's hue. */
   --navy: #102e44;
   --cyan: #b2fcfb;
 
-  --background: var(--navy);
-  --foreground: #f3fbfd;
-  --card: #163b56;
+  --background: #111417;
+  --foreground: #eef1f3;
+  --card: #171b1f;
   --card-foreground: var(--foreground);
   --primary: var(--cyan);
   --primary-foreground: var(--navy);
-  --secondary: #1d4766;
-  --secondary-foreground: #e3f6f9;
-  --muted: #183f5c;
-  --muted-foreground: #93b5ca;
-  --accent: var(--cyan);
-  --accent-foreground: var(--navy);
-  --destructive: #ff7a7a;
-  --border: #24506f;
-  --input: #2b5a7c;
+  --secondary: #1f2429;
+  --secondary-foreground: #e2e6e9;
+  --muted: #1c2125;
+  --muted-foreground: #8f9aa3;
+  /* Hover/focus surface for menus and similar: neutral, not brand. */
+  --accent: #232a30;
+  --accent-foreground: var(--foreground);
+  --destructive: #f08080;
+  --border: #262c32;
+  --input: #2f363d;
   --ring: var(--cyan);
 
   --gold: #f6c94c;
@@ -82,6 +84,6 @@
   }
 
   ::selection {
-    @apply bg-primary text-primary-foreground;
+    @apply bg-primary/30 text-foreground;
   }
 }
