@@ -5,6 +5,7 @@ import {
   derivatives,
   itemJob,
   itemKind,
+  itemSource,
   itemStatus,
   mediaInfo,
   s3Location,
@@ -13,18 +14,22 @@ import {
 } from './validators';
 
 /**
- * The janktm photo album. The originals bucket is the source of truth (janktm-service scans it
- * and writes here); this is its index plus what's been generated for each file. Reads are public.
+ * The janktm photo album. These tables are the source of truth: an album is a row here, and an
+ * item is a row pointing at its original in S3, wherever that object's key happens to be. The
+ * import scan (janktm-service) adds the originals bucket's folders to it, but it doesn't own
+ * them: albums and items stay put however the bucket changes, unless a scan is told to prune.
  */
 export const albumTables = {
-  /** A top-level folder of the originals bucket. */
   albumAlbums: defineTable({
-    /** The folder's exact name, e.g. "2022-06-12 GRADUATION!". */
-    prefix: v.string(),
     /** For URLs, e.g. "2022-06-12-graduation". Set once, so links survive title edits. */
     slug: v.string(),
-    /** Starts as the folder's name; edit it freely. */
+    /** Edit it freely. An imported album starts as its folder's name. */
     title: v.string(),
+    /**
+     * The originals bucket folder the import scan adds new files from to this album, e.g.
+     * "2022-06-12 GRADUATION!". Only albums the scan made have one.
+     */
+    prefix: v.optional(v.string()),
     /** Unset means the first ready item. */
     coverItemId: v.optional(v.id('albumItems')),
     itemCount: v.number(),
@@ -32,19 +37,24 @@ export const albumTables = {
     /** The first and last ready items' `takenAt`. */
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
-    /** When the last scan that saw the folder started; a full scan deletes albums it didn't see. */
-    lastSeenScanAt: v.number(),
+    /** @deprecated Unused; `migrations.backfillIdentity` clears it. */
+    lastSeenScanAt: v.optional(v.number()),
   })
     .index('by_slug', ['slug'])
-    .index('by_prefix', ['prefix'])
-    .index('by_lastSeenScanAt', ['lastSeenScanAt']),
+    .index('by_prefix', ['prefix']),
 
   /** A photo or video (a Live Photo is one photo item with `motion`). */
   albumItems: defineTable({
     albumId: v.id('albumAlbums'),
-    /** The key after the album's folder, e.g. "Bo's Uploads/IMG_5974.HEIC". */
-    path: v.string(),
+    /**
+     * For display and downloads, e.g. "IMG_5974.HEIC". Optional until
+     * `migrations.backfillIdentity` has run; read it with `fileNameOf`.
+     */
+    fileName: v.optional(v.string()),
+    /** How it got here. Unset (until `migrations.backfillIdentity` has run) is `import`. */
+    source: v.optional(itemSource),
     kind: itemKind,
+    /** Any key in any bucket: nothing reads meaning into it. */
     original: s3Object,
     motion: v.optional(s3Object),
     media: mediaInfo,
@@ -62,10 +72,13 @@ export const albumTables = {
      * Kept here, in the transaction that replaced them, so a failed delete is retried.
      */
     garbage: v.optional(v.array(s3Location)),
-    /** When the last scan that saw it started; each scan deletes its album's items it didn't see. */
-    lastSeenScanAt: v.number(),
+    /** @deprecated The original's key has it; `migrations.backfillIdentity` clears it. */
+    path: v.optional(v.string()),
+    /** @deprecated Unused; `migrations.backfillIdentity` clears it. */
+    lastSeenScanAt: v.optional(v.number()),
   })
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
-    .index('by_album_path', ['albumId', 'path'])
-    .index('by_album_lastSeenScanAt', ['albumId', 'lastSeenScanAt']),
+    /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
+    .index('by_album', ['albumId'])
+    .index('by_original', ['original.bucket', 'original.key']),
 };

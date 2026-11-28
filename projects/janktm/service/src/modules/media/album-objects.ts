@@ -54,7 +54,8 @@ export type AlbumItem = {
 
 /**
  * Whether `name` can be an album: one top-level folder's name, as `splitKey` takes the first
- * segment. A scan of one album sweeps that whole album, so `A/sub` must never pass for one.
+ * segment. A scan of one folder looks for missing items under all of it, so `A/sub` must never
+ * pass for one.
  */
 export function isAlbumName(name: string): boolean {
   return name !== '' && !name.includes('/') && !name.startsWith('.');

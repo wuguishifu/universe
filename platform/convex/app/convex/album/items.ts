@@ -5,9 +5,9 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 
 import { albumQuery } from './auth';
+import { fileNameOf } from './helpers';
 import { signDerivative, signerFor } from './media';
 import type { Signer } from './signing';
-import { basename } from './slugs';
 
 /**
  * A page of an album's ready items, oldest first, with what a grid needs: the thumbnail, and the
@@ -117,8 +117,7 @@ function summary(item: Doc<'albumItems'>) {
     albumId: item.albumId,
     kind: item.kind,
     isLivePhoto: item.motion !== undefined,
-    name: basename(item.path),
-    path: item.path,
+    name: fileNameOf(item),
     takenAt: item.takenAt,
     width: item.width ?? null,
     height: item.height ?? null,
@@ -128,7 +127,7 @@ function summary(item: Doc<'albumItems'>) {
 
 async function signOriginal(sign: Signer, item: Doc<'albumItems'>) {
   return {
-    url: await sign(item.original, { downloadName: basename(item.path) }),
+    url: await sign(item.original, { downloadName: fileNameOf(item) }),
     sizeBytes: item.original.sizeBytes,
   };
 }

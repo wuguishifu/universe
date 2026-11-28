@@ -1,7 +1,18 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 
+import { basename } from './slugs';
 import type { DerivativeKind, ItemKind } from './validators';
+
+/** The item's file name, also for items saved before `fileName` was. */
+export function fileNameOf(item: Doc<'albumItems'>): string {
+  return item.fileName ?? basename(item.path ?? item.original.key);
+}
+
+/** Whether the import scan keeps the item in step with its object (see `itemSource`). */
+export function isImported(item: Doc<'albumItems'>): boolean {
+  return (item.source ?? 'import') === 'import';
+}
 
 /** What an item gets: every kind gets stills, and anything that moves gets a hover loop. */
 export function derivativesFor(

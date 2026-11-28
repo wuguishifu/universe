@@ -1,6 +1,7 @@
 import { WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { UnrecoverableError } from 'bullmq';
+import type { FunctionReturnType } from 'convex/server';
 
 import { S3Service } from '@libs/nest-s3';
 import { UniverseProcessor } from '@libs/queue';
@@ -10,9 +11,11 @@ import { EnvironmentService } from '../../config/environment';
 import {
   JANKTM_QUEUE_CONFIG,
   type JanktmJob,
+  MISSING_KEYS_LISTED,
   type ScanResult,
 } from '../../queues/queue';
 import { ConvexService } from '../common/convex.service';
+import { withoutUndefined } from '../common/without-undefined';
 import {
   type AlbumItem,
   groupIntoAlbums,
@@ -23,12 +26,22 @@ import { ProcessingService } from '../processing/processing.service';
 
 import { MetadataService } from './metadata.service';
 
+type ImportedPage = FunctionReturnType<typeof api.album.scan.importedItems>;
+
 /** Items per diff/upsert round trip to Convex. */
 const BATCH = 100;
+/** Imported items per page when looking for missing ones. */
+const IMPORTED_PAGE = 500;
+/** Items per prune round trip to Convex (at most `deleteItems`'s limit). */
+const PRUNE_BATCH = 200;
+
+type MissingItem = { itemId: Id<'albumItems'>; key: string };
 
 /**
- * Scans the originals bucket (or one album's folder): albums and items are created, updated and
- * deleted in Convex to match it, and new or changed items are queued for processing.
+ * Imports the originals bucket (or one folder of it) into Convex, which owns the album from there:
+ * new files are added to their folder's album, imported items are kept in step with their files
+ * (matched by key, whichever album they're in now), and new or changed ones are queued for
+ * processing. Imported items whose files are gone are reported, and only deleted with `prune`.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'scan')
 export class ScanProcessor extends WorkerHost {
@@ -45,19 +58,21 @@ export class ScanProcessor extends WorkerHost {
   }
 
   override async process(job: JanktmJob<'scan'>): Promise<ScanResult> {
-    const { album: onlyAlbum, scannedAt } = job.data;
+    const { album: onlyAlbum, prune = false } = job.data;
     if (onlyAlbum !== undefined && !isAlbumName(onlyAlbum)) {
-      // Scanning "A/sub" would sweep the rest of A away.
+      // Missing items are looked for under the folder, so "A/sub" would find A's other files.
       throw new UnrecoverableError(`Not an album folder: ${onlyAlbum}`);
     }
     const bucket = this.environmentService.environment.albumOriginalsBucket;
     const result: ScanResult = {
-      albums: 0,
+      folders: 0,
       items: 0,
       added: 0,
       queued: 0,
-      deletedItems: 0,
-      deletedAlbums: 0,
+      skipped: 0,
+      missing: 0,
+      missingKeys: [],
+      pruned: 0,
       warnings: {},
     };
 
@@ -75,90 +90,72 @@ export class ScanProcessor extends WorkerHost {
         });
       }
     }
-    const { albums } = groupIntoAlbums(bucket, objects);
-    const total = [...albums.values()].reduce(
+    const { albums: folders } = groupIntoAlbums(bucket, objects);
+    const total = [...folders.values()].reduce(
       (n, items) => n + items.length,
       0,
     );
     this.logger.log(
-      `Scanning ${total} items in ${albums.size} albums${onlyAlbum ? ` (${onlyAlbum})` : ''}`,
+      `Scanning ${total} items in ${folders.size} folders${onlyAlbum ? ` (${onlyAlbum})` : ''}`,
     );
 
     const progress = () =>
       job.updateProgress({
         ...result,
         total,
+        missingKeys: result.missingKeys.length,
         warnings: Object.keys(result.warnings).length,
       });
 
-    for (const [prefix, items] of [...albums].sort(([a], [b]) =>
+    const listed = new Set<string>();
+    for (const [prefix, items] of [...folders].sort(([a], [b]) =>
       a < b ? -1 : 1,
     )) {
-      const { albumId } = await this.convex.mutation(
-        api.album.scan.beginAlbum,
-        {
-          prefix,
-          scannedAt,
-        },
-      );
+      for (const item of items) listed.add(item.original.key);
       for (let i = 0; i < items.length; i += BATCH) {
-        await this.scanBatch(
-          albumId,
-          prefix,
-          items.slice(i, i + BATCH),
-          scannedAt,
-          result,
-        );
+        await this.scanBatch(bucket, prefix, items.slice(i, i + BATCH), result);
         await progress();
       }
-      result.deletedItems += await this.sweep(albumId, scannedAt);
-      result.albums++;
+      result.folders++;
     }
 
-    // Albums whose folders are gone: all of them for a full scan, or the one scanned if it's empty.
-    const stale = await this.convex.query(api.album.scan.staleAlbums, {
-      scannedAt,
-    });
-    for (const { albumId, prefix } of stale) {
-      if (
-        onlyAlbum !== undefined &&
-        (prefix !== onlyAlbum || albums.has(prefix))
-      )
-        continue;
-      result.deletedItems += await this.sweep(albumId, scannedAt);
-      const { deleted } = await this.convex.mutation(
-        api.album.scan.deleteAlbum,
-        {
-          albumId,
-          scannedAt,
-        },
-      );
-      if (deleted) result.deletedAlbums++;
+    const missing = await this.findMissing(bucket, onlyAlbum, listed);
+    result.missing = missing.length;
+    result.missingKeys = missing
+      .slice(0, MISSING_KEYS_LISTED)
+      .map(({ key }) => key);
+    if (prune && missing.length > 0) {
+      if (objects.length === 0) {
+        // A misconfigured bucket lists nothing too, and pruning would empty the album. To prune
+        // a folder that's really gone, run a full scan.
+        throw new UnrecoverableError(
+          `Listed nothing in ${bucket}${onlyAlbum ? ` under ${onlyAlbum}/` : ''}, so not pruning ${missing.length} items`,
+        );
+      }
+      result.pruned = await this.prune(missing);
     }
 
     await progress();
     this.logger.log(
-      `Scan done: ${JSON.stringify({ ...result, warnings: Object.keys(result.warnings).length })}`,
+      `Scan done: ${JSON.stringify({ ...result, missingKeys: undefined, warnings: Object.keys(result.warnings).length })}`,
     );
     return result;
   }
 
   private async scanBatch(
-    albumId: Id<'albumAlbums'>,
+    bucket: string,
     prefix: string,
     items: AlbumItem[],
-    scannedAt: number,
     result: ScanResult,
   ): Promise<void> {
-    const scanned = items.map(toScanned);
     const diff = await this.convex.query(api.album.scan.diffItems, {
-      albumId,
-      items: scanned,
+      items: items.map(toScanned),
     });
-    const stateOf = new Map(diff.map(({ path, state }) => [path, state]));
+    const stateOf = new Map(diff.map(({ key, state }) => [key, state]));
+    const state = (item: AlbumItem) => stateOf.get(item.original.key);
 
     const toRead = items.filter(
-      (item) => stateOf.get(item.path) !== 'unchanged',
+      (item) => state(item) === 'new' || state(item) === 'changed',
     );
     const metadata = await mapConcurrent(
       toRead,
@@ -172,53 +169,69 @@ export class ScanProcessor extends WorkerHost {
       },
     );
     const unchanged = items
-      .filter((item) => stateOf.get(item.path) === 'unchanged')
-      .map((item) => item.path);
+      .filter((item) => state(item) === 'unchanged')
+      .map((item) => item.original.key);
 
     const { toQueue, added } = await this.convex.mutation(
       api.album.scan.upsertItems,
-      {
-        albumId,
-        scannedAt,
-        changed,
-        unchanged,
-      },
+      { prefix, bucket, changed, unchanged },
     );
     result.items += items.length;
     result.added += added;
+    result.skipped += items.filter((item) => state(item) === 'managed').length;
     result.queued += await this.processing.enqueue(toQueue);
   }
 
-  /** Deletes the album's items this scan didn't see, and their derivatives. */
-  private async sweep(
-    albumId: Id<'albumAlbums'>,
-    scannedAt: number,
-  ): Promise<number> {
+  /** The imported items under what was scanned whose originals weren't listed. */
+  private async findMissing(
+    bucket: string,
+    prefix: string | undefined,
+    listed: Set<string>,
+  ): Promise<MissingItem[]> {
+    const missing: MissingItem[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const page: ImportedPage = await this.convex.query(
+        api.album.scan.importedItems,
+        withoutUndefined({
+          bucket,
+          prefix,
+          paginationOpts: { numItems: IMPORTED_PAGE, cursor },
+        }),
+      );
+      for (const item of page.page) {
+        if (!listed.has(item.key)) missing.push(item);
+      }
+      if (page.isDone) return missing;
+      cursor = page.continueCursor;
+    }
+  }
+
+  /** Deletes missing items and their derivatives. */
+  private async prune(missing: MissingItem[]): Promise<number> {
     const bucket = this.environmentService.environment.albumDerivedBucket;
     let deleted = 0;
-    for (;;) {
-      const itemIds = await this.convex.query(api.album.scan.staleItems, {
-        albumId,
-        scannedAt,
-      });
-      if (itemIds.length === 0) return deleted;
+    for (let i = 0; i < missing.length; i += PRUNE_BATCH) {
+      const items = missing.slice(i, i + PRUNE_BATCH);
       // Files first: if this fails, the items are still there to find next time.
-      for (const itemId of itemIds) {
+      for (const { itemId } of items) {
         await this.s3.deletePrefix({ bucket, prefix: `${itemId}/` });
       }
       const result = await this.convex.mutation(api.album.scan.deleteItems, {
-        albumId,
-        scannedAt,
-        itemIds,
+        items,
       });
       deleted += result.deleted;
     }
+    return deleted;
   }
 }
 
 /** What Convex's scan functions take for an item. */
 function toScanned({ path, kind, original, motion }: AlbumItem) {
-  return motion ? { path, kind, original, motion } : { path, kind, original };
+  const fileName = path.slice(path.lastIndexOf('/') + 1);
+  return motion
+    ? { fileName, kind, original, motion }
+    : { fileName, kind, original };
 }
 
 async function mapConcurrent<T, R>(

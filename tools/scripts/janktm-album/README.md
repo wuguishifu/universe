@@ -29,8 +29,8 @@ folder, so `2022-06-12 GRADUATION!/Bo's Uploads/IMG_5974.HEIC` is in album `2022
   original" links download (Garage ignores presigned URLs' `response-content-disposition`).
 - Uploads don't send checksums: Garage serves a multipart upload's checksum (over its parts) as
   the whole object's, which fails the AWS SDK's download checks.
-- It never deletes. To take a file out of the album, delete it from the bucket; the next scan
-  removes it.
+- It never deletes. To take a file out of the album, delete it from the bucket and run a scan
+  with `?prune=true`. A scan without it only reports the items whose files are gone.
 
 S3 credentials come from `platform/s3` through this folder's `.env.local` (`nx setup environment`),
 or the env file at `ENV_FILE`. The bucket is `janktm-album` unless `--bucket` or
