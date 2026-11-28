@@ -21,13 +21,23 @@ export type DerivativeKind = z.infer<typeof derivativeKindSchema>;
 
 const s3LocationSchema = z.object({ bucket: z.string(), key: z.string() });
 
+/** How many `missingKeys` a scan's result lists. */
+export const MISSING_KEYS_LISTED = 100;
+
 export const scanResultSchema = z.object({
-  albums: z.number(),
+  /** Folders with media in them. */
+  folders: z.number(),
   items: z.number(),
   added: z.number(),
   queued: z.number(),
-  deletedItems: z.number(),
-  deletedAlbums: z.number(),
+  /** Listed files whose items were added through the app, which the scan leaves alone. */
+  skipped: z.number(),
+  /** Imported items whose originals weren't listed (deleted from the bucket, or now a motion). */
+  missing: z.number(),
+  /** The first `MISSING_KEYS_LISTED` of their keys. */
+  missingKeys: z.array(z.string()),
+  /** How many of them were deleted: all of them with `prune`, else none. */
+  pruned: z.number(),
   /**
    * Files whose metadata couldn't (all) be read, by key. They're indexed anyway, with the best
    * capture time the rest gave, and processed: ffmpeg will say if they're really broken.
@@ -51,15 +61,16 @@ export const reprocessSelectorSchema = z.union([
 
 export const JANKTM_QUEUE_CONFIG = {
   /**
-   * Indexes the originals bucket (or one album folder) into Convex and queues processing for new
-   * and changed files. `scannedAt` is fixed when the scan is queued, so a retry stamps the same.
+   * Imports the originals bucket (or one folder of it) into Convex: adds new files, updates
+   * changed ones, and queues processing for both. Imported items whose files are gone are
+   * reported, and only deleted with `prune`.
    */
   scan: {
     queueName: 'album-scan',
     jobName: 'scan',
     jobSchema: z.object({
       album: z.string().min(1).optional(),
-      scannedAt: z.number(),
+      prune: z.boolean().optional(),
     }),
     resultsSchema: scanResultSchema,
   },

@@ -1,11 +1,18 @@
+import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
 import type { Doc, Id } from '../_generated/dataModel';
-import { mutation, query, type QueryCtx } from '../_generated/server';
+import {
+  mutation,
+  type MutationCtx,
+  query,
+  type QueryCtx,
+} from '../_generated/server';
 
 import { assertJanktmSecret, janktmSecret } from './auth';
 import {
   derivativesFor,
+  isImported,
   type JobInput,
   newJob,
   toJobInput,
@@ -13,86 +20,57 @@ import {
 } from './helpers';
 import { slugify, uniqueSlug } from './slugs';
 import {
+  type S3Location,
   type S3Object,
   scannedItem,
   scannedItemWithMetadata,
 } from './validators';
 
 /**
- * A scan, as janktm-service runs it for each album folder:
- * 1. `beginAlbum` with the scan's start time, which every write of the scan stamps.
- * 2. For each batch of listed files, `diffItems` says which are new or changed; the service reads
- *    metadata for just those, then `upsertItems` saves the batch and returns the jobs to queue.
- * 3. `staleItems` and `deleteItems` until there are none, to delete the album's items the scan
- *    didn't see (and their derivatives, in between).
- * A scan of every album then deletes the albums it didn't see: `staleAlbums`, then the same for
- * each one's items, then `deleteAlbum`.
+ * The import scan, as janktm-service runs it over the originals bucket (or one folder of it).
+ * It adds what's new and keeps imported items in step with their objects, matching them by key,
+ * so an item moved to another album stays there. It never deletes anything unless told to prune.
+ * 1. For each batch of a folder's listed files, `diffItems` says which are new or changed; the
+ *    service reads metadata for just those, then `upsertItems` saves the batch (new items go in
+ *    the folder's album) and returns the jobs to queue.
+ * 2. `importedItems`, a page at a time, has the imported items under what was scanned. The ones
+ *    whose originals weren't listed are missing: the scan reports them, or with `prune`, deletes
+ *    their derivatives and then them with `deleteItems`.
  */
 
-/** Items per `staleItems` batch. */
-const SWEEP_BATCH = 200;
+/** Most items one `deleteItems` takes. */
+const PRUNE_BATCH = 200;
 
-export const beginAlbum = mutation({
-  args: { secret: janktmSecret, prefix: v.string(), scannedAt: v.number() },
-  handler: async (ctx, { secret, prefix, scannedAt }) => {
-    assertJanktmSecret(secret);
-    const existing = await ctx.db
-      .query('albumAlbums')
-      .withIndex('by_prefix', (q) => q.eq('prefix', prefix))
-      .unique();
-    if (existing) {
-      await ctx.db.patch('albumAlbums', existing._id, {
-        lastSeenScanAt: scannedAt,
-      });
-      return { albumId: existing._id, slug: existing.slug, created: false };
-    }
-    const slug = await uniqueSlug(slugify(prefix), async (candidate) => {
-      const taken = await ctx.db
-        .query('albumAlbums')
-        .withIndex('by_slug', (q) => q.eq('slug', candidate))
-        .first();
-      return taken !== null;
-    });
-    const albumId = await ctx.db.insert('albumAlbums', {
-      prefix,
-      slug,
-      title: prefix,
-      itemCount: 0,
-      readyCount: 0,
-      lastSeenScanAt: scannedAt,
-    });
-    return { albumId, slug, created: true };
-  },
-});
-
-/** For each listed item, whether it needs its metadata read: `new` and `changed` ones do. */
+/**
+ * For each listed item, by its original's key: `new` and `changed` ones need their metadata
+ * read; `managed` ones aren't imports, so the scan leaves them alone.
+ */
 export const diffItems = query({
-  args: {
-    secret: janktmSecret,
-    albumId: v.id('albumAlbums'),
-    items: v.array(scannedItem),
-  },
-  handler: async (ctx, { secret, albumId, items }) => {
+  args: { secret: janktmSecret, items: v.array(scannedItem) },
+  handler: async (ctx, { secret, items }) => {
     assertJanktmSecret(secret);
     return await Promise.all(
       items.map(async (item) => {
-        const existing = await itemAt(ctx, albumId, item.path);
-        const state: 'new' | 'changed' | 'unchanged' = !existing
+        const existing = await itemAt(ctx, item.original);
+        const state: 'new' | 'changed' | 'unchanged' | 'managed' = !existing
           ? 'new'
-          : isChanged(existing, item)
-            ? 'changed'
-            : 'unchanged';
-        return { path: item.path, state };
+          : !isImported(existing)
+            ? 'managed'
+            : isChanged(existing, item)
+              ? 'changed'
+              : 'unchanged';
+        return { key: item.original.key, state };
       }),
     );
   },
 });
 
 /**
- * Saves a batch of the album's listed items:
- * - `changed`: new or changed items, with their metadata. New ones are inserted as `pending`;
- *   changed ones keep showing their old derivatives until the new ones are done.
- * - `unchanged`: paths of the rest, which are just marked as seen.
+ * Saves a batch of one folder's listed items:
+ * - `changed`: new or changed items, with their metadata. New ones go in the album for `prefix`
+ *   (made if there isn't one yet) as `pending`; changed ones stay in whatever album they're in,
+ *   showing their old derivatives until the new ones are done.
+ * - `unchanged`: the rest's keys in `bucket`.
  *
  * Returns the jobs to queue: one per new or changed item, plus any still queued from before (in
  * case the service stopped before queueing them; queueing one again is a no-op).
@@ -100,21 +78,22 @@ export const diffItems = query({
 export const upsertItems = mutation({
   args: {
     secret: janktmSecret,
-    albumId: v.id('albumAlbums'),
-    scannedAt: v.number(),
+    prefix: v.string(),
+    bucket: v.string(),
     changed: v.array(scannedItemWithMetadata),
     unchanged: v.array(v.string()),
   },
-  handler: async (ctx, { secret, albumId, scannedAt, changed, unchanged }) => {
+  handler: async (ctx, { secret, prefix, bucket, changed, unchanged }) => {
     assertJanktmSecret(secret);
-    if (!(await ctx.db.get('albumAlbums', albumId))) {
-      throw new ConvexError({ code: 'not_found' as const });
-    }
 
     const toQueue: JobInput[] = [];
-    let added = 0;
+    /** Albums whose items changed, with how many of them are new. */
+    const touched = new Map<Id<'albumAlbums'>, number>();
+    let homeId: Id<'albumAlbums'> | undefined;
     for (const item of changed) {
-      const existing = await itemAt(ctx, albumId, item.path);
+      const existing = await itemAt(ctx, item.original);
+      // Added through the app meanwhile: not the scan's.
+      if (existing && !isImported(existing)) continue;
       const job = newJob(derivativesFor(item.kind, item.motion !== undefined));
       const fields = {
         kind: item.kind,
@@ -124,157 +103,168 @@ export const upsertItems = mutation({
         takenAt: item.takenAt,
         takenAtSource: item.takenAtSource,
         job,
-        lastSeenScanAt: scannedAt,
       };
       let itemId: Id<'albumItems'>;
       if (existing) {
         itemId = existing._id;
         await ctx.db.patch('albumItems', itemId, fields);
+        touched.set(existing.albumId, touched.get(existing.albumId) ?? 0);
       } else {
+        homeId ??= await albumFor(ctx, prefix);
         itemId = await ctx.db.insert('albumItems', {
           ...fields,
-          albumId,
-          path: item.path,
+          albumId: homeId,
+          fileName: item.fileName,
+          source: 'import',
           status: 'pending',
           derivatives: {},
         });
-        added++;
+        touched.set(homeId, (touched.get(homeId) ?? 0) + 1);
       }
       const saved = await ctx.db.get('albumItems', itemId);
       if (saved) toQueue.push(toJobInput(saved));
     }
 
-    for (const path of unchanged) {
-      const existing = await itemAt(ctx, albumId, path);
+    for (const key of unchanged) {
+      const existing = await itemAt(ctx, { bucket, key });
       // Gone since `diffItems`, or never there: the next scan will see it as new.
-      if (!existing) continue;
-      await ctx.db.patch('albumItems', existing._id, {
-        lastSeenScanAt: scannedAt,
-      });
+      if (!existing || !isImported(existing)) continue;
       if (existing.job?.state === 'queued') toQueue.push(toJobInput(existing));
     }
 
-    await updateAlbumStats(ctx, albumId, { items: added });
+    let added = 0;
+    for (const [albumId, items] of touched) {
+      await updateAlbumStats(ctx, albumId, { items });
+      added += items;
+    }
     return { toQueue, added };
   },
 });
 
 /**
- * A batch of the album's items that the scan didn't see. Delete their derivatives (everything
- * under `<itemId>/` in the derived bucket) first, then the items with `deleteItems`; repeat until
- * this is empty. In that order, a failure in between leaves the items to try again.
+ * A page of the imported items whose originals are in `bucket`, under `prefix/` if there is one,
+ * by key. Items added through the app aren't included.
  */
-export const staleItems = query({
+export const importedItems = query({
   args: {
     secret: janktmSecret,
-    albumId: v.id('albumAlbums'),
-    scannedAt: v.number(),
+    bucket: v.string(),
+    prefix: v.optional(v.string()),
+    paginationOpts: paginationOptsValidator,
   },
-  handler: async (ctx, { secret, albumId, scannedAt }) => {
+  handler: async (ctx, { secret, bucket, prefix, paginationOpts }) => {
     assertJanktmSecret(secret);
-    const stale = await ctx.db
+    if (prefix !== undefined && (prefix === '' || prefix.includes('/'))) {
+      throw new ConvexError({ code: 'bad_prefix' as const });
+    }
+    const page = await ctx.db
       .query('albumItems')
-      .withIndex('by_album_lastSeenScanAt', (q) =>
-        q.eq('albumId', albumId).lt('lastSeenScanAt', scannedAt),
-      )
-      .take(SWEEP_BATCH);
-    return stale.map((item) => item._id);
+      .withIndex('by_original', (q) => {
+        const inBucket = q.eq('original.bucket', bucket);
+        // '0' is the character after '/', so this is every key starting with `prefix/`.
+        return prefix === undefined
+          ? inBucket
+          : inBucket
+              .gte('original.key', `${prefix}/`)
+              .lt('original.key', `${prefix}0`);
+      })
+      .paginate(paginationOpts);
+    return {
+      ...page,
+      page: page.page
+        .filter(isImported)
+        .map((item) => ({ itemId: item._id, key: item.original.key })),
+    };
   },
 });
 
-/** Deletes items `staleItems` returned, once their derivatives are gone. */
+/**
+ * Prunes missing items, once their derivatives are gone: deletes each one that's still an import
+ * of `key` (whose original hasn't been replaced meanwhile).
+ */
 export const deleteItems = mutation({
   args: {
     secret: janktmSecret,
-    albumId: v.id('albumAlbums'),
-    scannedAt: v.number(),
-    itemIds: v.array(v.id('albumItems')),
+    items: v.array(v.object({ itemId: v.id('albumItems'), key: v.string() })),
   },
-  handler: async (ctx, { secret, albumId, scannedAt, itemIds }) => {
+  handler: async (ctx, { secret, items }) => {
     assertJanktmSecret(secret);
-    if (itemIds.length > SWEEP_BATCH) {
+    if (items.length > PRUNE_BATCH) {
       throw new ConvexError({ code: 'too_many_items' as const });
     }
-    let deleted = 0;
-    let ready = 0;
-    for (const itemId of itemIds) {
+    const removed = new Map<
+      Id<'albumAlbums'>,
+      { items: number; ready: number; ids: Set<Id<'albumItems'>> }
+    >();
+    for (const { itemId, key } of items) {
       const item = await ctx.db.get('albumItems', itemId);
-      // Gone already (a retry), or seen by a later scan.
-      if (
-        !item ||
-        item.albumId !== albumId ||
-        item.lastSeenScanAt >= scannedAt
-      ) {
-        continue;
-      }
-      if (item.status === 'ready') ready++;
+      // Gone already (a retry), or not the one that went missing.
+      if (!item || !isImported(item) || item.original.key !== key) continue;
+      const counts = removed.get(item.albumId) ?? {
+        items: 0,
+        ready: 0,
+        ids: new Set(),
+      };
+      counts.items++;
+      if (item.status === 'ready') counts.ready++;
+      counts.ids.add(item._id);
+      removed.set(item.albumId, counts);
       await ctx.db.delete('albumItems', item._id);
-      deleted++;
     }
-    const album = await ctx.db.get('albumAlbums', albumId);
-    if (album) {
-      if (album.coverItemId && itemIds.includes(album.coverItemId)) {
-        const cover = await ctx.db.get('albumItems', album.coverItemId);
-        if (!cover) {
-          await ctx.db.patch('albumAlbums', albumId, {
-            coverItemId: undefined,
-          });
-        }
+
+    let deleted = 0;
+    for (const [albumId, counts] of removed) {
+      const album = await ctx.db.get('albumAlbums', albumId);
+      if (!album) continue;
+      if (album.coverItemId && counts.ids.has(album.coverItemId)) {
+        await ctx.db.patch('albumAlbums', albumId, { coverItemId: undefined });
       }
-      await updateAlbumStats(ctx, albumId, { items: -deleted, ready: -ready });
+      await updateAlbumStats(ctx, albumId, {
+        items: -counts.items,
+        ready: -counts.ready,
+      });
+      deleted += counts.items;
     }
     return { deleted };
   },
 });
 
-/** Albums a scan of every album didn't see, to sweep and delete. */
-export const staleAlbums = query({
-  args: { secret: janktmSecret, scannedAt: v.number() },
-  handler: async (ctx, { secret, scannedAt }) => {
-    assertJanktmSecret(secret);
-    const albums = await ctx.db
+/** The album the scan adds a folder's new files to, made the first time it has any. */
+async function albumFor(
+  ctx: MutationCtx,
+  prefix: string,
+): Promise<Id<'albumAlbums'>> {
+  const existing = await ctx.db
+    .query('albumAlbums')
+    .withIndex('by_prefix', (q) => q.eq('prefix', prefix))
+    .first();
+  if (existing) return existing._id;
+  const slug = await uniqueSlug(slugify(prefix), async (candidate) => {
+    const taken = await ctx.db
       .query('albumAlbums')
-      .withIndex('by_lastSeenScanAt', (q) => q.lt('lastSeenScanAt', scannedAt))
-      .collect();
-    return albums.map(({ _id, prefix }) => ({ albumId: _id, prefix }));
-  },
-});
-
-/** Deletes an album the scan didn't see, once its items are deleted. */
-export const deleteAlbum = mutation({
-  args: {
-    secret: janktmSecret,
-    albumId: v.id('albumAlbums'),
-    scannedAt: v.number(),
-  },
-  handler: async (ctx, { secret, albumId, scannedAt }) => {
-    assertJanktmSecret(secret);
-    const album = await ctx.db.get('albumAlbums', albumId);
-    if (!album) return { deleted: false };
-    if (album.lastSeenScanAt >= scannedAt) {
-      throw new ConvexError({ code: 'seen' as const });
-    }
-    const item = await ctx.db
-      .query('albumItems')
-      .withIndex('by_album_path', (q) => q.eq('albumId', albumId))
+      .withIndex('by_slug', (q) => q.eq('slug', candidate))
       .first();
-    if (item) throw new ConvexError({ code: 'not_empty' as const });
-    await ctx.db.delete('albumAlbums', albumId);
-    return { deleted: true };
-  },
-});
+    return taken !== null;
+  });
+  return await ctx.db.insert('albumAlbums', {
+    slug,
+    title: prefix,
+    prefix,
+    itemCount: 0,
+    readyCount: 0,
+  });
+}
 
 async function itemAt(
   ctx: QueryCtx,
-  albumId: Id<'albumAlbums'>,
-  path: string,
+  { bucket, key }: S3Location,
 ): Promise<Doc<'albumItems'> | null> {
   return await ctx.db
     .query('albumItems')
-    .withIndex('by_album_path', (q) =>
-      q.eq('albumId', albumId).eq('path', path),
+    .withIndex('by_original', (q) =>
+      q.eq('original.bucket', bucket).eq('original.key', key),
     )
-    .unique();
+    .first();
 }
 
 function isChanged(

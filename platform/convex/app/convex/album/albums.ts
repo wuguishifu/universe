@@ -22,7 +22,7 @@ export const list = albumQuery({
       .sort(
         (a, b) =>
           (b.startAt ?? 0) - (a.startAt ?? 0) ||
-          b.prefix.localeCompare(a.prefix),
+          a.title.localeCompare(b.title),
       );
     return await Promise.all(
       albums.map(async (album) =>

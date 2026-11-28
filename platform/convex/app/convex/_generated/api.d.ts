@@ -21,6 +21,7 @@ import type * as album_auth from "../album/auth.js";
 import type * as album_helpers from "../album/helpers.js";
 import type * as album_items from "../album/items.js";
 import type * as album_media from "../album/media.js";
+import type * as album_migrations from "../album/migrations.js";
 import type * as album_processing from "../album/processing.js";
 import type * as album_scan from "../album/scan.js";
 import type * as album_signing from "../album/signing.js";
@@ -79,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   "album/helpers": typeof album_helpers;
   "album/items": typeof album_items;
   "album/media": typeof album_media;
+  "album/migrations": typeof album_migrations;
   "album/processing": typeof album_processing;
   "album/scan": typeof album_scan;
   "album/signing": typeof album_signing;

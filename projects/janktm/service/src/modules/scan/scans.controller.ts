@@ -34,17 +34,25 @@ export class ScansController {
   ) {}
 
   /**
-   * Starts a scan of the whole bucket, or of one album's folder with `?album=<folder name>`.
-   * One at a time: 409 while another is queued or running.
+   * Starts a scan of the whole bucket, or of one folder with `?album=<folder name>`. It reports
+   * imported items whose files are gone; `?prune=true` deletes them too. One at a time: 409 while
+   * another is queued or running.
    */
   @Post()
   @HttpCode(202)
-  public async start(@Query('album') album?: string) {
+  public async start(
+    @Query('album') album?: string,
+    @Query('prune') pruneParam?: string,
+  ) {
     if (album !== undefined && !isAlbumName(album)) {
       throw new BadRequestException(
         'album is one top-level folder\'s name, e.g. "2022-06-12 GRADUATION!"',
       );
     }
+    if (pruneParam !== undefined && !['true', 'false'].includes(pruneParam)) {
+      throw new BadRequestException('prune is true or false');
+    }
+    const prune = pruneParam === 'true';
     const scannedAt = Date.now();
     // Unique per request, so a request that's deduplicated always gets someone else's ID back.
     const scanId = `scan-${scannedAt}-${randomUUID().slice(0, 8)}`;
@@ -52,7 +60,7 @@ export class ScansController {
     // adding another returns it instead, whichever instance asks.
     const job = await this.queue.add(
       JANKTM_QUEUE_CONFIG.scan.jobName,
-      { album, scannedAt },
+      { album, prune },
       { jobId: scanId, deduplication: { id: SCAN_DEDUPLICATION_ID } },
     );
     if (job.id !== scanId) {

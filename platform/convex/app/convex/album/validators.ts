@@ -35,7 +35,7 @@ export const derivativeKind = v.union(
 );
 export type DerivativeKind = Infer<typeof derivativeKind>;
 
-/** An S3 object as the scan listed it. */
+/** An S3 object, with what its listing said about it when it was saved. */
 export const s3Object = v.object({
   bucket: v.string(),
   key: v.string(),
@@ -115,10 +115,18 @@ export const itemJob = v.object({
 });
 export type ItemJob = Infer<typeof itemJob>;
 
-/** One listed item as the scan sends it. */
+/**
+ * - `import`: the import scan found it in the originals bucket. The scan keeps it in step with its
+ *   object, and may prune it when the object is gone.
+ * - `upload`: added through the app. The scan never touches it.
+ */
+export const itemSource = v.union(v.literal('import'), v.literal('upload'));
+export type ItemSource = Infer<typeof itemSource>;
+
+/** One listed item as the scan sends it. Items are matched to what's listed by `original.key`. */
 export const scannedItem = v.object({
-  /** The key after the album's folder, e.g. "Bo's Uploads/IMG_5974.HEIC". */
-  path: v.string(),
+  /** The file name at the end of the key, which a new item starts with. */
+  fileName: v.string(),
   kind: itemKind,
   original: s3Object,
   /** A Live Photo's video. */
