@@ -5,7 +5,6 @@ import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 
 import { albumQuery } from './auth';
-import { fileNameOf } from './helpers';
 import { signDerivative, signerFor } from './media';
 import type { Signer } from './signing';
 
@@ -117,7 +116,7 @@ function summary(item: Doc<'albumItems'>) {
     albumId: item.albumId,
     kind: item.kind,
     isLivePhoto: item.motion !== undefined,
-    name: fileNameOf(item),
+    name: item.fileName,
     takenAt: item.takenAt,
     width: item.width ?? null,
     height: item.height ?? null,
@@ -127,7 +126,7 @@ function summary(item: Doc<'albumItems'>) {
 
 async function signOriginal(sign: Signer, item: Doc<'albumItems'>) {
   return {
-    url: await sign(item.original, { downloadName: fileNameOf(item) }),
+    url: await sign(item.original, { downloadName: item.fileName }),
     sizeBytes: item.original.sizeBytes,
   };
 }

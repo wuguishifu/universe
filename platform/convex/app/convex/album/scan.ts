@@ -12,7 +12,6 @@ import {
 import { assertJanktmSecret, janktmSecret } from './auth';
 import {
   derivativesFor,
-  isImported,
   type JobInput,
   newJob,
   toJobInput,
@@ -54,7 +53,7 @@ export const diffItems = query({
         const existing = await itemAt(ctx, item.original);
         const state: 'new' | 'changed' | 'unchanged' | 'managed' = !existing
           ? 'new'
-          : !isImported(existing)
+          : existing.source !== 'import'
             ? 'managed'
             : isChanged(existing, item)
               ? 'changed'
@@ -93,7 +92,7 @@ export const upsertItems = mutation({
     for (const item of changed) {
       const existing = await itemAt(ctx, item.original);
       // Added through the app meanwhile: not the scan's.
-      if (existing && !isImported(existing)) continue;
+      if (existing && existing.source !== 'import') continue;
       const job = newJob(derivativesFor(item.kind, item.motion !== undefined));
       const fields = {
         kind: item.kind,
@@ -128,7 +127,7 @@ export const upsertItems = mutation({
     for (const key of unchanged) {
       const existing = await itemAt(ctx, { bucket, key });
       // Gone since `diffItems`, or never there: the next scan will see it as new.
-      if (!existing || !isImported(existing)) continue;
+      if (!existing || existing.source !== 'import') continue;
       if (existing.job?.state === 'queued') toQueue.push(toJobInput(existing));
     }
 
@@ -172,7 +171,7 @@ export const importedItems = query({
     return {
       ...page,
       page: page.page
-        .filter(isImported)
+        .filter((item) => item.source === 'import')
         .map((item) => ({ itemId: item._id, key: item.original.key })),
     };
   },
@@ -199,7 +198,7 @@ export const deleteItems = mutation({
     for (const { itemId, key } of items) {
       const item = await ctx.db.get('albumItems', itemId);
       // Gone already (a retry), or not the one that went missing.
-      if (!item || !isImported(item) || item.original.key !== key) continue;
+      if (!item || item.source !== 'import' || item.original.key !== key) continue;
       const counts = removed.get(item.albumId) ?? {
         items: 0,
         ready: 0,
