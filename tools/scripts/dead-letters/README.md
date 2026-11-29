@@ -24,4 +24,4 @@ node tools/scripts/dead-letters/dead-letters.mjs dismiss 12 --reason "source was
 A job that ran as a flow's child (`list` marks it "flow child") can't be replayed here. Its parent
 has already run, so a new job's result would reach nothing. Retry it through the parent's app
 instead, then dismiss it. For janktm's backups, that's janktm-service's
-`POST /api/backups/retry` with `{ "failed": true }` (or `{ "itemIds": [...] }`).
+`POST /api/backups/retry` with `{ "failed": true }` (or `{ "stuck": true }`, or `{ "itemIds": [...] }`).

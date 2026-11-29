@@ -35,7 +35,7 @@ export class RetryBackupsProcessor extends WorkerHost {
         api.album.backups.toRetryBackups,
         { selector, paginationOpts: { numItems: PAGE_SIZE, cursor } },
       );
-      queued += await this.backups.enqueue(page.toBackup, { retry: true });
+      queued += await this.backups.enqueue(page.toBackup, { retryId: job.id });
       await job.updateProgress({ queued });
       if (page.isDone) break;
       cursor = page.continueCursor;

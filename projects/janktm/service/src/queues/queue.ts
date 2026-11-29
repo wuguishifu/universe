@@ -37,6 +37,7 @@ export const reprocessSelectorSchema = z.union([
 export const retryBackupsSelectorSchema = z.union([
   z.object({ itemIds: z.array(z.string().min(1)).min(1).max(500) }),
   z.object({ failed: z.literal(true) }),
+  z.object({ stuck: z.literal(true) }),
 ]);
 
 /** An upload that's all up, as Convex's `album.uploads.toPromote` has it. */

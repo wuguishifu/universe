@@ -34,9 +34,11 @@ export class BackupsController {
   ) {}
 
   /**
-   * Queues backups again: `{ "failed": true }` for every item whose backup failed, or
-   * `{ "itemIds": [...] }` for those items whatever their backups' status (one that's there already
-   * is skipped, and saved again). Runs as a job; follow it at `GET /api/backups/retry/:id`.
+   * Queues backups again: `{ "failed": true }` for every item whose backup failed,
+   * `{ "stuck": true }` for those still `queued` after a day (never queued, or never reported
+   * back), or `{ "itemIds": [...] }` for those items whatever their backups' status (one that's
+   * there already is skipped, and saved again). Runs as a job; follow it at
+   * `GET /api/backups/retry/:id`.
    */
   @Post('retry')
   @HttpCode(202)

@@ -9,6 +9,12 @@ import { type BackupInput, toBackupInput } from './helpers';
 /** Most items `toRetryBackups` takes by ID at once. */
 const MAX_RETRY_IDS = 500;
 
+/**
+ * How long a backup can stay `queued` before `toRetryBackups` counts it as stuck. Generous, so a
+ * backup that's just slow (a big video, or a backlog) isn't queued a second time while it runs.
+ */
+const STUCK_AFTER_MS = 24 * 60 * 60 * 1000;
+
 /** Saves where an item's backup went. A later backup of the same item replaces it. */
 export const recordBackup = mutation({
   args: {
@@ -56,7 +62,8 @@ export const failBackup = mutation({
 
 /**
  * Items whose backups to queue again: by `itemIds` (one call, whatever their backups' status), or
- * every `failed` one, a page at a time (call it again with `continueCursor` until `isDone`).
+ * a page at a time (call it again with `continueCursor` until `isDone`) every `failed` one, or
+ * every `stuck` one (`queued` for over a day: its backup was never queued, or never reported back).
  */
 export const toRetryBackups = query({
   args: {
@@ -64,6 +71,7 @@ export const toRetryBackups = query({
     selector: v.union(
       v.object({ itemIds: v.array(v.string()) }),
       v.object({ failed: v.literal(true) }),
+      v.object({ stuck: v.literal(true) }),
     ),
     paginationOpts: paginationOptsValidator,
   },
@@ -75,7 +83,8 @@ export const toRetryBackups = query({
         throw new ConvexError({ code: 'too_many_items' as const });
       }
       const toBackup: BackupInput[] = [];
-      for (const rawId of selector.itemIds) {
+      // Each item once: two flows for one item would share an idempotency key.
+      for (const rawId of new Set(selector.itemIds)) {
         const id = ctx.db.normalizeId('albumItems', rawId);
         const item = id && (await ctx.db.get('albumItems', id));
         if (item) toBackup.push(toBackupInput(item));
@@ -83,12 +92,22 @@ export const toRetryBackups = query({
       return { toBackup, isDone: true, continueCursor: '' };
     }
 
+    const status = 'failed' in selector ? 'failed' : 'queued';
     const page = await ctx.db
       .query('albumItems')
-      .withIndex('by_backup_status', (q) => q.eq('backup.status', 'failed'))
+      .withIndex('by_backup_status', (q) => q.eq('backup.status', status))
       .paginate(paginationOpts);
+    const stuckBefore = Date.now() - STUCK_AFTER_MS;
+    const items =
+      status === 'failed'
+        ? page.page
+        : page.page.filter(
+            (item) =>
+              item.backup?.status === 'queued' &&
+              item.backup.queuedAt < stuckBefore,
+          );
     return {
-      toBackup: page.page.map(toBackupInput),
+      toBackup: items.map(toBackupInput),
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };

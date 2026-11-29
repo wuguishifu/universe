@@ -67,7 +67,7 @@ export const albumTables = {
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
     /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
     .index('by_album', ['albumId'])
-    /** Failed backups, to retry them. */
+    /** Failed and stuck backups, to retry them. */
     .index('by_backup_status', ['backup.status'])
     /** Copies by content, for finding duplicates. */
     .index('by_backup_checksum', ['backup.checksumCrc64nvme']),

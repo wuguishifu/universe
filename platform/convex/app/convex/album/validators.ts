@@ -135,12 +135,16 @@ export type UploadStatus = Infer<typeof uploadStatus>;
 
 /**
  * The item's original's copy in the backup store (AWS), made by backups-worker after the upload
- * became an item. Unset for items imported before uploads (backed up by other means) and for one
- * whose backup is still queued.
+ * became an item. Unset for items imported before uploads, which were backed up by other means.
+ * - `queued`: set with the item, before its backup is queued, so a backup that never got queued
+ *   (or never reported back) can still be found and retried.
  * - `done`: the copy is there, checked end to end by its CRC64NVME.
- * - `failed`: every attempt failed (see `error`); it's retried with `POST /api/backups/retry`.
+ * - `failed`: every attempt failed (see `error`).
+ *
+ * `queued` and `failed` ones are retried with janktm-service's `POST /api/backups/retry`.
  */
 export const itemBackup = v.union(
+  v.object({ status: v.literal('queued'), queuedAt: v.number() }),
   v.object({
     status: v.literal('done'),
     bucket: v.string(),

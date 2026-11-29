@@ -438,6 +438,7 @@ export const addItem = mutation({
       status: 'pending',
       derivatives: {},
       job: newJob(derivativesFor(upload.kind, false)),
+      backup: { status: 'queued', queuedAt: Date.now() },
     });
     await ctx.db.patch('albumUploads', upload._id, { status: 'done', itemId });
     await updateAlbumStats(ctx, upload.albumId, { items: 1 });

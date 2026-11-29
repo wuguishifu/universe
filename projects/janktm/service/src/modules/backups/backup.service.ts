@@ -27,17 +27,18 @@ export class BackupService {
    * queued.
    *
    * An item's flow is `backup-<itemId>`, so queueing it again (a promote retrying) is a no-op while
-   * its jobs are in Redis. A `retry` gets a new ID instead: the failed job it's retrying is kept for
-   * a while, and would make it a no-op too.
+   * its jobs are in Redis. A retry passes its own job's ID as `retryId` to get new flow IDs: the
+   * failed job it's retrying is kept for a while, and would make it a no-op too. The ID stays the
+   * same if the retry job itself is retried, so items it already queued aren't queued twice.
    */
   public async enqueue(
     items: BackupInput[],
-    { retry = false }: { retry?: boolean } = {},
+    { retryId }: { retryId?: string } = {},
   ): Promise<number> {
     const { albumBackupBucket } = this.environmentService.environment;
-    const attempt = retry ? `-${Date.now().toString(36)}` : '';
+    const suffix = retryId ? `-${retryId}` : '';
     const flows = items.map(({ itemId, original }) => ({
-      idempotencyKey: `backup-${itemId}${attempt}`,
+      idempotencyKey: `backup-${itemId}${suffix}`,
       parent: {
         queueConfig: JANKTM_QUEUE_CONFIG,
         queueKey: 'recordBackup' as const,
