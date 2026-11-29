@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { S3Module } from '@libs/nest-s3';
+import { BackupsClientModule } from '@platform/backups-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
@@ -21,6 +22,8 @@ import { AppController } from './app.controller';
     }),
     // Reuses QueueModule's Redis connection: the ffmpeg flows' queues must share a Redis.
     FfmpegClientModule.forRoot(),
+    // The same for backups-worker's.
+    BackupsClientModule.forRoot(),
     CommonModule,
     ProcessingModule,
     UploadsModule,

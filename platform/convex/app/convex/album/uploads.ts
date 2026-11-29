@@ -16,9 +16,11 @@ import {
   janktmSecret,
 } from './auth';
 import {
+  type BackupInput,
   derivativesFor,
   type JobInput,
   newJob,
+  toBackupInput,
   toJobInput,
   updateAlbumStats,
 } from './helpers';
@@ -393,7 +395,8 @@ export const toPromote = query({
 
 /**
  * Makes a moved upload an item of its album (`pending`, so unlisted until it's processed) and
- * returns its job to queue. A retry returns the job again while it's still queued.
+ * returns its job and its backup to queue. A retry returns the job again while it's still queued,
+ * and the backup until it's done.
  */
 export const addItem = mutation({
   args: {
@@ -407,11 +410,11 @@ export const addItem = mutation({
   handler: async (
     ctx,
     { secret, uploadId: rawId, ...item },
-  ): Promise<{ toQueue: JobInput[] }> => {
+  ): Promise<{ toQueue: JobInput[]; toBackup: BackupInput[] }> => {
     assertJanktmSecret(secret);
     const uploadId = ctx.db.normalizeId('albumUploads', rawId);
     const upload = uploadId && (await ctx.db.get('albumUploads', uploadId));
-    if (!upload) return { toQueue: [] };
+    if (!upload) return { toQueue: [], toBackup: [] };
     if (upload.status === 'done') {
       const existing = upload.itemId
         ? await ctx.db.get('albumItems', upload.itemId)
@@ -419,9 +422,13 @@ export const addItem = mutation({
       return {
         toQueue:
           existing?.job?.state === 'queued' ? [toJobInput(existing)] : [],
+        toBackup:
+          existing && existing.backup?.status !== 'done'
+            ? [toBackupInput(existing)]
+            : [],
       };
     }
-    if (upload.status !== 'uploaded') return { toQueue: [] };
+    if (upload.status !== 'uploaded') return { toQueue: [], toBackup: [] };
 
     const itemId = await ctx.db.insert('albumItems', {
       ...item,
@@ -431,11 +438,15 @@ export const addItem = mutation({
       status: 'pending',
       derivatives: {},
       job: newJob(derivativesFor(upload.kind, false)),
+      backup: { status: 'queued', queuedAt: Date.now() },
     });
     await ctx.db.patch('albumUploads', upload._id, { status: 'done', itemId });
     await updateAlbumStats(ctx, upload.albumId, { items: 1 });
     const saved = await ctx.db.get('albumItems', itemId);
-    return { toQueue: saved ? [toJobInput(saved)] : [] };
+    return {
+      toQueue: saved ? [toJobInput(saved)] : [],
+      toBackup: saved ? [toBackupInput(saved)] : [],
+    };
   },
 });
 
