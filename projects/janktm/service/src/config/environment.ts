@@ -25,18 +25,24 @@ export const environmentSchema = baseEnvironmentSchema
     s3AccessKeyId: z.string().min(1),
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
-    /** The album's originals: one top-level folder per album. Only read. */
+    /**
+     * The album's originals: uploads from the app under `.uploads/`, and the files of albums
+     * imported before uploads (one top-level folder each).
+     */
     albumOriginalsBucket: z.string().min(1).default('janktm-album'),
     /** What's generated from them, under `<itemId>/`. */
     albumDerivedBucket: z.string().min(1).default('janktm-album-derived'),
+    /**
+     * Where backups-worker copies uploaded originals (in AWS, Deep Archive), at the same keys. Must
+     * be in backups-worker's BACKUP_BUCKETS.
+     */
+    albumBackupBucket: z.string().min(1).default('janktm-album-backups'),
 
     /** For capture times without an offset (most EXIF), e.g. "America/Los_Angeles". */
     albumDefaultTimeZone: z
       .string()
       .default('America/Los_Angeles')
       .refine(isTimeZone, 'Not an IANA time zone'),
-    /** Files whose metadata a scan reads at once. */
-    albumScanConcurrency: z.coerce.number().int().min(1).default(8),
   })
   .transform(s3EnvAdapter);
 

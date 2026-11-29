@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../tools/environment/environment-config.schema.json",
+  "secretsPaths": [
+    "platform/redis",
+    "platform/s3",
+    "platform/postgres",
+    "platform/backups/worker"
+  ]
+}

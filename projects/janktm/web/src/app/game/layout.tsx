@@ -1,3 +1,10 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Game Night · Jank™',
+  description: 'Score tracking for game night',
+};
+
 export default function GameLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

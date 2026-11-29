@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -28,6 +29,15 @@ export type ListedS3Object = {
   lastModified?: Date;
 };
 
+/** What a HEAD says about an object. */
+export type HeadS3Object = ListedS3Object & {
+  /**
+   * The whole object's CRC64NVME (base64), if it was stored with one: uploaded with the checksum,
+   * or copied from an object that was.
+   */
+  checksumCrc64nvme?: string;
+};
+
 /** DeleteObjects' limit per request. */
 const MAX_DELETE_KEYS = 1000;
 
@@ -51,8 +61,11 @@ export class S3Service {
       forcePathStyle: s3.forcePathStyle,
       // Garage gives a multipart object's checksum (one over its parts' checksums) as if it were
       // the whole object's, so the SDK's default check fails every download of one ("Checksum
-      // mismatch ... x-amz-checksum-crc32"). Only check when the operation requires it.
-      responseChecksumValidation: 'WHEN_REQUIRED' as const,
+      // mismatch ... x-amz-checksum-crc32"). Only check when the operation requires it, unless
+      // this store is one (AWS) whose checksums can be trusted.
+      responseChecksumValidation: s3.strictChecksums
+        ? ('WHEN_SUPPORTED' as const)
+        : ('WHEN_REQUIRED' as const),
     };
     this.client = config ? new S3Client(config) : null;
     this.uploadPresignClient = config
@@ -64,9 +77,51 @@ export class S3Service {
     return this.client !== null;
   }
 
-  private get s3Client() {
+  /** The SDK client itself, for what this service doesn't wrap. */
+  public get s3Client(): S3Client {
     if (!this.client) throw new Error('S3 is not configured');
     return this.client;
+  }
+
+  /**
+   * An object's body as a stream, with its headers. Read it to the end or destroy it, or its
+   * connection stays open.
+   *
+   * @throws S3ObjectNotFoundError if there's no such object.
+   */
+  public async getObjectStream({
+    bucket,
+    key,
+  }: {
+    bucket: string;
+    key: string;
+  }): Promise<{
+    body: Readable;
+    sizeBytes: number;
+    etag: string;
+    contentType?: string;
+    contentDisposition?: string;
+  }> {
+    try {
+      const object = await this.s3Client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (!(object.Body instanceof Readable)) {
+        throw new Error('Unexpected S3 body type');
+      }
+      return {
+        body: object.Body,
+        sizeBytes: object.ContentLength ?? 0,
+        etag: object.ETag ?? '',
+        contentType: object.ContentType,
+        contentDisposition: object.ContentDisposition,
+      };
+    } catch (error) {
+      if (error instanceof NoSuchKey) {
+        throw new S3ObjectNotFoundError(`s3://${bucket}/${key} does not exist`);
+      }
+      throw error;
+    }
   }
 
   public async downloadToFile(bucket: string, key: string, path: string) {
@@ -213,6 +268,71 @@ export class S3Service {
     } catch (error) {
       return false;
     }
+  }
+
+  /** An object's size, ETag and stored checksum, or null if there's no such object. */
+  public async headObject({
+    bucket,
+    key,
+  }: {
+    bucket: string;
+    key: string;
+  }): Promise<HeadS3Object | null> {
+    try {
+      const head = await this.s3Client.send(
+        // A HEAD has no body to check, so this only asks for the stored checksum.
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ChecksumMode: 'ENABLED',
+        }),
+      );
+      return {
+        key,
+        etag: head.ETag ?? '',
+        sizeBytes: head.ContentLength ?? 0,
+        lastModified: head.LastModified,
+        ...(head.ChecksumCRC64NVME
+          ? { checksumCrc64nvme: head.ChecksumCRC64NVME }
+          : {}),
+      };
+    } catch (error) {
+      // A HEAD's 404 has no body to say NoSuchKey with.
+      if (
+        error instanceof S3ServiceException &&
+        error.$metadata.httpStatusCode === 404
+      ) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Copies an object within the store (Garage only links its data blocks), replacing its headers
+   * with `contentType` and, if given, `contentDisposition`.
+   */
+  public async copyObject({
+    from,
+    to,
+    contentType,
+    contentDisposition,
+  }: {
+    from: { bucket: string; key: string };
+    to: { bucket: string; key: string };
+    contentType: string;
+    contentDisposition?: string;
+  }): Promise<void> {
+    await this.s3Client.send(
+      new CopyObjectCommand({
+        Bucket: to.bucket,
+        Key: to.key,
+        CopySource: `${from.bucket}/${encodeURIComponent(from.key).replace(/%2F/g, '/')}`,
+        MetadataDirective: 'REPLACE',
+        ContentType: contentType,
+        ContentDisposition: contentDisposition,
+      }),
+    );
   }
 
   /** Every object under `prefix` (or the whole bucket), a page of up to 1000 at a time. */

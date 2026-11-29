@@ -505,7 +505,7 @@ function RoundModeToggle({
             className={cn(
               'rounded-md px-2 py-1.5 text-sm font-semibold transition-colors',
               mode.value === value
-                ? 'bg-primary text-primary-foreground shadow-sm'
+                ? 'bg-secondary text-foreground shadow-sm'
                 : 'text-muted-foreground hover:bg-muted',
             )}
           >

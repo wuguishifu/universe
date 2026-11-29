@@ -1,0 +1,17 @@
+{
+  "name": "nest-dead-letter",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/nest/dead-letter/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "// targets": "to see all targets run: nx show project nest-dead-letter --web",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/nest/dead-letter"
+      }
+    }
+  }
+}

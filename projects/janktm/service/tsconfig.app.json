@@ -26,13 +26,19 @@
   ],
   "references": [
     {
-      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
     },
     {
-      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
+      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/backups/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/queue/tsconfig.lib.json"

@@ -173,7 +173,7 @@ function YourScore({
     party.standings.filter((s) => s.rank === standing.rank).length > 1;
 
   return (
-    <section className="flex items-end justify-between gap-4 rounded-xl bg-accent p-4 text-accent-foreground shadow-sm">
+    <section className="flex items-end justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-4 shadow-xs">
       <div className="min-w-0 flex-1">
         <MyName me={me} onSwitch={onSwitch} />
         <p className="mt-1 font-display text-3xl font-semibold">
@@ -211,7 +211,7 @@ function TabButton({
       className={cn(
         'h-9 rounded-lg text-sm font-semibold transition-colors',
         active
-          ? 'bg-primary text-primary-foreground shadow-xs'
+          ? 'bg-secondary text-foreground shadow-xs'
           : 'text-muted-foreground hover:text-foreground',
       )}
     >

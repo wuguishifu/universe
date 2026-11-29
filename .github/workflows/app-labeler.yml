@@ -1,0 +1,109 @@
+name: App Labeler
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches:
+      - main
+
+permissions:
+  contents: read
+  # labels live on the issues API
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label affected apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # nx affected needs the history back to where the PR branched off main
+          fetch-depth: 0
+
+      - name: Install packages
+        uses: ./.github/actions/setup-packages
+
+      # The checkout is the PR merged into main, so diffing against the merge base gives exactly
+      # what this PR changes. (On merge, the build/deploy workflows diff against their last
+      # successful run instead, so they may also pick up apps left over from a failed run.)
+      - name: Derive base
+        id: base
+        run: echo "sha=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Find affected server apps
+        id: server
+        uses: ./.github/actions/affected-server-apps
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          head: HEAD
+
+      - name: Find affected mobile apps
+        id: mobile
+        uses: ./.github/actions/affected-mobile-apps
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          head: HEAD
+
+      - name: Find affected web apps
+        id: web
+        uses: ./.github/actions/affected-web-apps
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          head: HEAD
+
+      - name: Update labels
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SERVER_APPS: ${{ steps.server.outputs.apps }}
+          MOBILE_APPS: ${{ steps.mobile.outputs.apps }}
+          WEB_APPS: ${{ steps.web.outputs.apps }}
+        run: |
+          # Every app label is <prefix><project>; labels with one of these prefixes are owned by
+          # this workflow, so any that no longer match an affected app get removed.
+          PLATFORMS=$(jq -n \
+            --argjson server "$SERVER_APPS" --argjson mobile "$MOBILE_APPS" --argjson web "$WEB_APPS" '[
+              {prefix: "app:",    color: "1d76db", description: "Built and deployed on merge",  apps: $server},
+              {prefix: "mobile:", color: "5319e7", description: "Released through EAS on merge", apps: $mobile},
+              {prefix: "web:",    color: "0e8a16", description: "Deployed to Vercel on merge",  apps: $web}
+            ]')
+          WANTED=$(echo "$PLATFORMS" | jq -c \
+            '[.[] | . as $p | .apps[] | {name: ($p.prefix + .project), color: $p.color, description: $p.description}]')
+          PREFIXES=$(echo "$PLATFORMS" | jq -c 'map(.prefix)')
+
+          CURRENT=$(gh pr view "$PR" --json labels --jq '[.labels[].name]')
+          # tab-separated name, color, description
+          ADD=$(jq -nr --argjson wanted "$WANTED" --argjson current "$CURRENT" \
+            '$wanted[] | select(.name | IN($current[]) | not) | [.name, .color, .description] | @tsv')
+          REMOVE=$(jq -nr --argjson wanted "$WANTED" --argjson current "$CURRENT" --argjson prefixes "$PREFIXES" \
+            '$current[] | select(. as $label | any($prefixes[]; . as $prefix | $label | startswith($prefix)))
+              | select(IN($wanted[].name) | not)')
+
+          if [ -z "$ADD" ] && [ -z "$REMOVE" ]; then
+            echo "Labels already up to date."
+            exit 0
+          fi
+
+          ARGS=()
+          while IFS=$'\t' read -r LABEL COLOR DESCRIPTION; do
+            [ -n "$LABEL" ] || continue
+            # --force: updates the label instead of failing if it already exists in the repo
+            gh label create "$LABEL" --force --color "$COLOR" --description "$DESCRIPTION"
+            echo "Adding $LABEL"
+            ARGS+=(--add-label "$LABEL")
+          done <<< "$ADD"
+          for LABEL in $REMOVE; do
+            echo "Removing $LABEL"
+            ARGS+=(--remove-label "$LABEL")
+          done
+
+          gh pr edit "$PR" "${ARGS[@]}"

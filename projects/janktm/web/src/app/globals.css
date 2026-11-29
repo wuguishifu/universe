@@ -8,7 +8,7 @@
 
 @theme inline {
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display), ui-serif, Georgia, serif;
+  --font-display: var(--font-display), ui-rounded, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -40,28 +40,34 @@
 
 :root {
   --radius: 0.75rem;
+  color-scheme: dark;
 
-  /* Cranberry, pumpkin, and pie crust. */
-  --background: oklch(0.97 0.018 80);
-  --foreground: oklch(0.27 0.04 45);
-  --card: oklch(0.995 0.008 85);
+  /* The logo's navy and cyan are accents. Surfaces are near-neutral
+     charcoal with only a faint lean toward the navy's hue. */
+  --navy: #102e44;
+  --cyan: #b2fcfb;
+
+  --background: #111417;
+  --foreground: #eef1f3;
+  --card: #171b1f;
   --card-foreground: var(--foreground);
-  --primary: oklch(0.62 0.17 45);
-  --primary-foreground: oklch(0.99 0.01 85);
-  --secondary: oklch(0.92 0.04 75);
-  --secondary-foreground: oklch(0.32 0.05 45);
-  --muted: oklch(0.93 0.025 75);
-  --muted-foreground: oklch(0.5 0.04 50);
-  --accent: oklch(0.45 0.15 20);
-  --accent-foreground: oklch(0.98 0.01 85);
-  --destructive: oklch(0.55 0.2 27);
-  --border: oklch(0.88 0.03 70);
-  --input: oklch(0.85 0.035 70);
-  --ring: oklch(0.62 0.17 45);
+  --primary: var(--cyan);
+  --primary-foreground: var(--navy);
+  --secondary: #1f2429;
+  --secondary-foreground: #e2e6e9;
+  --muted: #1c2125;
+  --muted-foreground: #8f9aa3;
+  /* Hover/focus surface for menus and similar: neutral, not brand. */
+  --accent: #232a30;
+  --accent-foreground: var(--foreground);
+  --destructive: #f08080;
+  --border: #262c32;
+  --input: #2f363d;
+  --ring: var(--cyan);
 
-  --gold: oklch(0.8 0.15 85);
-  --silver: oklch(0.8 0.01 250);
-  --bronze: oklch(0.65 0.11 55);
+  --gold: #f6c94c;
+  --silver: #c9d6e0;
+  --bronze: #e0a06a;
 }
 
 @layer base {
@@ -75,5 +81,9 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  ::selection {
+    @apply bg-primary/30 text-foreground;
   }
 }

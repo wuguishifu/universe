@@ -1,37 +1,51 @@
 # janktm-album
 
-Gets the janktm album's photos and videos into Garage, where
-[janktm-service](../../../projects/janktm/service) scans them.
+## backfill-checksums
+
+Gives album items from before uploads were checksummed a `checksumCrc64nvme`, so that a new upload
+of the same file is found to be a duplicate (see `album/uploads.ts`'s `addItem`). Each item gets
+its checksum from one of two places:
+
+- An uploaded item whose backup is done already has its backup's checksum in Convex, so no lookup
+  is needed.
+- Anything else, which is mostly the imported albums, gets the CRC64NVME from a HEAD of its copy
+  in the backup store. A HEAD works on Deep Archive objects without restoring them.
 
 ```sh
-# what would go where
-node tools/scripts/janktm-album/upload.mjs /Volumes/album --dry-run
+# try 100 without saving, then save those 100
+node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> --limit 100 --dry-run
+node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> --limit 100
 
-# a small set to try things on, e.g. against a dev Garage
-node tools/scripts/janktm-album/upload.mjs /Volumes/album --album "2022-06-12 GRADUATION!" --limit 50
-
-# a test seed with every kind of file: 3 each of jpg, heic, heif, png, gif, mov, mp4, and Live
-# Photo stills and videos (with their other halves), spread across the albums
-node tools/scripts/janktm-album/upload.mjs /Volumes/album --sample 3
-
-# everything (resumable: files already there with the same size are skipped)
-node tools/scripts/janktm-album/upload.mjs /Volumes/album
+# the rest, with every item it couldn't fill in written out
+node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> --report backfill.json
 ```
 
-Each folder directly in the input folder is an album. A file's key is its path under the input
-folder, so `2022-06-12 GRADUATION!/Bo's Uploads/IMG_5974.HEIC` is in album `2022-06-12 GRADUATION!`.
+- **Keys:** a copy's key is the item's `original.key`, unchanged. For example:
+  `2022-06-12 GRADUATION!/Bo's Uploads/IMG_5974.HEIC`. Use `--key-prefix` if the copies sit under
+  a prefix, for example a leading `/`. If the key isn't there, the script also tries its
+  other Unicode normalization (NFC or NFD), because macOS lists names decomposed.
+- **Safe to rerun:** a checksum is only saved for an item that has none yet, and only if the copy
+  is the size of the item's original. A rerun picks up whatever is left.
+- **What's left alone:** items that are already in their album more than once are reported, but
+  they stay as they are (still listed, not marked as duplicates). Only new uploads are checked
+  against them.
+- **What it reports:** problems are counted and a few examples printed, and `--report` writes all
+  of them:
+  - not in the store
+  - a size mismatch
+  - a copy without a CRC64NVME
+  - forbidden: without `s3:ListBucket`, S3 answers a missing key with 403 rather than 404, so a
+    forbidden result can also mean the key isn't there.
 
-- Only photos and videos are uploaded: jpg, jpeg, heic, heif, png, gif, mov and mp4 (any case).
-  Everything else is counted and skipped, as are hidden files (`.DS_Store`, `._*`) and files
-  directly in the input folder.
-- Keys are NFC-normalized, since macOS can list names decomposed.
-- Each object gets `Content-Disposition: attachment` with its file name, so the album's "download
-  original" links download (Garage ignores presigned URLs' `response-content-disposition`).
-- Uploads don't send checksums: Garage serves a multipart upload's checksum (over its parts) as
-  the whole object's, which fails the AWS SDK's download checks.
-- It never deletes. To take a file out of the album, delete it from the bucket; the next scan
-  removes it.
+The AWS keys need `s3:GetObject` and `s3:ListBucket` on the bucket. `CONVEX_URL`,
+`JANKTM_CONVEX_SECRET` and `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` and
+`BACKUP_S3_SECRET_ACCESS_KEY` come from this folder's `.env.local` (`nx setup environment`), which
+holds development values. Anything set in the shell overrides it, so for production:
 
-S3 credentials come from `platform/s3` through this folder's `.env.local` (`nx setup environment`),
-or the env file at `ENV_FILE`. The bucket is `janktm-album` unless `--bucket` or
-`JANKTM_ALBUM_BUCKET` says otherwise; it has to exist already.
+```sh
+CONVEX_URL=https://<prod>.convex.cloud JANKTM_CONVEX_SECRET=... \
+  node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> --limit 100 --dry-run
+```
+
+`BACKUP_S3_ENDPOINT` (with `BACKUP_S3_FORCE_PATH_STYLE=true`) points it at another S3 store, for
+example a local Garage.

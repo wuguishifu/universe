@@ -41,8 +41,9 @@ export type SigningConfig = {
 };
 
 /**
- * Reads the deployment's signing env vars. In production the key should be a read-only Garage key
- * for the album's buckets: anything it can read, anyone can be handed a URL for.
+ * Reads the deployment's signing env vars. In production the key should only read the album's
+ * buckets (anything it can read, anyone can be handed a URL for), and only write to the incoming
+ * bucket uploads go to (see ./uploadStorage.ts).
  */
 export function signingConfigFromEnv(
   env: Record<string, string | undefined>,
@@ -92,7 +93,11 @@ export function createSigner(config: SigningConfig, window: number): Signer {
   };
 }
 
-/** Presigns a GET for `url`, valid for `URL_TTL_SECONDS` (or `expiresSeconds`) from `datetime`. */
+/**
+ * Presigns a request for `url`, valid for `URL_TTL_SECONDS` (or `expiresSeconds`) from `datetime`:
+ * a GET, or with `method` and `headers` an upload whose request must send exactly those headers
+ * (every one is signed, `Content-Length` and `Content-Type` included).
+ */
 export async function signUrl(
   url: URL,
   {
@@ -102,31 +107,38 @@ export async function signUrl(
     datetime,
     expiresSeconds = URL_TTL_SECONDS,
     cache,
+    method = 'GET',
+    headers,
   }: Omit<SigningConfig, 'endpoint'> & {
     /** ISO 8601 basic format, e.g. 20130524T000000Z. */
     datetime: string;
     expiresSeconds?: number;
     cache?: Map<string, ArrayBuffer>;
+    method?: 'GET' | 'PUT' | 'POST' | 'DELETE';
+    headers?: Record<string, string>;
   },
 ): Promise<string> {
   const unsigned = new URL(url);
   unsigned.searchParams.set('X-Amz-Expires', String(expiresSeconds));
   const signer = new AwsV4Signer({
-    method: 'GET',
+    method,
     url: unsigned.toString(),
+    headers,
     accessKeyId,
     secretAccessKey,
     service: 's3',
     region,
     datetime,
     signQuery: true,
+    // aws4fetch leaves Content-Length and Content-Type out unless told otherwise.
+    allHeaders: true,
     cache,
   });
   const { url: signed } = await signer.sign();
   return signed.toString();
 }
 
-function amzDatetime(at: number): string {
+export function amzDatetime(at: number): string {
   return new Date(at).toISOString().replace(/[:-]|\.\d{3}/g, '');
 }
 

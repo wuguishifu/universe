@@ -27,8 +27,8 @@ import {
 const MAX_REPROCESS_IDS = 500;
 
 /**
- * Saves a job's derivatives, if its token is still the item's. A newer job (the file changed, or it
- * was reprocessed) makes it stale, and so does this one having been saved already (a retry).
+ * Saves a job's derivatives, if its token is still the item's. A newer job (it was reprocessed)
+ * makes it stale, and so does this one having been saved already (a retry).
  *
  * Returns what janktm-service should delete, and nothing else, so a job uploading for the same
  * item meanwhile is never touched:
@@ -51,7 +51,7 @@ export const completeItem = mutation({
     assertJanktmSecret(secret);
     const itemId = ctx.db.normalizeId('albumItems', rawId);
     const item = itemId && (await ctx.db.get('albumItems', itemId));
-    // Deleted (its file is gone): nothing is in use.
+    // No such item: nothing is in use.
     if (!item) return { applied: false, inUse: [], garbage: [] };
     if (item.job?.token !== token) {
       return {
@@ -196,7 +196,7 @@ export const selectForReprocess = mutation({
       albumId
         ? ctx.db
             .query('albumItems')
-            .withIndex('by_album_path', (q) => q.eq('albumId', albumId))
+            .withIndex('by_album', (q) => q.eq('albumId', albumId))
         : ctx.db.query('albumItems')
     ).paginate(paginationOpts);
     const matching = page.page.filter((item) => !kind || item.kind === kind);
@@ -216,6 +216,8 @@ async function requeue(
 ): Promise<JobInput[]> {
   const toQueue: JobInput[] = [];
   for (const item of items) {
+    // Processed only once it's taken for unique.
+    if (item.status === 'duplicate') continue;
     const applicable = derivativesFor(item.kind, item.motion !== undefined);
     const kinds = requested
       ? applicable.filter((kind) => requested.includes(kind))
