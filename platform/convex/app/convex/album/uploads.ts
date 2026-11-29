@@ -276,6 +276,9 @@ export const abort = albumMutation({
  * aren't uploads, are left out.
  * - `processing`: up, and being moved, made an item, or processed.
  * - `ready`: its item is in the album.
+ * - `failed`: at `stage` `upload`, it never became an item, and sending it again is the retry. At
+ *   `processing`, its item is in the album but failed, and reprocessing it can still make it
+ *   `ready`: sending it again would add a second item.
  */
 export const statuses = albumQuery({
   args: { uploadIds: v.array(v.string()) },
@@ -299,7 +302,7 @@ export const statuses = albumQuery({
 
 type UploadState =
   | { state: 'uploading' | 'processing' | 'ready' | 'aborted' }
-  | { state: 'failed'; error: string };
+  | { state: 'failed'; stage: 'upload' | 'processing'; error: string };
 
 function stateOf(
   upload: Doc<'albumUploads'>,
@@ -313,13 +316,18 @@ function stateOf(
     case 'aborted':
       return { state: 'aborted' };
     case 'failed':
-      return { state: 'failed', error: upload.error ?? 'Upload failed' };
+      return {
+        state: 'failed',
+        stage: 'upload',
+        error: upload.error ?? 'Upload failed',
+      };
     case 'done':
-      if (!item) return { state: 'failed', error: 'Removed' };
+      if (!item) return { state: 'failed', stage: 'upload', error: 'Removed' };
       if (item.status === 'ready') return { state: 'ready' };
       if (item.status === 'failed') {
         return {
           state: 'failed',
+          stage: 'processing',
           error: item.job?.error ?? 'Processing failed',
         };
       }

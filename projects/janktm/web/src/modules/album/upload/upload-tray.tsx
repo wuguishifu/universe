@@ -30,19 +30,25 @@ type ServerState = NonNullable<
   FunctionReturnType<typeof api.album.uploads.statuses>
 >[number];
 
-/** States an upload doesn't leave, so the tray stops following it. */
+/**
+ * States an upload doesn't leave, so the tray stops following it. A processing failure isn't one:
+ * reprocessing the item can still make it ready.
+ */
 function isSettled(state: ServerState): boolean {
-  return (
-    state.state === 'ready' ||
-    state.state === 'failed' ||
-    state.state === 'aborted'
-  );
+  if (state.state === 'failed') return state.stage === 'upload';
+  return state.state === 'ready' || state.state === 'aborted';
 }
 
 type RowStatus =
   'waiting' | 'sending' | 'processing' | 'added' | 'failed' | 'canceled';
 
-type Row = { entry: UploadEntry; status: RowStatus; error?: string };
+type Row = {
+  entry: UploadEntry;
+  status: RowStatus;
+  error?: string;
+  /** Failed after it became an item: sending it again would add a second one. */
+  inAlbum?: boolean;
+};
 
 /**
  * The upload queue's progress, docked at the bottom of every album page while there's anything in
@@ -104,7 +110,12 @@ export function UploadTray() {
           if (!state) return { entry, status: 'processing' };
           if (state.state === 'ready') return { entry, status: 'added' };
           if (state.state === 'failed') {
-            return { entry, status: 'failed', error: state.error };
+            return {
+              entry,
+              status: 'failed',
+              error: state.error,
+              inAlbum: state.stage === 'processing',
+            };
           }
           if (state.state === 'aborted') return { entry, status: 'canceled' };
           return { entry, status: 'processing' };
@@ -245,7 +256,7 @@ const STATUS_LABELS: Record<RowStatus, string> = {
 };
 
 function UploadRow({
-  row: { entry, status, error },
+  row: { entry, status, error, inAlbum },
   onCancel,
   onRetry,
 }: {
@@ -290,7 +301,7 @@ function UploadRow({
           <XIcon />
         </Button>
       )}
-      {(status === 'failed' || status === 'canceled') && (
+      {(status === 'canceled' || (status === 'failed' && !inAlbum)) && (
         <Button
           variant="ghost"
           size="icon-xs"
