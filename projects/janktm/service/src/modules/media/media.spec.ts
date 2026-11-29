@@ -6,6 +6,10 @@ import { describe, it } from 'node:test';
 // job.ts only imports zod, so the worker's own request validation runs here as it is.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { ffmpegRequestSchema } from '../../../../../../platform/ffmpeg/contracts/src/lib/job.ts';
+import {
+  attachmentDisposition,
+  uploadedOriginalKey,
+} from '../uploads/upload-objects.ts';
 
 import {
   groupIntoAlbums,
@@ -652,5 +656,28 @@ describe('toDelete', () => {
       'derived',
     );
     assert.deepEqual(deleted, []);
+  });
+});
+
+describe('uploaded originals', () => {
+  it('go under a hidden folder the scan never lists', () => {
+    const key = uploadedOriginalKey({
+      albumId: 'a1',
+      uploadId: 'u1',
+      fileName: 'IMG_0001.HEIC',
+    });
+    assert.equal(key, '.uploads/a1/u1/IMG_0001.HEIC');
+    assert.equal(splitKey(key), null);
+    assert.equal(
+      groupIntoAlbums('b', [{ key, etag: '"x"', sizeBytes: 1 }]).albums.size,
+      0,
+    );
+  });
+
+  it('download as their own file name', () => {
+    assert.equal(
+      attachmentDisposition('Bo’s "pic".HEIC'),
+      `attachment; filename="Bo_s _pic_.HEIC"; filename*=UTF-8''Bo%E2%80%99s%20%22pic%22.HEIC`,
+    );
   });
 });

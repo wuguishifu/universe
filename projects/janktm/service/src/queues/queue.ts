@@ -59,6 +59,20 @@ export const reprocessSelectorSchema = z.union([
     }),
 ]);
 
+/** An upload that's all up, as Convex's `album.uploads.toPromote` has it. */
+export const uploadToPromoteSchema = z.object({
+  uploadId: z.string(),
+  albumId: z.string(),
+  albumName: z.string(),
+  fileName: z.string(),
+  kind: z.enum(['photo', 'video']),
+  contentType: z.string(),
+  sizeBytes: z.number(),
+  lastModified: z.number().nullable(),
+  incoming: s3LocationSchema,
+});
+export type UploadToPromote = z.infer<typeof uploadToPromoteSchema>;
+
 export const JANKTM_QUEUE_CONFIG = {
   /**
    * Imports the originals bucket (or one folder of it) into Convex: adds new files, updates
@@ -98,6 +112,15 @@ export const JANKTM_QUEUE_CONFIG = {
       outputs: z.partialRecord(derivativeKindSchema, s3LocationSchema),
     }),
   },
+  /**
+   * Moves an upload from the incoming bucket into the originals bucket, makes it an item, and
+   * queues its processing. Its ID is `upload-<uploadId>`, so seeing an upload again is a no-op.
+   */
+  promote: {
+    queueName: 'album-promote-upload',
+    jobName: 'promote-upload',
+    jobSchema: uploadToPromoteSchema,
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type JanktmQueueConfig = typeof JANKTM_QUEUE_CONFIG;
@@ -125,4 +148,10 @@ export const JANKTM_JOB_OPTIONS: Record<JanktmQueueKey, JobsOptions> = {
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 100 },
   },
   complete: DEFAULT_QUEUE_CONFIG,
+  // Convex or S3 being down; a file that isn't what was signed for fails at once.
+  promote: {
+    ...DEFAULT_QUEUE_CONFIG,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 30_000 },
+  },
 };

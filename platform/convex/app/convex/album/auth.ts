@@ -1,9 +1,12 @@
 import { ConvexError, v } from 'convex/values';
 
-import { appQuery } from '../access/functions';
+import { appMutation, appQuery } from '../access/functions';
 
 /** The album's reads, for janktm-web: only people with a `janktm` grant can call them. */
 export const albumQuery = appQuery('janktm');
+
+/** Uploads from janktm-web, for the same people. */
+export const albumMutation = appMutation('janktm');
 
 /**
  * The album's writes come from janktm-service over HTTP, and a deployment URL isn't a secret, so

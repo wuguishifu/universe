@@ -11,6 +11,7 @@ import {
   s3Location,
   s3Object,
   takenAtSource,
+  uploadStatus,
 } from './validators';
 
 /**
@@ -72,4 +73,34 @@ export const albumTables = {
     /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
     .index('by_album', ['albumId'])
     .index('by_original', ['original.bucket', 'original.key']),
+
+  /**
+   * A file someone is adding to an album from the app (see ./uploads.ts). It goes into the incoming
+   * bucket first; janktm-service moves it into the originals bucket and makes it an item.
+   */
+  albumUploads: defineTable({
+    albumId: v.id('albumAlbums'),
+    uploaderId: v.id('users'),
+    /** Cleaned (see `cleanFileName`), for the item and its download. */
+    fileName: v.string(),
+    kind: itemKind,
+    /** From the file name's extension, not the browser. */
+    contentType: v.string(),
+    /** What the browser said, and what the upload's URLs are signed for. */
+    sizeBytes: v.number(),
+    /** The file's last-modified time as the browser has it, a last resort for `takenAt`. */
+    lastModified: v.optional(v.number()),
+    /** Where the browser puts it, in the incoming bucket. */
+    incoming: s3Location,
+    /** For a multipart upload: S3's ID for it, once it's started, and how many parts it has. */
+    multipart: v.optional(
+      v.object({ uploadId: v.optional(v.string()), partCount: v.number() }),
+    ),
+    status: uploadStatus,
+    itemId: v.optional(v.id('albumItems')),
+    error: v.optional(v.string()),
+  })
+    /** By status, oldest first: janktm-service's queue, and expiring abandoned uploads. */
+    .index('by_status', ['status'])
+    .index('by_uploader_status', ['uploaderId', 'status']),
 };

@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -213,6 +214,63 @@ export class S3Service {
     } catch (error) {
       return false;
     }
+  }
+
+  /** An object's size and ETag, or null if there's no such object. */
+  public async headObject({
+    bucket,
+    key,
+  }: {
+    bucket: string;
+    key: string;
+  }): Promise<ListedS3Object | null> {
+    try {
+      const head = await this.s3Client.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      return {
+        key,
+        etag: head.ETag ?? '',
+        sizeBytes: head.ContentLength ?? 0,
+        lastModified: head.LastModified,
+      };
+    } catch (error) {
+      // A HEAD's 404 has no body to say NoSuchKey with.
+      if (
+        error instanceof S3ServiceException &&
+        error.$metadata.httpStatusCode === 404
+      ) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Copies an object within the store (Garage only links its data blocks), replacing its headers
+   * with `contentType` and, if given, `contentDisposition`.
+   */
+  public async copyObject({
+    from,
+    to,
+    contentType,
+    contentDisposition,
+  }: {
+    from: { bucket: string; key: string };
+    to: { bucket: string; key: string };
+    contentType: string;
+    contentDisposition?: string;
+  }): Promise<void> {
+    await this.s3Client.send(
+      new CopyObjectCommand({
+        Bucket: to.bucket,
+        Key: to.key,
+        CopySource: `${from.bucket}/${encodeURIComponent(from.key).replace(/%2F/g, '/')}`,
+        MetadataDirective: 'REPLACE',
+        ContentType: contentType,
+        ContentDisposition: contentDisposition,
+      }),
+    );
   }
 
   /** Every object under `prefix` (or the whole bucket), a page of up to 1000 at a time. */

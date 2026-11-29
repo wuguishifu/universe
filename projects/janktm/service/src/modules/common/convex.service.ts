@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { ConvexHttpClient } from 'convex/browser';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import type {
   FunctionArgs,
   FunctionReference,
@@ -22,14 +22,44 @@ type AlbumArgs<F extends AlbumFunction<'query' | 'mutation'>> = Omit<
 
 /** Convex client that attaches janktm's secret to every call. */
 @Injectable()
-export class ConvexService {
+export class ConvexService implements OnModuleDestroy {
   private readonly client: ConvexHttpClient;
   private readonly secret: string;
+  private readonly convexUrl: string;
+  /** A WebSocket client, made by the first `subscribe`. */
+  private socket: ConvexClient | undefined;
 
   constructor(environmentService: EnvironmentService) {
     const { convexUrl, janktmConvexSecret } = environmentService.environment;
     this.client = new ConvexHttpClient(convexUrl);
     this.secret = janktmConvexSecret;
+    this.convexUrl = convexUrl;
+  }
+
+  /**
+   * Calls `onUpdate` with the query's result now and whenever it changes, over one WebSocket that
+   * reconnects by itself. Returns a function that stops it.
+   */
+  subscribe<F extends AlbumFunction<'query'>>(
+    fn: F,
+    args: AlbumArgs<F>,
+    onUpdate: (result: FunctionReturnType<F>) => void,
+    onError: (error: Error) => void,
+  ): () => void {
+    this.socket ??= new ConvexClient(this.convexUrl);
+    // Widened like `query` below; the widened result type is `any`, which `onUpdate` takes.
+    const ref: FunctionReference<'query'> = fn;
+    const callback: (result: FunctionReturnType<typeof ref>) => void = onUpdate;
+    return this.socket.onUpdate<typeof ref>(
+      ref,
+      this.withSecret(args),
+      callback,
+      onError,
+    );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.socket?.close();
   }
 
   query<F extends AlbumFunction<'query'>>(

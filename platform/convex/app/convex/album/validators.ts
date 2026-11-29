@@ -142,3 +142,21 @@ export const scannedItemWithMetadata = v.object({
   takenAtSource,
 });
 export type ScannedItemWithMetadata = Infer<typeof scannedItemWithMetadata>;
+
+/**
+ * An upload from the app, from its first URL to the item it becomes:
+ * - `uploading`: the browser has URLs and is sending the file.
+ * - `uploaded`: the browser says it's all there. janktm-service moves it into the originals bucket
+ *   and makes its item (then `done`), or finds it isn't what was signed for (then `failed`).
+ * - `done`: it's `itemId` now, which is processed like any other item.
+ * - `failed`: see `error`.
+ * - `aborted`: the browser gave up on it, or it was never finished (`error: 'expired'`).
+ */
+export const uploadStatus = v.union(
+  v.literal('uploading'),
+  v.literal('uploaded'),
+  v.literal('done'),
+  v.literal('failed'),
+  v.literal('aborted'),
+);
+export type UploadStatus = Infer<typeof uploadStatus>;

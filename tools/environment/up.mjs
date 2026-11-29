@@ -2,6 +2,7 @@
 // so this is also how to pick up changes to tools/environment/local:
 //
 // 1. Garage: assigns the single node's layout, imports the committed key, creates the buckets
+//    (and sets CORS on the album's incoming bucket)
 // 2. Postgres: creates the `universe` database
 // 3. Convex: points platform/convex/app/.env.local at the local backend (keeping a cloud
 //    deployment's file as .env.local.cloud), then writes every app's .env.local (setup.mjs)
@@ -30,6 +31,10 @@ const COMPOSE_FILE = 'tools/environment/docker-compose.yml';
 const GARAGE_KEY_NAME = 'local';
 const CONVEX_URL = 'http://127.0.0.1:3210';
 const CONVEX_SITE_URL = 'http://127.0.0.1:3211';
+/** Must be in GARAGE_BUCKETS (local/shared.env). */
+const ALBUM_INCOMING_BUCKET = 'janktm-album-incoming';
+/** `nx dev janktm-web`. */
+const JANKTM_WEB_ORIGIN = 'http://localhost:4203';
 
 const fail = (message) => {
   console.error(`ERROR: ${message}`);
@@ -172,6 +177,39 @@ for (const bucket of buckets) {
   );
 }
 console.log(`Buckets: ${buckets.join(', ')}`);
+
+// Browsers upload album files straight into the incoming bucket from janktm-web's dev server, so
+// it needs CORS (the CLI can't set it: only the S3 API can).
+const { PutBucketCorsCommand, S3Client } = await import('@aws-sdk/client-s3');
+await new S3Client({
+  endpoint: `http://localhost:${shared.GARAGE_S3_PORT}`,
+  region: 'garage',
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: shared.S3_ACCESS_KEY_ID,
+    secretAccessKey: shared.S3_SECRET_ACCESS_KEY,
+  },
+}).send(
+  new PutBucketCorsCommand({
+    Bucket: ALBUM_INCOMING_BUCKET,
+    CORSConfiguration: {
+      CORSRules: [
+        {
+          AllowedOrigins: [JANKTM_WEB_ORIGIN],
+          // PUT files and parts; POST creates and completes multipart uploads; DELETE aborts one.
+          AllowedMethods: ['PUT', 'POST', 'DELETE'],
+          AllowedHeaders: ['*'],
+          // Multipart uploads need each part's ETag.
+          ExposeHeaders: ['ETag'],
+          MaxAgeSeconds: 3600,
+        },
+      ],
+    },
+  }),
+);
+console.log(
+  `CORS: ${ALBUM_INCOMING_BUCKET} takes uploads from ${JANKTM_WEB_ORIGIN}`,
+);
 
 // MARK: postgres
 
