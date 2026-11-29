@@ -1,0 +1,128 @@
+import { WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
+import { UnrecoverableError } from 'bullmq';
+
+import { S3Service } from '@libs/nest-s3';
+import { UniverseProcessor } from '@libs/queue';
+import { api } from '@platform/convex-contracts';
+
+import { EnvironmentService } from '../../config/environment';
+import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
+import { ConvexService } from '../common/convex.service';
+import { type AlbumItem, mediaFormat } from '../media/album-objects';
+import { ProcessingService } from '../processing/processing.service';
+import { MetadataService } from '../scan/metadata.service';
+
+import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
+
+/**
+ * Moves an upload into the originals bucket and makes it an item, like the scan does for an
+ * imported file: reads its metadata, has Convex add it to its album, and queues its processing.
+ * Every step can be redone, so a retry starts over; the incoming object goes last.
+ */
+@UniverseProcessor(JANKTM_QUEUE_CONFIG, 'promote', { concurrency: 4 })
+export class PromoteUploadProcessor extends WorkerHost {
+  private readonly logger = new Logger(PromoteUploadProcessor.name);
+
+  constructor(
+    private readonly s3: S3Service,
+    private readonly convex: ConvexService,
+    private readonly metadata: MetadataService,
+    private readonly processing: ProcessingService,
+    private readonly environmentService: EnvironmentService,
+  ) {
+    super();
+  }
+
+  override async process(job: JanktmJob<'promote'>): Promise<void> {
+    const upload = job.data;
+    try {
+      await this.promote(job);
+    } catch (error) {
+      const final =
+        error instanceof UnrecoverableError ||
+        job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      if (final) {
+        const message = messageOf(error);
+        this.logger.warn(`Upload ${upload.uploadId} failed: ${message}`);
+        await this.convex.mutation(api.album.uploads.failUpload, {
+          uploadId: upload.uploadId,
+          error: message,
+        });
+      }
+      throw error;
+    }
+  }
+
+  private async promote(job: JanktmJob<'promote'>): Promise<void> {
+    const upload = job.data;
+    const format = mediaFormat(upload.fileName);
+    if (!format) {
+      throw new UnrecoverableError(`Not a media file: ${upload.fileName}`);
+    }
+
+    const incoming = await this.s3.headObject(upload.incoming);
+    if (!incoming) {
+      throw new UnrecoverableError("The file never arrived, or it's expired");
+    }
+    if (incoming.sizeBytes !== upload.sizeBytes) {
+      // Garage enforces signed sizes, so this would be a bug: don't keep what it is.
+      await this.deleteIncoming(upload.incoming);
+      throw new UnrecoverableError(
+        `Expected ${upload.sizeBytes} bytes, got ${incoming.sizeBytes}`,
+      );
+    }
+
+    const original = {
+      bucket: this.environmentService.environment.albumOriginalsBucket,
+      key: uploadedOriginalKey(upload),
+    };
+    await this.s3.copyObject({
+      from: upload.incoming,
+      to: original,
+      contentType: upload.contentType,
+      contentDisposition: attachmentDisposition(upload.fileName),
+    });
+    const copied = await this.s3.headObject(original);
+    if (!copied) throw new Error(`The copy at ${original.key} isn't there`);
+
+    const item: AlbumItem = {
+      path: upload.fileName,
+      kind: upload.kind,
+      format,
+      original: { ...original, etag: copied.etag, sizeBytes: copied.sizeBytes },
+      lastModified: upload.lastModified ?? undefined,
+    };
+    const { media, takenAt, takenAtSource, warning } = await this.metadata.read(
+      upload.albumName,
+      item,
+    );
+    if (warning) {
+      this.logger.warn(`Upload ${upload.uploadId} metadata: ${warning}`);
+    }
+
+    const { toQueue } = await this.convex.mutation(api.album.uploads.addItem, {
+      uploadId: upload.uploadId,
+      original: item.original,
+      media,
+      takenAt,
+      takenAtSource,
+    });
+    await this.processing.enqueue(toQueue);
+    await this.deleteIncoming(upload.incoming);
+  }
+
+  private async deleteIncoming(location: {
+    bucket: string;
+    key: string;
+  }): Promise<void> {
+    await this.s3.deleteObjects({
+      bucket: location.bucket,
+      keys: [location.key],
+    });
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

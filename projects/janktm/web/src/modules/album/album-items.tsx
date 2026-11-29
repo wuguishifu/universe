@@ -17,6 +17,7 @@ import {
   formatDateRange,
   formatDuration,
 } from './format';
+import { UploadButton } from './upload/upload-button';
 import { useSigningWindow } from './use-signing-window';
 
 type Item = FunctionReturnType<typeof api.album.items.list>['page'][number];
@@ -71,9 +72,15 @@ export function AlbumItems({ slug }: { slug: string }) {
           <ArrowLeftIcon className="size-4" />
           All albums
         </Link>
-        <h1 className="mt-2 font-display text-3xl font-semibold text-balance sm:text-4xl">
-          {displayTitle(album.title)}
-        </h1>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <h1 className="font-display text-3xl font-semibold text-balance sm:text-4xl">
+            {displayTitle(album.title)}
+          </h1>
+          <UploadButton
+            album={{ id: album.id, title: displayTitle(album.title) }}
+            className="mt-0.5 sm:mt-1.5"
+          />
+        </div>
         <p className="mt-1 text-muted-foreground">
           {[dates, formatCount(album.itemCount, 'item')]
             .filter(Boolean)

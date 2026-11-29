@@ -25,7 +25,10 @@ export const environmentSchema = baseEnvironmentSchema
     s3AccessKeyId: z.string().min(1),
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
-    /** The album's originals: one top-level folder per album. Only read. */
+    /**
+     * The album's originals: one top-level folder per imported album, which the scan only reads,
+     * and uploads from the app under `.uploads/`, which the scan never lists.
+     */
     albumOriginalsBucket: z.string().min(1).default('janktm-album'),
     /** What's generated from them, under `<itemId>/`. */
     albumDerivedBucket: z.string().min(1).default('janktm-album-derived'),
