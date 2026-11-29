@@ -41,8 +41,9 @@ export type SigningConfig = {
 };
 
 /**
- * Reads the deployment's signing env vars. In production the key should be a read-only Garage key
- * for the album's buckets: anything it can read, anyone can be handed a URL for.
+ * Reads the deployment's signing env vars. In production the key should only read the album's
+ * buckets (anything it can read, anyone can be handed a URL for), and only write to the incoming
+ * bucket uploads go to (see ./uploadStorage.ts).
  */
 export function signingConfigFromEnv(
   env: Record<string, string | undefined>,

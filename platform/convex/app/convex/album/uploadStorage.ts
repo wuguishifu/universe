@@ -10,8 +10,9 @@ import {
 
 /**
  * Where browsers upload to: presigned PUTs into the incoming bucket on Garage's public endpoint,
- * so files never pass through Convex. The upload key can only write there. janktm-service moves
- * each finished upload into the originals bucket (the incoming bucket expires what it doesn't).
+ * so files never pass through Convex. They're signed with the album's own key (the one that signs
+ * its GETs), which can write to the incoming bucket and nowhere else. janktm-service moves each
+ * finished upload into the originals bucket (the incoming bucket expires what it doesn't).
  * Multipart uploads are started, completed and aborted from Convex's actions, with the same key.
  */
 export type UploadStorageConfig = {
@@ -45,8 +46,8 @@ export function uploadStorageFromEnv(
     apiEndpoint:
       env.ALBUM_S3_UPLOAD_API_ENDPOINT?.replace(/\/+$/, '') || endpoint,
     region: read('ALBUM_S3_REGION'),
-    accessKeyId: read('ALBUM_S3_UPLOAD_ACCESS_KEY_ID'),
-    secretAccessKey: read('ALBUM_S3_UPLOAD_SECRET_ACCESS_KEY'),
+    accessKeyId: read('ALBUM_S3_ACCESS_KEY_ID'),
+    secretAccessKey: read('ALBUM_S3_SECRET_ACCESS_KEY'),
     bucket: env.ALBUM_S3_UPLOAD_BUCKET || 'janktm-album-incoming',
   };
 }

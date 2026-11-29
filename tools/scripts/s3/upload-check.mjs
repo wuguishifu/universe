@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks the public upload path into Garage end to end, the way janktm-web and Convex will use it:
-// Traefik's public router and read timeout, the incoming bucket's CORS rules, and what the upload key
+// Traefik's public router and read timeout, the incoming bucket's CORS rules, and what the album's key
 // can and can't do. Browser requests are imitated with an Origin header. Node can read every response
 // header, so the script checks Access-Control-Expose-Headers itself.
 //
@@ -12,7 +12,7 @@
 //
 // Reads these from the environment first, then from ENV_FILE (default tools/scripts/s3/.env.local). The
 // ALBUM_S3_* names are the ones the Convex deployment will use.
-//   ALBUM_S3_UPLOAD_ACCESS_KEY_ID, ALBUM_S3_UPLOAD_SECRET_ACCESS_KEY   the upload key (required)
+//   ALBUM_S3_ACCESS_KEY_ID, ALBUM_S3_SECRET_ACCESS_KEY   the album's Convex key (required)
 //   ALBUM_S3_PUBLIC_ENDPOINT    default https://s3-public.wuguishifu.dev
 //   ALBUM_S3_REGION             default S3_REGION, then garage
 //   ALBUM_S3_UPLOAD_BUCKET      default janktm-album-incoming
@@ -59,10 +59,9 @@ const envFile =
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const env = process.env;
-const missing = [
-  'ALBUM_S3_UPLOAD_ACCESS_KEY_ID',
-  'ALBUM_S3_UPLOAD_SECRET_ACCESS_KEY',
-].filter((name) => !env[name]);
+const missing = ['ALBUM_S3_ACCESS_KEY_ID', 'ALBUM_S3_SECRET_ACCESS_KEY'].filter(
+  (name) => !env[name],
+);
 if (missing.length > 0) {
   console.error(
     `missing ${missing.join(', ')} (set them in the shell or in ${envFile})`,
@@ -95,8 +94,8 @@ const s3 = new S3Client({
   region,
   forcePathStyle: true,
   credentials: {
-    accessKeyId: env.ALBUM_S3_UPLOAD_ACCESS_KEY_ID,
-    secretAccessKey: env.ALBUM_S3_UPLOAD_SECRET_ACCESS_KEY,
+    accessKeyId: env.ALBUM_S3_ACCESS_KEY_ID,
+    secretAccessKey: env.ALBUM_S3_SECRET_ACCESS_KEY,
   },
   // Garage quirks (see @libs/nest-s3): no SDK checksums on requests or responses.
   requestChecksumCalculation: 'WHEN_REQUIRED',
@@ -347,7 +346,7 @@ await check('signed Content-Length is enforced', async () => {
   return { detail: describe(res, text) };
 });
 
-await check("upload key can't read", async () => {
+await check(`the key can't read ${bucket}`, async () => {
   if (!created.has(singleKey)) {
     return { status: 'skip', detail: 'the single PUT failed' };
   }
@@ -453,7 +452,7 @@ await check(`public router blocks writes to ${lockedBucket}`, async () => {
   if (isTraefik404(res, text)) return { detail: '404 from Traefik' };
   if (res.ok) {
     throw new Error(
-      `the write went through: the router allows it and the upload key can write to ${lockedBucket}. Delete ${lockedBucket}/${prefix}/should-not-exist`,
+      `the write went through: the router allows it and the key can write to ${lockedBucket}. Delete ${lockedBucket}/${prefix}/should-not-exist`,
     );
   }
   throw new Error(
