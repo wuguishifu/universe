@@ -42,7 +42,7 @@ import { mediaInfo, s3Object, takenAtSource } from './validators';
  *    few at a time, and the one that completes it.
  * 2. `complete` it once every byte is up (or `abort` it). It's then `uploaded`.
  * 3. janktm-service watches `toPromote`: it checks each file is what was signed for, moves it into
- *    the originals bucket, and `addItem` makes it an item, which is processed like an import.
+ *    the originals bucket, and `addItem` makes it an item, which is then processed.
  *    `statuses` follows it from there to `ready`.
  */
 
@@ -377,8 +377,8 @@ export const toPromote = query({
         return {
           uploadId: upload._id,
           albumId: upload.albumId,
-          /** What a capture time can fall back to, like an imported album's folder. */
-          albumName: album?.prefix ?? album?.title ?? '',
+          /** A date it starts with is a capture time of last resort. */
+          albumName: album?.title ?? '',
           fileName: upload.fileName,
           kind: upload.kind,
           contentType: upload.contentType,
@@ -427,7 +427,6 @@ export const addItem = mutation({
       ...item,
       albumId: upload.albumId,
       fileName: upload.fileName,
-      source: 'upload',
       kind: upload.kind,
       status: 'pending',
       derivatives: {},

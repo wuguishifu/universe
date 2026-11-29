@@ -9,7 +9,7 @@ export type TakenAtSource =
   | 'folder'
   | 'lastModified';
 
-/** Everything a scan might know about when a file was taken. */
+/** Everything janktm-service might know about when a file was taken. */
 export type CaptureClues = {
   /** EXIF DateTimeOriginal (or CreateDate), "YYYY:MM:DD HH:MM:SS", local time. */
   exifDateTime?: string;
@@ -19,10 +19,8 @@ export type CaptureClues = {
   appleCreationDate?: string;
   /** A movie's mvhd creation time (UTC), in ms. */
   mvhdCreationTime?: number;
-  /** The item's path within its album. */
-  path: string;
-  /** The album's folder name. */
-  album: string;
+  fileName: string;
+  albumName: string;
   /** The object's S3 LastModified, in ms. */
   lastModified?: number;
 };
@@ -36,7 +34,7 @@ const EARLIEST = Date.UTC(1990, 0, 1);
  * 2. EXIF without an offset, as local time in `timeZone`.
  * 3. A movie's mvhd creation time.
  * 4. A date (and maybe time) in the file name, as local time in `timeZone`.
- * 5. The date the album's folder name starts with, at noon in `timeZone`.
+ * 5. The date the album's name starts with, at noon in `timeZone`.
  * 6. When it was uploaded.
  */
 export function captureTime(
@@ -73,15 +71,15 @@ export function captureTime(
   if (plausible(clues.mvhdCreationTime)) {
     return { takenAt: clues.mvhdCreationTime, source: 'mvhd' };
   }
-  const named = dateInName(clues.path.slice(clues.path.lastIndexOf('/') + 1));
+  const named = dateInName(clues.fileName);
   if (named) {
     const at = zonedToUtc(named, timeZone);
     if (plausible(at)) return { takenAt: at, source: 'filename' };
   }
-  const folder = /^((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/.exec(clues.album);
-  if (folder) {
+  const dated = /^((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/.exec(clues.albumName);
+  if (dated) {
     const at = zonedToUtc(
-      [Number(folder[1]), Number(folder[2]) - 1, Number(folder[3]), 12, 0, 0],
+      [Number(dated[1]), Number(dated[2]) - 1, Number(dated[3]), 12, 0, 0],
       timeZone,
     );
     if (plausible(at)) return { takenAt: at, source: 'folder' };

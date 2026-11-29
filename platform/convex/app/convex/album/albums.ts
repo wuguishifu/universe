@@ -1,15 +1,17 @@
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 
 import type { Doc } from '../_generated/dataModel';
-import type { QueryCtx } from '../_generated/server';
+import { internalMutation, type QueryCtx } from '../_generated/server';
 
 import { albumQuery } from './auth';
 import { edgeReadyItem } from './helpers';
 import { publicAlbum, signerFor } from './media';
+import { slugify, uniqueSlug } from './slugs';
 
 /**
- * Reads for janktm-web, for anyone with a `janktm` grant. Every query that returns media takes
- * `signingWindow`: pass `Math.floor(Date.now() / SIGNING_WINDOW_MS)` (see ./signing.ts).
+ * Reads for janktm-web, for anyone with a `janktm` grant, and `create` for the CLI. Every query
+ * that returns media takes `signingWindow`: pass `Math.floor(Date.now() / SIGNING_WINDOW_MS)` (see
+ * ./signing.ts).
  */
 
 /** Albums with anything to show, newest first. */
@@ -42,6 +44,35 @@ export const get = albumQuery({
       .unique();
     if (!album || album.readyCount === 0) return null;
     return await publicAlbum(sign, album, await coverOf(ctx, album));
+  },
+});
+
+/**
+ * Makes an empty album to upload into, from the CLI (or the dashboard):
+ *
+ *   nx convex convex-app -- run album/albums:create '{"title": "2022-06-12 Graduation"}'
+ *
+ * Its slug comes from the title, made unique, and doesn't change with it.
+ */
+export const create = internalMutation({
+  args: { title: v.string() },
+  handler: async (ctx, args) => {
+    const title = args.title.trim();
+    if (!title) throw new ConvexError({ code: 'empty_title' as const });
+    const slug = await uniqueSlug(slugify(title), async (candidate) => {
+      const taken = await ctx.db
+        .query('albumAlbums')
+        .withIndex('by_slug', (q) => q.eq('slug', candidate))
+        .first();
+      return taken !== null;
+    });
+    const albumId = await ctx.db.insert('albumAlbums', {
+      slug,
+      title,
+      itemCount: 0,
+      readyCount: 0,
+    });
+    return { albumId, slug };
   },
 });
 

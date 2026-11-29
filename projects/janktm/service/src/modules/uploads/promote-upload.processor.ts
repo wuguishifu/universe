@@ -9,15 +9,15 @@ import { api } from '@platform/convex-contracts';
 import { EnvironmentService } from '../../config/environment';
 import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
 import { ConvexService } from '../common/convex.service';
-import { type AlbumItem, mediaFormat } from '../media/album-objects';
+import { mediaFormat } from '../media/media-format';
 import { ProcessingService } from '../processing/processing.service';
-import { MetadataService } from '../scan/metadata.service';
 
+import { MetadataService } from './metadata.service';
 import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
 
 /**
- * Moves an upload into the originals bucket and makes it an item, like the scan does for an
- * imported file: reads its metadata, has Convex add it to its album, and queues its processing.
+ * Moves an upload into the originals bucket and makes it an item: reads its metadata, has Convex
+ * add it to its album, and queues its processing.
  * Every step can be redone, so a retry starts over; the incoming object goes last.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'promote', { concurrency: 4 })
@@ -94,16 +94,20 @@ export class PromoteUploadProcessor extends WorkerHost {
     const copied = await this.s3.headObject(original);
     if (!copied) throw new Error(`The copy at ${original.key} isn't there`);
 
-    const item: AlbumItem = {
-      path: upload.fileName,
-      kind: upload.kind,
-      format,
-      original: { ...original, etag: copied.etag, sizeBytes: copied.sizeBytes },
-      lastModified: upload.lastModified ?? undefined,
+    const stored = {
+      ...original,
+      etag: copied.etag,
+      sizeBytes: copied.sizeBytes,
     };
     const { media, takenAt, takenAtSource, warning } = await this.metadata.read(
-      upload.albumName,
-      item,
+      {
+        albumName: upload.albumName,
+        fileName: upload.fileName,
+        kind: upload.kind,
+        format,
+        original: stored,
+        lastModified: upload.lastModified ?? undefined,
+      },
     );
     if (warning) {
       this.logger.warn(`Upload ${upload.uploadId} metadata: ${warning}`);
@@ -111,7 +115,7 @@ export class PromoteUploadProcessor extends WorkerHost {
 
     const { toQueue } = await this.convex.mutation(api.album.uploads.addItem, {
       uploadId: upload.uploadId,
-      original: item.original,
+      original: stored,
       media,
       takenAt,
       takenAtSource,

@@ -12,13 +12,6 @@ import {
 } from '../uploads/upload-objects.ts';
 
 import {
-  groupIntoAlbums,
-  type ListedObject,
-  isAlbumName,
-  mediaFormat,
-  splitKey,
-} from './album-objects.ts';
-import {
   captureTime,
   dateInName,
   parseOffset,
@@ -31,41 +24,13 @@ import {
   PRESETS,
   toDelete,
 } from './ffmpeg-requests.ts';
+import { mediaFormat } from './media-format.ts';
 import { readMovieInfo } from './movie-info.ts';
 import { readPhotoMetadata } from './photo-metadata.ts';
 
 const LA = 'America/Los_Angeles';
 
-// MARK: album objects
-
-describe('splitKey', () => {
-  it('splits off the album folder', () => {
-    assert.deepEqual(
-      splitKey("2022-06-12 GRADUATION!/Bo's Uplaods/IMG_5974.HEIC"),
-      {
-        album: '2022-06-12 GRADUATION!',
-        path: "Bo's Uplaods/IMG_5974.HEIC",
-      },
-    );
-  });
-
-  it('skips files outside a folder, hidden files and empty segments', () => {
-    assert.equal(splitKey('loose.jpg'), null);
-    assert.equal(splitKey('album/.DS_Store'), null);
-    assert.equal(splitKey('album/._IMG_1.JPG'), null);
-    assert.equal(splitKey('album//IMG_1.JPG'), null);
-  });
-});
-
-describe('isAlbumName', () => {
-  it('takes one top-level folder, never a path in one', () => {
-    assert.ok(isAlbumName('2022-06-12 GRADUATION!'));
-    assert.ok(!isAlbumName('A/sub'));
-    assert.ok(!isAlbumName('A/'));
-    assert.ok(!isAlbumName(''));
-    assert.ok(!isAlbumName('.hidden'));
-  });
-});
+// MARK: media formats
 
 describe('mediaFormat', () => {
   it('knows the album formats, in any case', () => {
@@ -77,73 +42,12 @@ describe('mediaFormat', () => {
   });
 });
 
-describe('groupIntoAlbums', () => {
-  const object = (key: string): ListedObject => ({
-    key,
-    etag: `"${key}"`,
-    sizeBytes: 100,
-  });
-  const group = (...keys: string[]) =>
-    groupIntoAlbums('originals', keys.map(object));
-
-  it('groups media by album and counts the rest', () => {
-    const { albums, ignored } = group(
-      'A/1.jpg',
-      'A/sub/2.png',
-      'B/3.mp4',
-      'B/notes.txt',
-      'loose.jpg',
-    );
-    assert.deepEqual([...albums.keys()].sort(), ['A', 'B']);
-    assert.deepEqual(
-      albums.get('A')?.map((item) => item.path),
-      ['1.jpg', 'sub/2.png'],
-    );
-    assert.equal(albums.get('B')?.[0]?.kind, 'video');
-    assert.equal(ignored, 2);
-  });
-
-  it('pairs a Live Photo into one photo with motion', () => {
-    const items = group('A/u/IMG_1.HEIC', 'A/u/IMG_1.MOV').albums.get('A');
-    assert.equal(items?.length, 1);
-    assert.equal(items?.[0]?.kind, 'photo');
-    assert.equal(items?.[0]?.motion?.key, 'A/u/IMG_1.MOV');
-  });
-
-  it('prefers the HEIC when there is also a JPEG', () => {
-    const items = group(
-      'A/IMG_1.JPG',
-      'A/IMG_1.HEIC',
-      'A/IMG_1.MOV',
-    ).albums.get('A');
-    assert.deepEqual(
-      items?.map((item) => [item.path, item.motion?.key ?? null]),
-      [
-        ['IMG_1.HEIC', 'A/IMG_1.MOV'],
-        ['IMG_1.JPG', null],
-      ],
-    );
-  });
-
-  it("doesn't pair across folders, with MP4s, or a lone MOV", () => {
-    const items = group(
-      'A/x/IMG_1.HEIC',
-      'A/y/IMG_1.MOV',
-      'A/IMG_2.JPG',
-      'A/IMG_2.MP4',
-      'A/IMG_3.MOV',
-    ).albums.get('A');
-    assert.equal(items?.length, 5);
-    assert.ok(items?.every((item) => !item.motion));
-  });
-});
-
 // MARK: capture time
 
 describe('captureTime', () => {
   const base = {
-    path: 'IMG_1.HEIC',
-    album: 'Party',
+    fileName: 'IMG_1.HEIC',
+    albumName: 'Party',
     lastModified: Date.UTC(2026, 0, 1),
   };
 
@@ -189,14 +93,14 @@ describe('captureTime', () => {
     );
   });
 
-  it('falls back to mvhd, then the file name, the folder, and upload time', () => {
+  it("falls back to mvhd, then the file name, the album's name, and upload time", () => {
     const mvhd = Date.UTC(2021, 4, 1, 12);
     assert.deepEqual(captureTime({ ...base, mvhdCreationTime: mvhd }, LA), {
       takenAt: mvhd,
       source: 'mvhd',
     });
     const named = captureTime(
-      { ...base, path: 'x/PXL_20220612_153012345.jpg' },
+      { ...base, fileName: 'PXL_20220612_153012345.jpg' },
       LA,
     );
     assert.equal(named.source, 'filename');
@@ -204,13 +108,13 @@ describe('captureTime', () => {
       new Date(named.takenAt).toISOString(),
       '2022-06-12T22:30:12.000Z',
     );
-    const folder = captureTime(
-      { ...base, album: '2022-06-12 GRADUATION!' },
+    const dated = captureTime(
+      { ...base, albumName: '2022-06-12 GRADUATION!' },
       LA,
     );
-    assert.equal(folder.source, 'folder');
+    assert.equal(dated.source, 'folder');
     assert.equal(
-      new Date(folder.takenAt).toISOString(),
+      new Date(dated.takenAt).toISOString(),
       '2022-06-12T19:00:00.000Z',
     );
     assert.deepEqual(captureTime(base, LA), {
@@ -660,18 +564,13 @@ describe('toDelete', () => {
 });
 
 describe('uploaded originals', () => {
-  it('go under a hidden folder the scan never lists', () => {
+  it("go under their album and upload's IDs", () => {
     const key = uploadedOriginalKey({
       albumId: 'a1',
       uploadId: 'u1',
       fileName: 'IMG_0001.HEIC',
     });
     assert.equal(key, '.uploads/a1/u1/IMG_0001.HEIC');
-    assert.equal(splitKey(key), null);
-    assert.equal(
-      groupIntoAlbums('b', [{ key, etag: '"x"', sizeBytes: 1 }]).albums.size,
-      0,
-    );
   });
 
   it('download as their own file name', () => {

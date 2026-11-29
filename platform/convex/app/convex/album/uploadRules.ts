@@ -1,8 +1,8 @@
 // No imports, so its spec can run this file on Node's type stripping.
 
 /**
- * What the album takes from browsers, by lowercase extension: the same files the import scan
- * indexes (janktm-service's media/album-objects.ts), with the content type the upload is stored as.
+ * What the album takes from browsers, by lowercase extension: the formats janktm-service can
+ * process (its media/media-format.ts), with the content type the upload is stored as.
  * The browser's own `File.type` isn't used: it's often empty for HEIC.
  */
 const UPLOAD_FORMATS: Record<
@@ -32,8 +32,8 @@ const MAX_FILE_NAME = 200;
 
 /**
  * A browser's file name, made safe to use as the last segment of an S3 key and to show: no path,
- * no control characters, and no leading dots (the scan skips hidden segments, and so would
- * anything else listing the bucket). Null if nothing's left.
+ * no control characters, and no leading dots (no hidden files, and never "." or ".."). Null if
+ * nothing's left.
  */
 export function cleanFileName(name: string): string | null {
   const base = name.slice(

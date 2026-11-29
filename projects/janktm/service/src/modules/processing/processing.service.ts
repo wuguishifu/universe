@@ -8,8 +8,8 @@ import { EnvironmentService } from '../../config/environment';
 import { JANKTM_JOB_OPTIONS, JANKTM_QUEUE_CONFIG } from '../../queues/queue';
 import type { JobInput } from '../common/album-types';
 import { ConvexService } from '../common/convex.service';
-import { mediaFormat } from '../media/album-objects';
 import { buildItemRequest } from '../media/ffmpeg-requests';
+import { mediaFormat } from '../media/media-format';
 
 /** Flows added per round trip to Redis. */
 const FLOW_CHUNK = 200;
