@@ -196,7 +196,8 @@ await new S3Client({
       CORSRules: [
         {
           AllowedOrigins: [JANKTM_WEB_ORIGIN],
-          AllowedMethods: ['PUT'],
+          // PUT files and parts; POST creates and completes multipart uploads; DELETE aborts one.
+          AllowedMethods: ['PUT', 'POST', 'DELETE'],
           AllowedHeaders: ['*'],
           // Multipart uploads need each part's ETag.
           ExposeHeaders: ['ETag'],

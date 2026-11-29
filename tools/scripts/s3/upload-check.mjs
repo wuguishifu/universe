@@ -256,9 +256,15 @@ for (const allowed of origins) {
     }
     if (!res.ok) throw new Error(describe(res, body));
     const problems = corsProblems(res, allowed, { etag: false });
+    // PUT files and parts; POST creates and completes multipart uploads; DELETE aborts one.
     const methods = res.headers.get('access-control-allow-methods') ?? '';
-    if (!/\bPUT\b|\*/i.test(methods)) {
-      problems.push(`Access-Control-Allow-Methods is ${methods || 'missing'}`);
+    const missing = ['PUT', 'POST', 'DELETE'].filter(
+      (method) => !new RegExp(`\\b${method}\\b|\\*`, 'i').test(methods),
+    );
+    if (missing.length > 0) {
+      problems.push(
+        `Access-Control-Allow-Methods is ${methods || 'missing'} (needs ${missing.join(', ')})`,
+      );
     }
     const headers = res.headers.get('access-control-allow-headers') ?? '';
     if (!/content-type|\*/i.test(headers)) {
@@ -366,78 +372,122 @@ await check(`the key can't read ${bucket}`, async () => {
   return { detail: describe(res, text) };
 });
 
-await check('multipart upload: create, 2 browser parts, complete', async () => {
-  const key = `${prefix}/multipart.bin`;
-  const { UploadId } = await send(
+// Multipart uploads go like janktm-web sends them: the browser makes every request, on URLs Convex
+// presigned, so each one has to get through the public router and CORS.
+
+/** A presigned request from `origin`, failing on an error status, an <Error> body, or bad CORS. */
+async function browserRequest(
+  step,
+  command,
+  init,
+  { signHeaders = [], etag = false } = {},
+) {
+  const url = await sign(command, signHeaders);
+  const res = await fetch(url, {
+    ...init,
+    headers: { Origin: origin, ...init.headers },
+  });
+  const text = await res.text();
+  if (isTraefik404(res, text)) {
+    throw new Error(
+      `${step}: 404 from Traefik, the public router doesn't allow ${init.method} here`,
+    );
+  }
+  // CompleteMultipartUpload can fail with a 200 whose body is an <Error>.
+  if (!res.ok || text.includes('<Error>')) {
+    throw new Error(`${step}: ${describe(res, text)}`);
+  }
+  const problems = corsProblems(res, origin, { etag });
+  if (problems.length > 0) throw new Error(`${step}: ${problems.join('; ')}`);
+  return { res, text };
+}
+
+async function createMultipart(key) {
+  const { text } = await browserRequest(
     'create (POST ?uploads)',
     new CreateMultipartUploadCommand({
       Bucket: bucket,
       Key: key,
       ContentType: 'application/octet-stream',
     }),
+    { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' } },
+    { signHeaders: ['content-type'] },
   );
-  try {
-    // Every part but the last has to be at least 5 MiB.
-    const parts = [randomBytes(5 * 1024 * 1024), randomBytes(256 * 1024)];
-    const uploaded = [];
-    for (const [index, part] of parts.entries()) {
-      const PartNumber = index + 1;
-      const url = await sign(
-        new UploadPartCommand({
+  const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(text)?.[1];
+  if (!uploadId) throw new Error('create (POST ?uploads): no <UploadId>');
+  return uploadId;
+}
+
+function abortMultipart(key, uploadId) {
+  return browserRequest(
+    'abort (DELETE ?uploadId)',
+    new AbortMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+    }),
+    { method: 'DELETE' },
+  );
+}
+
+await check(
+  'multipart upload from the browser: create, 2 parts, complete',
+  async () => {
+    const key = `${prefix}/multipart.bin`;
+    const uploadId = await createMultipart(key);
+    try {
+      // Every part but the last has to be at least 5 MiB.
+      const parts = [randomBytes(5 * 1024 * 1024), randomBytes(256 * 1024)];
+      const uploaded = [];
+      for (const [index, part] of parts.entries()) {
+        const partNumber = index + 1;
+        const { res } = await browserRequest(
+          `part ${partNumber}`,
+          new UploadPartCommand({
+            Bucket: bucket,
+            Key: key,
+            UploadId: uploadId,
+            PartNumber: partNumber,
+            ContentLength: part.length,
+          }),
+          { method: 'PUT', body: part },
+          { signHeaders: ['content-length'], etag: true },
+        );
+        uploaded.push({ partNumber, etag: res.headers.get('etag') });
+      }
+      const xml = uploaded
+        .map(
+          ({ partNumber, etag }) =>
+            `<Part><PartNumber>${partNumber}</PartNumber><ETag>${etag.replace(/"/g, '&quot;')}</ETag></Part>`,
+        )
+        .join('');
+      const { text } = await browserRequest(
+        'complete (POST ?uploadId)',
+        new CompleteMultipartUploadCommand({
           Bucket: bucket,
           Key: key,
-          UploadId,
-          PartNumber,
-          ContentLength: part.length,
+          UploadId: uploadId,
         }),
-        ['content-length'],
+        {
+          method: 'POST',
+          body: `<CompleteMultipartUpload>${xml}</CompleteMultipartUpload>`,
+        },
       );
-      const res = await fetch(url, {
-        method: 'PUT',
-        headers: { Origin: origin },
-        body: part,
-      });
-      const text = await res.text();
-      if (!res.ok)
-        throw new Error(`part ${PartNumber}: ${describe(res, text)}`);
-      const problems = corsProblems(res, origin);
-      if (problems.length > 0) {
-        throw new Error(`part ${PartNumber}: ${problems.join('; ')}`);
-      }
-      uploaded.push({ PartNumber, ETag: res.headers.get('etag') });
+      created.add(key);
+      const mib = parts.reduce((sum, part) => sum + part.length, 0) / 2 ** 20;
+      return {
+        detail: `${mib.toFixed(2)} MiB, ETag ${(/<ETag>([^<]+)/.exec(text)?.[1] ?? '?').replaceAll('&quot;', '"')}`,
+      };
+    } catch (error) {
+      await abortMultipart(key, uploadId).catch(() => {});
+      throw error;
     }
-    const done = await send(
-      'complete (POST ?uploadId)',
-      new CompleteMultipartUploadCommand({
-        Bucket: bucket,
-        Key: key,
-        UploadId,
-        MultipartUpload: { Parts: uploaded },
-      }),
-    );
-    created.add(key);
-    const mib = parts.reduce((sum, part) => sum + part.length, 0) / 2 ** 20;
-    return { detail: `${mib.toFixed(2)} MiB, ETag ${done.ETag}` };
-  } catch (error) {
-    await s3
-      .send(
-        new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId }),
-      )
-      .catch(() => {});
-    throw error;
-  }
-});
+  },
+);
 
-await check('multipart abort (DELETE ?uploadId)', async () => {
+await check('multipart abort from the browser (DELETE ?uploadId)', async () => {
   const key = `${prefix}/aborted.bin`;
-  const { UploadId } = await send(
-    'create (POST ?uploads)',
-    new CreateMultipartUploadCommand({ Bucket: bucket, Key: key }),
-  );
-  await send(
-    'abort',
-    new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId }),
-  );
+  await abortMultipart(key, await createMultipart(key));
 });
 
 await check(`public router blocks writes to ${lockedBucket}`, async () => {

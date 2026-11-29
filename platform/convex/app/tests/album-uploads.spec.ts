@@ -10,15 +10,10 @@ import {
   partCountFor,
   uploadFormat,
 } from '../convex/album/uploadRules.ts';
-import {
-  completeMultipartBody,
-  presignUpload,
-  xmlValue,
-} from '../convex/album/uploadStorage.ts';
+import { presignUpload } from '../convex/album/uploadStorage.ts';
 
 const STORAGE = {
   endpoint: 'https://s3-public.example.dev',
-  apiEndpoint: 'http://garage:3900',
   region: 'garage',
   accessKeyId: 'GKexample',
   secretAccessKey: 'secret',
@@ -86,15 +81,15 @@ describe('part layout', () => {
 
 describe('presignUpload', () => {
   const now = Date.UTC(2026, 10, 28, 12);
+  const sign = (request: Parameters<typeof presignUpload>[2]) =>
+    presignUpload(STORAGE, 'abc', request, now).then((url) => new URL(url));
 
   it('signs a PUT with its Content-Type and Content-Length', async () => {
-    const url = new URL(
-      await presignUpload(STORAGE, {
-        key: 'abc',
-        headers: { 'content-type': 'image/heic', 'content-length': '123' },
-        now,
-      }),
-    );
+    const url = await sign({
+      kind: 'put',
+      contentType: 'image/heic',
+      sizeBytes: 123,
+    });
     assert.equal(url.pathname, '/janktm-album-incoming/abc');
     assert.equal(
       url.searchParams.get('X-Amz-SignedHeaders'),
@@ -105,14 +100,12 @@ describe('presignUpload', () => {
   });
 
   it("signs a part with its number and the upload's ID", async () => {
-    const url = new URL(
-      await presignUpload(STORAGE, {
-        key: 'abc',
-        headers: { 'content-length': '5' },
-        part: { uploadId: 'up/1+2', partNumber: 3 },
-        now,
-      }),
-    );
+    const url = await sign({
+      kind: 'part',
+      uploadId: 'up/1+2',
+      partNumber: 3,
+      sizeBytes: 5,
+    });
     assert.equal(url.searchParams.get('partNumber'), '3');
     assert.equal(url.searchParams.get('uploadId'), 'up/1+2');
     assert.equal(
@@ -121,39 +114,39 @@ describe('presignUpload', () => {
     );
   });
 
+  it('signs creating, completing and aborting a multipart upload', async () => {
+    const create = await sign({ kind: 'create', contentType: 'video/mp4' });
+    assert.ok(create.searchParams.has('uploads'));
+    assert.equal(
+      create.searchParams.get('X-Amz-SignedHeaders'),
+      'content-type;host',
+    );
+    for (const kind of ['complete', 'abort'] as const) {
+      const url = await sign({ kind, uploadId: 'up1' });
+      assert.equal(url.searchParams.get('uploadId'), 'up1');
+      assert.equal(url.searchParams.get('X-Amz-SignedHeaders'), 'host');
+    }
+  });
+
+  it('signs each method differently', async () => {
+    const signatures = await Promise.all(
+      [
+        sign({ kind: 'complete', uploadId: 'up1' }),
+        sign({ kind: 'abort', uploadId: 'up1' }),
+      ].map(async (url) => (await url).searchParams.get('X-Amz-Signature')),
+    );
+    assert.notEqual(signatures[0], signatures[1]);
+  });
+
   it('signs differently for a different size', async () => {
-    const sign = (length: string) =>
-      presignUpload(STORAGE, {
-        key: 'abc',
-        headers: { 'content-length': length },
-        now,
-      });
-    const [a, b] = await Promise.all([sign('1'), sign('2')]);
-    assert.notEqual(
-      new URL(a).searchParams.get('X-Amz-Signature'),
-      new URL(b).searchParams.get('X-Amz-Signature'),
-    );
-  });
-});
-
-describe('multipart XML', () => {
-  it('lists parts in order, with their quoted ETags escaped', () => {
-    assert.equal(
-      completeMultipartBody([
-        { partNumber: 2, etag: '"b"' },
-        { partNumber: 1, etag: '"a"' },
-      ]),
-      '<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;a&quot;</ETag></Part><Part><PartNumber>2</PartNumber><ETag>&quot;b&quot;</ETag></Part></CompleteMultipartUpload>',
-    );
-  });
-
-  it('reads a value', () => {
-    assert.equal(
-      xmlValue(
-        '<InitiateMultipartUploadResult><UploadId>xyz</UploadId></InitiateMultipartUploadResult>',
-        'UploadId',
+    const [a, b] = await Promise.all(
+      [1, 2].map((sizeBytes) =>
+        sign({ kind: 'part', uploadId: 'up1', partNumber: 1, sizeBytes }),
       ),
-      'xyz',
+    );
+    assert.notEqual(
+      a?.searchParams.get('X-Amz-Signature'),
+      b?.searchParams.get('X-Amz-Signature'),
     );
   });
 });

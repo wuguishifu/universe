@@ -114,7 +114,7 @@ export async function signUrl(
     datetime: string;
     expiresSeconds?: number;
     cache?: Map<string, ArrayBuffer>;
-    method?: 'GET' | 'PUT';
+    method?: 'GET' | 'PUT' | 'POST' | 'DELETE';
     headers?: Record<string, string>;
   },
 ): Promise<string> {

@@ -6,7 +6,9 @@ import { api, type Id } from '@platform/convex-contracts';
 /**
  * The browser's side of album uploads (see convex/album/uploads.ts): a queue of files, a few at a
  * time, each one `start`ed as its turn comes, sent straight to Garage on presigned URLs (big ones in
- * parts), and `complete`d. From there Convex and janktm-service take over; `statuses` follows them.
+ * parts), and `complete`d. The browser makes every request to Garage, a multipart upload's create
+ * and complete included; Convex only signs them. From there Convex and janktm-service take over,
+ * and `statuses` follows them.
  *
  * Phones drop requests when the page is hidden, so a failed request waits until the page is visible
  * again before it's retried, and failures while hidden don't count against it.
@@ -38,9 +40,9 @@ export type UploadEntry = {
 /** Files sent at once, and parts of one big file. */
 const FILE_CONCURRENCY = 3;
 const PART_CONCURRENCY = 2;
-/** Part URLs signed per `signParts`; they're re-signed once they're this old (they last an hour). */
+/** Part URLs signed per `signParts`; URLs are re-signed once they're this old (they last an hour). */
 const SIGN_BATCH = 10;
-const PART_URL_FRESH_MS = 45 * 60 * 1000;
+const URL_FRESH_MS = 45 * 60 * 1000;
 /** Tries per request while the page is visible. */
 const MAX_ATTEMPTS = 6;
 /** How often progress alone re-renders. */
@@ -169,10 +171,11 @@ export class UploadQueue {
   private async send(entry: UploadEntry, signal: AbortSignal): Promise<void> {
     const { key } = entry;
     let uploadId: Id<'albumUploads'> | undefined;
+    let s3UploadId: string | undefined;
     const onProgress = (loaded: number) =>
       this.update(key, { loaded }, { progressOnly: true });
     try {
-      const started = await this.convex.action(api.album.uploads.start, {
+      const started = await this.convex.mutation(api.album.uploads.start, {
         albumId: entry.album.id,
         fileName: entry.name,
         sizeBytes: entry.size,
@@ -193,23 +196,35 @@ export class UploadQueue {
             signal,
           ),
         );
-        await this.convex.action(api.album.uploads.complete, { uploadId });
       } else {
-        const parts = await this.sendParts(
+        const { createUrl, contentType } = started;
+        const created = await withRetries(signal, () =>
+          createMultipart(createUrl, contentType, signal),
+        );
+        s3UploadId = created;
+        const multipart = { uploadId, s3UploadId: created };
+        const { parts, completeUrl } = await this.sendParts(
           entry,
           {
-            uploadId,
+            ...multipart,
             partSize: started.partSize,
             partCount: started.partCount,
           },
           onProgress,
           signal,
         );
-        await this.convex.action(api.album.uploads.complete, {
-          uploadId,
-          parts,
-        });
+        const url =
+          Date.now() - completeUrl.signedAt < URL_FRESH_MS
+            ? completeUrl.url
+            : (
+                await this.convex.mutation(api.album.uploads.signParts, {
+                  ...multipart,
+                  partNumbers: [],
+                })
+              ).completeUrl;
+        await withRetries(signal, () => completeMultipart(url, parts, signal));
       }
+      await this.convex.mutation(api.album.uploads.complete, { uploadId });
       this.update(key, { phase: 'uploaded', loaded: entry.size });
     } catch (error) {
       const canceled = signal.aborted;
@@ -222,9 +237,12 @@ export class UploadQueue {
         );
       }
       if (uploadId) {
-        // So a retry starts over, and the multipart upload's parts go.
+        // So a retry starts over, and a multipart upload's parts go.
         this.convex
-          .action(api.album.uploads.abort, { uploadId })
+          .mutation(api.album.uploads.abort, { uploadId, s3UploadId })
+          .then(async ({ abortUrl }) => {
+            if (abortUrl) await fetch(abortUrl, { method: 'DELETE' });
+          })
           .catch(ignore);
       }
     }
@@ -234,17 +252,28 @@ export class UploadQueue {
     entry: UploadEntry,
     {
       uploadId,
+      s3UploadId,
       partSize,
       partCount,
-    }: { uploadId: Id<'albumUploads'>; partSize: number; partCount: number },
+    }: {
+      uploadId: Id<'albumUploads'>;
+      s3UploadId: string;
+      partSize: number;
+      partCount: number;
+    },
     onProgress: (loaded: number) => void,
     outerSignal: AbortSignal,
-  ): Promise<{ partNumber: number; etag: string }[]> {
+  ): Promise<{
+    parts: { partNumber: number; etag: string }[];
+    /** The latest completion URL `signParts` gave. */
+    completeUrl: { url: string; signedAt: number };
+  }> {
     // Stops the other parts when one fails for good.
     const controller = new AbortController();
     const signal = AbortSignal.any([outerSignal, controller.signal]);
 
     const urls = new Map<number, { url: string; signedAt: number }>();
+    let completeUrl = { url: '', signedAt: 0 };
     const signing = new Map<number, Promise<void>>();
     const sign = (partNumber: number): Promise<void> => {
       const batch = Math.floor((partNumber - 1) / SIGN_BATCH);
@@ -256,11 +285,17 @@ export class UploadQueue {
         (_, i) => first + i,
       );
       const promise = this.convex
-        .mutation(api.album.uploads.signParts, { uploadId, partNumbers })
+        .mutation(api.album.uploads.signParts, {
+          uploadId,
+          s3UploadId,
+          partNumbers,
+        })
         .then((signed) => {
           const signedAt = Date.now();
-          for (const { partNumber: n, url } of signed)
+          for (const { partNumber: n, url } of signed.parts) {
             urls.set(n, { url, signedAt });
+          }
+          completeUrl = { url: signed.completeUrl, signedAt };
         })
         .finally(() => signing.delete(batch));
       signing.set(batch, promise);
@@ -268,7 +303,7 @@ export class UploadQueue {
     };
     const urlFor = async (partNumber: number): Promise<string> => {
       const cached = urls.get(partNumber);
-      if (cached && Date.now() - cached.signedAt < PART_URL_FRESH_MS) {
+      if (cached && Date.now() - cached.signedAt < URL_FRESH_MS) {
         return cached.url;
       }
       await sign(partNumber);
@@ -329,7 +364,10 @@ export class UploadQueue {
       controller.abort();
       throw error;
     }
-    return [...etags].map(([partNumber, etag]) => ({ partNumber, etag }));
+    return {
+      parts: [...etags].map(([partNumber, etag]) => ({ partNumber, etag })),
+      completeUrl,
+    };
   }
 }
 
@@ -337,14 +375,105 @@ export class UploadQueue {
 
 class HttpError extends Error {
   readonly status: number;
+  /** S3's error code, when the response had one. */
+  readonly code: string | undefined;
 
-  constructor(status: number) {
-    super(`HTTP ${status}`);
+  constructor(status: number, code?: string) {
+    super(`HTTP ${status}${code ? ` ${code}` : ''}`);
     this.status = status;
+    this.code = code;
   }
 }
 
 class NetworkError extends Error {}
+
+/** A fetch whose failures are HttpError or NetworkError (or the abort), like `put`'s. */
+async function request(
+  url: string,
+  init: RequestInit,
+  signal: AbortSignal,
+): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal });
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    throw new NetworkError(
+      error instanceof Error ? error.message : 'Lost connection',
+    );
+  }
+  const body = await res.text();
+  // CompleteMultipartUpload can fail with a 200 whose body is an <Error>: S3 says to retry it.
+  if (!res.ok || body.includes('<Error>')) {
+    throw new HttpError(res.ok ? 500 : res.status, xmlValue(body, 'Code'));
+  }
+  return body;
+}
+
+/** Starts a multipart upload on its presigned URL; returns S3's upload ID. */
+async function createMultipart(
+  url: string,
+  contentType: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const body = await request(
+    url,
+    { method: 'POST', headers: { 'Content-Type': contentType } },
+    signal,
+  );
+  const uploadId = xmlValue(body, 'UploadId');
+  if (!uploadId) throw new Error('Storage gave no upload ID');
+  return uploadId;
+}
+
+async function completeMultipart(
+  url: string,
+  parts: { partNumber: number; etag: string }[],
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    await request(
+      url,
+      { method: 'POST', body: completeMultipartBody(parts) },
+      signal,
+    );
+  } catch (error) {
+    // An earlier try completed it, and its response got lost. If it's really gone, janktm-service
+    // won't find the file and fails it.
+    if (error instanceof HttpError && error.code === 'NoSuchUpload') return;
+    throw error;
+  }
+}
+
+export function completeMultipartBody(
+  parts: { partNumber: number; etag: string }[],
+): string {
+  const xml = [...parts]
+    .sort((a, b) => a.partNumber - b.partNumber)
+    .map(
+      ({ partNumber, etag }) =>
+        `<Part><PartNumber>${partNumber}</PartNumber><ETag>${escapeXml(etag)}</ETag></Part>`,
+    )
+    .join('');
+  return `<CompleteMultipartUpload>${xml}</CompleteMultipartUpload>`;
+}
+
+function xmlValue(xml: string, tag: string): string | undefined {
+  return new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1];
+}
+
+const XML_ENTITIES: Record<string, string> = {
+  '<': '&lt;',
+  '>': '&gt;',
+  '&': '&amp;',
+  "'": '&apos;',
+  '"': '&quot;',
+};
+
+/** ETags come quoted; the AWS SDK sends them as `&quot;…&quot;` too. */
+function escapeXml(value: string): string {
+  return value.replace(/[<>&'"]/g, (c) => XML_ENTITIES[c] ?? c);
+}
 
 /** A PUT with upload progress, which fetch doesn't give. Resolves with the response's ETag. */
 function put(
@@ -468,9 +597,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   empty_file: 'The file is empty',
   too_large: 'Too big (16 GB at most)',
   too_many_uploads: 'Too many uploads at once; retry in a bit',
-  storage_unavailable: "Couldn't reach storage",
-  storage_error: "Storage didn't take it",
-  missing_parts: "Some of it didn't make it",
+  not_started: "Storage didn't start it",
+  bad_upload: "Storage didn't start it",
   not_found: 'The album is gone',
   unauthenticated: 'Signed out',
   forbidden: "You can't upload here",
