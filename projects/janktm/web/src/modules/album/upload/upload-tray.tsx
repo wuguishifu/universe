@@ -138,6 +138,20 @@ export function UploadTray() {
     });
   }, [entries, statuses, settled]);
 
+  // A new batch replaces what's done from earlier ones (failures stay, and so does anything still
+  // going), so its summary only counts what's left.
+  const finishedEarlier = useMemo(() => {
+    const latest = Math.max(0, ...rows.map((row) => row.entry.batch));
+    return rows.flatMap((row) =>
+      row.entry.batch < latest && FINISHED.has(row.status)
+        ? [row.entry.key]
+        : [],
+    );
+  }, [rows]);
+  useEffect(() => {
+    if (finishedEarlier.length > 0) queue.remove(finishedEarlier);
+  }, [queue, finishedEarlier]);
+
   if (rows.length === 0) return null;
 
   const count = (status: RowStatus) =>
@@ -263,6 +277,13 @@ function ProgressBar({ value, pulsing }: { value: number; pulsing: boolean }) {
     </div>
   );
 }
+
+/** Rows a new batch clears out. */
+const FINISHED: ReadonlySet<RowStatus> = new Set([
+  'added',
+  'duplicate',
+  'canceled',
+]);
 
 const STATUS_LABELS: Record<RowStatus, string> = {
   waiting: 'Waiting',

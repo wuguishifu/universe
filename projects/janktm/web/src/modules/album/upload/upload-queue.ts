@@ -31,6 +31,8 @@ export type UploadPhase =
 
 export type UploadEntry = {
   key: string;
+  /** Which `add` it came from: each is a batch, numbered in order. */
+  batch: number;
   album: { id: string; title: string };
   file: File;
   name: string;
@@ -80,6 +82,7 @@ export class UploadQueue {
   private readonly listeners = new Set<() => void>();
   private readonly running = new Map<string, AbortController>();
   private emitTimer: ReturnType<typeof setTimeout> | undefined;
+  private batches = 0;
 
   constructor(private readonly convex: ConvexReactClient) {}
 
@@ -91,10 +94,12 @@ export class UploadQueue {
   readonly getSnapshot = (): readonly UploadEntry[] => this.entries;
 
   add(album: { id: string; title: string }, files: File[]): void {
+    const batch = ++this.batches;
     const added = files.map((file): UploadEntry => {
       const uploadable = isUploadable(file.name) && file.size > 0;
       return {
         key: crypto.randomUUID(),
+        batch,
         album,
         file,
         name: file.name,
