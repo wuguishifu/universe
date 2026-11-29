@@ -1,0 +1,9 @@
+{
+  "$schema": "../../environment/environment-config.schema.json",
+  "hasConvex": true,
+  "secretsPaths": [
+    "projects/janktm/service",
+    "platform/backups/worker",
+    "platform/convex/app"
+  ]
+}
