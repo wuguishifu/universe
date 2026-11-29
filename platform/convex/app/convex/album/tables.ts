@@ -36,6 +36,12 @@ export const albumTables = {
     /** The first and last ready items' `takenAt`. */
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
+    /**
+     * When the album happened (ms since the epoch), set by hand. Albums are sorted by it, or by
+     * `_creationTime` while it's unset. Existing albums got their `startAt` (see
+     * `albums:backfillCreatedAt`).
+     */
+    createdAt: v.optional(v.number()),
   }).index('by_slug', ['slug']),
 
   /** A photo or video (a Live Photo is one photo item with `motion`). */

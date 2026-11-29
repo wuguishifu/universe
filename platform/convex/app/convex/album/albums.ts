@@ -19,8 +19,8 @@ import { slugify, uniqueSlug } from './slugs';
  */
 
 /**
- * Every album: empty ones first (newest made first), so a new album is there to upload into, then
- * the rest by date, newest first.
+ * Every album, newest first by `createdAt`, or by when it was made while that's unset (so a new
+ * album is at the top, there to upload into).
  */
 export const list = albumQuery({
   args: { signingWindow: v.number() },
@@ -28,8 +28,7 @@ export const list = albumQuery({
     const sign = signerFor(signingWindow);
     const albums = (await ctx.db.query('albumAlbums').collect()).sort(
       (a, b) =>
-        Number(a.startAt !== undefined) - Number(b.startAt !== undefined) ||
-        (b.startAt ?? b._creationTime) - (a.startAt ?? a._creationTime) ||
+        (b.createdAt ?? b._creationTime) - (a.createdAt ?? a._creationTime) ||
         a.title.localeCompare(b.title),
     );
     return await Promise.all(
@@ -58,13 +57,13 @@ const MAX_TITLE_LENGTH = 200;
 
 /**
  * Makes an empty album to upload into, from janktm-web. Its slug comes from the title, made
- * unique, and doesn't change with it.
+ * unique, and doesn't change with it. `createdAt` is optional (see `setCreatedAt`).
  *
- * @throws ConvexError `empty_title`, `title_too_long`.
+ * @throws ConvexError `empty_title`, `title_too_long`, `invalid_date`.
  */
 export const create = albumMutation({
-  args: { title: v.string() },
-  handler: async (ctx, { title }) => await insertAlbum(ctx, title),
+  args: { title: v.string(), createdAt: v.optional(v.number()) },
+  handler: async (ctx, args) => await insertAlbum(ctx, args),
 });
 
 /**
@@ -73,19 +72,67 @@ export const create = albumMutation({
  *   nx convex convex-app -- run album/albums:adminCreate '{"title": "2022-06-12 Graduation"}'
  */
 export const adminCreate = internalMutation({
-  args: { title: v.string() },
-  handler: async (ctx, { title }) => await insertAlbum(ctx, title),
+  args: { title: v.string(), createdAt: v.optional(v.number()) },
+  handler: async (ctx, args) => await insertAlbum(ctx, args),
+});
+
+/**
+ * Sets when the album happened, which it's sorted by, or clears it (with null) so it's sorted by
+ * when it was made.
+ *
+ * @throws ConvexError `not_found`, `invalid_date`.
+ */
+export const setCreatedAt = albumMutation({
+  args: {
+    albumId: v.id('albumAlbums'),
+    createdAt: v.union(v.number(), v.null()),
+  },
+  handler: async (ctx, { albumId, createdAt }) => {
+    const album = await ctx.db.get('albumAlbums', albumId);
+    if (!album) throw new ConvexError({ code: 'not_found' as const });
+    if (createdAt !== null) assertValidDate(createdAt);
+    await ctx.db.patch('albumAlbums', albumId, {
+      createdAt: createdAt ?? undefined,
+    });
+  },
+});
+
+/**
+ * Gives albums without a `createdAt` their `startAt`, for albums from before `createdAt` existed.
+ * Empty albums are left alone (`empty` counts them). Safe to run again:
+ *
+ *   nx convex convex-app -- run album/albums:backfillCreatedAt
+ */
+export const backfillCreatedAt = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let updated = 0;
+    let empty = 0;
+    for (const album of await ctx.db.query('albumAlbums').collect()) {
+      if (album.createdAt !== undefined) continue;
+      if (album.startAt === undefined) {
+        empty++;
+        continue;
+      }
+      await ctx.db.patch('albumAlbums', album._id, {
+        createdAt: album.startAt,
+      });
+      updated++;
+    }
+    return { updated, empty };
+  },
 });
 
 async function insertAlbum(
   ctx: MutationCtx,
-  rawTitle: string,
+  args: { title: string; createdAt?: number },
 ): Promise<{ albumId: Id<'albumAlbums'>; slug: string }> {
-  const title = rawTitle.trim();
+  const title = args.title.trim();
   if (!title) throw new ConvexError({ code: 'empty_title' as const });
   if (title.length > MAX_TITLE_LENGTH) {
     throw new ConvexError({ code: 'title_too_long' as const });
   }
+  if (args.createdAt !== undefined) assertValidDate(args.createdAt);
   const slug = await uniqueSlug(slugify(title), async (candidate) => {
     const taken = await ctx.db
       .query('albumAlbums')
@@ -98,8 +145,20 @@ async function insertAlbum(
     title,
     itemCount: 0,
     readyCount: 0,
+    createdAt: args.createdAt,
   });
   return { albumId, slug };
+}
+
+/** A whole number of ms, in years photos could be from (1900 to 2200). */
+function assertValidDate(at: number): void {
+  if (
+    !Number.isInteger(at) ||
+    at < Date.UTC(1900, 0, 1) ||
+    at > Date.UTC(2200, 0, 1)
+  ) {
+    throw new ConvexError({ code: 'invalid_date' as const });
+  }
 }
 
 /** The album's chosen cover while it's ready, else its first ready item. */
