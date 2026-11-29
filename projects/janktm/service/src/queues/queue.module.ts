@@ -28,7 +28,6 @@ const registerQueue = (queueKey: JanktmQueueKey) =>
         prefix: JANKTM_QUEUE_PREFIX,
       }),
     }),
-    registerQueue('scan'),
     registerQueue('reprocess'),
     registerQueue('complete'),
     registerQueue('promote'),

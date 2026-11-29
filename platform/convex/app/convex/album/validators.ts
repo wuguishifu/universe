@@ -44,7 +44,7 @@ export const s3Object = v.object({
 });
 export type S3Object = Infer<typeof s3Object>;
 
-/** What the scan read from the original's metadata. Everything's optional: files lie. */
+/** What janktm-service read from the original's metadata. Everything's optional: files lie. */
 export const mediaInfo = v.object({
   /** As stored, before `orientation` or `rotationDeg`. */
   width: v.optional(v.number()),
@@ -70,7 +70,7 @@ export const takenAtSource = v.union(
   /** A video's mvhd creation time (UTC). */
   v.literal('mvhd'),
   v.literal('filename'),
-  /** The date the album's folder name starts with. */
+  /** The date the album's title starts with (named for the folders albums were imported from). */
   v.literal('folder'),
   /** The object's S3 LastModified, which is really when it was uploaded. */
   v.literal('lastModified'),
@@ -103,7 +103,7 @@ export type Derivatives = Infer<typeof derivatives>;
 
 /**
  * The item's latest processing job. A job's results only apply while its `token` is the item's:
- * queueing a new job (a changed file, a reprocess) makes the old one's results stale.
+ * queueing a new job (a reprocess) makes the old one's results stale.
  */
 export const itemJob = v.object({
   /** Also the job's idempotency key in BullMQ, so it's a UUID (no ':'). */
@@ -114,34 +114,6 @@ export const itemJob = v.object({
   error: v.optional(v.string()),
 });
 export type ItemJob = Infer<typeof itemJob>;
-
-/**
- * - `import`: the import scan found it in the originals bucket. The scan keeps it in step with its
- *   object, and may prune it when the object is gone.
- * - `upload`: added through the app. The scan never touches it.
- */
-export const itemSource = v.union(v.literal('import'), v.literal('upload'));
-export type ItemSource = Infer<typeof itemSource>;
-
-/** One listed item as the scan sends it. Items are matched to what's listed by `original.key`. */
-export const scannedItem = v.object({
-  /** The file name at the end of the key, which a new item starts with. */
-  fileName: v.string(),
-  kind: itemKind,
-  original: s3Object,
-  /** A Live Photo's video. */
-  motion: v.optional(s3Object),
-});
-export type ScannedItem = Infer<typeof scannedItem>;
-
-/** A new or changed item, with the metadata the scan read for it. */
-export const scannedItemWithMetadata = v.object({
-  ...scannedItem.fields,
-  media: mediaInfo,
-  takenAt: v.number(),
-  takenAtSource,
-});
-export type ScannedItemWithMetadata = Infer<typeof scannedItemWithMetadata>;
 
 /**
  * An upload from the app, from its first URL to the item it becomes:

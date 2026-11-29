@@ -159,21 +159,26 @@ function AlbumCard({
         {displayTitle(album.title)}
       </h3>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        {[dates, formatCount(album.itemCount, 'item')]
-          .filter(Boolean)
-          .join(' · ')}
+        {album.itemCount === 0
+          ? 'Nothing here yet'
+          : [dates, formatCount(album.itemCount, 'item')]
+              .filter(Boolean)
+              .join(' · ')}
       </p>
     </Link>
   );
 }
 
-/** Albums arrive newest first, so years do too. Undated albums go last. */
+/**
+ * Albums arrive empty ones first, then newest first, so groups do too: empty albums (with no
+ * date yet) under "New", then years.
+ */
 function byYear(albums: Album[]): [string, Album[]][] {
   const groups = new Map<string, Album[]>();
   for (const album of albums) {
     const year =
       album.startAt === null
-        ? 'Undated'
+        ? 'New'
         : String(new Date(album.startAt).getFullYear());
     groups.set(year, [...(groups.get(year) ?? []), album]);
   }

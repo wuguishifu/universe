@@ -1,7 +1,7 @@
 // Only type imports (which Node strips), so the spec can run this file on Node's type stripping.
 import type { FfmpegRequest } from '@platform/ffmpeg-contracts';
 
-import type { MediaFormat } from './album-objects';
+import type { MediaFormat } from './media-format';
 
 // MARK: presets
 

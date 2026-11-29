@@ -5,7 +5,6 @@ import {
   derivatives,
   itemJob,
   itemKind,
-  itemSource,
   itemStatus,
   mediaInfo,
   s3Location,
@@ -15,21 +14,20 @@ import {
 } from './validators';
 
 /**
- * The janktm photo album. These tables are the source of truth: an album is a row here, and an
- * item is a row pointing at its original in S3, wherever that object's key happens to be. The
- * import scan (janktm-service) adds the originals bucket's folders to it, but it doesn't own
- * them: albums and items stay put however the bucket changes, unless a scan is told to prune.
+ * The janktm photo album. These tables are the source of truth: an album is a row here (made with
+ * `albums:create`), and an item is a row pointing at its original in S3, wherever that object's key
+ * happens to be. Items are added by uploading from the app (see ./uploads.ts).
  */
 export const albumTables = {
   albumAlbums: defineTable({
     /** For URLs, e.g. "2022-06-12-graduation". Set once, so links survive title edits. */
     slug: v.string(),
-    /** Edit it freely. An imported album starts as its folder's name. */
-    title: v.string(),
     /**
-     * The originals bucket folder the import scan adds new files from to this album, e.g.
-     * "2022-06-12 GRADUATION!". Only albums the scan made have one.
+     * Edit it freely. A date it starts with ("2022-06-12 Graduation") is a capture time of last
+     * resort for its uploads.
      */
+    title: v.string(),
+    /** The retired import scan's folder. TODO: drop with `migrations:dropScanFields`. */
     prefix: v.optional(v.string()),
     /** Unset means the first ready item. */
     coverItemId: v.optional(v.id('albumItems')),
@@ -38,20 +36,19 @@ export const albumTables = {
     /** The first and last ready items' `takenAt`. */
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
-  })
-    .index('by_slug', ['slug'])
-    .index('by_prefix', ['prefix']),
+  }).index('by_slug', ['slug']),
 
   /** A photo or video (a Live Photo is one photo item with `motion`). */
   albumItems: defineTable({
     albumId: v.id('albumAlbums'),
     /** For display and downloads, e.g. "IMG_5974.HEIC". */
     fileName: v.string(),
-    /** How it got here. */
-    source: itemSource,
+    /** The retired import scan's. TODO: drop with `migrations:dropScanFields`. */
+    source: v.optional(v.union(v.literal('import'), v.literal('upload'))),
     kind: itemKind,
     /** Any key in any bucket: nothing reads meaning into it. */
     original: s3Object,
+    /** A Live Photo's video. Only imported Live Photos have one: an upload is always one file. */
     motion: v.optional(s3Object),
     media: mediaInfo,
     /** When it was taken (ms since the epoch); see `takenAtSource` for how sure that is. */
@@ -71,8 +68,7 @@ export const albumTables = {
   })
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
     /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
-    .index('by_album', ['albumId'])
-    .index('by_original', ['original.bucket', 'original.key']),
+    .index('by_album', ['albumId']),
 
   /**
    * A file someone is adding to an album from the app (see ./uploads.ts). It goes into the incoming
