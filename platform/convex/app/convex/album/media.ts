@@ -55,6 +55,9 @@ export async function publicAlbum(
     itemCount: album.readyCount,
     startAt: album.startAt ?? null,
     endAt: album.endAt ?? null,
+    createdAt: album.createdAt ?? null,
+    /** When the album was made, which it's sorted by while `createdAt` is unset. */
+    addedAt: album._creationTime,
     cover: await signDerivative(sign, cover?.derivatives.thumb),
   };
 }

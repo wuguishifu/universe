@@ -16,8 +16,9 @@ import {
 
 /**
  * The janktm photo album. These tables are the source of truth: an album is a row here (made with
- * `albums:create`), and an item is a row pointing at its original in S3, wherever that object's key
- * happens to be. Items are added by uploading from the app (see ./uploads.ts).
+ * `albums:create` from the app, or `albums:adminCreate` from the CLI), and an item is a row
+ * pointing at its original in S3, wherever that object's key happens to be. Items are added by
+ * uploading from the app (see ./uploads.ts).
  */
 export const albumTables = {
   albumAlbums: defineTable({
@@ -35,6 +36,12 @@ export const albumTables = {
     /** The first and last ready items' `takenAt`. */
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
+    /**
+     * When the album happened (ms since the epoch), set by hand. Albums are sorted by it, or by
+     * `_creationTime` while it's unset. Existing albums got their `startAt` (see
+     * `albums:backfillCreatedAt`).
+     */
+    createdAt: v.optional(v.number()),
   }).index('by_slug', ['slug']),
 
   /** A photo or video (a Live Photo is one photo item with `motion`). */

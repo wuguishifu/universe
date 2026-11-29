@@ -13,6 +13,33 @@ export function formatDateRange(
   return day.formatRange(startAt, endAt ?? startAt);
 }
 
+/** "Jun 12, 2022". */
+export function formatDay(at: number): string {
+  return day.format(at);
+}
+
+/** A date input's value ("2022-06-12") for the day `at` is in, in local time. */
+export function toDateInput(at: number): string {
+  const date = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * `toDateInput`'s other way: noon that day in local time (so it's still that day a few time zones
+ * away), or null for an empty, partly typed, or impossible ("2026-02-31") value.
+ */
+export function fromDateInput(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  // The regex has matched, so the defaults never apply.
+  const [year = 0, month = 1, date = 1] = match.slice(1).map(Number);
+  const at = new Date(year, month - 1, date, 12);
+  // Date rolls an impossible day over into the next month, so it's only real if it round-trips.
+  if (at.getMonth() !== month - 1 || at.getDate() !== date) return null;
+  return at.getTime();
+}
+
 export function formatTakenAt(takenAt: number): string {
   return dayAndTime.format(takenAt);
 }

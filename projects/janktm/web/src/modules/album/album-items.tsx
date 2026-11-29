@@ -16,6 +16,7 @@ import { api, type Id } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';
 
+import { AlbumDateButton } from './album-date';
 import { duplicatesHref } from './album-duplicates';
 import {
   displayTitle,
@@ -83,10 +84,12 @@ export function AlbumItems({ slug }: { slug: string }) {
           <h1 className="font-display text-3xl font-semibold text-balance sm:text-4xl">
             {displayTitle(album.title)}
           </h1>
-          <UploadButton
-            album={{ id: album.id, title: displayTitle(album.title) }}
-            className="mt-0.5 sm:mt-1.5"
-          />
+          <div className="mt-0.5 flex shrink-0 gap-2 sm:mt-1.5">
+            <AlbumDateButton album={album} />
+            <UploadButton
+              album={{ id: album.id, title: displayTitle(album.title) }}
+            />
+          </div>
         </div>
         {album.itemCount > 0 && (
           <p className="mt-1 text-muted-foreground">
