@@ -7,6 +7,7 @@ import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
 import { CommonModule } from '../modules/common/common.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
+import { TasksModule } from '../modules/tasks/tasks.module';
 import { UploadsModule } from '../modules/uploads/uploads.module';
 import { QueueModule } from '../queues/queue.module';
 
@@ -27,6 +28,7 @@ import { AppController } from './app.controller';
     CommonModule,
     ProcessingModule,
     UploadsModule,
+    TasksModule,
   ],
   controllers: [AppController],
 })
