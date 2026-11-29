@@ -32,6 +32,11 @@ export const environmentSchema = baseEnvironmentSchema
     albumOriginalsBucket: z.string().min(1).default('janktm-album'),
     /** What's generated from them, under `<itemId>/`. */
     albumDerivedBucket: z.string().min(1).default('janktm-album-derived'),
+    /**
+     * Where backups-worker copies uploaded originals (in AWS, Deep Archive), at the same keys. Must
+     * be in backups-worker's BACKUP_BUCKETS.
+     */
+    albumBackupBucket: z.string().min(1).default('janktm-album-backups'),
 
     /** For capture times without an offset (most EXIF), e.g. "America/Los_Angeles". */
     albumDefaultTimeZone: z

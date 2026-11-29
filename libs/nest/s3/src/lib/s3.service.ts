@@ -52,8 +52,11 @@ export class S3Service {
       forcePathStyle: s3.forcePathStyle,
       // Garage gives a multipart object's checksum (one over its parts' checksums) as if it were
       // the whole object's, so the SDK's default check fails every download of one ("Checksum
-      // mismatch ... x-amz-checksum-crc32"). Only check when the operation requires it.
-      responseChecksumValidation: 'WHEN_REQUIRED' as const,
+      // mismatch ... x-amz-checksum-crc32"). Only check when the operation requires it, unless
+      // this store is one (AWS) whose checksums can be trusted.
+      responseChecksumValidation: s3.strictChecksums
+        ? ('WHEN_SUPPORTED' as const)
+        : ('WHEN_REQUIRED' as const),
     };
     this.client = config ? new S3Client(config) : null;
     this.uploadPresignClient = config
@@ -65,9 +68,51 @@ export class S3Service {
     return this.client !== null;
   }
 
-  private get s3Client() {
+  /** The SDK client itself, for what this service doesn't wrap. */
+  public get s3Client(): S3Client {
     if (!this.client) throw new Error('S3 is not configured');
     return this.client;
+  }
+
+  /**
+   * An object's body as a stream, with its headers. Read it to the end or destroy it, or its
+   * connection stays open.
+   *
+   * @throws S3ObjectNotFoundError if there's no such object.
+   */
+  public async getObjectStream({
+    bucket,
+    key,
+  }: {
+    bucket: string;
+    key: string;
+  }): Promise<{
+    body: Readable;
+    sizeBytes: number;
+    etag: string;
+    contentType?: string;
+    contentDisposition?: string;
+  }> {
+    try {
+      const object = await this.s3Client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (!(object.Body instanceof Readable)) {
+        throw new Error('Unexpected S3 body type');
+      }
+      return {
+        body: object.Body,
+        sizeBytes: object.ContentLength ?? 0,
+        etag: object.ETag ?? '',
+        contentType: object.ContentType,
+        contentDisposition: object.ContentDisposition,
+      };
+    } catch (error) {
+      if (error instanceof NoSuchKey) {
+        throw new S3ObjectNotFoundError(`s3://${bucket}/${key} does not exist`);
+      }
+      throw error;
+    }
   }
 
   public async downloadToFile(bucket: string, key: string, path: string) {

@@ -8,6 +8,7 @@ import { api } from '@platform/convex-contracts';
 
 import { EnvironmentService } from '../../config/environment';
 import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
+import { BackupService } from '../backups/backup.service';
 import { ConvexService } from '../common/convex.service';
 import { mediaFormat } from '../media/media-format';
 import { ProcessingService } from '../processing/processing.service';
@@ -17,7 +18,7 @@ import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
 
 /**
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, has Convex
- * add it to its album, and queues its processing.
+ * add it to its album, and queues its processing and its backup.
  * Every step can be redone, so a retry starts over; the incoming object goes last.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'promote', { concurrency: 4 })
@@ -29,6 +30,7 @@ export class PromoteUploadProcessor extends WorkerHost {
     private readonly convex: ConvexService,
     private readonly metadata: MetadataService,
     private readonly processing: ProcessingService,
+    private readonly backups: BackupService,
     private readonly environmentService: EnvironmentService,
   ) {
     super();
@@ -113,14 +115,19 @@ export class PromoteUploadProcessor extends WorkerHost {
       this.logger.warn(`Upload ${upload.uploadId} metadata: ${warning}`);
     }
 
-    const { toQueue } = await this.convex.mutation(api.album.uploads.addItem, {
-      uploadId: upload.uploadId,
-      original: stored,
-      media,
-      takenAt,
-      takenAtSource,
-    });
+    const { toQueue, toBackup } = await this.convex.mutation(
+      api.album.uploads.addItem,
+      {
+        uploadId: upload.uploadId,
+        original: stored,
+        media,
+        takenAt,
+        takenAtSource,
+      },
+    );
     await this.processing.enqueue(toQueue);
+    // If this throws, the job is retried and Convex hands the backup out again.
+    await this.backups.enqueue(toBackup);
     await this.deleteIncoming(upload.incoming);
   }
 

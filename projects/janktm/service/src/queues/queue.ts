@@ -34,6 +34,11 @@ export const reprocessSelectorSchema = z.union([
     }),
 ]);
 
+export const retryBackupsSelectorSchema = z.union([
+  z.object({ itemIds: z.array(z.string().min(1)).min(1).max(500) }),
+  z.object({ failed: z.literal(true) }),
+]);
+
 /** An upload that's all up, as Convex's `album.uploads.toPromote` has it. */
 export const uploadToPromoteSchema = z.object({
   uploadId: z.string(),
@@ -82,6 +87,22 @@ export const JANKTM_QUEUE_CONFIG = {
     jobName: 'promote-upload',
     jobSchema: uploadToPromoteSchema,
   },
+  /**
+   * The parent of an item's backup job (on backups-worker): saves where the copy went, or that it
+   * failed, to Convex.
+   */
+  recordBackup: {
+    queueName: 'album-record-backup',
+    jobName: 'record-backup',
+    jobSchema: z.object({ itemId: z.string() }),
+  },
+  /** Queues the selected items' backups again: failed ones, or any by ID. */
+  retryBackups: {
+    queueName: 'album-retry-backups',
+    jobName: 'retry-backups',
+    jobSchema: z.object({ selector: retryBackupsSelectorSchema }),
+    resultsSchema: z.object({ queued: z.number() }),
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type JanktmQueueConfig = typeof JANKTM_QUEUE_CONFIG;
@@ -107,5 +128,11 @@ export const JANKTM_JOB_OPTIONS: Record<JanktmQueueKey, JobsOptions> = {
     ...DEFAULT_QUEUE_CONFIG,
     attempts: 5,
     backoff: { type: 'exponential', delay: 30_000 },
+  },
+  recordBackup: DEFAULT_QUEUE_CONFIG,
+  retryBackups: {
+    ...DEFAULT_QUEUE_CONFIG,
+    removeOnComplete: { age: 7 * 24 * 60 * 60, count: 100 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 100 },
   },
 };

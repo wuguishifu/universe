@@ -132,3 +132,31 @@ export const uploadStatus = v.union(
   v.literal('aborted'),
 );
 export type UploadStatus = Infer<typeof uploadStatus>;
+
+/**
+ * The item's original's copy in the backup store (AWS), made by backups-worker after the upload
+ * became an item. Unset for items imported before uploads (backed up by other means) and for one
+ * whose backup is still queued.
+ * - `done`: the copy is there, checked end to end by its CRC64NVME.
+ * - `failed`: every attempt failed (see `error`); it's retried with `POST /api/backups/retry`.
+ */
+export const itemBackup = v.union(
+  v.object({
+    status: v.literal('done'),
+    bucket: v.string(),
+    key: v.string(),
+    /** Null in a bucket without versioning. */
+    versionId: v.union(v.string(), v.null()),
+    /** The whole object's CRC64NVME, base64, as S3 has it. */
+    checksumCrc64nvme: v.string(),
+    sizeBytes: v.number(),
+    storageClass: v.string(),
+    backedUpAt: v.number(),
+  }),
+  v.object({
+    status: v.literal('failed'),
+    error: v.string(),
+    failedAt: v.number(),
+  }),
+);
+export type ItemBackup = Infer<typeof itemBackup>;

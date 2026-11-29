@@ -31,6 +31,8 @@ const registerQueue = (queueKey: JanktmQueueKey) =>
     registerQueue('reprocess'),
     registerQueue('complete'),
     registerQueue('promote'),
+    registerQueue('recordBackup'),
+    registerQueue('retryBackups'),
   ],
 })
 export class QueueModule {}

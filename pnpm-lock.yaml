@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@aws-sdk/checksums':
+        specifier: ^3.1001.1
+        version: 3.1001.1
       '@aws-sdk/client-s3':
         specifier: ^3.1108.0
         version: 3.1146.0
@@ -635,6 +638,21 @@ importers:
 
   libs/nest/core: {}
 
+  libs/nest/dead-letter:
+    dependencies:
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../universe-db
+      '@platform/notifications-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/notifications/client-nest
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../../platform/postgres/db
+      drizzle-orm:
+        specifier: '*'
+        version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+
   libs/nest/redis-cache:
     dependencies:
       '@libs/redis-cache':
@@ -705,6 +723,51 @@ importers:
       '@platform/analytics-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../postgres/db
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+
+  platform/backups/client-nest:
+    dependencies:
+      '@libs/queue':
+        specifier: workspace:*
+        version: link:../../../libs/queue
+      '@platform/backups-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  platform/backups/contracts:
+    dependencies:
+      '@libs/queue':
+        specifier: workspace:*
+        version: link:../../../libs/queue
+
+  platform/backups/worker:
+    dependencies:
+      '@libs/nest-core':
+        specifier: workspace:*
+        version: link:../../../libs/nest/core
+      '@libs/nest-dead-letter':
+        specifier: workspace:*
+        version: link:../../../libs/nest/dead-letter
+      '@libs/nest-s3':
+        specifier: workspace:*
+        version: link:../../../libs/nest/s3
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../../../libs/nest/universe-db
+      '@libs/queue':
+        specifier: workspace:*
+        version: link:../../../libs/queue
+      '@platform/backups-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@platform/notifications-client-nest':
+        specifier: workspace:*
+        version: link:../../notifications/client-nest
       '@platform/postgres-db':
         specifier: workspace:*
         version: link:../../postgres/db
@@ -1055,6 +1118,12 @@ importers:
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue
+      '@platform/backups-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/backups/client-nest
+      '@platform/backups-contracts':
+        specifier: workspace:*
+        version: link:../../../platform/backups/contracts
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts

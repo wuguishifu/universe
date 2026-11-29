@@ -74,6 +74,17 @@ export function toJobInput(item: Doc<'albumItems'>): JobInput {
   };
 }
 
+/** What janktm-service needs to queue an item's backup: its original. */
+export type BackupInput = {
+  itemId: Id<'albumItems'>;
+  original: { bucket: string; key: string; sizeBytes: number };
+};
+
+export function toBackupInput(item: Doc<'albumItems'>): BackupInput {
+  const { bucket, key, sizeBytes } = item.original;
+  return { itemId: item._id, original: { bucket, key, sizeBytes } };
+}
+
 export function newJob(
   derivatives: DerivativeKind[],
 ): NonNullable<Doc<'albumItems'>['job']> {

@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 
 import {
   derivatives,
+  itemBackup,
   itemJob,
   itemKind,
   itemStatus,
@@ -61,10 +62,15 @@ export const albumTables = {
      * Kept here, in the transaction that replaced them, so a failed delete is retried.
      */
     garbage: v.optional(v.array(s3Location)),
+    backup: v.optional(itemBackup),
   })
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
     /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
-    .index('by_album', ['albumId']),
+    .index('by_album', ['albumId'])
+    /** Failed backups, to retry them. */
+    .index('by_backup_status', ['backup.status'])
+    /** Copies by content, for finding duplicates. */
+    .index('by_backup_checksum', ['backup.checksumCrc64nvme']),
 
   /**
    * A file someone is adding to an album from the app (see ./uploads.ts). It goes into the incoming

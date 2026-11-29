@@ -155,6 +155,18 @@
     },
     {
       "path": "./platform/ffmpeg/worker"
+    },
+    {
+      "path": "./platform/backups/client-nest"
+    },
+    {
+      "path": "./platform/backups/contracts"
+    },
+    {
+      "path": "./platform/backups/worker"
+    },
+    {
+      "path": "./libs/nest/dead-letter"
     }
   ],
   "compilerOptions": {
