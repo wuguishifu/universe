@@ -32,6 +32,7 @@ const registerQueue = (queueKey: JanktmQueueKey) =>
     registerQueue('complete'),
     registerQueue('promote'),
     registerQueue('recordBackup'),
+    registerQueue('task'),
     registerQueue('retryBackups'),
   ],
 })

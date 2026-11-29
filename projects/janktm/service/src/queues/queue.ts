@@ -97,6 +97,15 @@ export const JANKTM_QUEUE_CONFIG = {
     jobName: 'record-backup',
     jobSchema: z.object({ itemId: z.string() }),
   },
+  /**
+   * Does a task the app left in Convex's `albumTasks` (queue a kept duplicate, delete a removed
+   * one), read fresh from Convex. Its ID is `task-<taskId>`, so seeing a task again is a no-op.
+   */
+  task: {
+    queueName: 'album-task',
+    jobName: 'album-task',
+    jobSchema: z.object({ taskId: z.string() }),
+  },
   /** Queues the selected items' backups again: failed ones, or any by ID. */
   retryBackups: {
     queueName: 'album-retry-backups',
@@ -131,6 +140,11 @@ export const JANKTM_JOB_OPTIONS: Record<JanktmQueueKey, JobsOptions> = {
     backoff: { type: 'exponential', delay: 30_000 },
   },
   recordBackup: DEFAULT_QUEUE_CONFIG,
+  task: {
+    ...DEFAULT_QUEUE_CONFIG,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 30_000 },
+  },
   retryBackups: {
     ...DEFAULT_QUEUE_CONFIG,
     removeOnComplete: { age: 7 * 24 * 60 * 60, count: 100 },

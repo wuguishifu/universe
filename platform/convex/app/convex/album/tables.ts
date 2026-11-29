@@ -109,4 +109,18 @@ export const albumTables = {
     /** By status, oldest first: janktm-service's queue, and expiring abandoned uploads. */
     .index('by_status', ['status'])
     .index('by_uploader_status', ['uploaderId', 'status']),
+
+  /**
+   * Work for janktm-service that comes from the app rather than from the service itself. Convex
+   * can't reach the service (or Garage), so the service watches these (`tasks:pending`), does them
+   * and takes them off (`tasks:done`). Each is safe to do twice.
+   * - `queue`: queue an item's processing and backup (e.g. a duplicate someone said to keep).
+   * - `delete`: delete these objects (e.g. a duplicate someone removed).
+   */
+  albumTasks: defineTable({
+    task: v.union(
+      v.object({ kind: v.literal('queue'), itemId: v.id('albumItems') }),
+      v.object({ kind: v.literal('delete'), objects: v.array(s3Location) }),
+    ),
+  }),
 };

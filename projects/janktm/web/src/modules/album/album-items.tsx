@@ -2,21 +2,28 @@
 
 import { usePaginatedQuery, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { ArrowLeftIcon, PlayIcon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  PlayIcon,
+} from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { cn, Spinner } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import { api, type Id } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';
 
+import { duplicatesHref } from './album-duplicates';
 import {
   displayTitle,
   formatCount,
   formatDateRange,
   formatDuration,
 } from './format';
+import { LoadMoreSentinel } from './load-more-sentinel';
 import { UploadButton } from './upload/upload-button';
 import { useSigningWindow } from './use-signing-window';
 
@@ -88,6 +95,7 @@ export function AlbumItems({ slug }: { slug: string }) {
               .join(' · ')}
           </p>
         )}
+        <DuplicatesBanner albumId={album.id} slug={slug} />
       </header>
 
       {status === 'Exhausted' && results.length === 0 && (
@@ -128,6 +136,36 @@ export function AlbumItems({ slug }: { slug: string }) {
         </div>
       )}
     </>
+  );
+}
+
+/** A way into the album's duplicates, while it has any. */
+function DuplicatesBanner({
+  albumId,
+  slug,
+}: {
+  albumId: Id<'albumAlbums'>;
+  slug: string;
+}) {
+  const duplicates = useQuery(api.album.duplicates.count, { albumId });
+  if (!duplicates || duplicates.count === 0) return null;
+  const count = `${duplicates.count}${duplicates.more ? '+' : ''}`;
+  return (
+    <Link
+      href={duplicatesHref(slug)}
+      className="mt-4 flex items-center gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/50 hover:text-primary"
+    >
+      <CopyIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        {count}{' '}
+        {duplicates.count === 1 && !duplicates.more ? 'file was' : 'files were'}{' '}
+        uploaded again and hidden as duplicates
+      </span>
+      <span className="flex shrink-0 items-center font-medium">
+        Review
+        <ChevronRightIcon className="size-4" />
+      </span>
+    </Link>
   );
 }
 
@@ -196,35 +234,4 @@ export function LiveBadge({ className }: { className?: string }) {
       LIVE
     </span>
   );
-}
-
-/**
- * Calls `onVisible` when it comes within a screen or so of the viewport. It reobserves whenever it
- * becomes active again, so a short page that still doesn't fill the screen keeps loading.
- */
-function LoadMoreSentinel({
-  active,
-  onVisible,
-}: {
-  active: boolean;
-  onVisible: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onVisibleRef = useRef(onVisible);
-  useEffect(() => {
-    onVisibleRef.current = onVisible;
-  });
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!active || !el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && onVisibleRef.current(),
-      { rootMargin: '1200px 0px' },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [active]);
-
-  return <div ref={ref} aria-hidden className="h-px" />;
 }
