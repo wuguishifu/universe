@@ -171,16 +171,15 @@ function AlbumCard({
 
 /**
  * Albums arrive empty ones first, then newest first, so groups do too: empty albums (with no
- * date yet) under "New", then years. An album goes under the year of its latest item, as it's
- * sorted by that.
+ * date yet) under "New", then years.
  */
 function byYear(albums: Album[]): [string, Album[]][] {
   const groups = new Map<string, Album[]>();
   for (const album of albums) {
     const year =
-      album.endAt === null
+      album.startAt === null
         ? 'New'
-        : String(new Date(album.endAt).getFullYear());
+        : String(new Date(album.startAt).getFullYear());
     groups.set(year, [...(groups.get(year) ?? []), album]);
   }
   return [...groups];
