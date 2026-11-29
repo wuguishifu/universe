@@ -216,6 +216,8 @@ async function requeue(
 ): Promise<JobInput[]> {
   const toQueue: JobInput[] = [];
   for (const item of items) {
+    // Processed only once it's taken for unique.
+    if (item.status === 'duplicate') continue;
     const applicable = derivativesFor(item.kind, item.motion !== undefined);
     const kinds = requested
       ? applicable.filter((kind) => requested.includes(kind))

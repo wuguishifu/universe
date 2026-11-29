@@ -45,6 +45,14 @@ export const albumTables = {
     kind: itemKind,
     /** Any key in any bucket: nothing reads meaning into it. */
     original: s3Object,
+    /**
+     * The original's CRC64NVME (base64), as Garage computed it from the upload. Two items of an
+     * album with the same one (and size) are the same file. Imported items get theirs from their
+     * backups.
+     */
+    checksumCrc64nvme: v.optional(v.string()),
+    /** For a `duplicate`: the item of its album it's a copy of. */
+    duplicateOf: v.optional(v.id('albumItems')),
     /** A Live Photo's video. Only imported Live Photos have one: an upload is always one file. */
     motion: v.optional(s3Object),
     media: mediaInfo,
@@ -69,8 +77,8 @@ export const albumTables = {
     .index('by_album', ['albumId'])
     /** Failed and stuck backups, to retry them. */
     .index('by_backup_status', ['backup.status'])
-    /** Copies by content, for finding duplicates. */
-    .index('by_backup_checksum', ['backup.checksumCrc64nvme']),
+    /** An album's items by content, for finding duplicates. */
+    .index('by_album_checksum', ['albumId', 'checksumCrc64nvme']),
 
   /**
    * A file someone is adding to an album from the app (see ./uploads.ts). It goes into the incoming

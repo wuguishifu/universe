@@ -70,6 +70,7 @@ export class BackupStore {
     target: Omit<UploadTarget, 'storageClass'>,
     sizeBytes: number,
     onProgress: (uploadedBytes: number) => void,
+    expectedChecksumCrc64nvme?: string,
   ): Promise<Uploaded & { storageClass: string }> {
     const { backupStorageClass, backupPartSizeBytes, backupPartConcurrency } =
       this.environmentService.environment;
@@ -81,6 +82,7 @@ export class BackupStore {
         partSizeBytes: partSizeFor(sizeBytes, backupPartSizeBytes),
         partConcurrency: backupPartConcurrency,
         onProgress,
+        expectedChecksumCrc64nvme,
       },
     );
     return { ...uploaded, storageClass: backupStorageClass };

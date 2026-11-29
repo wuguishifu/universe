@@ -10,6 +10,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Logger } from '@nestjs/common';
 
+import { ChecksumMismatchError } from './errors';
 import { mapConcurrent, readParts } from './parts';
 
 const logger = new Logger('Upload');
@@ -29,6 +30,11 @@ export type UploadOptions = {
   partConcurrency: number;
   /** Called as parts finish, with the bytes uploaded so far. */
   onProgress?: (uploadedBytes: number) => void;
+  /**
+   * What the whole object's CRC64NVME should be. If what's read isn't it, the upload stops with a
+   * `ChecksumMismatchError` before the object is stored.
+   */
+  expectedChecksumCrc64nvme?: string;
 };
 
 export type Uploaded = {
@@ -50,11 +56,31 @@ export async function uploadWithChecksum(
   client: S3Client,
   body: AsyncIterable<Uint8Array>,
   target: UploadTarget,
-  { partSizeBytes, partConcurrency, onProgress }: UploadOptions,
+  {
+    partSizeBytes,
+    partConcurrency,
+    onProgress,
+    expectedChecksumCrc64nvme,
+  }: UploadOptions,
 ): Promise<Uploaded> {
   const parts = readParts(body, partSizeBytes);
+  const check = (checksum: string) => {
+    if (
+      expectedChecksumCrc64nvme !== undefined &&
+      checksum !== expectedChecksumCrc64nvme
+    ) {
+      throw new ChecksumMismatchError(expectedChecksumCrc64nvme, checksum);
+    }
+  };
   try {
-    return await upload(client, parts, target, partConcurrency, onProgress);
+    return await upload(
+      client,
+      parts,
+      target,
+      partConcurrency,
+      onProgress,
+      check,
+    );
   } finally {
     // Closes the source if the upload stopped before reading all of it.
     await parts.return(undefined);
@@ -67,6 +93,8 @@ async function upload(
   target: UploadTarget,
   partConcurrency: number,
   onProgress: UploadOptions['onProgress'],
+  /** Throws if the whole object's checksum isn't the one expected. */
+  check: (checksum: string) => void,
 ): Promise<Uploaded> {
   const crc = new Crc64Nvme();
   const first = await parts.next();
@@ -76,7 +104,9 @@ async function upload(
   crc.update(firstPart);
 
   if (second.done) {
-    return await putSingle(client, firstPart, target, await digest(crc));
+    const checksum = await digest(crc);
+    check(checksum);
+    return await putSingle(client, firstPart, target, checksum);
   }
 
   // Parts are checksummed in order as they're read, before they're queued, so the total is over the
@@ -137,6 +167,8 @@ async function upload(
     );
 
     const checksum = await digest(crc);
+    // Throwing here aborts the upload, so nothing that isn't the source is ever stored.
+    check(checksum);
     const sizeBytes = uploaded.reduce((sum, part) => sum + part.sizeBytes, 0);
     const completed = await client.send(
       new CompleteMultipartUploadCommand({

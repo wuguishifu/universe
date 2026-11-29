@@ -16,7 +16,7 @@ import {
 import { EnvironmentService } from '../../config/environment';
 
 import { BackupStore } from './backup-store';
-import { isPermanentS3Error } from './errors';
+import { ChecksumMismatchError, isPermanentS3Error } from './errors';
 
 /**
  * Copies an object from Garage into the backup store. The copy is checked end to end by its
@@ -61,7 +61,8 @@ export class BackupProcessor
         `Invalid backup request:\n${z.prettifyError(parsed.error)}`,
       );
     }
-    const { source, destination, sizeBytes } = parsed.data;
+    const { source, destination, sizeBytes, expectedChecksumCrc64nvme } =
+      parsed.data;
     const bucket = destination.bucket;
     const key = destination.key ?? source.key;
     if (!this.allowedBuckets.has(bucket)) {
@@ -86,7 +87,9 @@ export class BackupProcessor
       const existing = await this.store.head(bucket, key);
       if (
         existing?.checksumCrc64nvme &&
-        existing.sizeBytes === original.sizeBytes
+        existing.sizeBytes === original.sizeBytes &&
+        (expectedChecksumCrc64nvme === undefined ||
+          existing.checksumCrc64nvme === expectedChecksumCrc64nvme)
       ) {
         this.logger.debug(`${bucket}/${key} is already backed up`);
         return {
@@ -102,7 +105,7 @@ export class BackupProcessor
       if (existing) {
         // Versioning keeps what's there, so this only adds a version.
         this.logger.warn(
-          `${bucket}/${key} holds a different object (${existing.sizeBytes} bytes); adding a new version`,
+          `${bucket}/${key} holds a different object (${existing.sizeBytes} bytes, CRC64NVME ${existing.checksumCrc64nvme ?? 'none'}); adding a new version`,
         );
       }
 
@@ -129,6 +132,7 @@ export class BackupProcessor
         object.sizeBytes,
         (uploadedBytes) =>
           this.reportProgress(job, uploadedBytes, object.sizeBytes),
+        expectedChecksumCrc64nvme,
       );
       if (uploaded.sizeBytes !== original.sizeBytes) {
         throw new Error(
@@ -140,6 +144,10 @@ export class BackupProcessor
       );
       return { bucket, key, ...uploaded, skipped: false };
     } catch (error) {
+      if (error instanceof ChecksumMismatchError) {
+        // The source isn't what the app saved: copying it again would only copy that again.
+        throw new UnrecoverableError(error.message);
+      }
       if (isPermanentS3Error(error)) {
         throw new UnrecoverableError(
           `${error instanceof Error ? `${error.name}: ${error.message}` : String(error)} (check the keys' permissions and BACKUP_BUCKETS)`,

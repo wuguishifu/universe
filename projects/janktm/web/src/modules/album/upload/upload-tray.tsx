@@ -36,11 +36,22 @@ type ServerState = NonNullable<
  */
 function isSettled(state: ServerState): boolean {
   if (state.state === 'failed') return state.stage === 'upload';
-  return state.state === 'ready' || state.state === 'aborted';
+  return (
+    state.state === 'ready' ||
+    state.state === 'duplicate' ||
+    state.state === 'aborted'
+  );
 }
 
 type RowStatus =
-  'waiting' | 'sending' | 'processing' | 'added' | 'failed' | 'canceled';
+  | 'waiting'
+  | 'sending'
+  | 'processing'
+  | 'added'
+  /** The album already had it, so it isn't added again. */
+  | 'duplicate'
+  | 'failed'
+  | 'canceled';
 
 type Row = {
   entry: UploadEntry;
@@ -109,6 +120,9 @@ export function UploadTray() {
           const state = entry.uploadId && server.get(entry.uploadId);
           if (!state) return { entry, status: 'processing' };
           if (state.state === 'ready') return { entry, status: 'added' };
+          if (state.state === 'duplicate') {
+            return { entry, status: 'duplicate' };
+          }
           if (state.state === 'failed') {
             return {
               entry,
@@ -124,6 +138,20 @@ export function UploadTray() {
     });
   }, [entries, statuses, settled]);
 
+  // A new batch replaces what's done from earlier ones (failures stay, and so does anything still
+  // going), so its summary only counts what's left.
+  const finishedEarlier = useMemo(() => {
+    const latest = Math.max(0, ...rows.map((row) => row.entry.batch));
+    return rows.flatMap((row) =>
+      row.entry.batch < latest && FINISHED.has(row.status)
+        ? [row.entry.key]
+        : [],
+    );
+  }, [rows]);
+  useEffect(() => {
+    if (finishedEarlier.length > 0) queue.remove(finishedEarlier);
+  }, [queue, finishedEarlier]);
+
   if (rows.length === 0) return null;
 
   const count = (status: RowStatus) =>
@@ -131,6 +159,7 @@ export function UploadTray() {
   const sending = count('waiting') + count('sending');
   const processing = count('processing');
   const added = count('added');
+  const duplicates = count('duplicate');
   const failed = count('failed');
   const busy = sending + processing > 0;
 
@@ -157,7 +186,10 @@ export function UploadTray() {
     detail = "They'll show up in the album when they're ready";
   } else {
     title = added > 0 ? `${formatCount(added, 'item')} added` : 'Nothing added';
-    detail = null;
+    detail =
+      duplicates > 0
+        ? `${formatCount(duplicates, 'file')} already in the album`
+        : null;
   }
   if (failed > 0) {
     detail = [`${failed} failed`, detail].filter(Boolean).join(' · ');
@@ -246,11 +278,19 @@ function ProgressBar({ value, pulsing }: { value: number; pulsing: boolean }) {
   );
 }
 
+/** Rows a new batch clears out. */
+const FINISHED: ReadonlySet<RowStatus> = new Set([
+  'added',
+  'duplicate',
+  'canceled',
+]);
+
 const STATUS_LABELS: Record<RowStatus, string> = {
   waiting: 'Waiting',
   sending: 'Sending',
   processing: 'Processing',
   added: 'Added',
+  duplicate: 'Already there',
   failed: 'Failed',
   canceled: 'Canceled',
 };

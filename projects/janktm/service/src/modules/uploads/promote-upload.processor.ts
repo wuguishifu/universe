@@ -18,7 +18,9 @@ import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
 
 /**
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, has Convex
- * add it to its album, and queues its processing and its backup.
+ * add it to its album, and queues its processing and its backup. Convex makes it a duplicate
+ * instead, with nothing to queue, if its album already has the file: by the CRC64NVME Garage
+ * checked the browser's upload against (and kept through the copy).
  * Every step can be redone, so a retry starts over; the incoming object goes last.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'promote', { concurrency: 4 })
@@ -101,6 +103,12 @@ export class PromoteUploadProcessor extends WorkerHost {
       etag: copied.etag,
       sizeBytes: copied.sizeBytes,
     };
+    const checksumCrc64nvme =
+      copied.checksumCrc64nvme ?? incoming.checksumCrc64nvme;
+    if (!checksumCrc64nvme) {
+      // Only an upload started before uploads were checksummed: it can't be checked for copies.
+      this.logger.warn(`Upload ${upload.uploadId} has no CRC64NVME`);
+    }
     const { media, takenAt, takenAtSource, warning } = await this.metadata.read(
       {
         albumName: upload.albumName,
@@ -120,6 +128,7 @@ export class PromoteUploadProcessor extends WorkerHost {
       {
         uploadId: upload.uploadId,
         original: stored,
+        checksumCrc64nvme,
         media,
         takenAt,
         takenAtSource,

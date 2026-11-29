@@ -26,6 +26,11 @@ export const backupDestinationSchema = z.object({
 });
 export type BackupDestination = z.infer<typeof backupDestinationSchema>;
 
+/** A CRC64NVME as S3 sends it: 8 bytes, base64. */
+const crc64nvmeSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9+/]{11}=$/, 'A CRC64NVME is 8 bytes of base64');
+
 /**
  * Copies one object from the app's store into the backup store. The copy is never deleted or
  * replaced: if the destination already holds a complete copy of the same size, the job skips it.
@@ -35,6 +40,12 @@ export const backupRequestSchema = z.object({
   destination: backupDestinationSchema,
   /** Fails at once if the source isn't this size, e.g. it was replaced since it was saved. */
   sizeBytes: z.number().int().nonnegative().optional(),
+  /**
+   * The source's CRC64NVME as the app has it. The copy is still checksummed as it's read, but
+   * fails at once (before it's complete) if it isn't this, and a copy already there is only
+   * skipped if it has this one.
+   */
+  expectedChecksumCrc64nvme: crc64nvmeSchema.optional(),
 });
 export type BackupRequest = z.infer<typeof backupRequestSchema>;
 
