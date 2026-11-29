@@ -20,7 +20,7 @@ import { slugify, uniqueSlug } from './slugs';
 
 /**
  * Every album: empty ones first (newest made first), so a new album is there to upload into, then
- * the rest by date, newest first.
+ * the rest by their latest item, newest first.
  */
 export const list = albumQuery({
   args: { signingWindow: v.number() },
@@ -28,8 +28,8 @@ export const list = albumQuery({
     const sign = signerFor(signingWindow);
     const albums = (await ctx.db.query('albumAlbums').collect()).sort(
       (a, b) =>
-        Number(a.startAt !== undefined) - Number(b.startAt !== undefined) ||
-        (b.startAt ?? b._creationTime) - (a.startAt ?? a._creationTime) ||
+        Number(a.endAt !== undefined) - Number(b.endAt !== undefined) ||
+        (b.endAt ?? b._creationTime) - (a.endAt ?? a._creationTime) ||
         a.title.localeCompare(b.title),
     );
     return await Promise.all(
