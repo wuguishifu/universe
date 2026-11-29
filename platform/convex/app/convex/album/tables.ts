@@ -16,8 +16,9 @@ import {
 
 /**
  * The janktm photo album. These tables are the source of truth: an album is a row here (made with
- * `albums:create`), and an item is a row pointing at its original in S3, wherever that object's key
- * happens to be. Items are added by uploading from the app (see ./uploads.ts).
+ * `albums:create` from the app, or `albums:adminCreate` from the CLI), and an item is a row
+ * pointing at its original in S3, wherever that object's key happens to be. Items are added by
+ * uploading from the app (see ./uploads.ts).
  */
 export const albumTables = {
   albumAlbums: defineTable({
