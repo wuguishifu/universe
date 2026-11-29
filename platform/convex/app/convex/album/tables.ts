@@ -27,8 +27,6 @@ export const albumTables = {
      * resort for its uploads.
      */
     title: v.string(),
-    /** The retired import scan's folder. TODO: drop with `migrations:dropScanFields`. */
-    prefix: v.optional(v.string()),
     /** Unset means the first ready item. */
     coverItemId: v.optional(v.id('albumItems')),
     itemCount: v.number(),
@@ -43,8 +41,6 @@ export const albumTables = {
     albumId: v.id('albumAlbums'),
     /** For display and downloads, e.g. "IMG_5974.HEIC". */
     fileName: v.string(),
-    /** The retired import scan's. TODO: drop with `migrations:dropScanFields`. */
-    source: v.optional(v.union(v.literal('import'), v.literal('upload'))),
     kind: itemKind,
     /** Any key in any bucket: nothing reads meaning into it. */
     original: s3Object,
