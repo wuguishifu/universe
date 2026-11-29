@@ -87,7 +87,10 @@ export const toRetryBackups = query({
       for (const rawId of new Set(selector.itemIds)) {
         const id = ctx.db.normalizeId('albumItems', rawId);
         const item = id && (await ctx.db.get('albumItems', id));
-        if (item) toBackup.push(toBackupInput(item));
+        // Backed up only once it's taken for unique.
+        if (item && item.status !== 'duplicate') {
+          toBackup.push(toBackupInput(item));
+        }
       }
       return { toBackup, isDone: true, continueCursor: '' };
     }

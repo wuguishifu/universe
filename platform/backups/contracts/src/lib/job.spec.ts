@@ -31,4 +31,23 @@ describe('backupRequestSchema', () => {
       false,
     );
   });
+
+  it('takes an expected CRC64NVME, and only one that is 8 bytes of base64', () => {
+    const request = {
+      source: { bucket: 'b', key: 'k' },
+      destination: { bucket: 'd' },
+      expectedChecksumCrc64nvme: 'M3eFcAZSQlc=',
+    };
+    assert.deepEqual(backupRequestSchema.parse(request), request);
+    for (const bad of ['', 'M3eFcAZSQlc', 'AAAAAA==', 'not base64!!']) {
+      assert.equal(
+        backupRequestSchema.safeParse({
+          ...request,
+          expectedChecksumCrc64nvme: bad,
+        }).success,
+        false,
+        bad,
+      );
+    }
+  });
 });

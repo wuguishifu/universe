@@ -15,6 +15,14 @@ const PERMANENT_S3_ERRORS = new Set([
   'KeyTooLongError',
 ]);
 
+/** What was read for a backup isn't what the request said the source holds. */
+export class ChecksumMismatchError extends Error {
+  constructor(expected: string, read: string) {
+    super(`The source read as CRC64NVME ${read}, not the expected ${expected}`);
+    this.name = 'ChecksumMismatchError';
+  }
+}
+
 /** Whether `error` is an S3 error that would only happen again. */
 export function isPermanentS3Error(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

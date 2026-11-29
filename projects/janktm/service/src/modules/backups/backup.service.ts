@@ -37,7 +37,7 @@ export class BackupService {
   ): Promise<number> {
     const { albumBackupBucket } = this.environmentService.environment;
     const suffix = retryId ? `-${retryId}` : '';
-    const flows = items.map(({ itemId, original }) => ({
+    const flows = items.map(({ itemId, original, checksumCrc64nvme }) => ({
       idempotencyKey: `backup-${itemId}${suffix}`,
       parent: {
         queueConfig: JANKTM_QUEUE_CONFIG,
@@ -52,6 +52,7 @@ export class BackupService {
             source: { bucket: original.bucket, key: original.key },
             destination: { bucket: albumBackupBucket },
             sizeBytes: original.sizeBytes,
+            expectedChecksumCrc64nvme: checksumCrc64nvme,
           },
           { onFailure: 'run-parent' },
         ),

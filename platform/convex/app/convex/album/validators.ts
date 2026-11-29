@@ -7,11 +7,14 @@ export type ItemKind = Infer<typeof itemKind>;
  * - `pending`: never processed yet, so there's no thumbnail and the item isn't listed.
  * - `ready`: has its thumbnail, so it's listed. Stays `ready` while it's reprocessed.
  * - `failed`: its first processing failed (see `job.error`), so it isn't listed.
+ * - `duplicate`: byte for byte another item of its album (`duplicateOf`), so it isn't listed,
+ *   processed or backed up until someone says otherwise.
  */
 export const itemStatus = v.union(
   v.literal('pending'),
   v.literal('ready'),
   v.literal('failed'),
+  v.literal('duplicate'),
 );
 export type ItemStatus = Infer<typeof itemStatus>;
 

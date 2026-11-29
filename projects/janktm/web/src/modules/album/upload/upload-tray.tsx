@@ -36,11 +36,22 @@ type ServerState = NonNullable<
  */
 function isSettled(state: ServerState): boolean {
   if (state.state === 'failed') return state.stage === 'upload';
-  return state.state === 'ready' || state.state === 'aborted';
+  return (
+    state.state === 'ready' ||
+    state.state === 'duplicate' ||
+    state.state === 'aborted'
+  );
 }
 
 type RowStatus =
-  'waiting' | 'sending' | 'processing' | 'added' | 'failed' | 'canceled';
+  | 'waiting'
+  | 'sending'
+  | 'processing'
+  | 'added'
+  /** The album already had it, so it isn't added again. */
+  | 'duplicate'
+  | 'failed'
+  | 'canceled';
 
 type Row = {
   entry: UploadEntry;
@@ -109,6 +120,9 @@ export function UploadTray() {
           const state = entry.uploadId && server.get(entry.uploadId);
           if (!state) return { entry, status: 'processing' };
           if (state.state === 'ready') return { entry, status: 'added' };
+          if (state.state === 'duplicate') {
+            return { entry, status: 'duplicate' };
+          }
           if (state.state === 'failed') {
             return {
               entry,
@@ -131,6 +145,7 @@ export function UploadTray() {
   const sending = count('waiting') + count('sending');
   const processing = count('processing');
   const added = count('added');
+  const duplicates = count('duplicate');
   const failed = count('failed');
   const busy = sending + processing > 0;
 
@@ -157,7 +172,10 @@ export function UploadTray() {
     detail = "They'll show up in the album when they're ready";
   } else {
     title = added > 0 ? `${formatCount(added, 'item')} added` : 'Nothing added';
-    detail = null;
+    detail =
+      duplicates > 0
+        ? `${formatCount(duplicates, 'file')} already in the album`
+        : null;
   }
   if (failed > 0) {
     detail = [`${failed} failed`, detail].filter(Boolean).join(' · ');
@@ -251,6 +269,7 @@ const STATUS_LABELS: Record<RowStatus, string> = {
   sending: 'Sending',
   processing: 'Processing',
   added: 'Added',
+  duplicate: 'Already there',
   failed: 'Failed',
   canceled: 'Canceled',
 };

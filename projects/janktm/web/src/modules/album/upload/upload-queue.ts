@@ -1,3 +1,4 @@
+import { Crc64Nvme } from '@aws-sdk/checksums/crc';
 import type { ConvexReactClient } from 'convex/react';
 import { ConvexError } from 'convex/values';
 
@@ -9,6 +10,10 @@ import { api, type Id } from '@platform/convex-contracts';
  * parts), and `complete`d. The browser makes every request to Garage, a multipart upload's create
  * and complete included; Convex only signs them. From there Convex and janktm-service take over,
  * and `statuses` follows them.
+ *
+ * Every PUT is signed with the CRC64NVME of what it sends (the whole file, or one part), computed
+ * here just before it's signed. Garage refuses bytes that don't match, and keeps the whole file's
+ * checksum, which is how a file already in the album is told apart.
  *
  * Phones drop requests when the page is hidden, so a failed request waits until the page is visible
  * again before it's retried, and failures while hidden don't count against it.
@@ -47,6 +52,10 @@ const URL_FRESH_MS = 45 * 60 * 1000;
 const MAX_ATTEMPTS = 6;
 /** How often progress alone re-renders. */
 const PROGRESS_EMIT_MS = 150;
+/** Files up to this go up in one PUT. Matches convex/album/uploadRules.ts. */
+const MULTIPART_THRESHOLD_BYTES = 32 * 1024 ** 2;
+/** Read at once for a checksum, so a big part never sits in memory whole. */
+const CHECKSUM_CHUNK_BYTES = 4 * 1024 ** 2;
 
 /** Matches convex/album/uploadRules.ts. */
 const EXTENSIONS = new Set([
@@ -185,31 +194,31 @@ export class UploadQueue {
     const onProgress = (loaded: number) =>
       this.update(key, { loaded }, { progressOnly: true });
     try {
+      // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
+      const checksumCrc64nvme =
+        entry.size <= MULTIPART_THRESHOLD_BYTES
+          ? await crc64nvme(entry.file, signal)
+          : undefined;
       const started = await this.convex.mutation(api.album.uploads.start, {
         albumId: entry.album.id,
         fileName: entry.name,
         sizeBytes: entry.size,
         lastModified: entry.file.lastModified || undefined,
+        checksumCrc64nvme,
       });
       uploadId = started.uploadId;
       this.update(key, { uploadId });
       signal.throwIfAborted();
 
       if (started.mode === 'single') {
-        const { url, contentType } = started;
+        const { url, headers } = started;
         await withRetries(signal, () =>
-          put(
-            url,
-            entry.file,
-            { 'Content-Type': contentType },
-            onProgress,
-            signal,
-          ),
+          put(url, entry.file, headers, onProgress, signal),
         );
       } else {
-        const { createUrl, contentType } = started;
+        const { createUrl, createHeaders } = started;
         const created = await withRetries(signal, () =>
-          createMultipart(createUrl, contentType, signal),
+          createMultipart(createUrl, createHeaders, signal),
         );
         s3UploadId = created;
         const multipart = { uploadId, s3UploadId: created };
@@ -229,7 +238,7 @@ export class UploadQueue {
             : (
                 await this.convex.mutation(api.album.uploads.signParts, {
                   ...multipart,
-                  partNumbers: [],
+                  parts: [],
                 })
               ).completeUrl;
         await withRetries(signal, () => completeMultipart(url, parts, signal));
@@ -282,7 +291,16 @@ export class UploadQueue {
     const controller = new AbortController();
     const signal = AbortSignal.any([outerSignal, controller.signal]);
 
-    const urls = new Map<number, { url: string; signedAt: number }>();
+    const partBody = (partNumber: number): Blob => {
+      const start = (partNumber - 1) * partSize;
+      return entry.file.slice(start, Math.min(start + partSize, entry.size));
+    };
+    /** Each part's checksum, computed once, for signing it again if its URL expires. */
+    const checksums = new Map<number, string>();
+    const urls = new Map<
+      number,
+      { url: string; headers: Record<string, string>; signedAt: number }
+    >();
     let completeUrl = { url: '', signedAt: 0 };
     const signing = new Map<number, Promise<void>>();
     const sign = (partNumber: number): Promise<void> => {
@@ -294,32 +312,41 @@ export class UploadQueue {
         { length: Math.min(SIGN_BATCH, partCount - first + 1) },
         (_, i) => first + i,
       );
-      const promise = this.convex
-        .mutation(api.album.uploads.signParts, {
+      const promise = (async () => {
+        const parts = [];
+        for (const n of partNumbers) {
+          let checksum = checksums.get(n);
+          if (checksum === undefined) {
+            checksum = await crc64nvme(partBody(n), signal);
+            checksums.set(n, checksum);
+          }
+          parts.push({ partNumber: n, checksumCrc64nvme: checksum });
+        }
+        const signed = await this.convex.mutation(api.album.uploads.signParts, {
           uploadId,
           s3UploadId,
-          partNumbers,
-        })
-        .then((signed) => {
-          const signedAt = Date.now();
-          for (const { partNumber: n, url } of signed.parts) {
-            urls.set(n, { url, signedAt });
-          }
-          completeUrl = { url: signed.completeUrl, signedAt };
-        })
-        .finally(() => signing.delete(batch));
+          parts,
+        });
+        const signedAt = Date.now();
+        for (const { partNumber: n, url, headers } of signed.parts) {
+          urls.set(n, { url, headers, signedAt });
+        }
+        completeUrl = { url: signed.completeUrl, signedAt };
+      })().finally(() => signing.delete(batch));
       signing.set(batch, promise);
       return promise;
     };
-    const urlFor = async (partNumber: number): Promise<string> => {
+    const urlFor = async (
+      partNumber: number,
+    ): Promise<{ url: string; headers: Record<string, string> }> => {
       const cached = urls.get(partNumber);
       if (cached && Date.now() - cached.signedAt < URL_FRESH_MS) {
-        return cached.url;
+        return cached;
       }
       await sign(partNumber);
       const signed = urls.get(partNumber);
       if (!signed) throw new Error(`Part ${partNumber} wasn't signed`);
-      return signed.url;
+      return signed;
     };
 
     const loaded = new Map<number, number>();
@@ -328,19 +355,16 @@ export class UploadQueue {
     const worker = async () => {
       while (next <= partCount) {
         const partNumber = next++;
-        const start = (partNumber - 1) * partSize;
-        const body = entry.file.slice(
-          start,
-          Math.min(start + partSize, entry.size),
-        );
+        const body = partBody(partNumber);
         const { etag } = await withRetries(
           signal,
           async () => {
             try {
+              const { url, headers } = await urlFor(partNumber);
               return await put(
-                await urlFor(partNumber),
+                url,
                 body,
-                {},
+                headers,
                 (bytes) => {
                   loaded.set(partNumber, bytes);
                   onProgress(sum(loaded.values()));
@@ -423,14 +447,10 @@ async function request(
 /** Starts a multipart upload on its presigned URL; returns S3's upload ID. */
 async function createMultipart(
   url: string,
-  contentType: string,
+  headers: Record<string, string>,
   signal: AbortSignal,
 ): Promise<string> {
-  const body = await request(
-    url,
-    { method: 'POST', headers: { 'Content-Type': contentType } },
-    signal,
-  );
+  const body = await request(url, { method: 'POST', headers }, signal);
   const uploadId = xmlValue(body, 'UploadId');
   if (!uploadId) throw new Error('Storage gave no upload ID');
   return uploadId;
@@ -523,6 +543,25 @@ function put(
   });
 }
 
+/**
+ * A blob's CRC64NVME, base64, as S3 has it. Read a chunk at a time, so a part is never in memory
+ * whole and the page gets a turn between chunks.
+ */
+async function crc64nvme(blob: Blob, signal: AbortSignal): Promise<string> {
+  const crc = new Crc64Nvme();
+  for (let start = 0; start < blob.size; start += CHECKSUM_CHUNK_BYTES) {
+    signal.throwIfAborted();
+    const chunk = await blob
+      .slice(start, start + CHECKSUM_CHUNK_BYTES)
+      .arrayBuffer();
+    crc.update(new Uint8Array(chunk));
+  }
+  const digest = await crc.digest();
+  let binary = '';
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
 async function withRetries<T>(
   signal: AbortSignal,
   attempt: () => Promise<T>,
@@ -607,6 +646,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   empty_file: 'The file is empty',
   too_large: 'Too big (16 GB at most)',
   too_many_uploads: 'Too many uploads at once; retry in a bit',
+  bad_checksum: "Couldn't read the file",
   not_started: "Storage didn't start it",
   bad_upload: "Storage didn't start it",
   not_found: 'The album is gone',

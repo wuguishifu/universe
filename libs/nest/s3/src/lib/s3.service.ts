@@ -29,6 +29,15 @@ export type ListedS3Object = {
   lastModified?: Date;
 };
 
+/** What a HEAD says about an object. */
+export type HeadS3Object = ListedS3Object & {
+  /**
+   * The whole object's CRC64NVME (base64), if it was stored with one: uploaded with the checksum,
+   * or copied from an object that was.
+   */
+  checksumCrc64nvme?: string;
+};
+
 /** DeleteObjects' limit per request. */
 const MAX_DELETE_KEYS = 1000;
 
@@ -261,23 +270,31 @@ export class S3Service {
     }
   }
 
-  /** An object's size and ETag, or null if there's no such object. */
+  /** An object's size, ETag and stored checksum, or null if there's no such object. */
   public async headObject({
     bucket,
     key,
   }: {
     bucket: string;
     key: string;
-  }): Promise<ListedS3Object | null> {
+  }): Promise<HeadS3Object | null> {
     try {
       const head = await this.s3Client.send(
-        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+        // A HEAD has no body to check, so this only asks for the stored checksum.
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ChecksumMode: 'ENABLED',
+        }),
       );
       return {
         key,
         etag: head.ETag ?? '',
         sizeBytes: head.ContentLength ?? 0,
         lastModified: head.LastModified,
+        ...(head.ChecksumCRC64NVME
+          ? { checksumCrc64nvme: head.ChecksumCRC64NVME }
+          : {}),
       };
     } catch (error) {
       // A HEAD's 404 has no body to say NoSuchKey with.

@@ -77,3 +77,12 @@ export function partBytes(sizeBytes: number, partNumber: number): number {
   const start = (partNumber - 1) * PART_BYTES;
   return Math.min(PART_BYTES, sizeBytes - start);
 }
+
+/**
+ * A CRC64NVME as S3 sends it (`x-amz-checksum-crc64nvme`): 8 bytes, base64. The browser computes
+ * one for each part (or the whole file, for a single PUT) and it's signed into the URL, so Garage
+ * refuses bytes that don't match it and combines the parts' into the whole file's.
+ */
+export function isCrc64nvme(value: string): boolean {
+  return /^[A-Za-z0-9+/]{11}=$/.test(value);
+}
