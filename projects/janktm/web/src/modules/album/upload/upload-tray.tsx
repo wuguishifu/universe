@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -9,7 +10,7 @@ import {
   RotateCwIcon,
   XIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, cn, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
@@ -19,8 +20,24 @@ import { formatBytes, formatCount } from '../format';
 import { useUploadQueue, useUploads } from './upload-provider';
 import type { UploadEntry } from './upload-queue';
 
-/** Most uploads whose server-side state the tray follows (`statuses` takes 500). */
+/**
+ * Most unfinished uploads whose server-side state the tray follows at once (`statuses` takes
+ * 500). The oldest go first; the rest are followed as those finish.
+ */
 const FOLLOWED = 500;
+
+type ServerState = NonNullable<
+  FunctionReturnType<typeof api.album.uploads.statuses>
+>[number];
+
+/** States an upload doesn't leave, so the tray stops following it. */
+function isSettled(state: ServerState): boolean {
+  return (
+    state.state === 'ready' ||
+    state.state === 'failed' ||
+    state.state === 'aborted'
+  );
+}
 
 type RowStatus =
   'waiting' | 'sending' | 'processing' | 'added' | 'failed' | 'canceled';
@@ -36,25 +53,42 @@ export function UploadTray() {
   const queue = useUploadQueue();
   const entries = useUploads();
   const [expanded, setExpanded] = useState(false);
+  /** Finished uploads' last states, kept once they're no longer followed. */
+  const [settled, setSettled] = useState<ReadonlyMap<string, ServerState>>(
+    () => new Map(),
+  );
 
   const uploadIds = useMemo(
     () =>
       entries
         .flatMap((entry) =>
-          entry.phase === 'uploaded' && entry.uploadId ? [entry.uploadId] : [],
+          entry.phase === 'uploaded' &&
+          entry.uploadId &&
+          !settled.has(entry.uploadId)
+            ? [entry.uploadId]
+            : [],
         )
-        .slice(-FOLLOWED),
-    [entries],
+        .slice(0, FOLLOWED),
+    [entries, settled],
   );
   const statuses = useQuery(
     api.album.uploads.statuses,
     uploadIds.length > 0 ? { uploadIds } : 'skip',
   );
 
+  useEffect(() => {
+    const finished = statuses?.filter(isSettled) ?? [];
+    if (finished.length === 0) return;
+    setSettled((previous) => {
+      const next = new Map(previous);
+      for (const state of finished) next.set(state.uploadId, state);
+      return next;
+    });
+  }, [statuses]);
+
   const rows = useMemo(() => {
-    const server = new Map(
-      statuses?.map((status) => [status.uploadId, status]),
-    );
+    const server = new Map<string, ServerState>(settled);
+    for (const status of statuses ?? []) server.set(status.uploadId, status);
     return entries.map((entry): Row => {
       switch (entry.phase) {
         case 'queued':
@@ -77,7 +111,7 @@ export function UploadTray() {
         }
       }
     });
-  }, [entries, statuses]);
+  }, [entries, statuses, settled]);
 
   if (rows.length === 0) return null;
 

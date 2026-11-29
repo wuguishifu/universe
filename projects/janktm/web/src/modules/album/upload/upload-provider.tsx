@@ -32,6 +32,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     (entry) => entry.phase === 'queued' || entry.phase === 'uploading',
   );
   useKeepAwake(sending);
+  // Leaving /album in the app unmounts this: stop, rather than send with no tray to show it.
+  useEffect(() => () => queue.cancelAll(), [queue]);
 
   return (
     <UploadContext.Provider value={queue}>{children}</UploadContext.Provider>

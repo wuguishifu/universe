@@ -45,10 +45,18 @@ export class PromoteUploadProcessor extends WorkerHost {
       if (final) {
         const message = messageOf(error);
         this.logger.warn(`Upload ${upload.uploadId} failed: ${message}`);
-        await this.convex.mutation(api.album.uploads.failUpload, {
-          uploadId: upload.uploadId,
-          error: message,
-        });
+        // Best effort: the job's own error is what it fails with. If this doesn't get through, the
+        // upload stays `uploaded` and the watcher queues it again once this job is cleaned up.
+        await this.convex
+          .mutation(api.album.uploads.failUpload, {
+            uploadId: upload.uploadId,
+            error: message,
+          })
+          .catch((failError: unknown) =>
+            this.logger.error(
+              `Couldn't fail upload ${upload.uploadId}: ${messageOf(failError)}`,
+            ),
+          );
       }
       throw error;
     }

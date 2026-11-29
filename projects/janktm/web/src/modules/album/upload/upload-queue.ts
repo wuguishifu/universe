@@ -119,6 +119,16 @@ export class UploadQueue {
     this.running.get(key)?.abort();
   }
 
+  /** Cancels everything waiting or going (the queue's owner is going away). */
+  cancelAll(): void {
+    // Queued ones first, so a canceled upload's `pump` doesn't start the next.
+    this.entries = this.entries.map((entry) =>
+      entry.phase === 'queued' ? { ...entry, phase: 'canceled' } : entry,
+    );
+    this.emit();
+    for (const controller of this.running.values()) controller.abort();
+  }
+
   /** Forgets these entries (the tray's dismiss), canceling any still going. */
   remove(keys: Iterable<string>): void {
     const removing = new Set(keys);
