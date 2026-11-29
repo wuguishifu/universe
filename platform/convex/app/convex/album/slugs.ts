@@ -24,8 +24,3 @@ export async function uniqueSlug(
     if (!(await isTaken(slug))) return slug;
   }
 }
-
-/** The file name at the end of an item's path. */
-export function basename(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1);
-}

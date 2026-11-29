@@ -12,7 +12,7 @@ import {
   SIGNING_WINDOW_MS,
   signUrl,
 } from '../convex/album/signing.ts';
-import { basename, slugify, uniqueSlug } from '../convex/album/slugs.ts';
+import { slugify, uniqueSlug } from '../convex/album/slugs.ts';
 
 const CONFIG = {
   endpoint: 'https://s3-public.example.dev',
@@ -141,12 +141,5 @@ describe('slugify', () => {
       await uniqueSlug('new', (s) => Promise.resolve(taken.has(s))),
       'new',
     );
-  });
-});
-
-describe('basename', () => {
-  it('is the last path segment', () => {
-    assert.equal(basename("Bo's Uplaods/IMG_5974.HEIC"), 'IMG_5974.HEIC');
-    assert.equal(basename('IMG_1.JPG'), 'IMG_1.JPG');
   });
 });

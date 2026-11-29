@@ -37,8 +37,6 @@ export const albumTables = {
     /** The first and last ready items' `takenAt`. */
     startAt: v.optional(v.number()),
     endAt: v.optional(v.number()),
-    /** @deprecated Unused; `migrations.backfillIdentity` clears it. */
-    lastSeenScanAt: v.optional(v.number()),
   })
     .index('by_slug', ['slug'])
     .index('by_prefix', ['prefix']),
@@ -46,13 +44,10 @@ export const albumTables = {
   /** A photo or video (a Live Photo is one photo item with `motion`). */
   albumItems: defineTable({
     albumId: v.id('albumAlbums'),
-    /**
-     * For display and downloads, e.g. "IMG_5974.HEIC". Optional until
-     * `migrations.backfillIdentity` has run; read it with `fileNameOf`.
-     */
-    fileName: v.optional(v.string()),
-    /** How it got here. Unset (until `migrations.backfillIdentity` has run) is `import`. */
-    source: v.optional(itemSource),
+    /** For display and downloads, e.g. "IMG_5974.HEIC". */
+    fileName: v.string(),
+    /** How it got here. */
+    source: itemSource,
     kind: itemKind,
     /** Any key in any bucket: nothing reads meaning into it. */
     original: s3Object,
@@ -72,10 +67,6 @@ export const albumTables = {
      * Kept here, in the transaction that replaced them, so a failed delete is retried.
      */
     garbage: v.optional(v.array(s3Location)),
-    /** @deprecated The original's key has it; `migrations.backfillIdentity` clears it. */
-    path: v.optional(v.string()),
-    /** @deprecated Unused; `migrations.backfillIdentity` clears it. */
-    lastSeenScanAt: v.optional(v.number()),
   })
     .index('by_album_status_takenAt', ['albumId', 'status', 'takenAt'])
     /** In creation order, which jobs completing can't reorder (unlike `status`), for paging. */
