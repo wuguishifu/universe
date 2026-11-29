@@ -27,14 +27,17 @@ export function toDateInput(at: number): string {
 
 /**
  * `toDateInput`'s other way: noon that day in local time (so it's still that day a few time zones
- * away), or null for an empty or partly typed value.
+ * away), or null for an empty, partly typed, or impossible ("2026-02-31") value.
  */
 export function fromDateInput(value: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
   // The regex has matched, so the defaults never apply.
   const [year = 0, month = 1, date = 1] = match.slice(1).map(Number);
-  return new Date(year, month - 1, date, 12).getTime();
+  const at = new Date(year, month - 1, date, 12);
+  // Date rolls an impossible day over into the next month, so it's only real if it round-trips.
+  if (at.getMonth() !== month - 1 || at.getDate() !== date) return null;
+  return at.getTime();
 }
 
 export function formatTakenAt(takenAt: number): string {

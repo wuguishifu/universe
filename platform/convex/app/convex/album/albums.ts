@@ -99,9 +99,12 @@ export const setCreatedAt = albumMutation({
 
 /**
  * Gives albums without a `createdAt` their `startAt`, for albums from before `createdAt` existed.
- * Empty albums are left alone (`empty` counts them). Safe to run again:
+ * Empty albums are left alone (`empty` counts them). Run it once, right after deploying:
  *
  *   nx convex convex-app -- run album/albums:backfillCreatedAt
+ *
+ * Don't run it again: by then an unset `createdAt` can be a date someone cleared, or left empty
+ * on a new album, and this would overwrite it. Delete it once it's run.
  */
 export const backfillCreatedAt = internalMutation({
   args: {},

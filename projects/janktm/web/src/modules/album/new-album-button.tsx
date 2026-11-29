@@ -27,29 +27,50 @@ const MAX_TITLE_LENGTH = 200;
 /** Opens a dialog that makes an empty album, then goes to it to upload. */
 export function NewAlbumButton() {
   const [open, setOpen] = useState(false);
+  // While the album is being made it can't be cancelled: it'll exist anyway, and the page goes to
+  // it when it does.
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <>
       <Button onClick={() => setOpen(true)}>
         <PlusIcon /> New album
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!submitting) setOpen(next);
+        }}
+      >
+        <DialogContent showCloseButton={!submitting}>
           {/* Mounted only while open, so it starts empty each time. */}
-          {open && <NewAlbumForm onCancel={() => setOpen(false)} />}
+          {open && (
+            <NewAlbumForm
+              submitting={submitting}
+              setSubmitting={setSubmitting}
+              onCancel={() => setOpen(false)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-function NewAlbumForm({ onCancel }: { onCancel: () => void }) {
+function NewAlbumForm({
+  submitting,
+  setSubmitting,
+  onCancel,
+}: {
+  submitting: boolean;
+  setSubmitting: (submitting: boolean) => void;
+  onCancel: () => void;
+}) {
   const router = useRouter();
   const createAlbum = useMutation(api.album.albums.create);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
     if (!title.trim()) {
@@ -116,7 +137,12 @@ function NewAlbumForm({ onCancel }: { onCancel: () => void }) {
         </p>
       )}
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={submitting}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
         <Button type="submit" disabled={submitting}>
