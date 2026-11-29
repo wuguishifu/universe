@@ -140,10 +140,14 @@ export const JANKTM_JOB_OPTIONS: Record<JanktmQueueKey, JobsOptions> = {
     backoff: { type: 'exponential', delay: 30_000 },
   },
   recordBackup: DEFAULT_QUEUE_CONFIG,
+  // A job that runs out of attempts (say, Convex or Garage was down) goes at once, so TaskWatcher's
+  // resync can add it again: kept, its ID would make that a no-op, and its task would sit in
+  // `pending` forever. A task that can never work is failed in Convex instead (TaskProcessor).
   task: {
     ...DEFAULT_QUEUE_CONFIG,
     attempts: 5,
     backoff: { type: 'exponential', delay: 30_000 },
+    removeOnFail: true,
   },
   retryBackups: {
     ...DEFAULT_QUEUE_CONFIG,

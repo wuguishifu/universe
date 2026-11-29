@@ -16,7 +16,9 @@ import { partitionDeletable } from './deletable';
 
 /**
  * Does a task from Convex's `albumTasks`, as Convex has it now, then takes it off. Everything a
- * task does is safe to do again, so a retry (or a task seen twice) starts over.
+ * task does is safe to do again, so a retry (or a task seen twice) starts over. A failure that a
+ * retry can't fix fails the task in Convex, which takes it out of `pending`; any other failure
+ * is retried, and once the job's out of attempts, TaskWatcher adds it again.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'task', { concurrency: 4 })
 export class TaskProcessor extends WorkerHost {
@@ -52,6 +54,10 @@ export class TaskProcessor extends WorkerHost {
         // Left in Convex, so it can be looked into; nothing of it is deleted.
         const message = `Task ${taskId} would delete what tasks never may: ${refused.map((o) => `s3://${o.bucket}/${o.key}`).join(', ')}`;
         this.logger.error(message);
+        await this.convex.mutation(api.album.tasks.fail, {
+          taskId,
+          error: message,
+        });
         throw new UnrecoverableError(message);
       }
       const keysByBucket = new Map<string, string[]>();

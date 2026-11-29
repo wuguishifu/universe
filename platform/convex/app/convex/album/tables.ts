@@ -113,7 +113,8 @@ export const albumTables = {
   /**
    * Work for janktm-service that comes from the app rather than from the service itself. Convex
    * can't reach the service (or Garage), so the service watches these (`tasks:pending`), does them
-   * and takes them off (`tasks:done`). Each is safe to do twice.
+   * and takes them off (`tasks:done`). Each is safe to do twice. One that can never work is set
+   * aside as failed (`tasks:fail`), so it doesn't hold up the rest; see `tasks:retryFailed`.
    * - `queue`: queue an item's processing and backup (e.g. a duplicate someone said to keep).
    * - `delete`: delete these objects (e.g. a duplicate someone removed).
    */
@@ -122,5 +123,10 @@ export const albumTables = {
       v.object({ kind: v.literal('queue'), itemId: v.id('albumItems') }),
       v.object({ kind: v.literal('delete'), objects: v.array(s3Location) }),
     ),
-  }),
+    /** Set once the service gave up on it for good. */
+    failedAt: v.optional(v.number()),
+    error: v.optional(v.string()),
+  })
+    /** Tasks still to do (no `failedAt`), oldest first. */
+    .index('by_failedAt', ['failedAt']),
 };

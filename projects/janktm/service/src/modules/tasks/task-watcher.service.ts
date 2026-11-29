@@ -16,7 +16,8 @@ type TaskQueue = Queue<JanktmJobData<'task'>>;
 
 /**
  * How often the latest tasks are queued again: catches a queue write that failed, or a job that
- * ended without its task being taken off, once that job is cleaned up.
+ * ended without its task being taken off (it ran out of attempts, and failed jobs are removed at
+ * once for this), once that job is gone.
  */
 const RESYNC_MS = 2 * 60 * 1000;
 
