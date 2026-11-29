@@ -81,12 +81,26 @@ export function AlbumItems({ slug }: { slug: string }) {
             className="mt-0.5 sm:mt-1.5"
           />
         </div>
-        <p className="mt-1 text-muted-foreground">
-          {[dates, formatCount(album.itemCount, 'item')]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        {album.itemCount > 0 && (
+          <p className="mt-1 text-muted-foreground">
+            {[dates, formatCount(album.itemCount, 'item')]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
       </header>
+
+      {status === 'Exhausted' && results.length === 0 && (
+        <div className="flex flex-col items-center gap-3 py-24 text-center">
+          <MonitorMark className="h-12 w-auto text-muted-foreground" />
+          <p className="font-display text-xl font-semibold">
+            Nothing here yet!
+          </p>
+          <p className="text-muted-foreground">
+            Upload photos and videos to get this album started.
+          </p>
+        </div>
+      )}
 
       <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
         {results.map((item) => (
