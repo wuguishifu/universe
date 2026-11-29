@@ -19,6 +19,7 @@ import type * as access_viewer from "../access/viewer.js";
 import type * as album_albums from "../album/albums.js";
 import type * as album_auth from "../album/auth.js";
 import type * as album_backups from "../album/backups.js";
+import type * as album_checksums from "../album/checksums.js";
 import type * as album_helpers from "../album/helpers.js";
 import type * as album_items from "../album/items.js";
 import type * as album_media from "../album/media.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   "album/albums": typeof album_albums;
   "album/auth": typeof album_auth;
   "album/backups": typeof album_backups;
+  "album/checksums": typeof album_checksums;
   "album/helpers": typeof album_helpers;
   "album/items": typeof album_items;
   "album/media": typeof album_media;
