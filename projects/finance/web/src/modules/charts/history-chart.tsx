@@ -8,6 +8,20 @@ import {
   useState,
 } from 'react';
 
+import {
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Empty,
+  EmptyDescription,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@libs/web-ui';
 import type { HistoryPoint } from '@projects/finance-contracts';
 
 import { formatCompactMoney, formatDay, formatMoney } from '../format';
@@ -124,15 +138,13 @@ export function HistoryChart({
   if (!first || !last || points.length < 2) {
     return (
       // Measured even while empty, so the chart can draw once there's data.
-      <div
-        ref={containerRef}
-        className="flex items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground"
-        style={{ height }}
-      >
-        {first
-          ? `History starts ${formatDay(first.date, 'long')}. A point is added each day.`
-          : 'No history yet. Balances are recorded once a day.'}
-      </div>
+      <Empty ref={containerRef} className="border" style={{ height }}>
+        <EmptyDescription>
+          {first
+            ? `History starts ${formatDay(first.date, 'long')}.`
+            : 'No history yet.'}
+        </EmptyDescription>
+      </Empty>
     );
   }
 
@@ -286,31 +298,42 @@ export function HistoryChart({
         )}
       </div>
 
-      <details className="text-xs text-muted-foreground">
-        <summary className="w-fit cursor-pointer select-none hover:text-foreground">
-          Show as table
-        </summary>
-        <div className="mt-2 max-h-60 overflow-auto rounded-md border">
-          <table className="w-full">
-            <thead className="sticky top-0 bg-background">
-              <tr className="border-b text-left">
-                <th className="px-3 py-1.5 font-medium">Date</th>
-                <th className="px-3 py-1.5 text-right font-medium">{label}</th>
-              </tr>
-            </thead>
-            <tbody className="text-foreground">
-              {[...points].reverse().map((point) => (
-                <tr key={point.date} className="border-b last:border-0">
-                  <td className="px-3 py-1">{formatDay(point.date, 'long')}</td>
-                  <td className="px-3 py-1 text-right tabular-nums">
-                    {formatMoney(point.value, 'USD')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0 text-xs text-muted-foreground"
+          >
+            Show as table
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          {/* The table's own container scrolls, so its header can stick. */}
+          <div className="mt-2 rounded-md border *:data-[slot=table-container]:max-h-60">
+            <Table className="text-xs">
+              <TableHeader className="sticky top-0 bg-background">
+                <TableRow>
+                  <TableHead className="h-8 px-3">Date</TableHead>
+                  <TableHead className="h-8 px-3 text-right">{label}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...points].reverse().map((point) => (
+                  <TableRow key={point.date}>
+                    <TableCell className="px-3 py-1">
+                      {formatDay(point.date, 'long')}
+                    </TableCell>
+                    <TableCell className="px-3 py-1 text-right tabular-nums">
+                      {formatMoney(point.value, 'USD')}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </figure>
   );
 }

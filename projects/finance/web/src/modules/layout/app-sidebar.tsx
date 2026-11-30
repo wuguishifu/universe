@@ -12,6 +12,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import {
+  Avatar,
+  AvatarFallback,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -87,9 +89,11 @@ export function AppSidebar() {
               tooltip="Settings"
             >
               <Link href="/settings">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-full bg-sidebar-accent text-sm font-medium uppercase">
-                  {email.charAt(0) || '?'}
-                </div>
+                <Avatar>
+                  <AvatarFallback className="bg-sidebar-accent font-medium text-sidebar-accent-foreground uppercase">
+                    {email.charAt(0) || '?'}
+                  </AvatarFallback>
+                </Avatar>
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="truncate text-sm font-medium">
                     {email || '…'}

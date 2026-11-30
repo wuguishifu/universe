@@ -2,7 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 
-import { Button, Skeleton } from '@libs/web-ui';
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Skeleton,
+} from '@libs/web-ui';
 
 import {
   loadOverview,
@@ -94,13 +100,17 @@ async function LoadedTransactions({
         <AccountFilter accounts={accounts} value={account} />
 
         {list.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            {cursor
-              ? 'No older transactions.'
-              : bankItems.size === 0
-                ? 'Link a bank or credit card in Settings to see transactions.'
-                : 'No transactions yet. Plaid takes a few minutes to pull them after linking; they arrive with the next sync.'}
-          </p>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyDescription>
+                {cursor
+                  ? 'No older transactions.'
+                  : bankItems.size === 0
+                    ? 'Link a bank or credit card in Settings to see transactions.'
+                    : 'No transactions yet. Plaid takes a few minutes to pull them after linking; they arrive with the next sync.'}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <TransactionList transactions={list} />
         )}

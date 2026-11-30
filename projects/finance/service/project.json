@@ -29,6 +29,14 @@
         "command": "pnpm madge . --circular --extensions js,ts,tsx --warning --exclude \"(^|/)convex/_generated(/|$)\"",
         "cwd": "projects/finance/service"
       }
+    },
+    "seed": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/dev/seed.ts",
+        "cwd": "projects/finance/service"
+      }
     }
   }
 }

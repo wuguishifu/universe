@@ -1,3 +1,11 @@
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemTitle,
+} from '@libs/web-ui';
+
 import { formatMoney, formatPercent } from '../format';
 import { Meter } from '../overview/meter';
 import { currencyOf, type OverviewAccount } from '../overview/summarize';
@@ -23,33 +31,33 @@ export function AccountRow({
   ].filter(Boolean);
 
   return (
-    <li className="space-y-2 py-2.5 first:pt-0 last:pb-0">
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{account.name}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {details.join(' · ')}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-sm font-medium tabular-nums">
-            {account.current === null
-              ? '—'
-              : formatMoney(account.current, currency)}
-          </p>
-          <SecondaryBalance account={account} currency={currency} />
-        </div>
-      </div>
+    <Item role="listitem" size="sm" className="px-0">
+      <ItemContent className="min-w-0 gap-0.5">
+        <ItemTitle className="block max-w-full truncate">
+          {account.name}
+        </ItemTitle>
+        <ItemDescription className="truncate text-xs">
+          {details.join(' · ')}
+        </ItemDescription>
+      </ItemContent>
+      <ItemContent className="items-end gap-0.5 text-right">
+        <p className="text-sm font-medium tabular-nums">
+          {account.current === null
+            ? '—'
+            : formatMoney(account.current, currency)}
+        </p>
+        <SecondaryBalance account={account} currency={currency} />
+      </ItemContent>
       {utilization !== null && account.limit && (
-        <div className="space-y-1">
+        <ItemFooter className="flex-col items-stretch gap-1">
           <Meter value={utilization} label={`${account.name} credit used`} />
           <p className="text-xs text-muted-foreground tabular-nums">
             {formatPercent(utilization)} of{' '}
             {formatMoney(account.limit, currency, { cents: false })} limit
           </p>
-        </div>
+        </ItemFooter>
       )}
-    </li>
+    </Item>
   );
 }
 

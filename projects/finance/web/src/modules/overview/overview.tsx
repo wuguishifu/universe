@@ -5,12 +5,20 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   Skeleton,
 } from '@libs/web-ui';
 import type {
@@ -174,10 +182,7 @@ function NetWorthHistory({
       <Card>
         <CardHeader>
           <CardTitle>Net worth over time</CardTitle>
-          <CardDescription className="tabular-nums">
-            {change ??
-              'Recorded once a day from your balances, starting when you linked.'}
-          </CardDescription>
+          <CardDescription className="tabular-nums">{change}</CardDescription>
         </CardHeader>
         <CardContent>
           <HistoryChart points={shown} label="Net worth" height={240} />
@@ -214,41 +219,39 @@ function GroupTile({
 
 function Alerts({ messages }: { messages: string[] }) {
   return (
-    <Card className="border-destructive/40 py-4">
-      <CardContent className="flex gap-3 px-4">
-        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <div className="space-y-1 text-sm">
-          <p className="font-medium">Needs attention</p>
-          <ul className="space-y-0.5 text-muted-foreground">
-            {messages.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-          <p className="text-muted-foreground">
-            Reconnecting isn&apos;t built yet: disconnect it and link it again
-            in{' '}
-            <Link href="/settings" className="underline underline-offset-4">
-              Settings
-            </Link>
-            .
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+    <Alert variant="destructive">
+      <TriangleAlertIcon />
+      <AlertTitle>Needs attention</AlertTitle>
+      <AlertDescription className="space-y-1">
+        <ul className="space-y-0.5">
+          {messages.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+        <p>
+          Reconnecting isn&apos;t built yet: disconnect it and link it again in{' '}
+          <Link href="/settings">Settings</Link>.
+        </p>
+      </AlertDescription>
+    </Alert>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="rounded-lg border border-dashed p-10 text-center">
-      <p className="font-medium">Nothing linked yet</p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Link a bank, credit card or brokerage to see balances here.
-      </p>
-      <Button asChild className="mt-4">
-        <Link href="/settings">Go to Settings</Link>
-      </Button>
-    </div>
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyTitle>Nothing linked yet</EmptyTitle>
+        <EmptyDescription>
+          Link a bank, credit card or brokerage to see balances here.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button asChild>
+          <Link href="/settings">Go to Settings</Link>
+        </Button>
+      </EmptyContent>
+    </Empty>
   );
 }
 

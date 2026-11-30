@@ -3,6 +3,8 @@
 import { useState } from 'react';
 
 import {
+  Alert,
+  AlertDescription,
   Button,
   Dialog,
   DialogClose,
@@ -12,18 +14,23 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
   Spinner,
 } from '@libs/web-ui';
-import type { ItemSummary as Item } from '@projects/finance-contracts';
+import type { ItemSummary } from '@projects/finance-contracts';
 
 import { removeItem } from './actions';
 
-const KIND_LABELS: Record<Item['kind'], string> = {
+const KIND_LABELS: Record<ItemSummary['kind'], string> = {
   bank: 'Bank & credit',
   investments: 'Investments',
 };
 
-const STATUS_LABELS: Record<Exclude<Item['status'], 'ok'>, string> = {
+const STATUS_LABELS: Record<Exclude<ItemSummary['status'], 'ok'>, string> = {
   login_required: 'Needs reconnecting',
   pending_expiration: 'Access expiring soon',
   error: 'Error',
@@ -31,15 +38,15 @@ const STATUS_LABELS: Record<Exclude<Item['status'], 'ok'>, string> = {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
-export function ConnectionRow({ item }: { item: Item }) {
+export function ConnectionRow({ item }: { item: ItemSummary }) {
   const name =
     item.institutionName ?? item.institutionId ?? 'Unknown institution';
 
   return (
-    <li className="flex items-center gap-4 p-3">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name}</p>
-        <p className="truncate text-xs text-muted-foreground">
+    <Item role="listitem">
+      <ItemContent className="min-w-0 gap-0.5">
+        <ItemTitle className="block max-w-full truncate">{name}</ItemTitle>
+        <ItemDescription className="truncate text-xs">
           {KIND_LABELS[item.kind]} · linked {dateFormat.format(item.linkedAt)}
           {item.status !== 'ok' && (
             <span className="text-destructive">
@@ -48,10 +55,12 @@ export function ConnectionRow({ item }: { item: Item }) {
               {item.errorCode && ` (${item.errorCode})`}
             </span>
           )}
-        </p>
-      </div>
-      <DisconnectButton itemId={item.itemId} name={name} />
-    </li>
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <DisconnectButton itemId={item.itemId} name={name} />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -93,9 +102,9 @@ function DisconnectButton({ itemId, name }: { itemId: string; name: string }) {
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
           <DialogClose asChild>

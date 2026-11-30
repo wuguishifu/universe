@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@libs/web-ui';
+import { ToggleGroup, ToggleGroupItem } from '@libs/web-ui';
 
 import { RANGES, type RangeKey } from './ranges';
 
@@ -13,26 +13,24 @@ export function RangePicker({
   onChange: (range: RangeKey) => void;
 }) {
   return (
-    <div
-      role="radiogroup"
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      spacing={0}
       aria-label="Date range"
-      className="inline-flex rounded-md border p-0.5"
+      value={value}
+      onValueChange={(next) => {
+        // Clicking the selected range again clears it (''); keep one selected.
+        const range = RANGES.find(({ key }) => key === next);
+        if (range) onChange(range.key);
+      }}
     >
       {RANGES.map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          role="radio"
-          aria-checked={value === key}
-          onClick={() => onChange(key)}
-          className={cn(
-            'rounded-sm px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
-            value === key && 'bg-accent text-foreground',
-          )}
-        >
+        <ToggleGroupItem key={key} value={key}>
           {label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

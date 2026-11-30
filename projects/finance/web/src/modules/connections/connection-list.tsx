@@ -1,4 +1,15 @@
-import { Skeleton } from '@libs/web-ui';
+import { Fragment } from 'react';
+
+import {
+  Alert,
+  AlertDescription,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  ItemGroup,
+  ItemSeparator,
+  Skeleton,
+} from '@libs/web-ui';
 
 import { loadOverview } from '../finance-service/call';
 
@@ -9,26 +20,33 @@ export async function ConnectionList() {
   const result = await loadOverview();
   if (!result.ok) {
     return (
-      <p role="alert" className="text-sm text-destructive">
-        Couldn&apos;t load your connections: {result.message}
-      </p>
+      <Alert variant="destructive">
+        <AlertDescription>
+          Couldn&apos;t load your connections: {result.message}
+        </AlertDescription>
+      </Alert>
     );
   }
 
   const { items } = result.overview;
   if (!items.length) {
     return (
-      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        Nothing linked yet.
-      </p>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>Nothing linked yet</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (
-    <ul className="divide-y rounded-lg border">
-      {items.map((item) => (
-        <ConnectionRow key={item.itemId} item={item} />
+    <ItemGroup className="gap-0 rounded-lg border">
+      {items.map((item, i) => (
+        <Fragment key={item.itemId}>
+          {i > 0 && <ItemSeparator className="my-0" />}
+          <ConnectionRow item={item} />
+        </Fragment>
       ))}
-    </ul>
+    </ItemGroup>
   );
 }
 

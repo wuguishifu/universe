@@ -85,6 +85,13 @@ In prod `CONVEX_URL` and `CONVEX_SITE_URL` come from `platform/convex/app`, like
 It runs on the cluster behind the tailnet. finance-web reaches it through the Cloudflare tunnel with
 an Access service token. Plaid's webhooks can't reach it through Access, so there are none yet.
 
+## Fake data
+
+`nx seed finance-service` fills your local database with a year of made-up connections, balances
+and transactions for the charts and pages (see [seed.ts](src/dev/seed.ts) for the options). It
+only writes to a database on localhost, replaces its own data when run again, and
+`--args="--clear"` removes it. The fake connections can't sync, so Refresh lists them as failing.
+
 ## Not built yet
 
 - Investment transactions and holdings, and liabilities details (APRs, due dates).

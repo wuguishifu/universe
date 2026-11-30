@@ -3,7 +3,17 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
-import { cn } from '@libs/web-ui';
+import {
+  cn,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@libs/web-ui';
+
+/** Radix Select reserves the empty string, so "all accounts" needs its own value. */
+const ALL_ACCOUNTS = '__all__';
 
 /** Picks the account to show transactions for, through the URL so the page loads it. */
 export function AccountFilter({
@@ -18,31 +28,34 @@ export function AccountFilter({
   const [pending, startTransition] = useTransition();
 
   return (
-    <select
-      aria-label="Account"
-      value={value ?? ''}
+    <Select
+      value={value ?? ALL_ACCOUNTS}
       disabled={pending}
-      onChange={(event) => {
-        const account = event.target.value;
+      onValueChange={(account) => {
         startTransition(() =>
           router.push(
-            account
-              ? `${pathname}?account=${encodeURIComponent(account)}`
-              : pathname,
+            account === ALL_ACCOUNTS
+              ? pathname
+              : `${pathname}?account=${encodeURIComponent(account)}`,
           ),
         );
       }}
-      className={cn(
-        'h-8 rounded-md border bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
-        pending && 'opacity-60',
-      )}
     >
-      <option value="">All accounts</option>
-      {accounts.map(({ accountId, label }) => (
-        <option key={accountId} value={accountId}>
-          {label}
-        </option>
-      ))}
-    </select>
+      <SelectTrigger
+        aria-label="Account"
+        size="sm"
+        className={cn(pending && 'opacity-60')}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL_ACCOUNTS}>All accounts</SelectItem>
+        {accounts.map(({ accountId, label }) => (
+          <SelectItem key={accountId} value={accountId}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

@@ -1,3 +1,16 @@
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from '@libs/web-ui';
 import type { Transaction } from '@projects/finance-contracts';
 
 import { formatDay, formatMoney } from '../format';
@@ -26,21 +39,28 @@ export function TransactionList({
           <h2 className="mb-2 text-xs font-medium text-muted-foreground">
             {formatDay(date, 'long')}
           </h2>
-          <ul className="divide-y rounded-lg border">
-            {onDay.map((transaction) => (
+          <ItemGroup className="gap-0 rounded-lg border">
+            {onDay.map((transaction, i) => (
               <TransactionRow
                 key={transaction.transactionId}
                 transaction={transaction}
+                separated={i > 0}
               />
             ))}
-          </ul>
+          </ItemGroup>
         </section>
       ))}
     </div>
   );
 }
 
-function TransactionRow({ transaction }: { transaction: Transaction }) {
+function TransactionRow({
+  transaction,
+  separated,
+}: {
+  transaction: Transaction;
+  separated: boolean;
+}) {
   const title = transaction.merchantName ?? transaction.name;
   const currency =
     transaction.isoCurrencyCode ?? transaction.unofficialCurrencyCode ?? 'USD';
@@ -58,39 +78,33 @@ function TransactionRow({ transaction }: { transaction: Transaction }) {
   ].filter(Boolean);
 
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5">
-      {transaction.logoUrl ? (
-        // Plaid's merchant logos are small and come from its CDN, so a plain <img>.
-        <img
-          src={transaction.logoUrl}
-          alt=""
-          className="size-8 shrink-0 rounded-full border object-cover"
-        />
-      ) : (
-        <div
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase"
-        >
-          {title.charAt(0)}
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-medium">
-          <span className="truncate">{title}</span>
-          {transaction.pending && (
-            <span className="shrink-0 rounded border px-1.5 text-[11px] font-normal text-muted-foreground">
-              Pending
-            </span>
-          )}
+    <>
+      {separated && <ItemSeparator className="my-0" />}
+      <Item role="listitem" size="sm">
+        <ItemMedia>
+          <Avatar>
+            {transaction.logoUrl && (
+              <AvatarImage src={transaction.logoUrl} alt="" />
+            )}
+            <AvatarFallback className="text-xs font-medium uppercase">
+              {title.charAt(0)}
+            </AvatarFallback>
+          </Avatar>
+        </ItemMedia>
+        <ItemContent className="min-w-0 gap-0.5">
+          <ItemTitle className="max-w-full">
+            <span className="truncate">{title}</span>
+            {transaction.pending && <Badge variant="outline">Pending</Badge>}
+          </ItemTitle>
+          <ItemDescription className="truncate text-xs">
+            {details.join(' · ')}
+          </ItemDescription>
+        </ItemContent>
+        <p className="shrink-0 text-sm font-medium tabular-nums">
+          {moneyIn ? '+' : '−'}
+          {formatMoney(Math.abs(transaction.amount), currency)}
         </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {details.join(' · ')}
-        </p>
-      </div>
-      <p className="shrink-0 text-sm font-medium tabular-nums">
-        {moneyIn ? '+' : '−'}
-        {formatMoney(Math.abs(transaction.amount), currency)}
-      </p>
-    </li>
+      </Item>
+    </>
   );
 }

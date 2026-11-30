@@ -4,6 +4,8 @@ import { BriefcaseIcon, LandmarkIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import {
+  Alert,
+  AlertDescription,
   Button,
   Card,
   CardContent,
@@ -106,9 +108,9 @@ export function Connections({ children }: { children: React.ReactNode }) {
         </div>
 
         {status.state === 'error' && (
-          <p role="alert" className="text-sm text-destructive">
-            {status.message}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{status.message}</AlertDescription>
+          </Alert>
         )}
         {status.state === 'linked' && (
           <p role="status" className="text-sm text-muted-foreground">

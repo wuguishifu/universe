@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 import {
   Button,
@@ -11,6 +11,12 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+  ItemGroup,
+  ItemSeparator,
   Skeleton,
 } from '@libs/web-ui';
 import type {
@@ -80,12 +86,16 @@ export function Accounts({
       <PageHeader title="Accounts" />
       <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
         {overview.items.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-10 text-center">
-            <p className="font-medium">Nothing linked yet</p>
-            <Button asChild className="mt-4">
-              <Link href="/settings">Go to Settings</Link>
-            </Button>
-          </div>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>Nothing linked yet</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button asChild>
+                <Link href="/settings">Go to Settings</Link>
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
           <>
             <RangePicker value={range} onChange={setRange} />
@@ -164,15 +174,14 @@ function ConnectionCard({
           />
         </div>
         {accounts.length > 0 ? (
-          <ul className="divide-y">
-            {accounts.map((account) => (
-              <AccountRow
-                key={account.accountId}
-                account={account}
-                showInstitution={false}
-              />
+          <ItemGroup className="gap-0">
+            {accounts.map((account, i) => (
+              <Fragment key={account.accountId}>
+                {i > 0 && <ItemSeparator className="my-0" />}
+                <AccountRow account={account} showInstitution={false} />
+              </Fragment>
             ))}
-          </ul>
+          </ItemGroup>
         ) : (
           <p className="text-sm text-muted-foreground">
             No accounts yet. They appear after the next sync.
