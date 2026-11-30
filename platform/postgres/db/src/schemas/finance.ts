@@ -1,4 +1,5 @@
 import {
+  boolean,
   date,
   index,
   numeric,
@@ -73,7 +74,7 @@ export const financeItems = financePgSchema.table(
     errorCode: text('error_code'),
     /** When OAuth consent runs out, for institutions that have one. */
     consentExpiresAt: timestamp('consent_expires_at', { withTimezone: true }),
-    /** From transactions.sync, once syncing exists. */
+    /** Where transactions.sync left off. Null until the first sync with transactions. */
     transactionsCursor: text('transactions_cursor'),
     linkedAt: timestamp('linked_at', { withTimezone: true })
       .notNull()
@@ -124,6 +125,11 @@ export const financeBalanceSnapshots = financePgSchema.table(
       .references(() => financeItems.itemId, { onDelete: 'cascade' }),
     /** UTC. */
     date: date('date', { mode: 'string' }).notNull(),
+    /**
+     * The account's Plaid type at the time, which says whether the balance is owed. Null only for
+     * snapshots from before this column (backfilled where the account still existed).
+     */
+    type: text('type'),
     ...balanceColumns(),
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   },
@@ -133,8 +139,60 @@ export const financeBalanceSnapshots = financePgSchema.table(
   ],
 );
 
+/**
+ * Transactions from Plaid's transactions.sync, for items with the `transactions` product. Plaid
+ * replaces a pending transaction with a new posted one (and a removal), so ids aren't stable
+ * across that change.
+ */
+export const financeTransactions = financePgSchema.table(
+  'transactions',
+  {
+    /** Plaid's transaction_id. */
+    transactionId: text('transaction_id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => financeItems.itemId, { onDelete: 'cascade' }),
+    /** Not a foreign key: the account can go away while its history stays. */
+    accountId: text('account_id').notNull(),
+    /** Plaid's sign: positive is money out of the account (a purchase), negative is money in. */
+    amount: money('amount').notNull(),
+    isoCurrencyCode: text('iso_currency_code'),
+    unofficialCurrencyCode: text('unofficial_currency_code'),
+    /** The posted date, or the transaction date while pending. */
+    date: date('date', { mode: 'string' }).notNull(),
+    authorizedDate: date('authorized_date', { mode: 'string' }),
+    name: text('name').notNull(),
+    merchantName: text('merchant_name'),
+    /** Plaid's personal_finance_category, e.g. FOOD_AND_DRINK / FOOD_AND_DRINK_COFFEE. */
+    categoryPrimary: text('category_primary'),
+    categoryDetailed: text('category_detailed'),
+    /** online, in store or other. */
+    paymentChannel: text('payment_channel'),
+    pending: boolean('pending').notNull(),
+    /** For a posted transaction, the pending one it replaced. */
+    pendingTransactionId: text('pending_transaction_id'),
+    logoUrl: text('logo_url'),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index('transactions_item_id_idx').on(table.itemId),
+    index('transactions_date_idx').on(
+      table.date.desc(),
+      table.transactionId.desc(),
+    ),
+    index('transactions_account_id_date_idx').on(
+      table.accountId,
+      table.date.desc(),
+    ),
+  ],
+);
+
 export const financeSchema = {
   items: financeItems,
   accounts: financeAccounts,
   balanceSnapshots: financeBalanceSnapshots,
+  transactions: financeTransactions,
 };

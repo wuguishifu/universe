@@ -1,0 +1,195 @@
+'use client';
+
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+
+import {
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+} from '@libs/web-ui';
+import type {
+  Account,
+  History,
+  ItemSummary,
+  Overview,
+} from '@projects/finance-contracts';
+
+import { describeChange } from '../charts/change';
+import { HistoryChart } from '../charts/history-chart';
+import { RangePicker } from '../charts/range-picker';
+import { DEFAULT_RANGE, inRange, type RangeKey } from '../charts/ranges';
+import { formatDay, formatMoney } from '../format';
+import { PageHeader } from '../layout/page-header';
+import { PagePlaceholder } from '../layout/page-placeholder';
+import { GROUP_ORDER, groupOf } from '../overview/summarize';
+
+import { AccountRow } from './account-row';
+
+const KIND_LABELS: Record<ItemSummary['kind'], string> = {
+  bank: 'Bank & credit',
+  investments: 'Investments',
+};
+
+type ItemSeries = History['items'][number];
+
+/**
+ * Every connection with its value over time and its accounts' current balances. One range picker
+ * scopes every chart, and they all end on the same day.
+ */
+export function Accounts({
+  overview,
+  history,
+}: {
+  overview: Overview;
+  history: History;
+}) {
+  const [range, setRange] = useState<RangeKey>(DEFAULT_RANGE);
+  const end = history.netWorth[history.netWorth.length - 1]?.date;
+
+  const accountsByItem = useMemo(() => {
+    const byItem = new Map<string, Account[]>();
+    for (const account of overview.accounts) {
+      byItem.set(account.itemId, [
+        ...(byItem.get(account.itemId) ?? []),
+        account,
+      ]);
+    }
+    for (const accounts of byItem.values()) {
+      accounts.sort(
+        (a, b) =>
+          GROUP_ORDER.indexOf(groupOf(a.type)) -
+            GROUP_ORDER.indexOf(groupOf(b.type)) ||
+          (b.current ?? 0) - (a.current ?? 0),
+      );
+    }
+    return byItem;
+  }, [overview.accounts]);
+  const seriesByItem = useMemo(
+    () => new Map(history.items.map((series) => [series.itemId, series])),
+    [history.items],
+  );
+
+  return (
+    <>
+      <PageHeader title="Accounts" />
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+        {overview.items.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-10 text-center">
+            <p className="font-medium">Nothing linked yet</p>
+            <Button asChild className="mt-4">
+              <Link href="/settings">Go to Settings</Link>
+            </Button>
+          </div>
+        ) : (
+          <>
+            <RangePicker value={range} onChange={setRange} />
+            {overview.items.map((item) => (
+              <ConnectionCard
+                key={item.itemId}
+                item={item}
+                series={seriesByItem.get(item.itemId)}
+                accounts={accountsByItem.get(item.itemId) ?? []}
+                range={range}
+                end={end}
+              />
+            ))}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ConnectionCard({
+  item,
+  series,
+  accounts,
+  range,
+  end,
+}: {
+  item: ItemSummary;
+  series: ItemSeries | undefined;
+  accounts: Account[];
+  range: RangeKey;
+  end: string | undefined;
+}) {
+  const name = item.institutionName ?? 'Unknown institution';
+  const shown = useMemo(
+    () => inRange(series?.points ?? [], range, end),
+    [series, range, end],
+  );
+  const latest = series?.points[series.points.length - 1];
+  const valueLabel = series?.liability ? 'Owed' : 'Net value';
+  const change = describeChange(shown, (date) => formatDay(date));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{name}</CardTitle>
+        <CardDescription>
+          {KIND_LABELS[item.kind]}
+          {item.status !== 'ok' && (
+            <span className="text-destructive">
+              {' '}
+              · Needs attention{item.errorCode && ` (${item.errorCode})`}
+            </span>
+          )}
+        </CardDescription>
+        {latest && (
+          <CardAction className="text-right">
+            <p className="text-lg font-semibold">
+              {formatMoney(latest.value, 'USD', { cents: false })}
+            </p>
+            <p className="text-xs text-muted-foreground">{valueLabel}</p>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="space-y-2">
+          {change && (
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {change}
+            </p>
+          )}
+          <HistoryChart
+            points={shown}
+            label={`${name} ${valueLabel.toLowerCase()}`}
+            height={180}
+          />
+        </div>
+        {accounts.length > 0 ? (
+          <ul className="divide-y">
+            {accounts.map((account) => (
+              <AccountRow
+                key={account.accountId}
+                account={account}
+                showInstitution={false}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No accounts yet. They appear after the next sync.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** While the page loads, and in place of it if loading fails. */
+export function AccountsPlaceholder({ error }: { error?: string }) {
+  return (
+    <PagePlaceholder title="Accounts" error={error}>
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-96" />
+      <Skeleton className="h-96" />
+    </PagePlaceholder>
+  );
+}

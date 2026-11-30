@@ -5,8 +5,11 @@ import {
   errorBodySchema,
   itemSyncResultSchema,
   linkedItemSchema,
+  historySchema,
   linkKindSchema,
   overviewSchema,
+  transactionsPageSchema,
+  transactionsQuerySchema,
 } from './items';
 
 /**
@@ -32,6 +35,27 @@ export const financeRootRouter = c.router(
         "The user's items (without their access tokens) and accounts, as of the last sync.",
       responses: {
         200: overviewSchema,
+        ...errorResponses,
+      },
+    },
+    getTransactions: {
+      method: 'GET',
+      path: '/transactions',
+      description:
+        "The user's transactions, newest first, a page at a time. Bank and credit items only.",
+      query: transactionsQuerySchema,
+      responses: {
+        200: transactionsPageSchema,
+        ...errorResponses,
+      },
+    },
+    getHistory: {
+      method: 'GET',
+      path: '/history',
+      description:
+        "Net worth and each item's value per day, from the balance snapshots.",
+      responses: {
+        200: historySchema,
         ...errorResponses,
       },
     },

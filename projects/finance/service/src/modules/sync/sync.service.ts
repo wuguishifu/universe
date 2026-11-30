@@ -6,12 +6,15 @@ import type { ItemSyncResult } from '@projects/finance-contracts';
 import { TokenCipherService } from '../crypto/token-cipher.service';
 import {
   formatPlaidError,
+  type Plaid,
   PlaidService,
   plaidErrorCode,
 } from '../plaid/plaid.service';
 import {
   FinanceStoreService,
   type ItemToSync,
+  type SyncedTransaction,
+  type TransactionsUpdate,
 } from '../store/finance-store.service';
 
 /** Plaid errors that need the user to log in again through Link (update mode). */
@@ -72,6 +75,7 @@ export class SyncService {
     const result = { itemId, institutionName };
 
     let accounts;
+    let transactions: TransactionsUpdate | undefined;
     try {
       const accessToken = this.tokenCipher.decrypt(
         item.encryptedAccessToken,
@@ -81,6 +85,21 @@ export class SyncService {
       ({ accounts } = await this.plaidService.client.accounts.get({
         access_token: accessToken,
       }));
+      // Only for items with the product: calling it on another would add it, and bill for it.
+      if (item.products.includes('transactions')) {
+        transactions = await this.fetchTransactions(
+          accessToken,
+          item.transactionsCursor,
+        ).catch((error: unknown) => {
+          // A broken login fails the whole sync. Anything else only costs this round of
+          // transactions; the cursor stays put, so the next sync picks them up.
+          if (LOGIN_REQUIRED.has(plaidErrorCode(error) ?? '')) throw error;
+          this.logger.warn(
+            `Couldn't sync item ${itemId}'s transactions: ${formatPlaidError(error)}`,
+          );
+          return undefined;
+        });
+      }
     } catch (error) {
       this.logger.warn(
         `Couldn't sync item ${itemId}: ${formatPlaidError(error)}`,
@@ -103,31 +122,105 @@ export class SyncService {
     }
 
     try {
-      await this.store.recordAccounts(
+      await this.store.recordSync(
         userId,
         itemId,
-        accounts.map((account) => ({
-          accountId: account.account_id,
-          name: account.name,
-          officialName: account.official_name ?? null,
-          mask: account.mask ?? null,
-          type: account.type,
-          subtype: account.subtype ?? null,
-          current: account.balances.current ?? null,
-          available: account.balances.available ?? null,
-          limit: account.balances.limit ?? null,
-          isoCurrencyCode: account.balances.iso_currency_code ?? null,
-          unofficialCurrencyCode:
-            account.balances.unofficial_currency_code ?? null,
-        })),
+        {
+          transactions,
+          accounts: accounts.map((account) => ({
+            accountId: account.account_id,
+            name: account.name,
+            officialName: account.official_name ?? null,
+            mask: account.mask ?? null,
+            type: account.type,
+            subtype: account.subtype ?? null,
+            current: account.balances.current ?? null,
+            available: account.balances.available ?? null,
+            limit: account.balances.limit ?? null,
+            isoCurrencyCode: account.balances.iso_currency_code ?? null,
+            unofficialCurrencyCode:
+              account.balances.unofficial_currency_code ?? null,
+          })),
+        },
         new Date(),
       );
       return { ...result, ok: true };
     } catch (error) {
       this.logger.error(
-        `Couldn't save item ${itemId}'s accounts: ${formatPlaidError(error)}`,
+        `Couldn't save item ${itemId}'s sync: ${formatPlaidError(error)}`,
       );
       return { ...result, ok: false, errorCode: 'SYNC_FAILED' };
     }
   }
+
+  /**
+   * Every page of transactions.sync since `cursor` (from the start, on the first sync: up to the
+   * 730 days requested at link time). Plaid asks for a restart from the same cursor when the data
+   * changes mid-way through the pages. Undefined while Plaid hasn't pulled the item's transactions
+   * yet (just after linking), so the cursor isn't moved past them.
+   */
+  private async fetchTransactions(
+    accessToken: string,
+    cursor: string | null,
+  ): Promise<TransactionsUpdate | undefined> {
+    for (let attempt = 1; ; attempt++) {
+      const update: TransactionsUpdate = {
+        upserted: [],
+        removed: [],
+        cursor: cursor ?? '',
+      };
+      try {
+        let hasMore = true;
+        while (hasMore) {
+          const page = await this.plaidService.client.transactions.sync({
+            access_token: accessToken,
+            ...(update.cursor && { cursor: update.cursor }),
+            count: 500,
+          });
+          if (page.transactions_update_status === 'NOT_READY') return undefined;
+          update.upserted.push(
+            ...[...page.added, ...page.modified].map(toSyncedTransaction),
+          );
+          update.removed.push(
+            ...page.removed.map(({ transaction_id }) => transaction_id),
+          );
+          update.cursor = page.next_cursor;
+          hasMore = page.has_more;
+        }
+        return update;
+      } catch (error) {
+        if (
+          attempt < MAX_SYNC_ATTEMPTS &&
+          plaidErrorCode(error) ===
+            'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
 }
+
+/** How many times to restart transactions.sync's pages when Plaid's data changes under them. */
+const MAX_SYNC_ATTEMPTS = 3;
+
+const toSyncedTransaction = (
+  transaction: Plaid.Transaction,
+): SyncedTransaction => ({
+  transactionId: transaction.transaction_id,
+  accountId: transaction.account_id,
+  amount: transaction.amount,
+  isoCurrencyCode: transaction.iso_currency_code,
+  unofficialCurrencyCode: transaction.unofficial_currency_code,
+  date: transaction.date,
+  authorizedDate: transaction.authorized_date,
+  name: transaction.name,
+  merchantName: transaction.merchant_name ?? null,
+  categoryPrimary: transaction.personal_finance_category?.primary ?? null,
+  categoryDetailed: transaction.personal_finance_category?.detailed ?? null,
+  paymentChannel: transaction.payment_channel,
+  pending: transaction.pending,
+  pendingTransactionId: transaction.pending_transaction_id,
+  logoUrl: transaction.logo_url ?? null,
+});

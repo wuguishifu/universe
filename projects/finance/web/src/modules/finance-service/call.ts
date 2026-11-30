@@ -3,7 +3,12 @@ import 'server-only';
 import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
 import { z } from 'zod';
 
-import type { Overview } from '@projects/finance-contracts';
+import type {
+  History,
+  Overview,
+  TransactionsPage,
+  TransactionsQuery,
+} from '@projects/finance-contracts';
 
 import {
   financeServiceClient,
@@ -42,6 +47,28 @@ export function loadOverview(): Promise<ActionResult<{ overview: Overview }>> {
     const response = await client.getOverview();
     return response.status === 200
       ? { ok: true, overview: response.body }
+      : failure(response);
+  });
+}
+
+/** Net worth and each item's value per day. */
+export function loadHistory(): Promise<ActionResult<{ history: History }>> {
+  return withFinanceService(async (client) => {
+    const response = await client.getHistory();
+    return response.status === 200
+      ? { ok: true, history: response.body }
+      : failure(response);
+  });
+}
+
+/** A page of transactions, newest first. */
+export function loadTransactions(
+  query: TransactionsQuery,
+): Promise<ActionResult<{ page: TransactionsPage }>> {
+  return withFinanceService(async (client) => {
+    const response = await client.getTransactions({ query });
+    return response.status === 200
+      ? { ok: true, page: response.body }
       : failure(response);
   });
 }

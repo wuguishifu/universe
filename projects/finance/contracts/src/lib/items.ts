@@ -94,3 +94,75 @@ export const itemSyncResultSchema = z.object({
   errorCode: z.string().optional(),
 });
 export type ItemSyncResult = z.infer<typeof itemSyncResultSchema>;
+
+/** One transaction from Plaid's transactions.sync. */
+export const transactionSchema = z.object({
+  transactionId: z.string(),
+  itemId: z.string(),
+  accountId: z.string(),
+  /** Null if the account is gone. */
+  accountName: z.string().nullable(),
+  accountMask: z.string().nullable(),
+  institutionName: z.string().nullable(),
+  /** Plaid's sign: positive is money out of the account (a purchase), negative is money in. */
+  amount: z.number(),
+  isoCurrencyCode: z.string().nullable(),
+  unofficialCurrencyCode: z.string().nullable(),
+  /** YYYY-MM-DD: the posted date, or the transaction date while pending. */
+  date: z.string(),
+  name: z.string(),
+  merchantName: z.string().nullable(),
+  /** Plaid's personal_finance_category, e.g. FOOD_AND_DRINK / FOOD_AND_DRINK_COFFEE. */
+  categoryPrimary: z.string().nullable(),
+  categoryDetailed: z.string().nullable(),
+  pending: z.boolean(),
+  logoUrl: z.string().nullable(),
+});
+export type Transaction = z.infer<typeof transactionSchema>;
+
+export const transactionsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  /** `nextCursor` from the previous page. */
+  cursor: z.string().min(1).optional(),
+  accountId: z.string().min(1).optional(),
+});
+export type TransactionsQuery = z.input<typeof transactionsQuerySchema>;
+
+/** Newest first. */
+export const transactionsPageSchema = z.object({
+  transactions: transactionSchema.array(),
+  /** Pass as `cursor` for the next (older) page; null on the last one. */
+  nextCursor: z.string().nullable(),
+});
+export type TransactionsPage = z.infer<typeof transactionsPageSchema>;
+
+/** A value on one UTC day (YYYY-MM-DD). */
+export const historyPointSchema = z.object({
+  date: z.string(),
+  value: z.number(),
+});
+export type HistoryPoint = z.infer<typeof historyPointSchema>;
+
+/**
+ * Daily values from the balance snapshots, in USD (accounts in other currencies are left out), with
+ * days between syncs filled with the last known balance. Each series starts on its first snapshot
+ * and ends on the latest day any account has one.
+ */
+export const historySchema = z.object({
+  /** Assets minus what's owed. */
+  netWorth: historyPointSchema.array(),
+  /** One per item, in the order they were linked. */
+  items: z
+    .object({
+      itemId: z.string(),
+      institutionName: z.string().nullable(),
+      /**
+       * Every account in it is a credit card or loan; `value` is then what's owed (positive)
+       * rather than net value.
+       */
+      liability: z.boolean(),
+      points: historyPointSchema.array(),
+    })
+    .array(),
+});
+export type History = z.infer<typeof historySchema>;

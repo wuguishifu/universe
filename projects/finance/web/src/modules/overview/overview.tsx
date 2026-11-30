@@ -4,13 +4,34 @@ import { TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
-import { Button, Card, CardContent, Skeleton } from '@libs/web-ui';
-import type { Overview as OverviewData } from '@projects/finance-contracts';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+} from '@libs/web-ui';
+import type {
+  History,
+  Overview as OverviewData,
+} from '@projects/finance-contracts';
 
-import { formatMoney, formatPercent, formatRelative, useNow } from '../format';
+import { describeChange } from '../charts/change';
+import { HistoryChart } from '../charts/history-chart';
+import { RangePicker } from '../charts/range-picker';
+import { DEFAULT_RANGE, inRange, type RangeKey } from '../charts/ranges';
+import {
+  formatDay,
+  formatMoney,
+  formatPercent,
+  formatRelative,
+} from '../format';
 import { PageHeader } from '../layout/page-header';
+import { PagePlaceholder } from '../layout/page-placeholder';
+import { useNow } from '../use-now';
 
-import { AccountGroups } from './account-groups';
 import { RefreshButton } from './refresh-button';
 import { StatTile } from './stat-tile';
 import {
@@ -24,12 +45,20 @@ const money = (amount: number) =>
   formatMoney(amount, TOTAL_CURRENCY, { cents: false });
 
 /**
- * The home page: net worth, a tile per kind of account, then every account. `overview` comes from
- * finance-service through the page's server component, which loads it again after a refresh.
+ * The home page: net worth, a tile per kind of account, and net worth over time. The details are
+ * on Accounts and Transactions. The data comes from finance-service through the page's server
+ * component, which loads it again after a refresh.
  */
-export function Overview({ overview }: { overview: OverviewData }) {
+export function Overview({
+  overview,
+  history,
+}: {
+  overview: OverviewData;
+  history: History;
+}) {
   const now = useNow();
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [range, setRange] = useState<RangeKey>(DEFAULT_RANGE);
 
   const summary = useMemo(() => summarize(overview.accounts), [overview]);
   const attention = useMemo(
@@ -72,7 +101,7 @@ export function Overview({ overview }: { overview: OverviewData }) {
 
             <section aria-label="Net worth" className="space-y-1">
               <p className="text-sm text-muted-foreground">Net worth</p>
-              <p className="text-5xl font-semibold tracking-tight tabular-nums">
+              <p className="text-5xl font-semibold tracking-tight">
                 {money(summary.netWorth)}
               </p>
               <p className="text-sm text-muted-foreground tabular-nums">
@@ -91,27 +120,31 @@ export function Overview({ overview }: { overview: OverviewData }) {
               <GroupTile group={summary.byKey.investments} />
               <GroupTile
                 group={summary.byKey.credit}
+                label="Credit card debt"
                 detail={
                   summary.creditUtilization !== null
                     ? `${formatPercent(summary.creditUtilization)} of limits used`
                     : undefined
                 }
               />
-              <GroupTile group={summary.byKey.loans} />
+              <GroupTile group={summary.byKey.loans} label="Loans" />
             </section>
 
-            {summary.groups.length > 0 ? (
-              <AccountGroups groups={summary.groups} />
-            ) : (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No balances yet. Refresh to fetch them.
-              </p>
-            )}
+            <NetWorthHistory
+              points={history.netWorth}
+              range={range}
+              onRangeChange={setRange}
+            />
 
             <p className="text-xs text-muted-foreground">
               Balances are as of Plaid&apos;s last update from each institution,
               usually within the last few hours. They refresh here every 6
-              hours, or when you press Refresh.
+              hours, or when you press Refresh. Each account&apos;s balance over
+              time is under{' '}
+              <Link href="/accounts" className="underline underline-offset-4">
+                Accounts
+              </Link>
+              .
             </p>
           </>
         )}
@@ -120,11 +153,53 @@ export function Overview({ overview }: { overview: OverviewData }) {
   );
 }
 
-function GroupTile({ group, detail }: { group: Group; detail?: string }) {
+function NetWorthHistory({
+  points,
+  range,
+  onRangeChange,
+}: {
+  points: History['netWorth'];
+  range: RangeKey;
+  onRangeChange: (range: RangeKey) => void;
+}) {
+  const shown = useMemo(
+    () => inRange(points, range, points[points.length - 1]?.date),
+    [points, range],
+  );
+  const change = describeChange(shown, (date) => formatDay(date));
+
+  return (
+    <section aria-label="Net worth over time" className="space-y-3">
+      <RangePicker value={range} onChange={onRangeChange} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Net worth over time</CardTitle>
+          <CardDescription className="tabular-nums">
+            {change ??
+              'Recorded once a day from your balances, starting when you linked.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <HistoryChart points={shown} label="Net worth" height={240} />
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function GroupTile({
+  group,
+  label,
+  detail,
+}: {
+  group: Group;
+  label?: string;
+  detail?: string;
+}) {
   const count = group.accounts.length;
   return (
     <StatTile
-      label={group.liability ? `${group.label} owed` : group.label}
+      label={label ?? (group.liability ? `${group.label} owed` : group.label)}
       value={money(group.total)}
       muted={count === 0}
       detail={
@@ -180,21 +255,9 @@ function EmptyState() {
 /** While the page loads, and in place of it if loading fails. */
 export function OverviewPlaceholder({ error }: { error?: string }) {
   return (
-    <>
-      <PageHeader title="Overview" />
-      <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-dashed p-6 text-center text-sm text-destructive"
-          >
-            Couldn&apos;t load your accounts: {error}
-          </p>
-        ) : (
-          <OverviewSkeleton />
-        )}
-      </div>
-    </>
+    <PagePlaceholder title="Overview" error={error}>
+      <OverviewSkeleton />
+    </PagePlaceholder>
   );
 }
 
@@ -210,10 +273,7 @@ function OverviewSkeleton() {
           <Skeleton key={i} className="h-24" />
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-64" />
-        <Skeleton className="h-64" />
-      </div>
+      <Skeleton className="h-80" />
     </div>
   );
 }

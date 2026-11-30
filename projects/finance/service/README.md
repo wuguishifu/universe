@@ -27,10 +27,12 @@ finance-web renders what `GET /api/overview` returns, in server components.
 | route                   |                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------- |
 | `GET /api/overview`     | the user's items (never their tokens) and accounts                                    |
+| `GET /api/transactions` | transactions, newest first, 50-500 a page (`cursor`, optional `accountId`)            |
+| `GET /api/history`      | net worth and each item's value per day, from the balance snapshots                   |
 | `POST /api/link-token`  | a Link token for `bank` or `investments` (see `link-products.ts`)                     |
 | `POST /api/items`       | exchanges Link's public token and saves the item; removes it at Plaid if saving fails |
 | `DELETE /api/items/:id` | `item.remove` at Plaid (stops billing), then deletes the item and its data            |
-| `POST /api/sync`        | refreshes the user's accounts and balances (`accounts.get`)                           |
+| `POST /api/sync`        | refreshes the user's accounts, balances and transactions                              |
 
 Balances: `SyncService` copies `accounts.get` into `finance.accounts`, plus one
 `finance.balance_snapshots` row per account per UTC day, since Plaid keeps no balance history. It
@@ -38,6 +40,17 @@ runs right after linking, every 6 hours for every user, and on the web app's Ref
 `accounts.get` returns the balances Plaid last fetched and is free; `accounts.getBalance` is
 real-time but billed per call, so it isn't used. A Plaid error on sync sets the item's status
 (`login_required` for `ITEM_LOGIN_REQUIRED`, otherwise `error`), and the next good sync clears it.
+
+Transactions: for items with the `transactions` product (bank and credit), the same sync pages
+through `transactions.sync` from the item's stored cursor and saves the added, modified and removed
+transactions with the new cursor, in one database transaction with the balances. The first sync
+gets up to 730 days (requested at link time). Plaid takes a few minutes to pull them after linking,
+and until then the cursor stays put. A failure there only skips this round's transactions, unless
+the login broke.
+
+History: `GET /api/history` turns the daily snapshots into net worth and per-item series
+([history.ts](src/modules/store/history.ts)). Days without a sync carry the last balance forward,
+for accounts that still exist; a closed account stops at its last snapshot.
 
 The contract is in [finance-contracts](../contracts/src/lib/root.ts). The schema is in
 [postgres-db](../../../platform/postgres/db/src/schemas/finance.ts); change it and generate a
@@ -74,7 +87,7 @@ an Access service token. Plaid's webhooks can't reach it through Access, so ther
 
 ## Not built yet
 
-- Transactions (`transactions.sync`), holdings and liabilities details.
+- Investment transactions and holdings, and liabilities details (APRs, due dates).
 - Reconnecting (Link update mode) for items whose status isn't `ok`. For now: disconnect and link again.
 - Linking on mobile web: OAuth institutions need a registered `redirect_uri` and a page that reopens
   Link with `receivedRedirectUri`.

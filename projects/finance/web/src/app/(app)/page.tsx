@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 
-import { loadOverview } from '../../modules/finance-service/call';
+import { loadHistory, loadOverview } from '../../modules/finance-service/call';
 import { Overview, OverviewPlaceholder } from '../../modules/overview/overview';
 
 export default function OverviewPage() {
@@ -12,10 +12,11 @@ export default function OverviewPage() {
 }
 
 async function LoadedOverview() {
-  const result = await loadOverview();
-  return result.ok ? (
-    <Overview overview={result.overview} />
-  ) : (
-    <OverviewPlaceholder error={result.message} />
-  );
+  const [overview, history] = await Promise.all([
+    loadOverview(),
+    loadHistory(),
+  ]);
+  if (!overview.ok) return <OverviewPlaceholder error={overview.message} />;
+  if (!history.ok) return <OverviewPlaceholder error={history.message} />;
+  return <Overview overview={overview.overview} history={history.history} />;
 }

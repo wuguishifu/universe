@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-
 const moneyFormats = new Map<string, Intl.NumberFormat>();
 
 function moneyFormat(currency: string, cents: boolean): Intl.NumberFormat {
@@ -53,12 +51,43 @@ export function formatRelative(time: number, now: number): string {
   return relativeFormat.format(Math.round(hours / 24), 'day');
 }
 
-/** The current time, updated every `intervalMs`, for relative times that stay right. */
-export function useNow(intervalMs = 60_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
+const compactMoneyFormat = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** `$12.3K`, for chart axes. USD only. */
+export const formatCompactMoney = (amount: number): string =>
+  compactMoneyFormat.format(amount);
+
+const dayFormats = {
+  short: new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }),
+  month: new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }),
+  long: new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }),
+};
+
+/**
+ * A YYYY-MM-DD day, which is a calendar date rather than an instant, so it's formatted in UTC
+ * (otherwise it shows as the day before west of Greenwich). `short` is "Nov 3", `month` is
+ * "Nov 2026", `long` is "Tue, Nov 3, 2026".
+ */
+export const formatDay = (
+  date: string,
+  style: keyof typeof dayFormats = 'short',
+): string => dayFormats[style].format(Date.parse(`${date}T00:00:00Z`));

@@ -63,8 +63,10 @@ export class ItemsService {
       item_id,
     );
     let saved;
+    let products: string[];
     try {
       const { item } = await this.plaid.item.get({ access_token });
+      products = item.products;
       saved = await this.store.upsertLinkedItem({
         userId,
         itemId: item_id,
@@ -98,6 +100,9 @@ export class ItemsService {
       itemId: saved.itemId,
       institutionName: saved.institutionName,
       encryptedAccessToken,
+      products,
+      // From the start even if the item was linked before: saving transactions again is harmless.
+      transactionsCursor: null,
     });
     return saved;
   }

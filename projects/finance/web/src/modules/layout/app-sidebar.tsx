@@ -1,7 +1,13 @@
 'use client';
 
 import { useQuery } from 'convex/react';
-import { LayoutDashboardIcon, SettingsIcon, WalletIcon } from 'lucide-react';
+import {
+  LandmarkIcon,
+  LayoutDashboardIcon,
+  ReceiptTextIcon,
+  SettingsIcon,
+  WalletIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -20,7 +26,11 @@ import {
 import { api } from '@platform/convex-contracts';
 
 /** The main navigation. Add pages here as they're built. */
-const NAV_ITEMS = [{ href: '/', label: 'Overview', icon: LayoutDashboardIcon }];
+const NAV_ITEMS = [
+  { href: '/', label: 'Overview', icon: LayoutDashboardIcon },
+  { href: '/accounts', label: 'Accounts', icon: LandmarkIcon },
+  { href: '/transactions', label: 'Transactions', icon: ReceiptTextIcon },
+];
 
 export function AppSidebar() {
   const pathname = usePathname();

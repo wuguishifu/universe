@@ -31,6 +31,16 @@ export class ItemsController {
           status: 200,
           body: await this.store.getOverview(userId),
         })),
+      getTransactions: ({ query }) =>
+        this.respond('getTransactions', async () => ({
+          status: 200,
+          body: await this.store.listTransactions(userId, query),
+        })),
+      getHistory: () =>
+        this.respond('getHistory', async () => ({
+          status: 200,
+          body: await this.store.getHistory(userId),
+        })),
       createLinkToken: ({ body }) =>
         this.respond('createLinkToken', async () => ({
           status: 200,

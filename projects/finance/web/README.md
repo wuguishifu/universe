@@ -1,7 +1,15 @@
 # finance-web
 
-The finance dashboard. For now: sign in, and link or disconnect institutions under Settings →
-Connections. Hosted on Vercel.
+The finance dashboard, hosted on Vercel:
+
+- **Overview** (`/`): net worth, totals for cash, investments, credit card debt and loans, and net
+  worth over time.
+- **Accounts** (`/accounts`): each connection's value over time and its accounts' balances.
+- **Transactions** (`/transactions`): bank and credit card transactions, newest first, by account.
+- **Settings**: link or disconnect institutions.
+
+Charts are plain SVG ([history-chart.tsx](src/modules/charts/history-chart.tsx)), like
+thermo-automation's, with a crosshair, keyboard arrows and a table view.
 
 - **Auth** is the shared invite-only Convex Auth from [@libs/web-auth](../../../libs/web/auth/README.md):
   email and password, with emailed codes to verify the address and reset a password. Only emails with

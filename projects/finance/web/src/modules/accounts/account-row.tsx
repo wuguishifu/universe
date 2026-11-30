@@ -1,57 +1,23 @@
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@libs/web-ui';
-
 import { formatMoney, formatPercent } from '../format';
+import { Meter } from '../overview/meter';
+import { currencyOf, type OverviewAccount } from '../overview/summarize';
 
-import { Meter } from './meter';
-import {
-  currencyOf,
-  type Group,
-  type OverviewAccount,
-  TOTAL_CURRENCY,
-} from './summarize';
-
-/** Every account, a card per group, biggest balance first. */
-export function AccountGroups({ groups }: { groups: Group[] }) {
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {groups.map((group) => (
-        <Card key={group.key}>
-          <CardHeader>
-            <CardTitle>{group.label}</CardTitle>
-            <CardAction className="text-sm font-medium tabular-nums">
-              {formatMoney(group.total, TOTAL_CURRENCY)}
-              {group.liability && (
-                <span className="font-normal text-muted-foreground"> owed</span>
-              )}
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y">
-              {group.accounts.map((account) => (
-                <AccountRow key={account.accountId} account={account} />
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function AccountRow({ account }: { account: OverviewAccount }) {
+/** One account's balance; a credit card's also shows how much of its limit is used. */
+export function AccountRow({
+  account,
+  showInstitution = true,
+}: {
+  account: OverviewAccount;
+  /** Off where the institution is already in a heading. */
+  showInstitution?: boolean;
+}) {
   const currency = currencyOf(account);
   const utilization =
     account.type === 'credit' && account.limit && account.current !== null
       ? account.current / account.limit
       : null;
   const details = [
-    account.institutionName,
+    showInstitution && account.institutionName,
     account.mask && `••${account.mask}`,
     account.subtype,
   ].filter(Boolean);
