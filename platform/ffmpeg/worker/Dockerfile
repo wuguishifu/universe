@@ -1,7 +1,6 @@
-# The worker runs natively on the Mac mini (VideoToolbox encodes), not from this image: Deploy
-# Server App builds it so it can copy /app out as the release bundle the mini installs. So there's
-# no ffmpeg here; the mini installs it with Homebrew. To run this image on Linux instead, it would
-# need ffmpeg/ffprobe and FFMPEG_REQUIRED_ENCODERS set to encoders that host has.
+# This image is built so /app can be copied out as a release bundle for running the worker natively
+# (e.g. on macOS, for VideoToolbox encoders), so there's no ffmpeg here. To run the image itself, it
+# would need ffmpeg/ffprobe and FFMPEG_REQUIRED_ENCODERS set to encoders that host has.
 FROM mirror.gcr.io/library/node:24-slim AS build_image
 
 LABEL maintainer="Bo Bramer <bramer.bo@gmail.com>"

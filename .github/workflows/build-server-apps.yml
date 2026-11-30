@@ -75,8 +75,8 @@ jobs:
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
 
-  # Builds every app without publishing anything. ArgoCD picks up new image versions within a
-  # minute, so nothing is pushed until every app has built; otherwise one app could ship against
+  # Builds every app without publishing anything. New images can be picked up as soon as they're
+  # pushed, so nothing is pushed until every app has built; otherwise one app could ship against
   # a contract change that another app failed to build with.
   build:
     name: Build ${{ matrix.app.project }}

@@ -1,6 +1,6 @@
 // Shared helpers for the media scripts. The proxy format here is the contract with
-// clipper-service (projects/clipper/contracts/src/lib/clips.ts), and the reference for the
-// Windows client: keep them in sync.
+// clipper-service (projects/clipper/contracts/src/lib/clips.ts), and the reference for other
+// clients: keep them in sync.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';

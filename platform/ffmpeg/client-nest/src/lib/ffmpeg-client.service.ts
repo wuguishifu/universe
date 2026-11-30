@@ -36,7 +36,7 @@ const ffmpeg = defineFlowService({
   failedError: FfmpegFailedError,
 });
 
-/** Queues ffmpeg jobs on the ffmpeg worker (on the Mac mini) as children of the app's own jobs. */
+/** Queues ffmpeg jobs on the ffmpeg worker as children of the app's own jobs. */
 @Injectable()
 export class FfmpegClient {
   constructor(private readonly flows: FlowClient) {}

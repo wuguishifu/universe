@@ -12,7 +12,7 @@
 //   --collapse-id <id>      replaces an earlier notification with the same ID on the device (iOS)
 //   --idempotency-key <k>   sending the same key again within about an hour does nothing
 //   --source <name>         who it's from (defaults to "tools/scripts/notifications")
-//   --service-url <url>     notifications-service, e.g. https://notifications-service.wuguishifu.dev
+//   --service-url <url>     notifications-service's base URL
 //                           (or NOTIFICATIONS_SERVICE_URL)
 //   --token <token>         its API_TOKEN (or NOTIFICATIONS_SERVICE_API_TOKEN)
 //   --dry-run               print the request instead of sending it

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Logs in to the throwaway vault account and writes its responses to the test fixtures.
-// Needs `.env.local` from `nx setup environment` (Infisical `projects/sapphire/vault`) and a Mac
-// on the tailnet. The output holds the account's master password and enough to decrypt its vault,
+// Needs `.env.local` from `nx setup environment` and network access to the vault server. The output holds the account's master password and enough to decrypt its vault,
 // so it's gitignored: only `expected.json` is tracked.
 import crypto from 'node:crypto';
 import fs from 'node:fs';

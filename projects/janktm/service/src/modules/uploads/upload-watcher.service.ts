@@ -27,7 +27,7 @@ const RESYNC_MS = 2 * 60 * 1000;
 
 /**
  * Watches Convex for uploads that are all up and queues a `promote` job for each. Convex can't
- * reach this service (it's Tailscale-only), so it subscribes out instead. Every instance does:
+ * be assumed to reach this service, so it subscribes out instead. Every instance does:
  * the job ID is the upload's, so an upload is only queued once while its job is around.
  */
 @Injectable()

@@ -17,7 +17,7 @@ const bodySchema = notificationSchema.extend({
 
 /**
  * Queues a notification for every sapphire-mobile device that hasn't muted its channel, for callers
- * that can't reach notifications-service on the tailnet (e.g. the sapphire-mobile EAS workflow).
+ * that can't reach notifications-service directly (e.g. the sapphire-mobile EAS workflow).
  * Takes the same body as notifications-service's POST /api/notifications, minus `source`, with
  * `Authorization: Bearer <API_TOKEN>`.
  */

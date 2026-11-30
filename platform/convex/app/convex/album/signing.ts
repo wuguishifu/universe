@@ -33,7 +33,7 @@ export function isAcceptableSigningWindow(
 }
 
 export type SigningConfig = {
-  /** Garage's public S3 endpoint, e.g. https://s3-public.wuguishifu.dev. */
+  /** The S3 endpoint browsers upload to (ALBUM_S3_PUBLIC_ENDPOINT). */
   endpoint: string;
   region: string;
   accessKeyId: string;

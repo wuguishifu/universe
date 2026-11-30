@@ -216,7 +216,7 @@ var lookupIP = net.DefaultResolver.LookupIP
 
 // resolveTailnetIP resolves host through regular DNS and returns its first
 // tailnet address, or nil if it has none. Public records can point at tailnet
-// IPs (e.g. a Cloudflare record for a tailnet-only service), and those are
+// IPs (e.g. a public DNS record for a tailnet-only service), and those are
 // unreachable over the regular network.
 func resolveTailnetIP(ctx context.Context, host string) (net.IP, error) {
 	if net.ParseIP(host) != nil {
@@ -252,7 +252,7 @@ func isTailnetHost(host string) bool {
 	if host == "localhost" {
 		return false
 	}
-	// Bare names ("sol", "truenas") are MagicDNS short names.
+	// Bare names ("server", "nas") are MagicDNS short names.
 	return strings.HasSuffix(host, ".ts.net") || !strings.Contains(host, ".")
 }
 

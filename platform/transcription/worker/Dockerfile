@@ -1,6 +1,5 @@
-# The worker runs natively on the Mac mini (whisper on Metal), not from this image: Deploy Server
-# App builds it so it can copy /app out as the release bundle the mini installs. So there's no
-# ffmpeg or whisper-cli here; the mini installs those with Homebrew.
+# This image is built so /app can be copied out as a release bundle for running the worker natively
+# (e.g. on macOS, for whisper on Metal), so there's no ffmpeg or whisper-cli here.
 #
 # The bundle also carries the diarizer (a uv project in /app/diarizer), which each host installs
 # itself with `uv sync --frozen --no-dev --no-editable` and points DIARIZER_PATH at. To run this

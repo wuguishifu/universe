@@ -1,8 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 
 /**
- * Clipper's functions are public (clipper-service writes over HTTP and the Windows client
- * subscribes) and a deployment URL isn't a secret, so each one takes this argument, which must
+ * Clipper's functions are public (clipper-service writes over HTTP and clients subscribe) and a deployment URL isn't a secret, so each one takes this argument, which must
  * match the deployment's CLIPPER_CONVEX_SECRET env var. Call assertClipperSecret first thing in
  * every handler.
  */
