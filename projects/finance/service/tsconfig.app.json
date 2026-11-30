@@ -26,13 +26,19 @@
   ],
   "references": [
     {
-      "path": "../contracts/tsconfig.lib.json"
+      "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/core/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/postgres/db/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/convex/contracts/tsconfig.lib.json"
     },
     {
-      "path": "../../../libs/nest/core/tsconfig.lib.json"
+      "path": "../contracts/tsconfig.lib.json"
     }
   ]
 }

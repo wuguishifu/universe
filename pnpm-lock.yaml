@@ -996,9 +996,15 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../../../libs/nest/universe-db
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../../platform/postgres/db
       '@projects/finance-contracts':
         specifier: workspace:*
         version: link:../contracts

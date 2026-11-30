@@ -1,10 +1,7 @@
-import type { FunctionReturnType } from 'convex/server';
+import type { Account, ItemSummary } from '@projects/finance-contracts';
 
-import type { api } from '@platform/convex-contracts';
-
-export type Overview = FunctionReturnType<typeof api.finance.accounts.overview>;
-export type OverviewAccount = Overview['accounts'][number];
-export type OverviewItem = Overview['items'][number];
+export type OverviewAccount = Account;
+export type OverviewItem = ItemSummary;
 
 export type GroupKey = 'cash' | 'investments' | 'credit' | 'loans' | 'other';
 

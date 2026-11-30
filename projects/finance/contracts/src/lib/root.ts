@@ -6,6 +6,7 @@ import {
   itemSyncResultSchema,
   linkedItemSchema,
   linkKindSchema,
+  overviewSchema,
 } from './items';
 
 /**
@@ -24,6 +25,16 @@ const errorResponses = {
 
 export const financeRootRouter = c.router(
   {
+    getOverview: {
+      method: 'GET',
+      path: '/overview',
+      description:
+        "The user's items (without their access tokens) and accounts, as of the last sync.",
+      responses: {
+        200: overviewSchema,
+        ...errorResponses,
+      },
+    },
     createLinkToken: {
       method: 'POST',
       path: '/link-token',
@@ -42,7 +53,7 @@ export const financeRootRouter = c.router(
       method: 'POST',
       path: '/items',
       description:
-        "Exchanges Link's public token for an access token and saves the item, encrypted, to convex.",
+        "Exchanges Link's public token for an access token and saves the item, encrypted.",
       body: z.object({ publicToken: z.string().min(1), kind: linkKindSchema }),
       responses: {
         201: linkedItemSchema,
@@ -53,7 +64,7 @@ export const financeRootRouter = c.router(
       method: 'DELETE',
       path: '/items/:itemId',
       description:
-        'Removes the item at Plaid (which stops billing for it) and deletes it from convex.',
+        'Removes the item at Plaid (which stops billing for it) and deletes it with its accounts and balance history.',
       pathParams: z.object({ itemId: z.string().min(1) }),
       body: c.noBody(),
       responses: {
@@ -65,7 +76,7 @@ export const financeRootRouter = c.router(
       method: 'POST',
       path: '/sync',
       description:
-        "Refreshes the user's accounts and balances from Plaid (accounts.get, which is free) into convex.",
+        "Refreshes the user's accounts and balances from Plaid (accounts.get, which is free).",
       body: c.noBody(),
       responses: {
         200: z.object({ items: itemSyncResultSchema.array() }),

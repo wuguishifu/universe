@@ -13,8 +13,8 @@ export const environmentSchema = baseEnvironmentSchema.extend({
   /** The secret in Infisical decides which of these works. */
   plaidEnv: z.enum(['sandbox', 'production']).default('sandbox'),
   /**
-   * 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts Plaid access tokens before they go
-   * to convex. Only this service has it.
+   * 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts Plaid access tokens before
+   * they're stored. Only this service has it.
    */
   plaidTokenKey: z
     .string()
@@ -31,11 +31,13 @@ export const environmentSchema = baseEnvironmentSchema.extend({
       return key;
     }),
 
+  /** Finance's tables are in the `finance` schema. */
+  universeDbConnectionString: z.string().min(1),
+
+  /** For checking users' `finance` grants. */
   convexUrl: z.url(),
   /** Convex Auth's JWT issuer; its JWKS is at /.well-known/jwks.json. */
   convexSiteUrl: z.url().transform((value) => value.replace(/\/+$/, '')),
-  /** Must match FINANCE_CONVEX_SECRET on the convex deployment. */
-  financeConvexSecret: z.string().min(16),
 });
 
 export class EnvironmentService extends createEnvironmentService(

@@ -10,7 +10,7 @@ const TAG_BYTES = 16;
 
 /**
  * What a ciphertext is bound to. Decrypting with a different user or item fails, so a ciphertext
- * copied onto another row in convex is useless.
+ * copied onto another row is useless.
  */
 export const tokenAad = (userId: string, itemId: string): string =>
   `finance-item:${userId}:${itemId}`;

@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from 'convex/react';
 import { BriefcaseIcon, LandmarkIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -11,14 +10,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Skeleton,
   Spinner,
 } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
 import type { LinkKind } from '@projects/finance-contracts';
 
 import { createLinkToken, exchangePublicToken } from './actions';
-import { ConnectionRow } from './connection-row';
 import { openPlaidLink } from './plaid-link';
 
 const LINK_OPTIONS: {
@@ -37,11 +33,11 @@ type Status =
   | { state: 'error'; message: string };
 
 /**
- * Linked institutions, from convex, and buttons to link more through Plaid Link. Linking runs in
- * finance-service; this only opens Link and hands its public token over.
+ * Buttons to link institutions through Plaid Link, above `children`: the linked ones (see
+ * ConnectionList). Linking runs in finance-service; this only opens Link and hands its public token
+ * over.
  */
-export function Connections() {
-  const items = useQuery(api.finance.items.list);
+export function Connections({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>({ state: 'idle' });
 
   const link = async (kind: LinkKind) => {
@@ -120,22 +116,7 @@ export function Connections() {
           </p>
         )}
 
-        {items === undefined ? (
-          <div className="space-y-2">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-          </div>
-        ) : items.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Nothing linked yet.
-          </p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {items.map((item) => (
-              <ConnectionRow key={item._id} item={item} />
-            ))}
-          </ul>
-        )}
+        {children}
       </CardContent>
     </Card>
   );

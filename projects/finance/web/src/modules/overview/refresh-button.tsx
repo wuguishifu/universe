@@ -8,8 +8,8 @@ import { Button } from '@libs/web-ui';
 import { syncAccounts } from '../connections/actions';
 
 /**
- * Asks finance-service to sync now. The new balances arrive through the convex query; this only
- * reports failures that convex doesn't record (Plaid ones show on the item).
+ * Asks finance-service to sync now; the action then refreshes the page with the new balances. This
+ * only reports failures the items don't record (Plaid ones show on the item).
  */
 export function RefreshButton({
   onError,

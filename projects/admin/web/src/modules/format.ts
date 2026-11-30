@@ -11,8 +11,6 @@ const MESSAGES: Record<string, string> = {
   email_required: 'Enter an email address.',
   cannot_revoke_own_admin: "You can't revoke your own admin access.",
   cannot_delete_self: "You can't delete your own account.",
-  has_finance_items:
-    'They still have banks linked in Finance. Disconnect those there first.',
   forbidden: 'You no longer have admin access.',
   unauthenticated: "You're signed out.",
 };

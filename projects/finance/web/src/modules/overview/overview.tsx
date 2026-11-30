@@ -1,12 +1,11 @@
 'use client';
 
-import { useQuery } from 'convex/react';
 import { TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { Button, Card, CardContent, Skeleton } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import type { Overview as OverviewData } from '@projects/finance-contracts';
 
 import { formatMoney, formatPercent, formatRelative, useNow } from '../format';
 import { PageHeader } from '../layout/page-header';
@@ -24,28 +23,27 @@ import {
 const money = (amount: number) =>
   formatMoney(amount, TOTAL_CURRENCY, { cents: false });
 
-/** The home page: net worth, a tile per kind of account, then every account. */
-export function Overview() {
-  const overview = useQuery(api.finance.accounts.overview);
+/**
+ * The home page: net worth, a tile per kind of account, then every account. `overview` comes from
+ * finance-service through the page's server component, which loads it again after a refresh.
+ */
+export function Overview({ overview }: { overview: OverviewData }) {
   const now = useNow();
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
-  const summary = useMemo(
-    () => (overview ? summarize(overview.accounts) : undefined),
-    [overview],
-  );
+  const summary = useMemo(() => summarize(overview.accounts), [overview]);
   const attention = useMemo(
-    () => (overview ? needsAttention(overview.items, now) : []),
+    () => needsAttention(overview.items, now),
     [overview, now],
   );
-  const lastSyncedAt = overview?.items.reduce<number | null>(
+  const lastSyncedAt = overview.items.reduce<number | null>(
     (latest, item) =>
       item.lastSyncedAt && (!latest || item.lastSyncedAt > latest)
         ? item.lastSyncedAt
         : latest,
     null,
   );
-  const hasItems = !!overview?.items.length;
+  const hasItems = overview.items.length > 0;
 
   return (
     <>
@@ -59,9 +57,7 @@ export function Overview() {
       </PageHeader>
 
       <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
-        {!overview || !summary ? (
-          <OverviewSkeleton />
-        ) : !hasItems ? (
+        {!hasItems ? (
           <EmptyState />
         ) : (
           <>
@@ -178,6 +174,27 @@ function EmptyState() {
         <Link href="/settings">Go to Settings</Link>
       </Button>
     </div>
+  );
+}
+
+/** While the page loads, and in place of it if loading fails. */
+export function OverviewPlaceholder({ error }: { error?: string }) {
+  return (
+    <>
+      <PageHeader title="Overview" />
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-dashed p-6 text-center text-sm text-destructive"
+          >
+            Couldn&apos;t load your accounts: {error}
+          </p>
+        ) : (
+          <OverviewSkeleton />
+        )}
+      </div>
+    </>
   );
 }
 

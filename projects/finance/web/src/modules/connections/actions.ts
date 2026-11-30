@@ -1,6 +1,6 @@
 'use server';
 
-import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import {
@@ -9,15 +9,13 @@ import {
 } from '@projects/finance-contracts';
 
 import {
-  financeServiceClient,
-  type FinanceServiceClient,
-} from '../finance-service/finance-service-client';
+  type ActionResult,
+  failure,
+  withFinanceService,
+} from '../finance-service/call';
 
-// Server actions that forward to finance-service as the signed-in user. They return errors rather
-// than throwing them, because Next hides a thrown error's message in production.
-
-export type ActionResult<T extends object = object> =
-  ({ ok: true } & T) | { ok: false; message: string };
+// Server actions that forward to finance-service as the signed-in user. The ones that change data
+// refresh the page on success, so its server components load it again.
 
 export async function createLinkToken(
   kind: unknown,
@@ -49,9 +47,9 @@ export async function exchangePublicToken(
 
   return await withFinanceService(async (client) => {
     const response = await client.exchangePublicToken({ body: parsed.data });
-    return response.status === 201
-      ? { ok: true, institutionName: response.body.institutionName }
-      : failure(response);
+    if (response.status !== 201) return failure(response);
+    refresh();
+    return { ok: true, institutionName: response.body.institutionName };
   });
 }
 
@@ -63,60 +61,20 @@ export async function removeItem(itemId: unknown): Promise<ActionResult> {
     const response = await client.removeItem({
       params: { itemId: parsed.data },
     });
-    return response.status === 200 ? { ok: true } : failure(response);
+    if (response.status !== 200) return failure(response);
+    refresh();
+    return { ok: true };
   });
 }
 
-/** Refreshes the user's balances from Plaid into convex; the page updates from convex on its own. */
+/** Refreshes the user's balances from Plaid, then the page. */
 export async function syncAccounts(): Promise<
   ActionResult<{ items: ItemSyncResult[] }>
 > {
   return await withFinanceService(async (client) => {
     const response = await client.syncItems();
-    return response.status === 200
-      ? { ok: true, items: response.body.items }
-      : failure(response);
+    if (response.status !== 200) return failure(response);
+    refresh();
+    return { ok: true, items: response.body.items };
   });
-}
-
-async function withFinanceService<T extends object>(
-  call: (client: FinanceServiceClient) => Promise<ActionResult<T>>,
-): Promise<ActionResult<T>> {
-  const token = await convexAuthNextjsToken();
-  if (!token) return { ok: false, message: 'Signed out. Sign in again.' };
-  try {
-    return await call(financeServiceClient(token));
-  } catch (error) {
-    // Only the message: the error can carry the request's headers, tokens included.
-    // eslint-disable-next-line no-console
-    console.error(
-      "Couldn't reach finance-service:",
-      error instanceof Error ? error.message : error,
-    );
-    return { ok: false, message: "Couldn't reach finance-service" };
-  }
-}
-
-const errorBodySchema = z.object({ message: z.string() });
-
-function failure(response: { status: number; body: unknown }): {
-  ok: false;
-  message: string;
-} {
-  if (response.status === 401) {
-    return { ok: false, message: 'Your session expired. Sign in again.' };
-  }
-  if (response.status === 403) {
-    return {
-      ok: false,
-      message: "This account doesn't have access to Finance.",
-    };
-  }
-  const body = errorBodySchema.safeParse(response.body);
-  return {
-    ok: false,
-    message: body.success
-      ? body.data.message
-      : `finance-service returned ${response.status}`,
-  };
 }

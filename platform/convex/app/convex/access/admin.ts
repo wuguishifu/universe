@@ -104,22 +104,13 @@ export const revoke = adminMutation({
  * Deletes an account and everything Convex Auth keeps for it, signing it out everywhere (an issued
  * JWT still verifies until it expires, but it no longer resolves to a user). Grants are by email
  * and stay, so an invited email can sign up again. App data that references the user (by
- * `userId`) isn't touched: delete that first. Refused while they have finance items, which have to
- * be disconnected in finance-web so finance-service removes them at Plaid.
+ * `userId`) isn't touched: delete that first.
  */
 export const deleteUser = adminMutation({
   args: { userId: v.id('users') },
   handler: async (ctx, { userId }) => {
     if (userId === ctx.viewer.userId) {
       throw new ConvexError({ code: 'cannot_delete_self' as const });
-    }
-    // Their items would stay linked (and billed) at Plaid, with nothing left to remove them with.
-    const financeItem = await ctx.db
-      .query('financeItems')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .first();
-    if (financeItem) {
-      throw new ConvexError({ code: 'has_finance_items' as const });
     }
     const accounts = await ctx.db
       .query('authAccounts')

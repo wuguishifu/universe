@@ -1,9 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { api, type Id } from '@platform/convex-contracts';
+import type { Id } from '@platform/convex-contracts';
 import type { LinkedItem, LinkKind } from '@projects/finance-contracts';
 
-import { ConvexService } from '../common/convex.service';
 import { TokenCipherService } from '../crypto/token-cipher.service';
 import { LINK_PRODUCTS } from '../plaid/link-products';
 import {
@@ -11,6 +10,7 @@ import {
   PlaidService,
   plaidErrorCode,
 } from '../plaid/plaid.service';
+import { FinanceStoreService } from '../store/finance-store.service';
 import { SyncService } from '../sync/sync.service';
 
 /** Plaid error codes from item.remove that mean the item is already gone at Plaid. */
@@ -23,7 +23,7 @@ export class ItemsService {
 
   constructor(
     private readonly plaidService: PlaidService,
-    private readonly convexService: ConvexService,
+    private readonly store: FinanceStoreService,
     private readonly tokenCipher: TokenCipherService,
     private readonly syncService: SyncService,
   ) {}
@@ -65,23 +65,20 @@ export class ItemsService {
     let saved;
     try {
       const { item } = await this.plaid.item.get({ access_token });
-      saved = await this.convexService.mutation(
-        api.finance.items.upsertLinked,
-        {
-          userId,
-          itemId: item_id,
-          kind,
-          institutionId: item.institution_id ?? null,
-          institutionName: item.institution_name ?? null,
-          products: item.products,
-          encryptedAccessToken,
-          consentExpirationTime: item.consent_expiration_time
-            ? Date.parse(item.consent_expiration_time)
-            : undefined,
-        },
-      );
+      saved = await this.store.upsertLinkedItem({
+        userId,
+        itemId: item_id,
+        kind,
+        institutionId: item.institution_id ?? null,
+        institutionName: item.institution_name ?? null,
+        products: item.products,
+        encryptedAccessToken,
+        consentExpiresAt: item.consent_expiration_time
+          ? new Date(item.consent_expiration_time)
+          : null,
+      });
       this.logger.log(
-        `Linked ${saved.institutionName ?? saved.institutionId} (${kind}, item ${item_id}), products: ${item.products.join(', ')}`,
+        `Linked ${saved.institutionName ?? item.institution_id} (${kind}, item ${item_id}), products: ${item.products.join(', ')}`,
       );
     } catch (error) {
       // Nothing saved the token, so nothing could ever remove this item. Remove it now so Plaid
@@ -102,18 +99,14 @@ export class ItemsService {
       institutionName: saved.institutionName,
       encryptedAccessToken,
     });
-    return {
-      itemId: saved.itemId,
-      kind: saved.kind,
-      institutionName: saved.institutionName,
-    };
+    return saved;
   }
 
-  /** Removes the item at Plaid, which stops billing for it, then deletes it from convex. */
+  /** Removes the item at Plaid, which stops billing for it, then deletes it and its data. */
   async removeItem(userId: Id<'users'>, itemId: string): Promise<void> {
-    const { encryptedAccessToken } = await this.convexService.query(
-      api.finance.items.getEncryptedAccessToken,
-      { userId, itemId },
+    const encryptedAccessToken = await this.store.getEncryptedAccessToken(
+      userId,
+      itemId,
     );
     const accessToken = this.tokenCipher.decrypt(
       encryptedAccessToken,
@@ -129,10 +122,7 @@ export class ItemsService {
       this.logger.warn(`Item ${itemId} was already gone at Plaid (${code})`);
     }
 
-    await this.convexService.mutation(api.finance.items.remove, {
-      userId,
-      itemId,
-    });
+    await this.store.deleteItem(userId, itemId);
     this.logger.log(`Removed item ${itemId}`);
   }
 }

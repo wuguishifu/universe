@@ -11,13 +11,79 @@ export const errorBodySchema = z.object({
 });
 export type ErrorBody = z.infer<typeof errorBodySchema>;
 
-/** What the web app gets back after linking. The full item is in convex (api.finance.items.list). */
+/** What the web app gets back after linking. The full item is in getOverview. */
 export const linkedItemSchema = z.object({
   itemId: z.string(),
   kind: linkKindSchema,
   institutionName: z.string().nullable(),
 });
 export type LinkedItem = z.infer<typeof linkedItemSchema>;
+
+/**
+ * - `ok`: working.
+ * - `login_required`: the login broke (password change, MFA, revoked consent); needs a reconnect.
+ * - `pending_expiration`: OAuth consent expires soon; reconnect before consentExpirationTime.
+ * - `error`: any other Plaid item error, in `errorCode`.
+ */
+export const itemStatusSchema = z.enum([
+  'ok',
+  'login_required',
+  'pending_expiration',
+  'error',
+]);
+export type ItemStatus = z.infer<typeof itemStatusSchema>;
+
+/** A linked item, without its access token. Times are ms since epoch. */
+export const itemSummarySchema = z.object({
+  itemId: z.string(),
+  kind: linkKindSchema,
+  institutionId: z.string().nullable(),
+  institutionName: z.string().nullable(),
+  status: itemStatusSchema,
+  /** Plaid's error_code when status isn't `ok`. */
+  errorCode: z.string().nullable(),
+  /** When OAuth consent runs out, for institutions that have one. */
+  consentExpirationTime: z.number().nullable(),
+  linkedAt: z.number(),
+  lastSyncedAt: z.number().nullable(),
+});
+export type ItemSummary = z.infer<typeof itemSummarySchema>;
+
+/**
+ * An account as of its item's last sync (Plaid's accounts.get). For depository and investment
+ * accounts `current` is what's in them; for credit and loan accounts it's what's owed (positive).
+ * Any balance can be missing.
+ */
+export const accountSchema = z.object({
+  /** Plaid's account_id. A new one if the item is linked again. */
+  accountId: z.string(),
+  itemId: z.string(),
+  institutionName: z.string().nullable(),
+  name: z.string(),
+  officialName: z.string().nullable(),
+  /** The last 2-4 digits of the account number. */
+  mask: z.string().nullable(),
+  /** Plaid's type: depository, credit, loan, investment, brokerage or other. */
+  type: z.string(),
+  /** e.g. checking, credit card, 401k, mortgage. */
+  subtype: z.string().nullable(),
+  current: z.number().nullable(),
+  available: z.number().nullable(),
+  /** Credit limit, for credit accounts and lines of credit. */
+  limit: z.number().nullable(),
+  isoCurrencyCode: z.string().nullable(),
+  /** For currencies ISO doesn't cover (e.g. crypto); isoCurrencyCode is null then. */
+  unofficialCurrencyCode: z.string().nullable(),
+  syncedAt: z.number(),
+});
+export type Account = z.infer<typeof accountSchema>;
+
+/** Everything the web app shows: the user's items, oldest first, and their accounts. */
+export const overviewSchema = z.object({
+  items: itemSummarySchema.array(),
+  accounts: accountSchema.array(),
+});
+export type Overview = z.infer<typeof overviewSchema>;
 
 /** How one item's sync went. */
 export const itemSyncResultSchema = z.object({

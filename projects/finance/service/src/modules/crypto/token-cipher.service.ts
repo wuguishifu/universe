@@ -5,8 +5,8 @@ import { EnvironmentService } from '../../config/environment';
 import { decryptToken, encryptToken, tokenAad } from './token-cipher';
 
 /**
- * Encrypts Plaid access tokens with PLAID_TOKEN_KEY (AES-256-GCM) before they go to convex. The key
- * never leaves this service, so convex and the web app only ever see ciphertext.
+ * Encrypts Plaid access tokens with PLAID_TOKEN_KEY (AES-256-GCM) before they're stored. The key
+ * never leaves this service, so the database (and its backups) only ever hold ciphertext.
  */
 @Injectable()
 export class TokenCipherService {

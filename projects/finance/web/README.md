@@ -6,14 +6,17 @@ Connections. Hosted on Vercel.
 - **Auth** is the shared invite-only Convex Auth from [@libs/web-auth](../../../libs/web/auth/README.md):
   email and password, with emailed codes to verify the address and reset a password. Only emails with
   a `finance` grant (invite them in admin-web) can use the app. [proxy.ts](src/proxy.ts) sends
-  signed-out visitors to `/sign-in` and anyone without the grant to `/no-access`. The convex queries
-  (`finance.*`) and finance-service check the grant too.
+  signed-out visitors to `/sign-in` and anyone without the grant to `/no-access`. finance-service
+  checks the grant too.
 - **Linking** happens in [finance-service](../service/README.md). The server actions in
   [actions.ts](src/modules/connections/actions.ts) forward the user's Convex Auth JWT to it, and the
   browser only opens Plaid Link with the link token it returns. This app never has Plaid's secret or
   the token key.
-- **Items** come straight from convex (`api.finance.items.list`), so the list updates on its own after
-  linking or disconnecting.
+- **Data** comes from finance-service (`GET /api/overview`), which keeps it in Postgres. Server
+  components load it, through [call.ts](src/modules/finance-service/call.ts); the browser never
+  talks to the service or the database. Actions that change something (link, disconnect, Refresh)
+  call `refresh()` so the page loads again. Nothing is live: a scheduled sync shows on the next
+  load.
 
 ## Setup
 

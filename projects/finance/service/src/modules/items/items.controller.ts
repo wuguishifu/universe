@@ -6,6 +6,7 @@ import { financeRootRouter } from '@projects/finance-contracts';
 
 import { ConvexJwtGuard, UserId } from '../../auth/convex-jwt.guard';
 import { formatPlaidError } from '../plaid/plaid.service';
+import { FinanceStoreService } from '../store/finance-store.service';
 import { SyncService } from '../sync/sync.service';
 
 import { toItemsError } from './items.errors';
@@ -19,11 +20,17 @@ export class ItemsController {
   constructor(
     private readonly itemsService: ItemsService,
     private readonly syncService: SyncService,
+    private readonly store: FinanceStoreService,
   ) {}
 
   @TsRestHandler(financeRootRouter)
   public handler(@UserId() userId: Id<'users'>) {
     return tsRestHandler(financeRootRouter, {
+      getOverview: () =>
+        this.respond('getOverview', async () => ({
+          status: 200,
+          body: await this.store.getOverview(userId),
+        })),
       createLinkToken: ({ body }) =>
         this.respond('createLinkToken', async () => ({
           status: 200,
@@ -51,7 +58,7 @@ export class ItemsController {
     });
   }
 
-  /** Runs `handler`, turning expected convex and Plaid errors into responses. */
+  /** Runs `handler`, turning expected store and Plaid errors into responses. */
   private async respond<T>(route: string, handler: () => Promise<T>) {
     try {
       return await handler();

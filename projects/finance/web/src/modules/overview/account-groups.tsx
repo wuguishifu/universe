@@ -34,7 +34,7 @@ export function AccountGroups({ groups }: { groups: Group[] }) {
           <CardContent>
             <ul className="divide-y">
               {group.accounts.map((account) => (
-                <AccountRow key={account.id} account={account} />
+                <AccountRow key={account.accountId} account={account} />
               ))}
             </ul>
           </CardContent>

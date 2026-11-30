@@ -1,29 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
-import { api, type Id } from '@platform/convex-contracts';
 import type { ItemSyncResult } from '@projects/finance-contracts';
 
-import { ConvexService } from '../common/convex.service';
 import { TokenCipherService } from '../crypto/token-cipher.service';
 import {
   formatPlaidError,
   PlaidService,
   plaidErrorCode,
 } from '../plaid/plaid.service';
-
-type ItemToSync = {
-  userId: Id<'users'>;
-  itemId: string;
-  institutionName: string | null;
-  encryptedAccessToken: string;
-};
+import {
+  FinanceStoreService,
+  type ItemToSync,
+} from '../store/finance-store.service';
 
 /** Plaid errors that need the user to log in again through Link (update mode). */
 const LOGIN_REQUIRED = new Set(['ITEM_LOGIN_REQUIRED', 'PENDING_DISCONNECT']);
 
 /**
- * Copies accounts and balances from Plaid into convex. Uses accounts.get, which returns the
+ * Copies accounts and balances from Plaid into Postgres. Uses accounts.get, which returns the
  * balances Plaid last fetched (it refreshes them itself, a few times a day) and is free; the
  * real-time accounts.getBalance is billed per call.
  */
@@ -34,7 +29,7 @@ export class SyncService {
 
   constructor(
     private readonly plaidService: PlaidService,
-    private readonly convexService: ConvexService,
+    private readonly store: FinanceStoreService,
     private readonly tokenCipher: TokenCipherService,
   ) {}
 
@@ -44,10 +39,7 @@ export class SyncService {
     if (this.syncingAll) return;
     this.syncingAll = true;
     try {
-      const items = await this.convexService.query(
-        api.finance.sync.listItemsToSync,
-        {},
-      );
+      const items = await this.store.listItemsToSync();
       const results = await this.syncItems(items);
       const failed = results.filter((result) => !result.ok).length;
       this.logger.log(
@@ -60,11 +52,8 @@ export class SyncService {
     }
   }
 
-  async syncUser(userId: Id<'users'>): Promise<ItemSyncResult[]> {
-    const items = await this.convexService.query(
-      api.finance.sync.listItemsToSync,
-      { userId },
-    );
+  async syncUser(userId: string): Promise<ItemSyncResult[]> {
+    const items = await this.store.listItemsToSync(userId);
     return this.syncItems(items);
   }
 
@@ -98,13 +87,13 @@ export class SyncService {
       );
       const errorCode = plaidErrorCode(error);
       if (!errorCode) return { ...result, ok: false, errorCode: 'SYNC_FAILED' };
-      await this.convexService
-        .mutation(api.finance.sync.recordSyncError, {
+      await this.store
+        .recordSyncError(
           userId,
           itemId,
-          status: LOGIN_REQUIRED.has(errorCode) ? 'login_required' : 'error',
+          LOGIN_REQUIRED.has(errorCode) ? 'login_required' : 'error',
           errorCode,
-        })
+        )
         .catch((recordError) =>
           this.logger.error(
             `Couldn't record the error on item ${itemId}: ${formatPlaidError(recordError)}`,
@@ -114,11 +103,10 @@ export class SyncService {
     }
 
     try {
-      await this.convexService.mutation(api.finance.sync.recordAccounts, {
+      await this.store.recordAccounts(
         userId,
         itemId,
-        syncedAt: Date.now(),
-        accounts: accounts.map((account) => ({
+        accounts.map((account) => ({
           accountId: account.account_id,
           name: account.name,
           officialName: account.official_name ?? null,
@@ -132,7 +120,8 @@ export class SyncService {
           unofficialCurrencyCode:
             account.balances.unofficial_currency_code ?? null,
         })),
-      });
+        new Date(),
+      );
       return { ...result, ok: true };
     } catch (error) {
       this.logger.error(

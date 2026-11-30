@@ -11,7 +11,7 @@ How linking and access tokens should work once the finance dashboard is a real s
 
 ## Decision
 
-Run Link inside the dashboard and store items in the dashboard's database, with the access token encrypted. Infisical holds only the encryption key.
+Run Link inside the dashboard and store items in the dashboard's database (Postgres, the `finance` schema, which only finance-service can reach), with the access token encrypted. Infisical holds only the encryption key.
 
 I decided against keeping access tokens in Infisical because:
 
@@ -42,7 +42,8 @@ Accounts, balances, transactions and holdings get their own tables, keyed by `ac
 
 - Use AES-256-GCM from `node:crypto`, with a random 12-byte IV per token. Store `iv + auth tag + ciphertext`.
 - Keep the 32-byte key in Infisical, e.g. `PLAID_TOKEN_KEY`, in the service's secrets path.
-- Decrypt only in server code that calls Plaid. If the store is Convex, read tokens only in internal actions and never return them from a query or mutation the client can reach.
+- Decrypt only in server code that calls Plaid, and never return a token from an endpoint.
+- Database backups hold the ciphertexts, so keep the key out of them.
 - Never log a token or a full Plaid error. Errors can include request headers with the secret. `formatPlaidError` in the sandbox logs only the response body.
 
 ## Flows

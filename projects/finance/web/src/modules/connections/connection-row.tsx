@@ -1,6 +1,5 @@
 'use client';
 
-import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 
 import {
@@ -15,11 +14,9 @@ import {
   DialogTrigger,
   Spinner,
 } from '@libs/web-ui';
-import type { api } from '@platform/convex-contracts';
+import type { ItemSummary as Item } from '@projects/finance-contracts';
 
 import { removeItem } from './actions';
-
-type Item = FunctionReturnType<typeof api.finance.items.list>[number];
 
 const KIND_LABELS: Record<Item['kind'], string> = {
   bank: 'Bank & credit',
@@ -68,7 +65,7 @@ function DisconnectButton({ itemId, name }: { itemId: string; name: string }) {
     setError(null);
     const result = await removeItem(itemId);
     setPending(false);
-    // On success the row disappears on its own (the convex query updates).
+    // On success the action refreshes the page, which drops the row.
     if (result.ok) setOpen(false);
     else setError(result.message);
   };
