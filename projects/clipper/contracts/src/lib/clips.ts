@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Each clip is sent to Gemini as a small proxy, made by tools/scripts/media (and later the Windows
- * client) to this spec, and keyed by the SHA-256 of the original file. The scripts keep their own
+ * Each clip is sent to Gemini as a small proxy, made by tools/scripts/media (or another client)
+ * to this spec, and keyed by the SHA-256 of the original file. The scripts keep their own
  * copy of these numbers in tools/scripts/media/lib.mjs.
  */
 export const PROXY = {

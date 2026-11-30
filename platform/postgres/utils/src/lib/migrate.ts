@@ -7,7 +7,7 @@ import { dirname } from 'path';
 import { dbMigrate } from './db/dev-client';
 
 const isCI = process.env.CI === 'true';
-// No TTY means nobody can answer the prompt, e.g. the universe-db-migrations Job in the homelab.
+// No TTY means nobody can answer the prompt, e.g. when run from the migrations image.
 const isInteractive = Boolean(stdin.isTTY);
 const environment = process.env.ENVIRONMENT ?? 'development';
 const ENV = environment.toUpperCase();

@@ -5,18 +5,17 @@
 # Usage: tools/scripts/transcription/setup-whisper.sh [model...]   (default: base.en large-v3-turbo-q8_0)
 #
 # Models are named like WHISPER_MODELS (ggml-<model>.bin), e.g. small.en-q8_0. large-v3-turbo-q8_0
-# is ~874MB, and is what the mini runs for the most accurate transcripts and word timings.
+# is ~874MB, and gives the most accurate transcripts and word timings.
 #
 # Re-running rebuilds whisper-cli and skips models that are already downloaded.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 BIN="$ROOT/bin"
-# Production runs Homebrew's whisper.cpp on the mini (see its Brewfile in the homelab repo), so keep
-# this in step with `brew list --versions whisper.cpp` there. WHISPER_CPP_VERSION overrides it.
+# Keep this in step with the whisper.cpp version production runs. WHISPER_CPP_VERSION overrides it.
 VERSION="${WHISPER_CPP_VERSION:-v1.9.5}"
-# The same Hugging Face commit the mini's models.txt checksums belong to (HF_REVISION in its
-# service.env), so local models are the same files as production's.
+# Pinned Hugging Face commit; keep it the same as production's HF_REVISION so local models are
+# the same files.
 HF_REVISION=5359861c739e955e79d9a303bcbc70fb988958b1
 MODELS_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/$HF_REVISION"
 

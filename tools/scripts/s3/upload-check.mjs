@@ -4,7 +4,7 @@
 // can and can't do. Browser requests are imitated with an Origin header. Node can read every response
 // header, so the script checks Access-Control-Expose-Headers itself.
 //
-// Run it off Tailscale, so s3-public resolves to your public IP and goes through websecure-public.
+// Run it from outside the private network, so the public endpoint is reached the way browsers reach it.
 //
 // Usage: node tools/scripts/s3/upload-check.mjs [--slow] [--slow-seconds=90] [--browser]
 //   --slow     also PUT one object slowly for longer than Traefik's 60s default read timeout
@@ -18,7 +18,7 @@
 //   ALBUM_S3_UPLOAD_BUCKET      default janktm-album-incoming
 //   UPLOAD_CHECK_ORIGINS        default https://janktm.com,http://localhost:4203
 //   UPLOAD_CHECK_LOCKED_BUCKET  a bucket the public router must not let writes into, default janktm-album
-//   S3_ENDPOINT                 the private endpoint, only used to warn when it's reachable (on Tailscale)
+//   S3_ENDPOINT                 the private endpoint, only used to warn when it's reachable
 //
 // Everything it writes goes under __upload-check/<run>/ and is deleted at the end, except the --browser object.
 import { randomBytes } from 'node:crypto';

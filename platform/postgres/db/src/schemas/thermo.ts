@@ -71,7 +71,7 @@ export const thermoAutomations = thermoPgSchema.table(
   ],
 );
 
-/** One row per device per tick, kept forever for Redash. */
+/** One row per device per tick, kept forever for history. */
 export const thermoDeviceStatusRecords = thermoPgSchema.table(
   'device_status_records',
   {

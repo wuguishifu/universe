@@ -11,7 +11,7 @@ export const notifications = new NotificationsClient(() => {
     serviceName: 'sapphire-web',
     baseUrl: requireEnv('NOTIFICATIONS_SERVICE_URL'),
     apiToken: requireEnv('NOTIFICATIONS_SERVICE_API_TOKEN'),
-    // Vercel reaches the tailnet through a Cloudflare tunnel behind Access.
+    // Optional Cloudflare Access service token, for a service behind an Access-protected tunnel.
     headers:
       cfClientId && cfClientSecret
         ? {
