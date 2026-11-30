@@ -69,26 +69,15 @@ pnpm nx run sapphire-vault:test   # swift test
 The unit tests use RFC 6238 TOTP vectors, KDF/encryption vectors computed independently with
 Node's crypto, a URI matching table, and synthetic sync responses.
 
-`FixtureTests` runs the real read path against responses from a throwaway account on the vault
-(skipped until they exist). To re-capture, with the Mac on the tailnet:
+`FixtureTests` runs the real read path against responses captured from a throwaway account
+(skipped until they exist). To capture them:
 
 ```sh
-nx setup environment                         # writes .env.local from Infisical projects/sapphire/vault
+nx setup environment                         # writes .env.local
 pnpm nx run sapphire-vault:capture-fixtures  # VAULT_TEST_EMAIL, VAULT_TEST_MASTER_PASSWORD
 ```
 
-The captured files (`account.json`, `prelogin.json`, `token.json`, `sync.json`,
-`master-password-hash.txt`) are gitignored, since together they're enough to decrypt the account,
-so each machine captures its own. Access and refresh tokens are stripped. Only
-`Fixtures/expected.json` is committed, and it must match the account's items:
-
-| Name          | Username              | Password             | URIs (match)                                                 | TOTP                                                                                                      |
-| ------------- | --------------------- | -------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `GitHub` ★    | `octocat@example.com` | `gh-test-password-1` | `https://github.com` (default)                               | `JBSWY3DPEHPK3PXP`                                                                                        |
-| `Host Match`  | `host-user`           | `host-pass`          | `https://login.example.co.uk:8443` (host)                    |                                                                                                           |
-| `Exact Match` | `exact-user`          | `exact-pass`         | `https://example.org/login` (exact), `example.net` (default) |                                                                                                           |
-| `No Username` |                       | `only-a-password`    |                                                              |                                                                                                           |
-| `Café ☕`     | `ünïcødé`             | `pässwörd-✓`         | `https://unicode.example.com/a` (starts with)                | `otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example&digits=8&period=60&algorithm=SHA256` |
-
-Plus a secure note `Ignored Note` and a login `Deleted Item` in the trash, which must be filtered
-out.
+The captured files are gitignored, since together they're enough to decrypt the account (access
+and refresh tokens are stripped). Only
+[`expected.json`](tests/SapphireVaultCoreTests/Fixtures/expected.json) is committed; the account's
+items must match it, plus a secure note and a trashed login, which must be filtered out.

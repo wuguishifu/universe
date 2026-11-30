@@ -32,16 +32,17 @@ Accounts are deployment-wide: one account works in every app. What someone can u
 5. Add a `/sign-in` page that renders `<SignInForm redirectTo={safeRedirectPath(searchParams.redirectTo)} />`, and a `/no-access` page that renders `<NoAccess appName="…" />`. `projects/admin/web` has both.
 6. Check access in Convex as well. The proxy only gates pages, and anyone can call a public function directly. Build the app's functions with `appQuery('myapp')` / `appMutation('myapp')` from `convex/access/functions.ts`, or call `requireAppAccess`.
 
-## Deployment setup
+## Convex environment
 
-These go on the Convex deployment (`nx convex convex-app -- env set …`):
+These go on the Convex deployment (`nx convex convex-app -- env set …`). `nx up environment` sets
+them for the local backend.
 
 - `JWT_PRIVATE_KEY` and `JWKS`: `node tools/scripts/convex-auth-keys.mjs` (add `--prod` for prod).
-- `SITE_URL`: Convex Auth needs this before it emails a code. Any of the apps' URLs works, since the emails carry only a code, not a link. Include the scheme (`https://example.com`, not `example.com`). Without it, sending a code crashes with `object null is not iterable`.
+- `SITE_URL`: required by Convex Auth before it emails a code. Any app's URL works, since emails carry only a code. Include the scheme. Without it, sending a code crashes with `object null is not iterable`.
 - `RESEND_API_KEY`: used by the Resend component.
 - `AUTH_EMAIL_FROM`: e.g. `Universe <auth@example.com>`, on a domain verified in Resend.
 
-To create the first admin, before admin-web has anyone in it:
+To grant the first admin:
 
 ```sh
 nx convex convex-app -- run access/internal:grant '{"email": "you@example.com", "app": "admin"}'

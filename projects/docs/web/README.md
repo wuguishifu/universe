@@ -1,14 +1,7 @@
-# TODO list of projects to add docs for
+# docs-web
 
-- [ ] gtools
-- [ ] clipper (monorepo)
-- [ ] ?? internet monitor (monorepo)
-- [ ] jankbot (monorepo)
-- [ ] mega client v1 / v2 (monorepo)
-- [ ] sapphire mobile (monorepo) - pw manager and go proxy
-- [ ] thermo automation v1 / v2 (monorepo)
-- [ ] yt-sync
-- [ ] crash-observer
-- [ ] generators
-- [ ] graphics-i18n
-- [ ] backup-manager
+Next.js docs site for the libraries and apps in this repo. Pages live in `src/app`.
+
+```sh
+nx serve docs-web   # port 4202
+```

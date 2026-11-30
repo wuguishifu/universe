@@ -1,17 +1,9 @@
-# Quartz
+# portfolio-web
 
-Portfolio website.
+Portfolio website (Next.js + Prismic).
 
-## Util
-
-To add a backdrop shadow to an image you can use this command:
+To add a drop shadow to an image (needs ImageMagick):
 
 ```sh
 magick input.png \( +clone -background black -shadow 50x50+0+30 \) +swap -background transparent -layers merge +repage output.png
-```
-
-You will need to have installed magick first:
-
-```sh
-brew install imagemagick
 ```

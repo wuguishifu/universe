@@ -21,7 +21,7 @@ node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> 
 ```
 
 - **Keys:** a copy's key is the item's `original.key`, unchanged. For example:
-  `2022-06-12 GRADUATION!/Bo's Uploads/IMG_5974.HEIC`. Use `--key-prefix` if the copies sit under
+  `2022-06-12 Trip/Uploads/IMG_0001.HEIC`. Use `--key-prefix` if the copies sit under
   a prefix, for example a leading `/`. If the key isn't there, the script also tries its
   other Unicode normalization (NFC or NFD), because macOS lists names decomposed.
 - **Safe to rerun:** a checksum is only saved for an item that has none yet, and only if the copy
@@ -39,13 +39,12 @@ node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> 
 
 The AWS keys need `s3:GetObject` and `s3:ListBucket` on the bucket. `CONVEX_URL`,
 `JANKTM_CONVEX_SECRET` and `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` and
-`BACKUP_S3_SECRET_ACCESS_KEY` come from this folder's `.env.local` (`nx setup environment`), which
-holds development values. Anything set in the shell overrides it, so for production:
+`BACKUP_S3_SECRET_ACCESS_KEY` come from this folder's `.env.local` (`nx setup environment`).
+Anything set in the shell overrides it, e.g. to target another deployment:
 
 ```sh
 CONVEX_URL=https://<prod>.convex.cloud JANKTM_CONVEX_SECRET=... \
   node tools/scripts/janktm-album/backfill-checksums.mjs --bucket <backup bucket> --limit 100 --dry-run
 ```
 
-`BACKUP_S3_ENDPOINT` (with `BACKUP_S3_FORCE_PATH_STYLE=true`) points it at another S3 store, for
-example a local Garage.
+`BACKUP_S3_ENDPOINT` (with `BACKUP_S3_FORCE_PATH_STYLE=true`) points it at a non-AWS S3 store.

@@ -10,7 +10,7 @@ what it reported and runs the automations against that reading. It also serves t
 TickService (every TICK_INTERVAL_MINUTES, never overlapping)
   1. Daikin GET /devices: the selected location's thermostats (auto-picked if there's only one)
   2. Daikin GET /devices/:id for each, once
-  3. a row per thermostat in thermo.device_status_records (kept forever, for Redash)
+  3. a row per thermostat in thermo.device_status_records (kept forever)
   4. decide() from thermo-automation-contracts, per thermostat ─► Daikin PUT /devices/:id/msp
   5. LiveService publishes a snapshot ─► /api/stream (SSE) ─► the SPA
 ```

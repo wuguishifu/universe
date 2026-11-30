@@ -1,12 +1,11 @@
 # ffmpeg-client-nest
 
 Queues ffmpeg jobs on the [ffmpeg worker](../worker) from other NestJS apps, as
-[BullMQ flows](https://docs.bullmq.io/guide/flows): the job runs as a child on the worker (natively
-on the Mac mini, so VideoToolbox encoders like `h264_videotoolbox` are there), and a job in your
-app's own queue (the parent) runs once it's done.
+[BullMQ flows](https://docs.bullmq.io/guide/flows): the job runs as a child on the worker, and a job
+in your app's own queue (the parent) runs once it's done.
 
-It's for work worth the trip through S3, mostly encoding video. Stream copies, cuts and audio that
-are quick on any CPU are usually better done where the files already are.
+It's for work worth the round trip through S3, mostly video encoding. Stream copies, cuts and audio
+work are usually better done where the files already are.
 
 ## Setup
 
@@ -128,15 +127,6 @@ await this.flows.addFlows(
 
 ## The worker's ffmpeg
 
-Homebrew's `ffmpeg` is a slim build: it has VideoToolbox, but no `libwebp`, `zscale` or
-`libplacebo`. Jobs that need those want `ffmpeg-full` (keg-only, so point the worker at it):
-
-```sh
-FFMPEG_PATH=/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg
-FFPROBE_PATH=/opt/homebrew/opt/ffmpeg-full/bin/ffprobe
-FFMPEG_REQUIRED_ENCODERS=h264_videotoolbox,hevc_videotoolbox,libwebp
-FFMPEG_REQUIRED_FILTERS=zscale,tonemap
-```
-
-The worker checks `FFMPEG_REQUIRED_ENCODERS` and `FFMPEG_REQUIRED_FILTERS` on start, so a wrong
-ffmpeg fails there rather than in every job.
+The worker runs the ffmpeg at `FFMPEG_PATH` / `FFPROBE_PATH`. On start it checks for every encoder
+in `FFMPEG_REQUIRED_ENCODERS` and filter in `FFMPEG_REQUIRED_FILTERS` (comma-separated), so a build
+missing something fails there rather than in every job.
