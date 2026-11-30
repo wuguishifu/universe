@@ -2,10 +2,10 @@
 
 This library writes every app's `.env.local`. Secrets come from one of two sources, picked by `SECRETS_SOURCE` in the root `.env`:
 
-- **`infisical`** (default): the real development or production secrets in [Infisical](https://infisical.wuguishifu.dev). Reaching it needs Tailscale.
-- **`local`**: a Docker stack on your own machine (Postgres, Redis, Garage for S3, and a self-hosted Convex backend), plus committed local values in [`local/`](./local). This needs no access to anything else, so use it if you're contributing from outside the homelab.
+- **`infisical`** (default): secrets from an Infisical instance (see the `auth` target in `project.json`).
+- **`local`**: a Docker stack on your own machine (Postgres, Redis, Garage for S3, and a self-hosted Convex backend), plus committed local values in [`local/`](./local). Needs nothing else.
 
-## Local setup (no Tailscale needed)
+## Local setup
 
 1. Install [Docker](https://docs.docker.com/get-docker/), then `pnpm install`.
 
@@ -75,32 +75,9 @@ It's idempotent, so rerun it whenever `local/` changes:
 
 ## Infisical setup
 
-1. Install and connect to [Tailscale](https://tailscale.com/).
-
-1. Install the [Infisical CLI](https://infisical.com/docs/cli/overview).
-
-   ```sh
-   # macOS
-   brew install infisical/get-cli/infisical
-
-   # Windows
-   scoop bucket add org https://github.com/Infisical/scoop-infisical.git
-   scoop install infisical
-   ```
-
-1. Log into the Infisical CLI.
-
-   ```sh
-   nx auth environment
-   ```
-
+1. Install the [Infisical CLI](https://infisical.com/docs/cli/overview) and log in with `nx auth environment`.
 1. Copy the root `.env.example` file to `.env`.
-
-1. Run the setup command.
-
-   ```sh
-   nx setup environment
-   ```
+1. Run `nx setup environment`.
 
 ## Adding an app
 

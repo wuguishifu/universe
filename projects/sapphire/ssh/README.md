@@ -25,8 +25,8 @@ vault key:    Face ID ─▶ vault user key ─▶ decrypt the SSH key item ─�
 
 - A profile is `user@host:port`. It's saved only once the server accepts the credentials, so a
   typo never gets remembered. Logging in again as the same user replaces it.
-- Passwords live in the app's own Keychain group (not the one shared with AutoFill) under the
-  `dev.wuguishifu.sapphire.ssh` service, readable only with Face ID, on this device only.
+- Passwords live in the app's own Keychain group (not the one shared with AutoFill), readable
+  only with Face ID, on this device only.
   Changing Face ID enrollment destroys them; the profile then asks for the password again.
 - Vault keys are [Bitwarden SSH key items](https://bitwarden.com/help/ssh-keys/) (cipher type 5),
   read from the vault's synced cache. The profile keeps the item id, not the key, so rotating the

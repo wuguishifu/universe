@@ -1,13 +1,13 @@
 # clipper-service
 
-Finds the part of a Medal clip worth posting. Clips are 1-2 minutes of gameplay saved after
-something happens; clipper sends each one to Gemini and gets back where the moment is (start and
-end, in seconds), a title, a category, a confidence and why. Trimming is left to the client.
+Finds the part of a gameplay clip (1-2 minutes, e.g. from Medal) worth posting. Each clip goes to
+Gemini, which returns where the moment is (start and end, in seconds), a title, a category, a
+confidence and its reasoning. Trimming is left to the client.
 
 ## How it works
 
 ```plaintext
-Windows client / tools/scripts/media
+client (e.g. tools/scripts/media)
   1. ffmpeg: original ─► proxy (480p, 4fps, mono AAC, same timeline; ~4MB for 2 min)
   2. POST /api/clips/upload-urls ─► PUT the proxy to s3://clipper/proxies/<sha256 of original>.mp4
   3. POST /api/runs (options + up to 500 clips), then POST /api/runs/:id/clips for more
@@ -52,27 +52,18 @@ All optional; see `runOptionsSchema` in [the contracts](../contracts/src/lib/opt
 | `thinkingLevel`   | `low`              | `minimal` to `high`; thinking tokens are billed as output            |
 | `instructions`    | none               | added to the prompt, for tuning what counts as a good moment         |
 
-A 2-minute clip at the defaults is about 12k input tokens and 1-2k output, so around $0.015 on
-`gemini-3.8-flash` (whose price doubles on 2027-01-01). Audio only is about a third of that, and
-`tailSeconds: 45` cuts it by about 60%.
+A 2-minute clip at the defaults is about 12k input tokens and 1-2k output. Audio only is about a
+third of that, and `tailSeconds: 45` cuts it by about 60%.
 
 ## Setup
 
-1. Secrets in Infisical at `projects/clipper/service`: `API_TOKEN`, `CLIPPER_CONVEX_SECRET` (plus
-   the shared Gemini, S3, Redis and analytics paths; see
-   [environment-config.json](environment-config.json) and [.env.example](.env.example)).
-   `CONVEX_URL` comes from the dev deployment locally (`hasConvex`), and from
-   `platform/convex/app` in prod.
-2. The same secret on the convex deployment:
-   `pnpm nx convex convex-app -- env set CLIPPER_CONVEX_SECRET <value>`.
-3. A Garage bucket `clipper` (or `CLIPPER_S3_BUCKET`) that clipper's S3 key can read and write.
-4. ffmpeg with libx264 and aac at `FFMPEG_PATH` (mounted from the host in k8s, like the stitcher's).
-   It's checked on startup.
+1. Environment: see [environment-config.json](environment-config.json) and
+   [.env.example](.env.example). `CLIPPER_CONVEX_SECRET` must match the Convex deployment's:
+   `nx convex convex-app -- env set CLIPPER_CONVEX_SECRET <value>`.
+2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service can read and write.
+3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
 
-It runs on sol, in the homelab repo's `manifests/clipper-service` (with a tailnet Ingress at
-`https://clipper.wuguishifu.dev`); its README has the prod checklist.
+## Processing a backlog
 
-## The backlog
-
-See [tools/scripts/media](../../../tools/scripts/media/README.md): make proxies from the drive,
-then upload them and start a run, e.g. a 200-clip sample per set of options to compare first.
+[tools/scripts/media](../../../tools/scripts/media) makes proxies from a folder of clips, uploads
+them and starts runs.

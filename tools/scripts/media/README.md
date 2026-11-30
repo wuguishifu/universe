@@ -1,7 +1,7 @@
 # media
 
-Scripts for getting Medal clips to [clipper-service](../../../projects/clipper/service). They're
-also the reference for the Windows client, which will do the same per clip.
+Scripts for getting gameplay clips (e.g. from Medal) to
+[clipper-service](../../../projects/clipper/service), and the reference for any other client.
 
 ## The proxy
 
@@ -28,7 +28,7 @@ node tools/scripts/media/make-proxy.mjs clip.mp4 proxy.mp4
 # every clip under a folder: proxies/<sha256>.mp4 and manifest.jsonl in the out dir.
 # Resumable. Clips in <clips>/<game>/ get that game; clips straight in <clips> get the one in
 # their Medal file name.
-node tools/scripts/media/proxy-backlog.mjs /Volumes/HDD/Medal/Clips ~/clipper-backlog
+node tools/scripts/media/proxy-backlog.mjs <clips dir> ~/clipper-backlog
 
 # upload them (S3 credentials from tools/scripts/s3/.env.local) and start a run. The API URL and
 # token come from this folder's .env.local (nx setup environment), or --api-url/--token.
@@ -47,10 +47,10 @@ manifest is submitted (copies of a clip once).
 
 ## Tuning
 
-`render-run.mjs` cuts each moment out of the original at 1080p (`--pad 1` adds a second either side,
-as the client will) into a folder per game, `renders/<runId>/<game>/` (e.g. `minecraft/`,
+`render-run.mjs` cuts each moment out of the original at 1080p (`--pad 1` adds a second either side)
+into a folder per game, `renders/<runId>/<game>/` (e.g. `minecraft/`,
 `overwatch-2/`), and writes `renders/<runId>/index.html` with every cut, best first, and each one's
 title, category, confidence and reasoning. Clips where nothing was found or that failed show their
 proxy, so you can see what Gemini missed. Cuts already made are kept, so it's quick to rerun, e.g.
-on a run that's still going. If the drive with the originals isn't plugged in, it cuts from the
-proxies (480p, 4fps) and says so.
+on a run that's still going. If the originals aren't available, it cuts from the proxies (480p,
+4fps) and says so.

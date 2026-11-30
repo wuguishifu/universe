@@ -1,8 +1,7 @@
 # jankbot-core
 
 The logic half of jankbot, a Discord bot that sits in voice channels and keeps a leaderboard of who
-says tracked phrases (like "I don't know") the most. Formerly `ruby`, and before that the
-`discord-word-leaderboard` repo.
+says tracked phrases (like "I don't know") the most.
 
 jankbot is split so that deploying core never kicks the bot out of voice:
 
@@ -59,8 +58,8 @@ Slash command ──► primary gateway: InteractionRouter
   `transcribed-utterances` job reuses the stored transcript. A failed transcription is logged and tracked, then
   skipped.
 - **Data** lives in [convex](../../../platform/convex/app/convex/ruby/): `trackedPhrases` and `phraseCounts`.
-  Every ruby function takes `RUBY_CONVEX_SECRET`, since the functions are public. (The Convex side still uses the
-  `ruby` name.)
+  Every function there takes `RUBY_CONVEX_SECRET`, since the functions are public. (The Convex module is named
+  `ruby`.)
 - The HTTP server only serves `/api/health` and `/api/version`.
 
 ## Commands
@@ -76,7 +75,7 @@ Slash command ──► primary gateway: InteractionRouter
 
 ## Voice bots
 
-`VOICE_BOTS` (e.g. `Bo,Mikey,Steven`) lists the voice bots by each gateway's `NAME`; they're also the choices for the
+`VOICE_BOTS` (e.g. `alice,bob,charlie`) lists the voice bots by each gateway's `NAME`; they're also the choices for the
 `bot` option. For every `/join` and `/leave`, core looks each bot up fresh: online if its gateway's heartbeat is in
 Redis, then its guild membership and voice state from Discord's API. Nothing about where bots are is cached.
 
@@ -88,10 +87,9 @@ Redis, then its guild membership and voice state from Discord's API. Nothing abo
 
 ## Local development
 
-1. Secrets in Infisical dev `/projects/jankbot/core` (see `secretsPaths` in `environment-config.json`):
-   `DISCORD_TOKEN`, `DISCORD_DEV_GUILD_IDS`, `REDIS_URL`, `RUBY_CONVEX_SECRET`. Then `nx setup environment`.
-   (Or put them in a gitignored `projects/jankbot/core/.env`; see `.env.example`.)
-2. `RUBY_CONVEX_SECRET` must also be set on the convex deployment:
+1. `nx setup environment` writes `.env.local` (see `.env.example`): `DISCORD_TOKEN`, `DISCORD_DEV_GUILD_IDS`,
+   `REDIS_URL`, `RUBY_CONVEX_SECRET`.
+2. `RUBY_CONVEX_SECRET` must match the Convex deployment's:
    `pnpm nx convex convex-app -- env set RUBY_CONVEX_SECRET <value>`.
 3. `pnpm nx serve jankbot-core`, `pnpm nx serve jankbot-gateway` and `pnpm nx serve transcription-worker` (all on the
    same `REDIS_URL`; core and gateway on the same bot token), then `/join` in a voice channel of a
