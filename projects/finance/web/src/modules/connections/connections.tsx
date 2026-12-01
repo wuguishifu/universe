@@ -43,22 +43,34 @@ export function Connections({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>({ state: 'idle' });
 
   const link = async (kind: LinkKind) => {
-    setStatus({ state: 'linking', kind });
-    const token = await createLinkToken(kind);
-    if (!token.ok) {
-      setStatus({ state: 'error', message: token.message });
-      return;
-    }
+    const fail = (error: unknown) =>
+      setStatus({
+        state: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      });
 
+    setStatus({ state: 'linking', kind });
+    // Actions reject when the request doesn't get through (e.g. offline): catch those too, so the
+    // buttons don't stay disabled.
     try {
+      const token = await createLinkToken(kind);
+      if (!token.ok) {
+        setStatus({ state: 'error', message: token.message });
+        return;
+      }
+
       await openPlaidLink(token.linkToken, {
         onSuccess: async (publicToken) => {
-          const result = await exchangePublicToken({ publicToken, kind });
-          setStatus(
-            result.ok
-              ? { state: 'linked', institutionName: result.institutionName }
-              : { state: 'error', message: result.message },
-          );
+          try {
+            const result = await exchangePublicToken({ publicToken, kind });
+            setStatus(
+              result.ok
+                ? { state: 'linked', institutionName: result.institutionName }
+                : { state: 'error', message: result.message },
+            );
+          } catch (error) {
+            fail(error);
+          }
         },
         onExit: (error) =>
           setStatus(
@@ -71,10 +83,7 @@ export function Connections({ children }: { children: React.ReactNode }) {
           ),
       });
     } catch (error) {
-      setStatus({
-        state: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      });
+      fail(error);
     }
   };
 

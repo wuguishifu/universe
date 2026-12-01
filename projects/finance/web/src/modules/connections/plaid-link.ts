@@ -36,15 +36,17 @@ function loadPlaid(): Promise<PlaidGlobal> {
     const script = document.createElement('script');
     script.src = SCRIPT_SRC;
     script.async = true;
+    // On failure, forget this attempt so the next call loads the script again.
+    const fail = (message: string) => {
+      scriptPromise = undefined;
+      script.remove();
+      reject(new Error(message));
+    };
     script.onload = () =>
       window.Plaid
         ? resolve(window.Plaid)
-        : reject(new Error("Plaid Link didn't load"));
-    script.onerror = () => {
-      scriptPromise = undefined;
-      script.remove();
-      reject(new Error("Couldn't load Plaid Link"));
-    };
+        : fail("Plaid Link didn't load");
+    script.onerror = () => fail("Couldn't load Plaid Link");
     document.head.appendChild(script);
   });
   return scriptPromise;

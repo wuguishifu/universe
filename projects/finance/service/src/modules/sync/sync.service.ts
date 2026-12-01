@@ -77,6 +77,8 @@ export class SyncService {
   async syncItem(item: ItemToSync): Promise<ItemSyncResult> {
     const { userId, itemId, institutionName } = item;
     const result = { itemId, institutionName };
+    // Before fetching: recordSync drops this sync if one that started later was saved first.
+    const startedAt = new Date();
 
     let accounts;
     let transactions: TransactionsUpdate | undefined;
@@ -141,7 +143,7 @@ export class SyncService {
               account.balances.unofficial_currency_code ?? null,
           })),
         },
-        new Date(),
+        startedAt,
       );
       return { ...result, ok: true };
     } catch (error) {

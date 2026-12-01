@@ -5,9 +5,10 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 
 import type { IncomingHttpHeaders } from 'http';
 
@@ -18,6 +19,16 @@ import { EnvironmentService } from '../config/environment';
 import { ConvexService } from '../modules/common/convex.service';
 
 type AuthedRequest = { headers: IncomingHttpHeaders; userId?: Id<'users'> };
+
+/**
+ * jose's codes for failing to get the JWKS (timeout, a non-200 or unparseable response, a malformed
+ * set). Every other JOSEError is about the token itself.
+ */
+const KEY_FETCH_ERROR_CODES = new Set([
+  'ERR_JWKS_TIMEOUT',
+  'ERR_JWKS_INVALID',
+  'ERR_JOSE_GENERIC',
+]);
 
 /**
  * Requires `Authorization: Bearer <JWT>` from Convex Auth (what `convexAuthNextjsToken()` returns in
@@ -59,23 +70,40 @@ export class ConvexJwtGuard implements CanActivate {
     return true;
   }
 
+  /**
+   * Null for a token that doesn't verify (401). Throws 503 when the keys can't be fetched, which is
+   * a Convex outage, not a bad session.
+   */
   private async verifiedUserId(token: string): Promise<Id<'users'> | null> {
+    let payload;
     try {
-      const { payload } = await jwtVerify(token, this.jwks, {
+      ({ payload } = await jwtVerify(token, this.jwks, {
         issuer: this.issuer,
         audience: 'convex',
         algorithms: ['RS256'],
-      });
-      const [userId] = (payload.sub ?? '').split('|');
-      if (!userId) throw new Error('token has no subject');
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return userId as Id<'users'>;
+      }));
     } catch (error) {
-      this.logger.debug(
-        `Rejected token: ${error instanceof Error ? error.message : error}`,
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      // Not a JOSEError: the request for the keys failed (connection refused, DNS, ...).
+      if (
+        !(error instanceof errors.JOSEError) ||
+        KEY_FETCH_ERROR_CODES.has(error.code)
+      ) {
+        this.logger.error(`Couldn't get Convex's signing keys: ${message}`);
+        throw new ServiceUnavailableException(
+          "Couldn't check your session right now. Try again shortly.",
+        );
+      }
+      this.logger.debug(`Rejected token: ${message}`);
       return null;
     }
+    const [userId] = (payload.sub ?? '').split('|');
+    if (!userId) {
+      this.logger.debug('Rejected token: no subject');
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    return userId as Id<'users'>;
   }
 }
 

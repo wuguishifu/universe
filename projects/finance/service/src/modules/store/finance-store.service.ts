@@ -215,8 +215,13 @@ export class FinanceStoreService {
    * - today's (UTC) snapshot of each balance;
    * - transactions, if they were synced, with the cursor to continue from;
    * - and marks the item healthy.
+   *
+   * `syncedAt` is when the sync started fetching from Plaid. The scheduled sync and a user's
+   * Refresh can fetch the same item at once; if one that started later has already been saved, this
+   * one is older and is dropped (returns false) rather than putting back older balances and cursor.
+   * The item's row stays locked until the save commits, so two saves can't interleave.
    */
-  async recordSync(
+  recordSync(
     userId: string,
     itemId: string,
     {
@@ -224,11 +229,19 @@ export class FinanceStoreService {
       transactions,
     }: { accounts: SyncedAccount[]; transactions?: TransactionsUpdate },
     syncedAt: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const date = syncedAt.toISOString().slice(0, 10);
 
-    await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const [item] = await tx
+        .select({ lastSyncedAt: financeItems.lastSyncedAt })
+        .from(financeItems)
+        .where(ownedItem(userId, itemId))
+        .for('update');
+      if (!item) throw itemNotFound();
+      if (item.lastSyncedAt && item.lastSyncedAt >= syncedAt) return false;
+
+      await tx
         .update(financeItems)
         .set({
           lastSyncedAt: syncedAt,
@@ -236,9 +249,7 @@ export class FinanceStoreService {
           errorCode: null,
           ...(transactions && { transactionsCursor: transactions.cursor }),
         })
-        .where(ownedItem(userId, itemId))
-        .returning({ itemId: financeItems.itemId });
-      if (!item) throw itemNotFound();
+        .where(ownedItem(userId, itemId));
 
       if (transactions) {
         await this.applyTransactions(tx, itemId, transactions);
@@ -255,7 +266,7 @@ export class FinanceStoreService {
               : undefined,
           ),
         );
-      if (!accounts.length) return;
+      if (!accounts.length) return true;
 
       await tx
         .insert(financeAccounts)
@@ -312,6 +323,7 @@ export class FinanceStoreService {
             recordedAt: excluded(financeBalanceSnapshots.recordedAt),
           },
         });
+      return true;
     });
   }
 

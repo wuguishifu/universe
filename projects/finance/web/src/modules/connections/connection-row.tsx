@@ -168,8 +168,16 @@ function DisconnectDialog({
   const disconnect = async () => {
     setPending(true);
     setError(null);
-    const result = await removeItem(itemId);
-    setPending(false);
+    let result;
+    try {
+      result = await removeItem(itemId);
+    } catch {
+      // The request didn't get through (e.g. offline).
+      setError("Couldn't reach the server. Try again.");
+      return;
+    } finally {
+      setPending(false);
+    }
     // On success the action refreshes the page, which drops the row.
     if (result.ok) setOpen(false);
     else setError(result.message);

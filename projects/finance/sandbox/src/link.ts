@@ -175,7 +175,7 @@ const PAGE = /* html */ `<!doctype html>
               setStatus('Exchanging token…');
               const item = await post('/api/exchange', { public_token, kind });
               setStatus('Linked ' + (item.institution_name ?? metadata.institution?.name));
-              refreshItems();
+              await refreshItems();
             } catch (error) {
               setStatus(error.message, true);
             }

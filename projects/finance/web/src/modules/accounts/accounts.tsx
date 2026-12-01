@@ -33,7 +33,7 @@ import { DEFAULT_RANGE, inRange, type RangeKey } from '../charts/ranges';
 import { formatDay, formatMoney } from '../format';
 import { PageHeader } from '../layout/page-header';
 import { PagePlaceholder } from '../layout/page-placeholder';
-import { GROUP_ORDER, groupOf } from '../overview/summarize';
+import { GROUP_ORDER, groupOf, summarize } from '../overview/summarize';
 
 import { AccountRow } from './account-row';
 
@@ -134,8 +134,15 @@ function ConnectionCard({
     () => inRange(series?.points ?? [], range, end),
     [series, range, end],
   );
-  const latest = series?.points[series.points.length - 1];
-  const valueLabel = series?.liability ? 'Owed' : 'Net value';
+  // From the accounts it has now, not the chart's last point: history keeps removed accounts.
+  const current = useMemo(() => {
+    const summary = summarize(accounts);
+    if (summary.excludedCount === accounts.length) return undefined;
+    const owed = summary.groups.every((group) => group.liability);
+    return owed
+      ? { value: summary.liabilities, label: 'Owed' }
+      : { value: summary.netWorth, label: 'Net value' };
+  }, [accounts]);
   const change = describeChange(shown, (date) => formatDay(date));
 
   return (
@@ -151,12 +158,12 @@ function ConnectionCard({
             </span>
           )}
         </CardDescription>
-        {latest && (
+        {current && (
           <CardAction className="text-right">
             <p className="text-lg font-semibold">
-              {formatMoney(latest.value, 'USD', { cents: false })}
+              {formatMoney(current.value, 'USD', { cents: false })}
             </p>
-            <p className="text-xs text-muted-foreground">{valueLabel}</p>
+            <p className="text-xs text-muted-foreground">{current.label}</p>
           </CardAction>
         )}
       </CardHeader>
@@ -169,7 +176,7 @@ function ConnectionCard({
           )}
           <HistoryChart
             points={shown}
-            label={`${name} ${valueLabel.toLowerCase()}`}
+            label={`${name} ${series?.liability ? 'owed' : 'net value'}`}
             height={180}
           />
         </div>

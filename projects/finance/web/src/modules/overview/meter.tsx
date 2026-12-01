@@ -9,7 +9,7 @@ export function Meter({ value, label }: { value: number; label: string }) {
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(value * 100)}
+      aria-valuenow={Math.round(clamped * 100)}
       aria-valuetext={formatPercent(value)}
       className="h-1.5 w-full overflow-hidden rounded-full bg-primary/15"
     >

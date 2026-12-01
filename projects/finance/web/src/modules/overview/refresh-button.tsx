@@ -21,8 +21,16 @@ export function RefreshButton({
   const refresh = async () => {
     setPending(true);
     onError(null);
-    const result = await syncAccounts();
-    setPending(false);
+    let result;
+    try {
+      result = await syncAccounts();
+    } catch {
+      // The request didn't get through (e.g. offline).
+      onError("Couldn't reach the server. Try again.");
+      return;
+    } finally {
+      setPending(false);
+    }
     if (!result.ok) {
       onError(result.message);
       return;
