@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { baseEnvironmentSchema, readEnvironment } from '@libs/nest-core';
 import { UniverseDbModule } from '@libs/nest-universe-db';
@@ -11,6 +10,7 @@ import {
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
 import { CommonModule } from '../modules/common/common.module';
 import { ItemsModule } from '../modules/items/items.module';
+import { WebhooksModule } from '../modules/webhooks/webhooks.module';
 
 import { AppController } from './app.controller';
 
@@ -32,7 +32,6 @@ const developmentImports =
 @Module({
   imports: [
     EnvironmentModule,
-    ScheduleModule.forRoot(),
     UniverseDbModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => ({
@@ -41,6 +40,7 @@ const developmentImports =
     }),
     CommonModule,
     ItemsModule,
+    WebhooksModule,
     ...developmentImports,
   ],
   controllers: [AppController],

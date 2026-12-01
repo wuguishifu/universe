@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 
 import type { ItemSyncResult } from '@projects/finance-contracts';
 
@@ -25,39 +24,20 @@ export const statusForError = (errorCode: string) =>
   LOGIN_REQUIRED.has(errorCode) ? 'login_required' : 'error';
 
 /**
- * Copies accounts and balances from Plaid into Postgres. Uses accounts.get, which returns the
- * balances Plaid last fetched (it refreshes them itself, a few times a day) and is free; the
- * real-time accounts.getBalance is billed per call.
+ * Copies accounts, balances and transactions from Plaid into Postgres. Uses accounts.get, which
+ * returns the balances Plaid last fetched (it refreshes them itself, a few times a day) and is free;
+ * the real-time accounts.getBalance is billed per call. Runs when Plaid's webhooks say an item has
+ * new data (see PlaidWebhooksService), after linking, and on Refresh.
  */
 @Injectable()
 export class SyncService {
   private readonly logger = new Logger(SyncService.name);
-  private syncingAll = false;
 
   constructor(
     private readonly plaidService: PlaidService,
     private readonly store: FinanceStoreService,
     private readonly tokenCipher: TokenCipherService,
   ) {}
-
-  /** Every user's items, so balance history builds up without anyone opening the app. */
-  @Cron(CronExpression.EVERY_6_HOURS)
-  async syncAll(): Promise<void> {
-    if (this.syncingAll) return;
-    this.syncingAll = true;
-    try {
-      const items = await this.store.listItemsToSync();
-      const results = await this.syncItems(items);
-      const failed = results.filter((result) => !result.ok).length;
-      this.logger.log(
-        `Synced ${results.length - failed}/${results.length} items${failed ? ` (${failed} failed)` : ''}`,
-      );
-    } catch (error) {
-      this.logger.error(`Scheduled sync failed: ${formatPlaidError(error)}`);
-    } finally {
-      this.syncingAll = false;
-    }
-  }
 
   async syncUser(userId: string): Promise<ItemSyncResult[]> {
     const items = await this.store.listItemsToSync(userId);

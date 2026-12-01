@@ -13,6 +13,12 @@ export const environmentSchema = baseEnvironmentSchema.extend({
   /** Must match plaidClientSecret: Plaid issues a different secret per environment. */
   plaidEnv: z.enum(['sandbox', 'production']).default('sandbox'),
   /**
+   * Where Plaid sends every item's webhooks: this service's `POST /api/webhooks/plaid`, at an
+   * address Plaid can reach. New items are linked with it, and items with a different one are moved
+   * to it at startup. Unset, items get no webhooks and only refresh on Refresh.
+   */
+  plaidWebhookUrl: z.url().optional(),
+  /**
    * 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts Plaid access tokens before
    * they're stored. Only this service has it.
    */

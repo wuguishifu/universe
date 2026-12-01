@@ -87,6 +87,15 @@ export type TransactionsUpdate = {
 /** Rows per insert, well under Postgres's 65535 parameters. */
 const INSERT_BATCH = 1000;
 
+const itemToSyncColumns = {
+  userId: financeItems.userId,
+  itemId: financeItems.itemId,
+  institutionName: financeItems.institutionName,
+  encryptedAccessToken: financeItems.encryptedAccessToken,
+  products: financeItems.products,
+  transactionsCursor: financeItems.transactionsCursor,
+};
+
 /** The value an `ON CONFLICT DO UPDATE` would have inserted into `column`. */
 const excluded = (column: PgColumn) => sql.raw(`excluded."${column.name}"`);
 
@@ -195,17 +204,22 @@ export class FinanceStoreService {
   /** Items to sync, with their encrypted tokens: one user's, or everyone's. */
   listItemsToSync(userId?: string): Promise<ItemToSync[]> {
     return this.db
-      .select({
-        userId: financeItems.userId,
-        itemId: financeItems.itemId,
-        institutionName: financeItems.institutionName,
-        encryptedAccessToken: financeItems.encryptedAccessToken,
-        products: financeItems.products,
-        transactionsCursor: financeItems.transactionsCursor,
-      })
+      .select(itemToSyncColumns)
       .from(financeItems)
       .where(userId ? eq(financeItems.userId, userId) : undefined)
       .orderBy(asc(financeItems.linkedAt));
+  }
+
+  /**
+   * Any user's item, for a Plaid webhook, which only names the item. Undefined if it isn't here
+   * (removed since, or linked by another deployment with the same Plaid keys).
+   */
+  async findItemToSync(itemId: string): Promise<ItemToSync | undefined> {
+    const [row] = await this.db
+      .select(itemToSyncColumns)
+      .from(financeItems)
+      .where(eq(financeItems.itemId, itemId));
+    return row;
   }
 
   /**
@@ -216,7 +230,7 @@ export class FinanceStoreService {
    * - transactions, if they were synced, with the cursor to continue from;
    * - and marks the item healthy.
    *
-   * `syncedAt` is when the sync started fetching from Plaid. The scheduled sync and a user's
+   * `syncedAt` is when the sync started fetching from Plaid. A webhook's sync and a user's
    * Refresh can fetch the same item at once; if one that started later has already been saved, this
    * one is older and is dropped (returns false) rather than putting back older balances and cursor.
    * The item's row stays locked until the save commits, so two saves can't interleave.
@@ -513,14 +527,7 @@ export class FinanceStoreService {
       .update(financeItems)
       .set(update)
       .where(ownedItem(userId, itemId))
-      .returning({
-        userId: financeItems.userId,
-        itemId: financeItems.itemId,
-        institutionName: financeItems.institutionName,
-        encryptedAccessToken: financeItems.encryptedAccessToken,
-        products: financeItems.products,
-        transactionsCursor: financeItems.transactionsCursor,
-      });
+      .returning(itemToSyncColumns);
     if (!row) throw itemNotFound();
     return row;
   }
