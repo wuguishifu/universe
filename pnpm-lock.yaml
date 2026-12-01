@@ -945,6 +945,29 @@ importers:
         specifier: ^2.3.0
         version: 2.8.1
 
+  platform/webhooks-gateway/contracts: {}
+
+  platform/webhooks-gateway/service:
+    dependencies:
+      '@libs/nest-core':
+        specifier: workspace:*
+        version: link:../../../libs/nest/core
+      '@libs/nest-redis-cache':
+        specifier: workspace:*
+        version: link:../../../libs/nest/redis-cache
+      '@libs/queue':
+        specifier: workspace:*
+        version: link:../../../libs/queue
+      '@libs/redis-cache':
+        specifier: workspace:*
+        version: link:../../../libs/redis-cache
+      '@platform/webhooks-gateway-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+
   projects/admin/web:
     dependencies:
       '@libs/web-auth':
