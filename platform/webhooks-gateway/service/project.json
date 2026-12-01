@@ -1,0 +1,27 @@
+{
+  "name": "webhooks-gateway-service",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/webhooks-gateway/service/src",
+  "projectType": "application",
+  "tags": ["scope:server"],
+  "targets": {
+    "serve": {
+      "executor": "@nx/js:node",
+      "defaultConfiguration": "development",
+      "options": {
+        "buildTarget": "webhooks-gateway-service:build"
+      },
+      "configurations": {
+        "development": {},
+        "production": {}
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "platform/webhooks-gateway/service"
+      }
+    }
+  }
+}

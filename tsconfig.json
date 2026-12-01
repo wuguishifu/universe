@@ -182,6 +182,12 @@
     },
     {
       "path": "./projects/finance/web"
+    },
+    {
+      "path": "./platform/webhooks-gateway/contracts"
+    },
+    {
+      "path": "./platform/webhooks-gateway/service"
     }
   ],
   "compilerOptions": {
