@@ -14,7 +14,7 @@ export class LiveController {
   constructor(private readonly liveService: LiveService) {}
 
   @TsRestHandler(megaRootRouter.snapshot)
-  public handler() {
+  public snapshot() {
     return tsRestHandler(megaRootRouter.snapshot, async () => ({
       status: 200,
       body: await this.liveService.build(),

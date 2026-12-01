@@ -21,10 +21,11 @@ export class DevicesController {
     private readonly manualControlService: ManualControlService,
   ) {}
 
-  @TsRestHandler(thermoRootRouter.devices)
-  public handler() {
-    return tsRestHandler(thermoRootRouter.devices, {
-      control: async ({ params: { deviceId }, body }) => {
+  @TsRestHandler(thermoRootRouter.devices.control)
+  public control() {
+    return tsRestHandler(
+      thermoRootRouter.devices.control,
+      async ({ params: { deviceId }, body }) => {
         let problem: string | null;
         try {
           problem = await this.manualControlService.apply(deviceId, body);
@@ -37,7 +38,14 @@ export class DevicesController {
         await this.liveService.publish();
         return { status: 204, body: undefined };
       },
-      pause: async ({ params: { deviceId }, body }) => {
+    );
+  }
+
+  @TsRestHandler(thermoRootRouter.devices.pause)
+  public pause() {
+    return tsRestHandler(
+      thermoRootRouter.devices.pause,
+      async ({ params: { deviceId }, body }) => {
         const { locationId } = await this.settingsService.get();
         if (!locationId) {
           return {
@@ -60,7 +68,14 @@ export class DevicesController {
         await this.liveService.publish();
         return { status: 200, body: { pausedUntil: until.toISOString() } };
       },
-      resume: async ({ params: { deviceId } }) => {
+    );
+  }
+
+  @TsRestHandler(thermoRootRouter.devices.resume)
+  public resume() {
+    return tsRestHandler(
+      thermoRootRouter.devices.resume,
+      async ({ params: { deviceId } }) => {
         const { locationId } = await this.settingsService.get();
         if (locationId) {
           await this.deviceStatesService.setPausedUntil(
@@ -72,7 +87,14 @@ export class DevicesController {
         }
         return { status: 204, body: undefined };
       },
-      history: async ({ params: { deviceId }, query: { hours } }) => {
+    );
+  }
+
+  @TsRestHandler(thermoRootRouter.devices.history)
+  public history() {
+    return tsRestHandler(
+      thermoRootRouter.devices.history,
+      async ({ params: { deviceId }, query: { hours } }) => {
         const { locationId } = await this.settingsService.get();
         const since = new Date(Date.now() - hours * 3_600_000);
         return {
@@ -86,6 +108,6 @@ export class DevicesController {
             : [],
         };
       },
-    });
+    );
   }
 }

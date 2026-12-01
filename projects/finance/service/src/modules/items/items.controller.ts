@@ -23,39 +23,65 @@ export class ItemsController {
     private readonly store: FinanceStoreService,
   ) {}
 
-  @TsRestHandler(financeRootRouter)
-  public handler(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter, {
-      getOverview: () =>
-        this.respond('getOverview', async () => ({
-          status: 200,
-          body: await this.store.getOverview(userId),
-        })),
-      getTransactions: ({ query }) =>
-        this.respond('getTransactions', async () => ({
-          status: 200,
-          body: await this.store.listTransactions(userId, query),
-        })),
-      getHistory: () =>
-        this.respond('getHistory', async () => ({
-          status: 200,
-          body: await this.store.getHistory(userId),
-        })),
-      createLinkToken: ({ body }) =>
-        this.respond('createLinkToken', async () => ({
-          status: 200,
-          body: await this.itemsService.createLinkToken(userId, body.kind),
-        })),
-      exchangePublicToken: ({ body }) =>
-        this.respond('exchangePublicToken', async () => ({
-          status: 201,
-          body: await this.itemsService.exchangePublicToken(
-            userId,
-            body.publicToken,
-            body.kind,
-          ),
-        })),
-      createUpdateLinkToken: ({ params: { itemId }, body }) =>
+  @TsRestHandler(financeRootRouter.getOverview)
+  public getOverview(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.getOverview, () =>
+      this.respond('getOverview', async () => ({
+        status: 200,
+        body: await this.store.getOverview(userId),
+      })),
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.getTransactions)
+  public getTransactions(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.getTransactions, ({ query }) =>
+      this.respond('getTransactions', async () => ({
+        status: 200,
+        body: await this.store.listTransactions(userId, query),
+      })),
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.getHistory)
+  public getHistory(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.getHistory, () =>
+      this.respond('getHistory', async () => ({
+        status: 200,
+        body: await this.store.getHistory(userId),
+      })),
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.createLinkToken)
+  public createLinkToken(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.createLinkToken, ({ body }) =>
+      this.respond('createLinkToken', async () => ({
+        status: 200,
+        body: await this.itemsService.createLinkToken(userId, body.kind),
+      })),
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.exchangePublicToken)
+  public exchangePublicToken(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.exchangePublicToken, ({ body }) =>
+      this.respond('exchangePublicToken', async () => ({
+        status: 201,
+        body: await this.itemsService.exchangePublicToken(
+          userId,
+          body.publicToken,
+          body.kind,
+        ),
+      })),
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.createUpdateLinkToken)
+  public createUpdateLinkToken(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(
+      financeRootRouter.createUpdateLinkToken,
+      ({ params: { itemId }, body }) =>
         this.respond('createUpdateLinkToken', async () => ({
           status: 200,
           body: await this.itemsService.createUpdateLinkToken(
@@ -64,22 +90,41 @@ export class ItemsController {
             body.accountSelection,
           ),
         })),
-      completeUpdate: ({ params: { itemId } }) =>
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.completeUpdate)
+  public completeUpdate(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(
+      financeRootRouter.completeUpdate,
+      ({ params: { itemId } }) =>
         this.respond('completeUpdate', async () => ({
           status: 200,
           body: await this.itemsService.completeUpdate(userId, itemId),
         })),
-      removeItem: ({ params: { itemId } }) =>
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.removeItem)
+  public removeItem(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(
+      financeRootRouter.removeItem,
+      ({ params: { itemId } }) =>
         this.respond('removeItem', async () => {
           await this.itemsService.removeItem(userId, itemId);
           return { status: 200, body: { itemId } };
         }),
-      syncItems: () =>
-        this.respond('syncItems', async () => ({
-          status: 200,
-          body: { items: await this.syncService.syncUser(userId) },
-        })),
-    });
+    );
+  }
+
+  @TsRestHandler(financeRootRouter.syncItems)
+  public syncItems(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(financeRootRouter.syncItems, () =>
+      this.respond('syncItems', async () => ({
+        status: 200,
+        body: { items: await this.syncService.syncUser(userId) },
+      })),
+    );
   }
 
   /** Runs `handler`, turning expected store and Plaid errors into responses. */
