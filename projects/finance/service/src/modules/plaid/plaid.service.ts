@@ -39,6 +39,16 @@ export const plaidErrorBody = (error: unknown) =>
 export const plaidErrorCode = (error: unknown): string | undefined =>
   plaidErrorBody(error)?.error_code;
 
+/**
+ * Plaid couldn't be reached, timed out (neither has a status), was down or was rate limiting: the
+ * same call can work later. Plaid saying no to the request itself (any other 4xx) is not transient.
+ */
+export const isTransientPlaidError = (error: unknown): boolean =>
+  error instanceof PlaidError &&
+  (error.statusCode === undefined ||
+    error.statusCode === 429 ||
+    error.statusCode >= 500);
+
 /** Only the response body: the full error can carry request headers with the secret. */
 export const formatPlaidError = (error: unknown): string => {
   const body = plaidErrorBody(error);

@@ -3,6 +3,7 @@
   "hasConvex": true,
   "secretsPaths": [
     "platform/postgres",
+    "platform/webhooks-gateway/client",
     "projects/finance/common",
     "projects/finance/service"
   ]

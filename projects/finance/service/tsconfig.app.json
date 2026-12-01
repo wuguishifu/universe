@@ -39,6 +39,9 @@
     },
     {
       "path": "../contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/webhooks-gateway/client-nest/tsconfig.lib.json"
     }
   ]
 }

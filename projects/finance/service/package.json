@@ -8,6 +8,7 @@
     "@platform/postgres-db": "workspace:*",
     "@libs/nest-core": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "@platform/webhooks-gateway-client-nest": "workspace:*"
   }
 }

@@ -35,10 +35,12 @@ finance-web renders what the service returns, in server components.
 | `POST /api/items/:id/update`     | after update mode succeeds: reloads the item from Plaid, then syncs it                |
 | `DELETE /api/items/:id`          | `item.remove` at Plaid (stops billing), then deletes the item and its data            |
 | `POST /api/sync`                 | refreshes the user's accounts, balances and transactions                              |
+| `POST /api/webhooks/plaid`       | Plaid's webhooks (no Convex token; signature checked instead), see below              |
 
 **Balances:** `SyncService` copies `accounts.get` into `finance.accounts`, plus one
 `finance.balance_snapshots` row per account per UTC day, since Plaid keeps no balance history. It
-runs right after linking, every 6 hours for every user, and on the web app's Refresh button.
+runs right after linking, when a Plaid webhook says an item has new data, and on the web app's
+Refresh button.
 `accounts.get` returns cached balances for free; `accounts.getBalance` is real-time but billed per
 call, so it isn't used. A Plaid error on sync sets the item's status (`login_required` for
 `ITEM_LOGIN_REQUIRED`, otherwise `error`), and the next good sync clears it.
@@ -47,8 +49,26 @@ call, so it isn't used. A Plaid error on sync sets the item's status (`login_req
 `transactions.sync` from the item's stored cursor and saves added, modified and removed
 transactions with the new cursor, in one database transaction with the balances. The first sync
 gets up to 730 days (requested at link time). Plaid takes a few minutes to pull them after linking;
-until then the cursor stays put. A failure there only skips this round's transactions, unless the
-login broke.
+until then the cursor stays put, and a webhook says when they're ready. A failure there only skips
+this round's transactions, unless the login broke.
+
+**Webhooks:** items are linked with `PLAID_WEBHOOK_URL`, and at startup any item with a different
+webhook is moved to it (`item.webhook.update`, retried with backoff while Plaid or the database
+can't be reached), so Plaid says when to sync instead of being polled
+([plaid-webhooks.service.ts](src/modules/webhooks/plaid-webhooks.service.ts)):
+
+- `TRANSACTIONS: SYNC_UPDATES_AVAILABLE` and `HOLDINGS: DEFAULT_UPDATE` sync the item. Plaid
+  refreshes balances when it refreshes transactions or holdings.
+- `ITEM` webhooks about the login or consent (`ERROR`, `LOGIN_REPAIRED`, `PENDING_EXPIRATION`, ...)
+  reload the item from Plaid, like `POST /api/items/:id/update`, then sync it.
+- Anything else is ignored.
+
+Each webhook's `Plaid-Verification` header is an ES256 JWT over the SHA-256 of the raw body, signed
+with a key from `webhook_verification_key/get` and at most 5 minutes old; anything else gets a 401
+([plaid-webhook-verification.ts](src/modules/webhooks/plaid-webhook-verification.ts)). The response
+goes out before the sync runs, since Plaid only waits 10 seconds. Nothing polls, so an item whose
+webhook was missed stays as it is until its next webhook or a Refresh. That sync picks up every
+transaction since the cursor, and the balance history carries the last balance over the gap.
 
 **History:** `GET /api/history` turns the daily snapshots into net worth and per-item series
 ([history.ts](src/modules/store/history.ts)). Days without a sync carry the last balance forward
@@ -61,7 +81,7 @@ item cascades to its accounts and snapshots.
 
 Ciphertexts look like `v1:<iv>:<tag>:<ciphertext>` (base64url). The AAD is
 `finance-item:<userId>:<itemId>`, so a ciphertext moved onto another row won't decrypt.
-`nx test finance-service` covers this.
+`nx test finance-service` covers this and the webhook signature checks.
 
 ## Setup
 
@@ -69,14 +89,22 @@ Ciphertexts look like `v1:<iv>:<tag>:<ciphertext>` (base64url). The AAD is
    `PLAID_CLIENT_ID`, `PLAID_CLIENT_SECRET`, `PLAID_ENV`, and `PLAID_TOKEN_KEY`
    (`openssl rand -base64 32`, a different one per environment). Losing or changing the key makes
    every stored token unreadable, and every item has to be linked again. Keep it out of database
-   backups, which hold the ciphertexts.
+   backups, which hold the ciphertexts. `PLAID_WEBHOOK_URL` is where Plaid can reach
+   `POST /api/webhooks/plaid`; without it, items only refresh on Refresh.
 2. Postgres: `nx migrate:run postgres-utils`.
 3. Convex Auth on the Convex deployment: see [@libs/web-auth](../../../libs/web/auth/README.md),
    then grant yourself `finance` in admin-web.
 4. `nx setup environment` (adds `CONVEX_URL` and `CONVEX_SITE_URL`), then `nx serve finance-service`
    (port 3013).
 
-Plaid webhooks aren't handled; data is refreshed by polling.
+In development (`ENVIRONMENT=development`) it also registers with
+[webhooks-gateway-service](../../../platform/webhooks-gateway/service/README.md), so webhooks sent to
+`/webhooks/finance-service/<endpoint>` are forwarded to `<SERVICE_BASE_URL>/<endpoint>`. That needs
+`WEBHOOKS_GATEWAY_SERVICE_URL` and `WEBHOOKS_GATEWAY_SERVICE_AUTH_TOKEN` (the
+`platform/webhooks-gateway/client` secrets path), and `SERVICE_BASE_URL`: where the gateway can reach this machine. Production doesn't register.
+For Plaid's webhooks to reach a dev instance, its `PLAID_WEBHOOK_URL` is the gateway's
+`/webhooks/finance-service/api/webhooks/plaid`. In the sandbox, `sandbox.item.fireWebhook` sends
+one on demand.
 
 ## Fake data
 

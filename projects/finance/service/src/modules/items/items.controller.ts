@@ -100,7 +100,7 @@ export class ItemsController {
       ({ params: { itemId } }) =>
         this.respond('completeUpdate', async () => ({
           status: 200,
-          body: await this.itemsService.completeUpdate(userId, itemId),
+          body: await this.itemsService.reloadItem(userId, itemId),
         })),
     );
   }

@@ -146,9 +146,9 @@ export function Overview({
 
             <p className="text-xs text-muted-foreground">
               Balances are as of Plaid&apos;s last update from each institution,
-              usually within the last few hours. They refresh here every 6
-              hours, or when you press Refresh. Each account&apos;s balance over
-              time is under{' '}
+              usually within the last few hours. They refresh here whenever
+              Plaid has new data, or when you press Refresh. Each account&apos;s
+              balance over time is under{' '}
               <Link href="/accounts" className="underline underline-offset-4">
                 Accounts
               </Link>

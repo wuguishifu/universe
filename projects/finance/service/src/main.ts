@@ -15,7 +15,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),
-    withLoggerOptions(),
+    // Plaid's webhook signature covers the exact body (see PlaidWebhooksController).
+    withLoggerOptions({ rawBody: true }),
   );
 
   app.enableShutdownHooks();

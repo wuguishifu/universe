@@ -7,6 +7,7 @@ import type {
   LinkKind,
 } from '@projects/finance-contracts';
 
+import { EnvironmentService } from '../../config/environment';
 import { TokenCipherService } from '../crypto/token-cipher.service';
 import { LINK_PRODUCTS } from '../plaid/link-products';
 import {
@@ -32,13 +33,17 @@ const ALREADY_REMOVED = new Set(['ITEM_NOT_FOUND', 'INVALID_ACCESS_TOKEN']);
 @Injectable()
 export class ItemsService {
   private readonly logger = new Logger(ItemsService.name);
+  private readonly webhookUrl: string | undefined;
 
   constructor(
+    environmentService: EnvironmentService,
     private readonly plaidService: PlaidService,
     private readonly store: FinanceStoreService,
     private readonly tokenCipher: TokenCipherService,
     private readonly syncService: SyncService,
-  ) {}
+  ) {
+    this.webhookUrl = environmentService.environment.plaidWebhookUrl;
+  }
 
   private get plaid() {
     return this.plaidService.client;
@@ -52,6 +57,8 @@ export class ItemsService {
       ...LINK_TOKEN_BASE,
       user: { client_user_id: userId },
       ...LINK_PRODUCTS[kind],
+      // So Plaid says when the item has new data, rather than us polling (see PlaidWebhooksService)
+      ...(this.webhookUrl && { webhook: this.webhookUrl }),
       // pull as much history as Plaid allows on the first sync
       ...(kind === 'bank' && { transactions: { days_requested: 730 } }),
     });
@@ -139,14 +146,11 @@ export class ItemsService {
   }
 
   /**
-   * After Link's update mode succeeds: saves the item as Plaid now has it (its error, if it still
-   * has one, and the renewed consent expiry), then syncs it, which picks up any accounts the user
-   * added and records any error that's left.
+   * Saves the item as Plaid now has it (its error, if it has one, and its consent expiry), then
+   * syncs it, which picks up any accounts the user added and records any error that's left. Runs
+   * after Link's update mode succeeds, and when an ITEM webhook says the item changed.
    */
-  async completeUpdate(
-    userId: Id<'users'>,
-    itemId: string,
-  ): Promise<ItemSyncResult> {
+  async reloadItem(userId: string, itemId: string): Promise<ItemSyncResult> {
     const accessToken = await this.accessToken(userId, itemId);
     const { item } = await this.plaid.item.get({ access_token: accessToken });
     const errorCode = item.error?.error_code ?? null;
@@ -183,7 +187,7 @@ export class ItemsService {
   }
 
   /** One of the user's items' access tokens, decrypted. 404 if the item isn't theirs. */
-  private async accessToken(userId: Id<'users'>, itemId: string) {
+  private async accessToken(userId: string, itemId: string) {
     const encryptedAccessToken = await this.store.getEncryptedAccessToken(
       userId,
       itemId,
