@@ -62,11 +62,14 @@ const money = (amount: number) =>
 export function Overview({
   overview,
   history,
+  renderedAt,
 }: {
   overview: OverviewData;
   history: History;
+  /** `Date.now()` on the server, for useNow. */
+  renderedAt: number;
 }) {
-  const now = useNow();
+  const now = useNow(renderedAt);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>(DEFAULT_RANGE);
 

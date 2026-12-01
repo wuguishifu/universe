@@ -38,12 +38,13 @@ export async function ConnectionList() {
       </Empty>
     );
   }
+  const renderedAt = Date.now();
   return (
     <ItemGroup className="gap-0 rounded-lg border">
       {items.map((item, i) => (
         <Fragment key={item.itemId}>
           {i > 0 && <ItemSeparator className="my-0" />}
-          <ConnectionRow item={item} />
+          <ConnectionRow item={item} renderedAt={renderedAt} />
         </Fragment>
       ))}
     </ItemGroup>

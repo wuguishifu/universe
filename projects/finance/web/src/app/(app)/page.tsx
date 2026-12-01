@@ -18,5 +18,11 @@ async function LoadedOverview() {
   ]);
   if (!overview.ok) return <OverviewPlaceholder error={overview.message} />;
   if (!history.ok) return <OverviewPlaceholder error={history.message} />;
-  return <Overview overview={overview.overview} history={history.history} />;
+  return (
+    <Overview
+      overview={overview.overview}
+      history={history.history}
+      renderedAt={Date.now()}
+    />
+  );
 }

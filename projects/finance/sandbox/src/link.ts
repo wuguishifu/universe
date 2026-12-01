@@ -37,8 +37,8 @@ const createLinkToken = async (kind: LinkKind): Promise<string> => {
     country_codes: ['US'],
     user: { client_user_id: 'finance-sandbox-local' },
     ...LINK_PRODUCTS[kind],
-    // pull as much history as plaid allows on the first sync
-    transactions: { days_requested: 730 },
+    // pull as much history as plaid allows on the first sync (bank only, like finance-service)
+    ...(kind === 'bank' && { transactions: { days_requested: 730 } }),
   });
   return link_token;
 };

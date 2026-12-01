@@ -56,10 +56,17 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-export function ConnectionRow({ item }: { item: ItemSummary }) {
+export function ConnectionRow({
+  item,
+  renderedAt,
+}: {
+  item: ItemSummary;
+  /** `Date.now()` on the server, for useNow. */
+  renderedAt: number;
+}) {
   const name =
     item.institutionName ?? item.institutionId ?? 'Unknown institution';
-  const now = useNow();
+  const now = useNow(renderedAt);
   const { status: update, start } = useItemUpdate(item.itemId);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const updating = update.state === 'updating';

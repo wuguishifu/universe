@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { SidebarInset, SidebarProvider, TooltipProvider } from '@libs/web-ui';
 
 import { AppSidebar } from '../../modules/layout/app-sidebar';
+import { ReloadFromBfcache } from '../../modules/layout/reload-from-bfcache';
 
 /** Everything behind sign-in: the sidebar is the app's navigation. */
 export default async function AppLayout({
@@ -13,6 +14,7 @@ export default async function AppLayout({
 
   return (
     <TooltipProvider>
+      <ReloadFromBfcache />
       <SidebarProvider defaultOpen={defaultOpen}>
         <AppSidebar />
         <SidebarInset>{children}</SidebarInset>
