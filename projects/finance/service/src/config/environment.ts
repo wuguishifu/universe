@@ -10,7 +10,7 @@ export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema.extend({
   plaidClientId: z.string().min(1),
   plaidClientSecret: z.string().min(1),
-  /** The secret in Infisical decides which of these works. */
+  /** Must match plaidClientSecret: Plaid issues a different secret per environment. */
   plaidEnv: z.enum(['sandbox', 'production']).default('sandbox'),
   /**
    * 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts Plaid access tokens before

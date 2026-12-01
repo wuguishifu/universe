@@ -6,14 +6,14 @@ import { fileURLToPath } from 'node:url';
 
 export const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// written by `nx setup environment` from infisical /projects/finance/common
+// written by `nx setup environment`
 const envFile = join(PROJECT_ROOT, '.env.local');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const envSchema = z.object({
   PLAID_CLIENT_ID: z.string().min(1),
   PLAID_CLIENT_SECRET: z.string().min(1),
-  // the secret in infisical decides which of these works
+  // must match PLAID_CLIENT_SECRET: Plaid issues a different secret per environment
   PLAID_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   PORT: z.coerce.number().int().default(8787),
 });

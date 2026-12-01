@@ -14,7 +14,7 @@ import {
 
 /**
  * Every route needs `Authorization: Bearer <convex auth JWT>`; the user is whoever the token is for,
- * and gets a 403 without a `finance` grant. Through the Cloudflare tunnel, requests also need the
+ * and gets a 403 without a `finance` grant. Behind Cloudflare Access, requests also need the
  * Access service token headers.
  */
 const errorResponses = {

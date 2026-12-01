@@ -9,12 +9,12 @@ export const LINK_PRODUCTS: Record<
   LinkKind,
   { products: Plaid.Products[]; optional_products: Plaid.Products[] }
 > = {
-  // checking, savings and credit cards (Bank of America, Capital One)
+  // checking, savings and credit cards
   bank: {
     products: [Plaid.Products.Transactions],
     optional_products: [Plaid.Products.Liabilities],
   },
-  // brokerages and 401(k)s (Fidelity, Schwab, Human Interest, Vestwell)
+  // brokerages and retirement accounts
   investments: {
     products: [Plaid.Products.Investments],
     optional_products: [],

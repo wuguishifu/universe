@@ -8,7 +8,7 @@ import { requireEnv } from '../server-env';
 
 /**
  * A client for finance-service that acts as the user `convexToken` belongs to: the service checks
- * the token itself, so Vercel can't act as anyone it doesn't have a session for.
+ * the token itself, so this app's server can't act as anyone it doesn't have a session for.
  */
 export function financeServiceClient(convexToken: string) {
   const cfClientId = process.env.CF_ACCESS_CLIENT_ID;
@@ -17,7 +17,7 @@ export function financeServiceClient(convexToken: string) {
     baseUrl: requireEnv('FINANCE_SERVICE_URL').replace(/\/+$/, ''),
     baseHeaders: {
       authorization: `Bearer ${convexToken}`,
-      // Vercel reaches the tailnet through a Cloudflare tunnel behind Access.
+      // Optional Cloudflare Access service token, for a service behind Access.
       ...(cfClientId && cfClientSecret
         ? {
             'CF-Access-Client-Id': cfClientId,
