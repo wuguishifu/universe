@@ -188,6 +188,9 @@
     },
     {
       "path": "./platform/webhooks-gateway/service"
+    },
+    {
+      "path": "./platform/webhooks-gateway/client-nest"
     }
   ],
   "compilerOptions": {
