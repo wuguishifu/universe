@@ -55,6 +55,10 @@ logged.
    hostname is a Cloudflare Tunnel route, so dev instances register through the public URL too;
    `API_TOKEN` is what keeps registering private.
 
+Nest apps register with [webhooks-gateway-client-nest](../client-nest/src/lib/webhooks-gateway-client.module.ts)
+(`WebhooksGatewayClientModule`), which heartbeats `/register` and deregisters on shutdown. The app
+decides whether to import it, e.g. only in development.
+
 A dev instance's `serviceBaseUrl` is fetched from the pod, so use the machine's Tailscale IP (pods
 can't resolve MagicDNS names unless CoreDNS is set up for it), and listen on `0.0.0.0`.
 
