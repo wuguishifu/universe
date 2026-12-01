@@ -1,10 +1,10 @@
 'use client';
 
+import { cn } from 'cn';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
 import {
-  cn,
   Select,
   SelectContent,
   SelectItem,

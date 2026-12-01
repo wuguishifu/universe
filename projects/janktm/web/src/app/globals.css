@@ -1,7 +1,5 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import '@libs/web-ui/styles.css';
 
-@source "../../../../../libs/web/ui/";
 @source "../../../../../libs/web/auth/";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -10,32 +8,9 @@
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display), ui-rounded, system-ui, sans-serif;
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--card);
-  --color-popover-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
   --color-gold: var(--gold);
   --color-silver: var(--silver);
   --color-bronze: var(--bronze);
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
 }
 
 :root {
@@ -51,6 +26,8 @@
   --foreground: #eef1f3;
   --card: #171b1f;
   --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: var(--cyan);
   --primary-foreground: var(--navy);
   --secondary: #1f2429;
@@ -71,16 +48,12 @@
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
-
   html {
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply font-sans antialiased;
   }
 
   ::selection {

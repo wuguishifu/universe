@@ -1,4 +1,5 @@
 import { Content, isFilled } from '@prismicio/client';
+import { cn } from 'cn';
 import Image from 'next/image';
 import { FC } from 'react';
 
@@ -8,7 +9,6 @@ import {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
-  cn,
 } from '@libs/web-ui';
 
 import { animation } from '../animation';

@@ -1,6 +1,5 @@
+import { cn } from 'cn';
 import type { SVGProps } from 'react';
-
-import { cn } from '@libs/web-ui';
 
 /** The logo's little monitor with ^^ eyes. Strokes with `currentColor`. */
 export function MonitorMark({ className, ...props }: SVGProps<SVGSVGElement>) {

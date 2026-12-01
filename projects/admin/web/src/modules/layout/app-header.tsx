@@ -1,11 +1,12 @@
 'use client';
 
 import { useAuthActions } from '@convex-dev/auth/react';
+import { cn } from 'cn';
 import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
-import { Button, cn } from '@libs/web-ui';
+import { Button } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 const NAV = [

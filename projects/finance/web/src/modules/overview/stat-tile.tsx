@@ -1,4 +1,6 @@
-import { Card, CardContent, cn } from '@libs/web-ui';
+import { cn } from 'cn';
+
+import { Card, CardContent } from '@libs/web-ui';
 
 /** A label, a value and a line of context. */
 export function StatTile({

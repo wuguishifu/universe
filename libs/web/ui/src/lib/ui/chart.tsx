@@ -2,11 +2,10 @@
 
 /* eslint-disable @typescript-eslint/consistent-type-assertions -- shadcn's chart as published; kept close to upstream so it can be updated from the registry. */
 
+import { cn } from 'cn';
 import * as React from 'react';
 import * as RechartsPrimitive from 'recharts';
 import type { TooltipValueType } from 'recharts';
-
-import { cn } from '../cn';
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: '', dark: '.dark' } as const;

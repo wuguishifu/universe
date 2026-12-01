@@ -8,6 +8,13 @@
     }
   ],
   "compilerOptions": {
-    "ignoreDeprecations": "6.0"
+    "ignoreDeprecations": "6.0",
+    "paths": {
+      "@libs/web-ui/cn": ["./src/lib/cn.ts"],
+      "@libs/web-ui/ui": ["./src/lib/ui"],
+      "@libs/web-ui/ui/*": ["./src/lib/ui/*"],
+      "@libs/web-ui/hooks": ["./src/lib"],
+      "@libs/web-ui/hooks/*": ["./src/lib/*"]
+    }
   }
 }

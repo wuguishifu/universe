@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import {
   Button,
-  cn,
   Dialog,
   DialogContent,
   DialogDescription,

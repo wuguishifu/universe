@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import {
@@ -13,7 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
-import { buttonVariants, cn, Spinner } from '@libs/web-ui';
+import { buttonVariants, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';

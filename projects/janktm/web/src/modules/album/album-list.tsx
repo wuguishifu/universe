@@ -1,11 +1,11 @@
 'use client';
 
+import { cn } from 'cn';
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import { cn } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';

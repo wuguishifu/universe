@@ -1,6 +1,5 @@
+import { cn } from 'cn';
 import { ReactNode } from 'react';
-
-import { cn } from '@libs/web-ui';
 
 export function Table({
   head,

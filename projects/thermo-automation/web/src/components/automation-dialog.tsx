@@ -1,8 +1,8 @@
+import { cn } from 'cn';
 import { useEffect, useId, useState } from 'react';
 
 import {
   Button,
-  cn,
   Dialog,
   DialogContent,
   DialogDescription,
