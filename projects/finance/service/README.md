@@ -53,7 +53,8 @@ until then the cursor stays put, and a webhook says when they're ready. A failur
 this round's transactions, unless the login broke.
 
 **Webhooks:** items are linked with `PLAID_WEBHOOK_URL`, and at startup any item with a different
-webhook is moved to it (`item.webhook.update`), so Plaid says when to sync instead of being polled
+webhook is moved to it (`item.webhook.update`, retried with backoff while Plaid or the database
+can't be reached), so Plaid says when to sync instead of being polled
 ([plaid-webhooks.service.ts](src/modules/webhooks/plaid-webhooks.service.ts)):
 
 - `TRANSACTIONS: SYNC_UPDATES_AVAILABLE` and `HOLDINGS: DEFAULT_UPDATE` sync the item. Plaid
@@ -65,9 +66,9 @@ webhook is moved to it (`item.webhook.update`), so Plaid says when to sync inste
 Each webhook's `Plaid-Verification` header is an ES256 JWT over the SHA-256 of the raw body, signed
 with a key from `webhook_verification_key/get` and at most 5 minutes old; anything else gets a 401
 ([plaid-webhook-verification.ts](src/modules/webhooks/plaid-webhook-verification.ts)). The response
-goes out before the sync runs, since Plaid only waits 10 seconds. A missed webhook only delays
-things: the next sync picks up every transaction since the cursor, and the balance history carries
-the last balance forward.
+goes out before the sync runs, since Plaid only waits 10 seconds. Nothing polls, so an item whose
+webhook was missed stays as it is until its next webhook or a Refresh. That sync picks up every
+transaction since the cursor, and the balance history carries the last balance over the gap.
 
 **History:** `GET /api/history` turns the daily snapshots into net worth and per-item series
 ([history.ts](src/modules/store/history.ts)). Days without a sync carry the last balance forward

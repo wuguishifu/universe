@@ -17,7 +17,7 @@ export const environmentSchema = baseEnvironmentSchema.extend({
    * address Plaid can reach. New items are linked with it, and items with a different one are moved
    * to it at startup. Unset, items get no webhooks and only refresh on Refresh.
    */
-  plaidWebhookUrl: z.url().optional(),
+  plaidWebhookUrl: z.string().optional(),
   /**
    * 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts Plaid access tokens before
    * they're stored. Only this service has it.

@@ -8,8 +8,8 @@ export const webhooksGatewayEnvironmentSchema = z
   .object({
     webhooksGatewayServiceUrl: z.url(),
     webhooksGatewayServiceAuthToken: z.string().min(1),
-    serviceBaseUrl: z.url().optional(),
-    ngrokBaseUrl: z.url().optional(),
+    serviceBaseUrl: z.string().optional(),
+    ngrokBaseUrl: z.string().optional(),
   })
   .check((ctx) => {
     if (!ctx.value.serviceBaseUrl && !ctx.value.ngrokBaseUrl) {
