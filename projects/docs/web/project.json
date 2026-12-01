@@ -13,7 +13,7 @@
     },
     "build": {
       "defaultConfiguration": "production",
-      "dependsOn": ["clean"]
+      "dependsOn": ["clean", "^typecheck"]
     },
     "serve": {
       "defaultConfiguration": "development",
