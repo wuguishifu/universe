@@ -63,7 +63,47 @@ describe('buildForwardUrl', () => {
     );
     assert.equal(
       buildForwardUrl('http://dev-box:3013', ''),
-      'http://dev-box:3013',
+      'http://dev-box:3013/',
+    );
+    assert.equal(
+      buildForwardUrl('http://dev-box:3013', '?challenge=abc'),
+      'http://dev-box:3013/?challenge=abc',
+    );
+  });
+
+  it('resolves dot segments that stay under the base path', () => {
+    assert.equal(
+      buildForwardUrl('https://dev-box/api', '/a/../b'),
+      'https://dev-box/api/b',
+    );
+    assert.equal(buildForwardUrl('https://dev-box/api', '/..'), undefined);
+  });
+
+  it('rejects paths that climb out of the base path', () => {
+    for (const path of [
+      '/../../x',
+      '/%2e%2e/x',
+      '/%2E%2E/x',
+      '/.%2e/x',
+      '/\\..\\..\\x',
+      '/a/../../x',
+    ]) {
+      assert.equal(
+        buildForwardUrl('https://dev-box/api', path),
+        undefined,
+        path,
+      );
+    }
+  });
+
+  it("can't reach another host", () => {
+    assert.equal(
+      buildForwardUrl('http://dev-box:3013', '//evil.example/x'),
+      'http://dev-box:3013//evil.example/x',
+    );
+    assert.equal(
+      buildForwardUrl('http://dev-box:3013', '@evil.example/x'),
+      undefined,
     );
   });
 });

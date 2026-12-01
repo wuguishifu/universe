@@ -69,9 +69,30 @@ export function parseWebhookUrl(
   }
 }
 
-/** `http://host:3013/` + `/refresh?x=1` → `http://host:3013/refresh?x=1`. */
-export function buildForwardUrl(serviceBaseUrl: string, path: string): string {
-  return serviceBaseUrl.replace(/\/+$/, '') + path;
+/**
+ * `http://host:3013/` + `/refresh?x=1` → `http://host:3013/refresh?x=1`.
+ *
+ * Undefined if the result isn't under the base URL. `path` comes from an unauthenticated request,
+ * and URL parsing resolves `..` (also as `%2e%2e` or with `\`), so `/api` + `/../x` would
+ * otherwise reach `/x`. Checked on the parsed result rather than the input to catch every spelling.
+ */
+export function buildForwardUrl(
+  serviceBaseUrl: string,
+  path: string,
+): string | undefined {
+  let base: URL;
+  let url: URL;
+  try {
+    base = new URL(serviceBaseUrl);
+    url = new URL(base.origin + base.pathname.replace(/\/+$/, '') + path);
+  } catch {
+    return undefined;
+  }
+  const basePath = base.pathname.replace(/\/+$/, '');
+  const isUnderBase =
+    url.origin === base.origin &&
+    (url.pathname === basePath || url.pathname.startsWith(`${basePath}/`));
+  return isUnderBase ? url.href : undefined;
 }
 
 /**

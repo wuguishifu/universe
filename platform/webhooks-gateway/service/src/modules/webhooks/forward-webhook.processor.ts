@@ -51,6 +51,11 @@ export class ForwardWebhookProcessor extends WorkerHost {
     }
 
     const url = buildForwardUrl(serviceBaseUrl, path);
+    if (!url) {
+      throw new UnrecoverableError(
+        `${method} ${path} for ${instance} resolves outside ${serviceBaseUrl}`,
+      );
+    }
     const requestHeaders = new Headers();
     for (const [name, value] of Object.entries(headers)) {
       for (const item of Array.isArray(value) ? value : [value]) {

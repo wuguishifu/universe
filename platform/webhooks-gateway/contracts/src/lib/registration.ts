@@ -29,7 +29,10 @@ export const registerRequestSchema = z.object({
    * Where this instance is reachable from the cluster. A webhook to
    * `/webhooks/<serviceName>/<endpoint>` is forwarded to `<serviceBaseUrl>/<endpoint>`.
    */
-  serviceBaseUrl: z.url({ protocol: /^https?$/ }),
+  serviceBaseUrl: z
+    .url({ protocol: /^https?$/ })
+    // The endpoint is appended to the path, so there can't be anything after it.
+    .refine((url) => !/[?#]/.test(url), 'no query string or fragment'),
   /** Identifies this instance, so several instances of one service can be registered at once. */
   uid: registryIdSchema,
 });

@@ -51,7 +51,11 @@ logged.
 
 1. Environment (see [.env.example](.env.example)): `REDIS_URL` and `API_TOKEN`.
 2. `nx setup environment`, then `nx serve webhooks-gateway-service` (port 3014).
-3. In the cluster: a tunnel route for the public hostname to the service. Only `/webhooks/*` has to
-   be public; `/register` and `/deregister` are only called from the tailnet.
+3. In the cluster: see `manifests/webhooks-gateway-service/README.md` in homelab. The whole
+   hostname is a Cloudflare Tunnel route, so dev instances register through the public URL too;
+   `API_TOKEN` is what keeps registering private.
+
+A dev instance's `serviceBaseUrl` is fetched from the pod, so use the machine's Tailscale IP (pods
+can't resolve MagicDNS names unless CoreDNS is set up for it), and listen on `0.0.0.0`.
 
 `nx test webhooks-gateway-service` covers URL splitting and header filtering.
