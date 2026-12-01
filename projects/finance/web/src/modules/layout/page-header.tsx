@@ -1,6 +1,8 @@
 import { Separator, SidebarTrigger } from '@libs/web-ui';
 
-/** `children` go at the right end, e.g. page actions. */
+import { UserMenu } from './user-menu';
+
+/** `children` go at the right end, before the user menu, e.g. page actions. */
 export function PageHeader({
   title,
   children,
@@ -16,9 +18,10 @@ export function PageHeader({
         className="mr-2 data-[orientation=vertical]:h-4"
       />
       <h1 className="text-sm font-medium">{title}</h1>
-      {children && (
-        <div className="ml-auto flex items-center gap-2">{children}</div>
-      )}
+      <div className="ml-auto flex items-center gap-2">
+        {children}
+        <UserMenu />
+      </div>
     </header>
   );
 }

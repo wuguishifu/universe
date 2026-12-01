@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from 'convex/react';
 import {
   LandmarkIcon,
   LayoutDashboardIcon,
@@ -12,8 +11,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import {
-  Avatar,
-  AvatarFallback,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -25,7 +22,6 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
 
 /** The main navigation. Add pages here as they're built. */
 const NAV_ITEMS = [
@@ -36,8 +32,6 @@ const NAV_ITEMS = [
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const viewer = useQuery(api.users.viewer);
-  const email = viewer?.email ?? '';
 
   return (
     <Sidebar collapsible="icon">
@@ -83,26 +77,13 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              size="lg"
               asChild
               isActive={pathname.startsWith('/settings')}
               tooltip="Settings"
             >
               <Link href="/settings">
-                <Avatar>
-                  <AvatarFallback className="bg-sidebar-accent font-medium text-sidebar-accent-foreground uppercase">
-                    {email.charAt(0) || '?'}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-medium">
-                    {email || '…'}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    Settings
-                  </span>
-                </div>
-                <SettingsIcon className="ml-auto" />
+                <SettingsIcon />
+                <span>Settings</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
