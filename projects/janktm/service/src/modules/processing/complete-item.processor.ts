@@ -5,13 +5,10 @@ import { S3Service } from '@libs/nest-s3';
 import { UniverseProcessor } from '@libs/queue';
 import { api } from '@platform/convex-contracts';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
+import { DERIVATIVE_KINDS } from '@projects/janktm-contracts';
 
 import { EnvironmentService } from '../../config/environment';
-import {
-  DERIVATIVE_KINDS,
-  JANKTM_QUEUE_CONFIG,
-  type JanktmJob,
-} from '../../queues/queue';
+import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
 import { ConvexService } from '../common/convex.service';
 import { withoutUndefined } from '../common/without-undefined';
 import { toDelete } from '../media/ffmpeg-requests';

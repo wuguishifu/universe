@@ -26,6 +26,9 @@
   ],
   "references": [
     {
+      "path": "../contracts/tsconfig.lib.json"
+    },
+    {
       "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
     },
     {

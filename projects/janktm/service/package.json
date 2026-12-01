@@ -11,6 +11,7 @@
     "@platform/convex-contracts": "workspace:*",
     "@platform/ffmpeg-client-nest": "workspace:*",
     "@platform/ffmpeg-contracts": "workspace:*",
+    "@projects/janktm-contracts": "workspace:*",
     "exifr": "*",
     "tslib": "^2.3.0"
   }

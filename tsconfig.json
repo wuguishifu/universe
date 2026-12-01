@@ -142,6 +142,9 @@
       "path": "./projects/docs/web"
     },
     {
+      "path": "./projects/janktm/contracts"
+    },
+    {
       "path": "./projects/janktm/web"
     },
     {
