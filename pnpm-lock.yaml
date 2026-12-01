@@ -1040,6 +1040,9 @@ importers:
       '@platform/postgres-db':
         specifier: workspace:*
         version: link:../../../platform/postgres/db
+      '@platform/webhooks-gateway-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/webhooks-gateway/client-nest
       '@projects/finance-contracts':
         specifier: workspace:*
         version: link:../contracts

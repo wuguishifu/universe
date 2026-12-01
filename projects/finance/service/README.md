@@ -76,7 +76,11 @@ Ciphertexts look like `v1:<iv>:<tag>:<ciphertext>` (base64url). The AAD is
 4. `nx setup environment` (adds `CONVEX_URL` and `CONVEX_SITE_URL`), then `nx serve finance-service`
    (port 3013).
 
-Plaid webhooks aren't handled; data is refreshed by polling.
+In development (`ENVIRONMENT=development`) it also registers with
+[webhooks-gateway-service](../../../platform/webhooks-gateway/service/README.md), so webhooks sent to
+`/webhooks/finance-service/<endpoint>` are forwarded to `<SERVICE_BASE_URL>/<endpoint>`. That needs
+`WEBHOOKS_GATEWAY_SERVICE_URL` and `WEBHOOKS_GATEWAY_SERVICE_AUTH_TOKEN` (the
+`platform/webhooks-gateway/client` secrets path), and `SERVICE_BASE_URL`: where the gateway can reach this machine. Production doesn't register.
 
 ## Fake data
 
