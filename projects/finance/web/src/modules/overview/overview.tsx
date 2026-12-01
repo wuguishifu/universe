@@ -30,6 +30,7 @@ import { describeChange } from '../charts/change';
 import { HistoryChart } from '../charts/history-chart';
 import { RangePicker } from '../charts/range-picker';
 import { DEFAULT_RANGE, inRange, type RangeKey } from '../charts/ranges';
+import { ReconnectButton } from '../connections/reconnect-button';
 import {
   formatDay,
   formatMoney,
@@ -43,6 +44,7 @@ import { useNow } from '../use-now';
 import { RefreshButton } from './refresh-button';
 import { StatTile } from './stat-tile';
 import {
+  type Attention,
   type Group,
   needsAttention,
   summarize,
@@ -99,12 +101,7 @@ export function Overview({
         ) : (
           <>
             {(attention.length > 0 || refreshError) && (
-              <Alerts
-                messages={[
-                  ...(refreshError ? [refreshError] : []),
-                  ...attention.map(({ message }) => message),
-                ]}
-              />
+              <Alerts attention={attention} refreshError={refreshError} />
             )}
 
             <section aria-label="Net worth" className="space-y-1">
@@ -217,21 +214,33 @@ function GroupTile({
   );
 }
 
-function Alerts({ messages }: { messages: string[] }) {
+function Alerts({
+  attention,
+  refreshError,
+}: {
+  attention: Attention[];
+  refreshError: string | null;
+}) {
   return (
     <Alert variant="destructive">
       <TriangleAlertIcon />
       <AlertTitle>Needs attention</AlertTitle>
-      <AlertDescription className="space-y-1">
-        <ul className="space-y-0.5">
-          {messages.map((message) => (
-            <li key={message}>{message}</li>
+      <AlertDescription>
+        <ul className="w-full space-y-1.5">
+          {refreshError && <li>{refreshError}</li>}
+          {attention.map(({ item, message }) => (
+            <li
+              key={item.itemId}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+            >
+              <span>{message}</span>
+              <ReconnectButton
+                itemId={item.itemId}
+                name={item.institutionName ?? 'this institution'}
+              />
+            </li>
           ))}
         </ul>
-        <p>
-          Reconnecting isn&apos;t built yet: disconnect it and link it again in{' '}
-          <Link href="/settings">Settings</Link>.
-        </p>
       </AlertDescription>
     </Alert>
   );

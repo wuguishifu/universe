@@ -55,6 +55,20 @@ export class ItemsController {
             body.kind,
           ),
         })),
+      createUpdateLinkToken: ({ params: { itemId }, body }) =>
+        this.respond('createUpdateLinkToken', async () => ({
+          status: 200,
+          body: await this.itemsService.createUpdateLinkToken(
+            userId,
+            itemId,
+            body.accountSelection,
+          ),
+        })),
+      completeUpdate: ({ params: { itemId } }) =>
+        this.respond('completeUpdate', async () => ({
+          status: 200,
+          body: await this.itemsService.completeUpdate(userId, itemId),
+        })),
       removeItem: ({ params: { itemId } }) =>
         this.respond('removeItem', async () => {
           await this.itemsService.removeItem(userId, itemId);

@@ -1,5 +1,6 @@
 'use client';
 
+import { EllipsisIcon, ListChecksIcon, RefreshCcwDotIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -13,7 +14,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -23,7 +28,15 @@ import {
 } from '@libs/web-ui';
 import type { ItemSummary } from '@projects/finance-contracts';
 
+import {
+  describeConsent,
+  expiringConsentDays,
+  needsReconnect,
+} from '../overview/summarize';
+import { useNow } from '../use-now';
+
 import { removeItem } from './actions';
+import { useItemUpdate } from './use-item-update';
 
 const KIND_LABELS: Record<ItemSummary['kind'], string> = {
   bank: 'Bank & credit',
@@ -41,6 +54,12 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 export function ConnectionRow({ item }: { item: ItemSummary }) {
   const name =
     item.institutionName ?? item.institutionId ?? 'Unknown institution';
+  const now = useNow();
+  const { status: update, start } = useItemUpdate(item.itemId);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const updating = update.state === 'updating';
+  const reconnect = needsReconnect(item, now);
+  const consentDays = expiringConsentDays(item, now);
 
   return (
     <Item role="listitem">
@@ -48,24 +67,101 @@ export function ConnectionRow({ item }: { item: ItemSummary }) {
         <ItemTitle className="block max-w-full truncate">{name}</ItemTitle>
         <ItemDescription className="truncate text-xs">
           {KIND_LABELS[item.kind]} · linked {dateFormat.format(item.linkedAt)}
-          {item.status !== 'ok' && (
+          {item.status !== 'ok' ? (
             <span className="text-destructive">
               {' '}
               · {STATUS_LABELS[item.status]}
               {item.errorCode && ` (${item.errorCode})`}
             </span>
+          ) : (
+            consentDays !== null && (
+              <span className="text-destructive">
+                {' '}
+                · Access {describeConsent(consentDays)}
+              </span>
+            )
           )}
         </ItemDescription>
+        {update.state === 'error' && (
+          <p role="alert" className="text-xs text-destructive">
+            {update.message}
+          </p>
+        )}
       </ItemContent>
       <ItemActions>
-        <DisconnectButton itemId={item.itemId} name={name} />
+        {reconnect && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={updating}
+            onClick={() => start(false)}
+          >
+            {updating && !update.accountSelection ? (
+              <Spinner />
+            ) : (
+              <RefreshCcwDotIcon />
+            )}
+            Reconnect
+          </Button>
+        )}
+        {/* Not modal, so the Disconnect dialog it opens gets focus back properly. */}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={updating}
+              aria-label={`More for ${name}`}
+            >
+              {updating && update.accountSelection ? (
+                <Spinner />
+              ) : (
+                <EllipsisIcon />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => start(true)}>
+              <ListChecksIcon />
+              Choose accounts
+            </DropdownMenuItem>
+            {!reconnect && (
+              <DropdownMenuItem onSelect={() => start(false)}>
+                <RefreshCcwDotIcon />
+                Reconnect
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setDisconnectOpen(true)}
+            >
+              Disconnect
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DisconnectDialog
+          itemId={item.itemId}
+          name={name}
+          open={disconnectOpen}
+          onOpenChange={setDisconnectOpen}
+        />
       </ItemActions>
     </Item>
   );
 }
 
-function DisconnectButton({ itemId, name }: { itemId: string; name: string }) {
-  const [open, setOpen] = useState(false);
+function DisconnectDialog({
+  itemId,
+  name,
+  open,
+  onOpenChange: setOpen,
+}: {
+  itemId: string;
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,11 +184,6 @@ function DisconnectButton({ itemId, name }: { itemId: string; name: string }) {
         setError(null);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm">
-          Disconnect
-        </Button>
-      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Disconnect {name}?</DialogTitle>

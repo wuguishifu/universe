@@ -481,6 +481,38 @@ export class FinanceStoreService {
     });
   }
 
+  /**
+   * Saves what item.get says about an item after Link update mode, and returns it ready to sync.
+   * The access token is unchanged, so it isn't touched.
+   */
+  async recordUpdate(
+    userId: string,
+    itemId: string,
+    update: {
+      institutionId: string | null;
+      institutionName: string | null;
+      products: string[];
+      consentExpiresAt: Date | null;
+      status: 'ok' | 'login_required' | 'error';
+      errorCode: string | null;
+    },
+  ): Promise<ItemToSync> {
+    const [row] = await this.db
+      .update(financeItems)
+      .set(update)
+      .where(ownedItem(userId, itemId))
+      .returning({
+        userId: financeItems.userId,
+        itemId: financeItems.itemId,
+        institutionName: financeItems.institutionName,
+        encryptedAccessToken: financeItems.encryptedAccessToken,
+        products: financeItems.products,
+        transactionsCursor: financeItems.transactionsCursor,
+      });
+    if (!row) throw itemNotFound();
+    return row;
+  }
+
   /** Marks an item broken after a sync fails at Plaid. The next good sync clears it. */
   async recordSyncError(
     userId: string,

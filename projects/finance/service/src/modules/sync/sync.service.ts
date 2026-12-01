@@ -20,6 +20,10 @@ import {
 /** Plaid errors that need the user to log in again through Link (update mode). */
 const LOGIN_REQUIRED = new Set(['ITEM_LOGIN_REQUIRED', 'PENDING_DISCONNECT']);
 
+/** The status to record for an item Plaid reported `errorCode` on. */
+export const statusForError = (errorCode: string) =>
+  LOGIN_REQUIRED.has(errorCode) ? 'login_required' : 'error';
+
 /**
  * Copies accounts and balances from Plaid into Postgres. Uses accounts.get, which returns the
  * balances Plaid last fetched (it refreshes them itself, a few times a day) and is free; the
@@ -107,12 +111,7 @@ export class SyncService {
       const errorCode = plaidErrorCode(error);
       if (!errorCode) return { ...result, ok: false, errorCode: 'SYNC_FAILED' };
       await this.store
-        .recordSyncError(
-          userId,
-          itemId,
-          LOGIN_REQUIRED.has(errorCode) ? 'login_required' : 'error',
-          errorCode,
-        )
+        .recordSyncError(userId, itemId, statusForError(errorCode), errorCode)
         .catch((recordError) =>
           this.logger.error(
             `Couldn't record the error on item ${itemId}: ${formatPlaidError(recordError)}`,

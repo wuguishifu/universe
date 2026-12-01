@@ -123,8 +123,33 @@ export function summarize(accounts: OverviewAccount[]): Summary {
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** How many days until an item's OAuth consent runs out, when that's soon. */
 export const CONSENT_WARNING_DAYS = 14;
+
+type ItemHealth = Pick<OverviewItem, 'status' | 'consentExpirationTime'>;
+
+/**
+ * Whole days until an item's OAuth consent runs out, while that's within CONSENT_WARNING_DAYS (0 or
+ * less once it has). Null otherwise, or if the item has no consent expiry.
+ */
+export function expiringConsentDays(
+  item: ItemHealth,
+  now: number,
+): number | null {
+  if (item.consentExpirationTime === null) return null;
+  const days = Math.ceil((item.consentExpirationTime - now) / DAY_MS);
+  return days <= CONSENT_WARNING_DAYS ? days : null;
+}
+
+/** "expires in 3 days" or "has expired", for expiringConsentDays. */
+export const describeConsent = (days: number) =>
+  days > 0 ? `expires in ${days} day${days === 1 ? '' : 's'}` : 'has expired';
+
+/** Whether an item is broken or its consent runs out soon: either way, reconnecting fixes it. */
+export const needsReconnect = (item: ItemHealth, now: number): boolean =>
+  item.status !== 'ok' || expiringConsentDays(item, now) !== null;
 
 export type Attention = { item: OverviewItem; message: string };
 
@@ -146,21 +171,9 @@ export function needsAttention(
         },
       ];
     }
-    if (item.consentExpirationTime) {
-      const days = Math.ceil(
-        (item.consentExpirationTime - now) / (24 * 60 * 60 * 1000),
-      );
-      if (days <= CONSENT_WARNING_DAYS) {
-        return [
-          {
-            item,
-            message:
-              days > 0
-                ? `${name}'s access expires in ${days} day${days === 1 ? '' : 's'}.`
-                : `${name}'s access has expired.`,
-          },
-        ];
-      }
+    const days = expiringConsentDays(item, now);
+    if (days !== null) {
+      return [{ item, message: `${name}'s access ${describeConsent(days)}.` }];
     }
     return [];
   });

@@ -84,6 +84,34 @@ export const financeRootRouter = c.router(
         ...errorResponses,
       },
     },
+    createUpdateLinkToken: {
+      method: 'POST',
+      path: '/items/:itemId/link-token',
+      description:
+        "A Plaid Link token in update mode, for one of the user's items: to fix a broken login or renew expiring consent, or, with `accountSelection`, to add or remove the item's accounts.",
+      pathParams: z.object({ itemId: z.string().min(1) }),
+      body: z.object({ accountSelection: z.boolean().default(false) }),
+      responses: {
+        200: z.object({
+          linkToken: z.string(),
+          /** ISO timestamp; a link token lasts 4 hours. */
+          expiration: z.string(),
+        }),
+        ...errorResponses,
+      },
+    },
+    completeUpdate: {
+      method: 'POST',
+      path: '/items/:itemId/update',
+      description:
+        "Call after Link in update mode succeeds. Reloads the item from Plaid (status, consent expiry, products), then syncs it. The access token doesn't change, so there's nothing to exchange.",
+      pathParams: z.object({ itemId: z.string().min(1) }),
+      body: c.noBody(),
+      responses: {
+        200: itemSyncResultSchema,
+        ...errorResponses,
+      },
+    },
     removeItem: {
       method: 'DELETE',
       path: '/items/:itemId',
