@@ -35,7 +35,6 @@ export const financeRootRouter = c.router(
         "The user's items (without their access tokens) and accounts, as of the last sync.",
       responses: {
         200: overviewSchema,
-        ...errorResponses,
       },
     },
     getTransactions: {
@@ -46,7 +45,6 @@ export const financeRootRouter = c.router(
       query: transactionsQuerySchema,
       responses: {
         200: transactionsPageSchema,
-        ...errorResponses,
       },
     },
     getHistory: {
@@ -56,7 +54,6 @@ export const financeRootRouter = c.router(
         "Net worth and each item's value per day, from the balance snapshots.",
       responses: {
         200: historySchema,
-        ...errorResponses,
       },
     },
     createLinkToken: {
@@ -70,7 +67,6 @@ export const financeRootRouter = c.router(
           /** ISO timestamp; a link token lasts 4 hours. */
           expiration: z.string(),
         }),
-        ...errorResponses,
       },
     },
     exchangePublicToken: {
@@ -81,7 +77,6 @@ export const financeRootRouter = c.router(
       body: z.object({ publicToken: z.string().min(1), kind: linkKindSchema }),
       responses: {
         201: linkedItemSchema,
-        ...errorResponses,
       },
     },
     createUpdateLinkToken: {
@@ -97,7 +92,6 @@ export const financeRootRouter = c.router(
           /** ISO timestamp; a link token lasts 4 hours. */
           expiration: z.string(),
         }),
-        ...errorResponses,
       },
     },
     completeUpdate: {
@@ -109,7 +103,6 @@ export const financeRootRouter = c.router(
       body: c.noBody(),
       responses: {
         200: itemSyncResultSchema,
-        ...errorResponses,
       },
     },
     removeItem: {
@@ -121,7 +114,6 @@ export const financeRootRouter = c.router(
       body: c.noBody(),
       responses: {
         200: z.object({ itemId: z.string() }),
-        ...errorResponses,
       },
     },
     syncItems: {
@@ -132,12 +124,14 @@ export const financeRootRouter = c.router(
       body: c.noBody(),
       responses: {
         200: z.object({ items: itemSyncResultSchema.array() }),
-        ...errorResponses,
       },
     },
   },
   {
     pathPrefix: '/api',
     strictStatusCodes: true,
+    // Not spread into each route: from source, a spread turns the status keys into strings
+    // ("400"), and ts-rest's response types only keep numeric ones.
+    commonResponses: errorResponses,
   },
 );
