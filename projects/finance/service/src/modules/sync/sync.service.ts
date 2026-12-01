@@ -113,7 +113,13 @@ export class SyncService {
       const errorCode = plaidErrorCode(error);
       if (!errorCode) return { ...result, ok: false, errorCode: 'SYNC_FAILED' };
       await this.store
-        .recordSyncError(userId, itemId, statusForError(errorCode), errorCode)
+        .recordSyncError(
+          userId,
+          itemId,
+          statusForError(errorCode),
+          errorCode,
+          startedAt,
+        )
         .catch((recordError) =>
           this.logger.error(
             `Couldn't record the error on item ${itemId}: ${formatPlaidError(recordError)}`,

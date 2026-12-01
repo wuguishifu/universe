@@ -1,10 +1,8 @@
 'use client';
 
-import { useAuthActions } from '@convex-dev/auth/react';
 import { useQuery } from 'convex/react';
 import { LogOutIcon, SettingsIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import {
   Avatar,
@@ -19,11 +17,12 @@ import {
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
+import { useSignOut } from './use-sign-out';
+
 /** The signed-in user's avatar, top right of every page header. */
 export function UserMenu() {
   const viewer = useQuery(api.users.viewer);
-  const { signOut } = useAuthActions();
-  const router = useRouter();
+  const { signOut, signingOut } = useSignOut();
   const email = viewer?.email ?? '';
 
   return (
@@ -53,12 +52,7 @@ export function UserMenu() {
             Settings
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={async () => {
-            await signOut();
-            router.replace('/sign-in');
-          }}
-        >
+        <DropdownMenuItem disabled={signingOut} onSelect={signOut}>
           <LogOutIcon />
           Sign out
         </DropdownMenuItem>

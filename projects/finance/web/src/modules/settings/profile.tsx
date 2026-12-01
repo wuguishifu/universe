@@ -1,10 +1,7 @@
 'use client';
 
-import { useAuthActions } from '@convex-dev/auth/react';
 import { useQuery } from 'convex/react';
 import { LogOutIcon } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 
 import {
   Button,
@@ -18,11 +15,11 @@ import {
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
+import { useSignOut } from '../layout/use-sign-out';
+
 export function Profile() {
   const viewer = useQuery(api.users.viewer);
-  const { signOut } = useAuthActions();
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
+  const { signOut, signingOut } = useSignOut();
 
   return (
     <Card>
@@ -39,11 +36,7 @@ export function Profile() {
           <Button
             variant="outline"
             disabled={signingOut}
-            onClick={async () => {
-              setSigningOut(true);
-              await signOut();
-              router.replace('/sign-in');
-            }}
+            onClick={signOut}
           >
             {signingOut ? <Spinner /> : <LogOutIcon />}
             Sign out

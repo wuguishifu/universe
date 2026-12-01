@@ -49,7 +49,12 @@ const STATUS_LABELS: Record<Exclude<ItemSummary['status'], 'ok'>, string> = {
   error: 'Error',
 };
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+// A fixed locale and time zone: this is server-rendered too, and the server's defaults aren't the
+// browser's, so the date could change during hydration.
+const dateFormat = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+});
 
 export function ConnectionRow({ item }: { item: ItemSummary }) {
   const name =

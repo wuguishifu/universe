@@ -525,19 +525,33 @@ export class FinanceStoreService {
     return row;
   }
 
-  /** Marks an item broken after a sync fails at Plaid. The next good sync clears it. */
-  async recordSyncError(
+  /**
+   * Marks an item broken after a sync fails at Plaid. The next good sync clears it. Like
+   * recordSync, it's dropped (returns false) if a sync that started after `startedAt` has already
+   * been saved: that one's result is newer than this error.
+   */
+  recordSyncError(
     userId: string,
     itemId: string,
     status: 'login_required' | 'error',
     errorCode: string,
-  ): Promise<void> {
-    const updated = await this.db
-      .update(financeItems)
-      .set({ status, errorCode })
-      .where(ownedItem(userId, itemId))
-      .returning({ itemId: financeItems.itemId });
-    if (!updated.length) throw itemNotFound();
+    startedAt: Date,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [item] = await tx
+        .select({ lastSyncedAt: financeItems.lastSyncedAt })
+        .from(financeItems)
+        .where(ownedItem(userId, itemId))
+        .for('update');
+      if (!item) throw itemNotFound();
+      if (item.lastSyncedAt && item.lastSyncedAt >= startedAt) return false;
+
+      await tx
+        .update(financeItems)
+        .set({ status, errorCode })
+        .where(ownedItem(userId, itemId));
+      return true;
+    });
   }
 }
 

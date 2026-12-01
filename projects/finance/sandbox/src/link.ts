@@ -190,7 +190,7 @@ const PAGE = /* html */ `<!doctype html>
     for (const button of document.querySelectorAll('button[data-kind]')) {
       button.addEventListener('click', () => link(button.dataset.kind));
     }
-    refreshItems();
+    refreshItems().catch((error) => setStatus("Couldn't load linked items: " + error.message, true));
   </script>
 </body>
 </html>`;
