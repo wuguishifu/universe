@@ -1,12 +1,12 @@
+import { cn } from 'cn';
 import type { Metadata } from 'next';
 import { Nunito } from 'next/font/google';
 import Script from 'next/script';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 
-import { cn } from '@libs/web-ui';
-
 import { Navbar } from '../components/navbar/navbar';
+
 import './globals.css';
 
 const nunito = Nunito({ subsets: ['latin'] });

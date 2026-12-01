@@ -1,9 +1,9 @@
 'use client';
 
+import { cn } from 'cn';
 import { useMutation } from 'convex/react';
 import { useState } from 'react';
 
-import { cn } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import {

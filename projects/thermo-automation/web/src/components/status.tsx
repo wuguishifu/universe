@@ -1,6 +1,5 @@
+import { cn } from 'cn';
 import { CircleCheck, TriangleAlert, WifiOff } from 'lucide-react';
-
-import { cn } from '@libs/web-ui';
 
 import type { Health } from '../lib/status';
 
@@ -44,7 +43,7 @@ export function StatusBanner({ health }: { health: Health }) {
       <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <div className="min-w-0">
         <p className="font-medium">{health.label}</p>
-        <p className="mt-1 whitespace-pre-wrap break-words text-foreground/80">
+        <p className="mt-1 whitespace-pre-wrap wrap-break-word text-foreground/80">
           {health.detail}
         </p>
       </div>

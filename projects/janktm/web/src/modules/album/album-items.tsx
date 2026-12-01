@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import { usePaginatedQuery, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import {
@@ -11,7 +12,7 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { cn, Spinner } from '@libs/web-ui';
+import { Spinner } from '@libs/web-ui';
 import { api, type Id } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';

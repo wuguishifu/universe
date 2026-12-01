@@ -1,6 +1,7 @@
 'use client';
 
 import { SiGithub, SiMaildotru } from '@icons-pack/react-simple-icons';
+import { cn } from 'cn';
 import { Menu, Moon, Sun, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,6 @@ import { useState } from 'react';
 
 import {
   Button,
-  cn,
   Drawer,
   DrawerClose,
   DrawerContent,

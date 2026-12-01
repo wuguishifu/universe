@@ -1,11 +1,11 @@
 'use client';
 
 import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import { PanelLeftIcon } from 'lucide-react';
 import { Slot } from 'radix-ui';
 import * as React from 'react';
 
-import { cn } from '../cn';
 import { useIsMobile } from '../use-mobile';
 
 import { Button } from './button';

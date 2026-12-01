@@ -1,9 +1,8 @@
 'use client';
 
+import { cn } from 'cn';
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
 import * as React from 'react';
-
-import { cn } from '../cn';
 
 function Collapsible({
   ...props

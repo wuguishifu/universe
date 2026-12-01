@@ -1,6 +1,7 @@
 'use client';
 
 import { SiGithub, SiMaildotru } from '@icons-pack/react-simple-icons';
+import { cn } from 'cn';
 import { Moon, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,6 @@ import { useTheme } from 'next-themes';
 import {
   Button,
   buttonVariants,
-  cn,
   LinkedIn,
   NavigationMenu,
   NavigationMenuItem,

@@ -1,6 +1,5 @@
+import { cn } from 'cn';
 import { PropsWithChildren } from 'react';
-
-import { cn } from '@libs/web-ui';
 
 type SectionProps = PropsWithChildren<{
   className?: string;

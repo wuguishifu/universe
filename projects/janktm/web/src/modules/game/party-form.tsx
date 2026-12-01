@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import { Button, cn, Input, Label } from '@libs/web-ui';
+import { Button, Input, Label } from '@libs/web-ui';
 import type { Id } from '@platform/convex-contracts';
 
 import {

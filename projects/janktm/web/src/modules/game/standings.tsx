@@ -1,4 +1,4 @@
-import { cn } from '@libs/web-ui';
+import { cn } from 'cn';
 
 import { ordinal } from './format';
 import type { PartyPlayer, Standing } from './types';

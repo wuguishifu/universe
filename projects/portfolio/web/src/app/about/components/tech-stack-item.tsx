@@ -1,6 +1,5 @@
 import { IconType } from '@icons-pack/react-simple-icons';
-
-import { cn } from '@libs/web-ui';
+import { cn } from 'cn';
 
 export type TechStackProps = {
   href: string;

@@ -160,13 +160,25 @@
       "path": "./platform/backups/client-nest"
     },
     {
+      "path": "./projects/finance/contracts"
+    },
+    {
       "path": "./platform/backups/contracts"
+    },
+    {
+      "path": "./projects/finance/sandbox"
+    },
+    {
+      "path": "./projects/finance/service"
     },
     {
       "path": "./platform/backups/worker"
     },
     {
       "path": "./libs/nest/dead-letter"
+    },
+    {
+      "path": "./projects/finance/web"
     }
   ],
   "compilerOptions": {

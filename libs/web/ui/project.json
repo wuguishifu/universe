@@ -12,6 +12,12 @@
         "command": "pnpm madge . --circular --extensions js,ts,tsx --warning --exclude \"(^|/)convex/_generated(/|$)\"",
         "cwd": "libs/web/ui"
       }
+    },
+    "shadcn-add": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node libs/web/ui/scripts/shadcn-add.mjs"
+      }
     }
   }
 }

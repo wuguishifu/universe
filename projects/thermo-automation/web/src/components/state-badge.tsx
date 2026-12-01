@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import {
   Ban,
   CircleCheck,
@@ -10,7 +11,6 @@ import {
   Zap,
 } from 'lucide-react';
 
-import { cn } from '@libs/web-ui';
 import {
   type ControlActionKind,
   type DeviceSnapshot,

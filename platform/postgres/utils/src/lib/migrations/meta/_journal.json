@@ -50,6 +50,20 @@
       "when": 1795934713867,
       "tag": "0006_dead_letter_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796078129380,
+      "tag": "0007_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796079085655,
+      "tag": "0008_finance_transactions",
+      "breakpoints": true
     }
   ]
 }

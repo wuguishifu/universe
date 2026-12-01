@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import {
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Button, cn, Spinner } from '@libs/web-ui';
+import { Button, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { formatBytes, formatCount } from '../format';
