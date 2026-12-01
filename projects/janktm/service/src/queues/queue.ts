@@ -7,38 +7,15 @@ import {
   type UniverseJobData,
   type UniverseJobResult,
 } from '@libs/queue';
+import {
+  derivativeKindSchema,
+  reprocessSelectorSchema,
+  retryBackupsSelectorSchema,
+} from '@projects/janktm-contracts';
 
 export const JANKTM_QUEUE_PREFIX = 'janktm-service-queue';
 
-export const DERIVATIVE_KINDS = [
-  'thumb',
-  'display',
-  'hover',
-  'preview',
-] as const;
-export const derivativeKindSchema = z.enum(DERIVATIVE_KINDS);
-export type DerivativeKind = z.infer<typeof derivativeKindSchema>;
-
 const s3LocationSchema = z.object({ bucket: z.string(), key: z.string() });
-
-export const reprocessSelectorSchema = z.union([
-  z.object({ itemIds: z.array(z.string().min(1)).min(1).max(500) }),
-  z
-    .object({
-      album: z.string().min(1).optional(),
-      kind: z.enum(['photo', 'video']).optional(),
-      all: z.literal(true).optional(),
-    })
-    .refine((s) => s.album || s.kind || s.all, {
-      message: 'Select items by itemIds, album, kind, or all: true',
-    }),
-]);
-
-export const retryBackupsSelectorSchema = z.union([
-  z.object({ itemIds: z.array(z.string().min(1)).min(1).max(500) }),
-  z.object({ failed: z.literal(true) }),
-  z.object({ stuck: z.literal(true) }),
-]);
 
 /** An upload that's all up, as Convex's `album.uploads.toPromote` has it. */
 export const uploadToPromoteSchema = z.object({

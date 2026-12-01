@@ -13,23 +13,58 @@ export class TransfersController {
     private readonly liveService: LiveService,
   ) {}
 
-  @TsRestHandler(megaRootRouter.transfers)
-  public handler() {
-    const after = (change: () => Promise<unknown>) =>
-      this.liveService.afterChange(change);
+  @TsRestHandler(megaRootRouter.transfers.queue)
+  public queue() {
+    return tsRestHandler(megaRootRouter.transfers.queue, ({ body: { urls } }) =>
+      this.liveService.afterChange(() => this.transfersService.queue(urls)),
+    );
+  }
 
-    return tsRestHandler(megaRootRouter.transfers, {
-      queue: ({ body: { urls } }) =>
-        after(() => this.transfersService.queue(urls)),
-      pause: ({ params: { tag } }) =>
-        after(() => this.transfersService.pause(tag)),
-      resume: ({ params: { tag } }) =>
-        after(() => this.transfersService.resume(tag)),
-      cancel: ({ params: { tag } }) =>
-        after(() => this.transfersService.cancel(tag)),
-      pauseAll: () => after(() => this.transfersService.pauseAll()),
-      resumeAll: () => after(() => this.transfersService.resumeAll()),
-      cancelAll: () => after(() => this.transfersService.cancelAll()),
-    });
+  @TsRestHandler(megaRootRouter.transfers.pause)
+  public pause() {
+    return tsRestHandler(
+      megaRootRouter.transfers.pause,
+      ({ params: { tag } }) =>
+        this.liveService.afterChange(() => this.transfersService.pause(tag)),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.transfers.resume)
+  public resume() {
+    return tsRestHandler(
+      megaRootRouter.transfers.resume,
+      ({ params: { tag } }) =>
+        this.liveService.afterChange(() => this.transfersService.resume(tag)),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.transfers.cancel)
+  public cancel() {
+    return tsRestHandler(
+      megaRootRouter.transfers.cancel,
+      ({ params: { tag } }) =>
+        this.liveService.afterChange(() => this.transfersService.cancel(tag)),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.transfers.pauseAll)
+  public pauseAll() {
+    return tsRestHandler(megaRootRouter.transfers.pauseAll, () =>
+      this.liveService.afterChange(() => this.transfersService.pauseAll()),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.transfers.resumeAll)
+  public resumeAll() {
+    return tsRestHandler(megaRootRouter.transfers.resumeAll, () =>
+      this.liveService.afterChange(() => this.transfersService.resumeAll()),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.transfers.cancelAll)
+  public cancelAll() {
+    return tsRestHandler(megaRootRouter.transfers.cancelAll, () =>
+      this.liveService.afterChange(() => this.transfersService.cancelAll()),
+    );
   }
 }
