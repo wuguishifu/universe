@@ -1,0 +1,48 @@
+{
+  "name": "insights-discord-bot",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/insights/discord-bot/src",
+  "projectType": "application",
+  "tags": ["scope:server"],
+  "targets": {
+    "serve": {
+      "executor": "@nx/js:node",
+      "defaultConfiguration": "development",
+      "options": {
+        "buildTarget": "insights-discord-bot:build"
+      },
+      "configurations": {
+        "development": {},
+        "production": {}
+      }
+    },
+    "backfill": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/insights/discord-bot/backfill.js"
+      }
+    },
+    "channels": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/insights/discord-bot/channels.js"
+      }
+    },
+    "search": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/insights/discord-bot/search.js"
+      }
+    },
+    "circular-deps": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm madge . --circular --extensions js,ts,tsx --warning",
+        "cwd": "projects/insights/discord-bot"
+      }
+    }
+  }
+}

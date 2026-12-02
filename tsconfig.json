@@ -43,6 +43,15 @@
       "path": "./projects/portfolio/web"
     },
     {
+      "path": "./projects/insights/discord-bot"
+    },
+    {
+      "path": "./projects/insights/discord-scraper"
+    },
+    {
+      "path": "./projects/insights/search"
+    },
+    {
       "path": "./projects/jankbot/core"
     },
     {

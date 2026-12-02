@@ -6,7 +6,8 @@ from `postgres-db` because it needs privileged credentials.
 ## Local database
 
 `nx docker postgres-utils` starts Postgres (container `universe-db`) and pgAdmin, and seeds the
-database.
+database. The image includes pgvector, which the `insights` schema's migration enables; a server
+without it fails that migration.
 
 ```sh
 docker exec -it universe-db psql --username postgres --dbname universe
