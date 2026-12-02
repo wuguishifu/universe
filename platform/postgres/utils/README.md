@@ -34,3 +34,22 @@ it skips the confirmation prompt. `MIGRATIONS_DIR` overrides where it reads migr
 
 The `Dockerfile` packages migrations as a runnable image. `nx bundle:migrate postgres-utils` builds
 its contents into `dist/platform/postgres/migrations`.
+
+## Backup and restore
+
+[`scripts/backup.sh`](scripts/backup.sh) dumps a whole server (roles with their password hashes,
+then every database) and [`scripts/restore.sh`](scripts/restore.sh) loads that into a fresh server.
+Together they move data to a server you can't upgrade in place, such as a different major version
+or an image with extra extensions (pgvector). They connect with the standard libpq variables
+(`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`) as a superuser, and need only Docker: the
+client tools run in the `postgres` image matching each server's major version.
+
+```sh
+# stop the services that write to it first
+PGHOST=<old host> PGUSER=<user> PGPASSWORD=<password> nx db:backup postgres-utils -- tmp/postgres-backups/before-upgrade
+PGHOST=<new host> PGUSER=<user> PGPASSWORD=<password> nx db:restore postgres-utils -- tmp/postgres-backups/before-upgrade
+```
+
+Restore refuses a server where any of the backed-up databases already has tables, and finishes by
+comparing every table's row count with the backup's. The backup holds password hashes; `tmp/` is
+gitignored.

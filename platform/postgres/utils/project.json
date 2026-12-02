@@ -49,6 +49,20 @@
         ]
       }
     },
+    "db:backup": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "bash platform/postgres/utils/scripts/backup.sh"
+      }
+    },
+    "db:restore": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "bash platform/postgres/utils/scripts/restore.sh"
+      }
+    },
     "docker": {
       "executor": "nx:run-commands",
       "options": {
