@@ -142,9 +142,9 @@ export class EmbeddingStoreService {
             },
           });
       }
-      const ids = embedded
-        .map((item) => item.messageId)
-        .filter((id) => hashes.has(id));
+      // Only for messages still holding the text this batch embedded: a stale one's queued or
+      // failed marker belongs to the batch for its newer text, which is still to finish.
+      const ids = fresh.map((item) => item.messageId);
       if (ids.length > 0) {
         await tx
           .update(messages)
@@ -157,11 +157,14 @@ export class EmbeddingStoreService {
           })
           .where(inArray(messages.id, ids));
       }
-      return fresh.map((item) => item.messageId);
+      return ids;
     });
   }
 
-  /** The sweep skips these until their text changes. */
+  /**
+   * The sweep skips these until their text changes. Messages whose text already changed are left
+   * alone: their markers belong to the batch for the newer text.
+   */
   async markFailed(
     items: { messageId: number; inputHash: string }[],
     error: string,
@@ -178,7 +181,12 @@ export class EmbeddingStoreService {
             embedQueuedAt: null,
             embedQueuedHash: null,
           })
-          .where(eq(messages.id, messageId));
+          .where(
+            and(
+              eq(messages.id, messageId),
+              eq(messages.embedTextHash, inputHash),
+            ),
+          );
       }
     });
   }

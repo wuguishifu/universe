@@ -39,7 +39,9 @@ backfill script: pages channel history into insights.messages; the sweep embeds 
   names and nicknames resolve without asking Discord per message. `author_name` on a message is
   the name at the time it was stored.
 - **On startup**: rewrites rows from an older normalizer, refreshes members, then catches up every
-  indexed conversation from its newest stored message, before starting the sweep. Messages deleted
+  indexed conversation from its newest stored message, before starting the sweep. Failures are
+  retried with backoff (a failed conversation on its own) until every conversation has caught
+  up; the sweep starts after the first attempt either way. Messages deleted
   while the bot was offline, and threads created and archived meanwhile, aren't seen; a backfill
   `--rescan` finds the threads.
 - **The sweep** keeps at most `SWEEP_MAX_IN_FLIGHT` batches queued, so a backlog doesn't crowd out

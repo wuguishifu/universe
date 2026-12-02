@@ -14,6 +14,16 @@ import {
 
 const CATCH_UP_CONCURRENCY = 3;
 
+export type CatchUpResult = {
+  /** Conversations that failed to catch up; pass them as `only` to retry just those. */
+  failedConversationIds: string[];
+  /**
+   * Listing a server's active threads failed, so threads with messages from while the bot was
+   * offline may be missing: retry everything rather than `only` the failures.
+   */
+  threadListingFailed: boolean;
+};
+
 /**
  * Stores what was said while the bot was offline: for every indexed conversation, pages forward
  * from its newest stored message. Conversations with nothing stored yet are left to the backfill.
@@ -33,20 +43,26 @@ export class CatchUp {
   /**
    * @param sentBefore when the bot started listening: messages stored live are newer, so catching
    *   up starts from the newest one older than this rather than skipping what was said offline.
+   * @param only retry just these conversations (an earlier run's `failedConversationIds`).
    */
-  async run(sentBefore: Date): Promise<void> {
+  async run(
+    sentBefore: Date,
+    only?: ReadonlySet<string>,
+  ): Promise<CatchUpResult> {
     const startedAt = Date.now();
     const channels = await this.store.listEnabled();
 
     // Threads that were active while the bot was offline, or got new messages, are active now.
+    let threadListingFailed = false;
     const guildIds = new Set(channels.map((channel) => channel.containerId));
-    for (const guildId of guildIds) {
+    for (const guildId of only ? [] : guildIds) {
       try {
         await this.threads.storeActiveThreads(
           guildId,
           channels.filter((channel) => channel.containerId === guildId),
         );
       } catch (error) {
+        threadListingFailed = true;
         this.logger.warn(
           `[${guildId}] Couldn't list active threads: ${errorMessage(error)}`,
         );
@@ -58,21 +74,20 @@ export class CatchUp {
       ...(await this.store.listThreads(
         channels.map((channel) => channel.sourceConversationId),
       )),
-    ];
+    ].filter(
+      (conversation) => !only || only.has(conversation.sourceConversationId),
+    );
 
     let messages = 0;
-    let failed = 0;
+    const failedConversationIds: string[] = [];
     await forEachConcurrently(
       conversations,
       CATCH_UP_CONCURRENCY,
       async (conversation) => {
         try {
-          messages += await this.catchUpConversation(
-            conversation,
-            sentBefore,
-          );
+          messages += await this.catchUpConversation(conversation, sentBefore);
         } catch (error) {
-          failed++;
+          failedConversationIds.push(conversation.sourceConversationId);
           this.logger.warn(
             `${conversation.sourceConversationId}: catch-up failed: ${errorMessage(error)}`,
           );
@@ -80,19 +95,23 @@ export class CatchUp {
       },
     );
 
+    const failed = failedConversationIds.length;
     const durationMs = Date.now() - startedAt;
     this.logger.log(
       `Caught up ${conversations.length} conversations: ${messages} messages (${failed} failed) in ${durationMs}ms`,
     );
     this.track({
       name: 'catchup-finished',
+      properties: { retry: only !== undefined },
       extra: {
         conversations: conversations.length,
         failed,
+        threadListingFailed,
         messages,
         durationMs,
       },
     });
+    return { failedConversationIds, threadListingFailed };
   }
 
   private async catchUpConversation(

@@ -41,13 +41,28 @@ export class StartupService implements OnModuleDestroy {
     // Every step is safe to repeat, and only runs once per connection, so a transient failure
     // (Postgres or Discord briefly unreachable) is retried rather than leaving messages sent
     // while offline unindexed until the next restart.
+    let prepared = false;
+    // After a partial catch-up, just the conversations that failed.
+    let retryOnly: Set<string> | undefined;
     for (let attempt = 1; !this.stopped; attempt++) {
       try {
-        await this.whitelist.refresh();
-        await this.renormalize();
-        await this.refreshAuthors();
-        await this.scraper.catchUp.run(this.listeningSince);
-        break;
+        if (!prepared) {
+          await this.whitelist.refresh();
+          await this.renormalize();
+          await this.refreshAuthors();
+          prepared = true;
+        }
+        const { failedConversationIds, threadListingFailed } =
+          await this.scraper.catchUp.run(this.listeningSince, retryOnly);
+        if (failedConversationIds.length === 0 && !threadListingFailed) break;
+        retryOnly = threadListingFailed
+          ? undefined
+          : new Set(failedConversationIds);
+        throw new Error(
+          threadListingFailed
+            ? 'listing active threads failed'
+            : `${failedConversationIds.length} conversations failed to catch up`,
+        );
       } catch (error) {
         const delayMs = Math.min(
           STARTUP_RETRY_BASE_MS * 2 ** (attempt - 1),
