@@ -277,8 +277,9 @@ export class InsightsStore {
   // MARK: messages
 
   /**
-   * Inserts or updates messages by their Discord ID, so storing one again is harmless. The author
-   * name stays as first stored. Messages that are no longer worth embedding lose their embeddings.
+   * Inserts or updates messages by their Discord ID, so storing one again is harmless; a copy older
+   * than the stored edit is skipped, and not returned. The author name stays as first stored.
+   * Messages that are no longer worth embedding lose their embeddings.
    */
   async upsertMessages(inputs: MessageInput[]): Promise<StoredMessage[]> {
     if (inputs.length === 0) return [];
@@ -302,6 +303,9 @@ export class InsightsStore {
           normalizerVersion: sql`excluded.normalizer_version`,
           updatedAt: new Date(),
         },
+        // A page read before an edit can be stored after it; it mustn't undo the edit. Same-age
+        // copies still apply, so a rescan or newer normalizer rewrites them.
+        setWhere: sql`coalesce(excluded.edited_at, '-infinity') >= coalesce(${messages.editedAt}, '-infinity')`,
       })
       .returning({
         id: messages.id,
@@ -321,8 +325,11 @@ export class InsightsStore {
     return stored;
   }
 
-  /** The newest stored message of a conversation, where catching up starts. */
-  async newestMessageId(conversationId: string): Promise<string | undefined> {
+  /** The newest stored message of a conversation sent before `sentBefore`, where catching up starts. */
+  async newestMessageId(
+    conversationId: string,
+    sentBefore: Date,
+  ): Promise<string | undefined> {
     const [row] = await this.db
       .select({ id: messages.sourceMessageId })
       .from(messages)
@@ -330,6 +337,7 @@ export class InsightsStore {
         and(
           eq(messages.source, SOURCE),
           eq(messages.conversationId, conversationId),
+          lt(messages.createdAt, sentBefore),
         ),
       )
       .orderBy(desc(messages.createdAt))
@@ -388,12 +396,23 @@ export class InsightsStore {
   ): Promise<void> {
     if (updates.length === 0) return;
     await this.db.transaction(async (tx) => {
+      const unembeddable: number[] = [];
       for (const { id, ...update } of updates) {
-        await tx.update(messages).set(update).where(eq(messages.id, id));
+        // A live edit stored since the row was read already has current embed_text; keep it.
+        const updated = await tx
+          .update(messages)
+          .set(update)
+          .where(
+            and(
+              eq(messages.id, id),
+              lt(messages.normalizerVersion, update.normalizerVersion),
+            ),
+          )
+          .returning({ id: messages.id });
+        if (updated.length > 0 && update.embedText === null) {
+          unembeddable.push(id);
+        }
       }
-      const unembeddable = updates
-        .filter((update) => update.embedText === null)
-        .map((update) => update.id);
       if (unembeddable.length > 0) {
         await tx
           .delete(messageEmbeddings)

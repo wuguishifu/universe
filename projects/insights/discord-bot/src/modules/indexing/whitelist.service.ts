@@ -67,7 +67,11 @@ export class WhitelistService implements OnModuleInit, OnModuleDestroy {
 
   /** Where a message in `channelId` is stored, or null if that channel isn't indexed. */
   async resolve(channelId: string): Promise<ConversationRef | null> {
-    this.loading ??= this.refresh();
+    // Forgotten on failure, so a brief Postgres outage doesn't stop live indexing until a restart.
+    this.loading ??= this.refresh().catch((error: unknown) => {
+      this.loading = undefined;
+      throw error;
+    });
     await this.loading;
 
     const channel = this.enabled.get(channelId);

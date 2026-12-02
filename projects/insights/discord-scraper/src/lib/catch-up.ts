@@ -30,7 +30,11 @@ export class CatchUp {
     private readonly logger: ScraperLogger,
   ) {}
 
-  async run(): Promise<void> {
+  /**
+   * @param sentBefore when the bot started listening: messages stored live are newer, so catching
+   *   up starts from the newest one older than this rather than skipping what was said offline.
+   */
+  async run(sentBefore: Date): Promise<void> {
     const startedAt = Date.now();
     const channels = await this.store.listEnabled();
 
@@ -63,7 +67,10 @@ export class CatchUp {
       CATCH_UP_CONCURRENCY,
       async (conversation) => {
         try {
-          messages += await this.catchUpConversation(conversation);
+          messages += await this.catchUpConversation(
+            conversation,
+            sentBefore,
+          );
         } catch (error) {
           failed++;
           this.logger.warn(
@@ -90,9 +97,10 @@ export class CatchUp {
 
   private async catchUpConversation(
     conversation: Conversation,
+    sentBefore: Date,
   ): Promise<number> {
     const id = conversation.sourceConversationId;
-    let after = await this.store.newestMessageId(id);
+    let after = await this.store.newestMessageId(id, sentBefore);
     if (!after) return 0;
 
     const startedAt = Date.now();

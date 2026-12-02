@@ -14,7 +14,8 @@ dependencies: `createDiscordScraper({ rest, db, track, logger })` builds every p
 - [`Backfiller`](src/lib/backfiller.ts): pages each enabled channel's history (and its active and
   archived threads) backwards, saving its cursor after every page.
 - [`CatchUp`](src/lib/catch-up.ts): pages forwards from the newest stored message of each indexed
-  conversation.
+  conversation sent before the bot started listening, so messages stored live during startup
+  don't hide what was said offline.
 - [`AuthorsRefresher`](src/lib/authors-refresher.ts): copies a server's members into
   `insights.authors`, and marks the ones no longer listed as having left.
 - [`NameDirectory`](src/lib/name-directory.ts): names for the users, roles and channels a batch of

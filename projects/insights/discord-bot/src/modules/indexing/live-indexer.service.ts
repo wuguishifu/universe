@@ -47,9 +47,8 @@ export class LiveIndexerService implements OnModuleInit {
     this.on(GatewayDispatchEvents.MessageCreate, (message: DiscordMessage) =>
       this.onMessage(message, 'create'),
     );
-    // Updates carry the whole message.
     this.on(GatewayDispatchEvents.MessageUpdate, (message: DiscordMessage) =>
-      this.onMessage(message, 'edit'),
+      this.onUpdate(message),
     );
     this.on(
       GatewayDispatchEvents.MessageDelete,
@@ -95,6 +94,25 @@ export class LiveIndexerService implements OnModuleInit {
         this.logger.error(`${event} failed: ${errorMessage(error)}`),
       );
     });
+  }
+
+  /**
+   * Discord may send an update with only some of the message's fields (an embed unfurling, say);
+   * one without them is fetched whole rather than stored as is.
+   */
+  private async onUpdate(update: DiscordMessage): Promise<void> {
+    // The gateway's typing claims a full message; a partial one breaks that, hence the `?.`.
+    if (update.author?.id !== undefined && update.type !== undefined) {
+      return this.onMessage(update, 'edit');
+    }
+    if (!update.guild_id) return;
+    if (!(await this.whitelist.resolve(update.channel_id))) return;
+    const message = await this.scraper.api.getMessage(
+      update.channel_id,
+      update.id,
+    );
+    if (!message) return;
+    await this.onMessage({ ...message, guild_id: update.guild_id }, 'edit');
   }
 
   private async onMessage(

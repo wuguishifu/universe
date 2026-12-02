@@ -65,7 +65,7 @@ export class EmbeddingQueueService {
     await this.flows.addFlows(
       batches.map(
         (batch): FlowSpec<InsightsQueueConfig, 'storeEmbeddings'> => ({
-          idempotencyKey: this.idempotencyKey(batch),
+          idempotencyKey: this.jobId(batch, queuedAt),
           parent: {
             queueConfig: INSIGHTS_QUEUE_CONFIG,
             queueKey: 'storeEmbeddings',
@@ -92,14 +92,19 @@ export class EmbeddingQueueService {
     return batches.length;
   }
 
-  /** The same batch of the same texts for the same model is only queued once at a time. */
-  private idempotencyKey(batch: PendingMessage[]): string {
+  /**
+   * Unique to each enqueue. The embed_queued_at lease is what stops a batch being queued twice; a
+   * key from the texts alone would match a finished or failed job BullMQ still keeps, and adding
+   * the flow again would then silently do nothing (a retry after a failure, or an edit back to
+   * earlier text).
+   */
+  private jobId(batch: PendingMessage[], queuedAt: number): string {
     const hash = createHash('sha256').update(
       this.environmentService.environment.embeddingModel,
     );
     for (const message of batch) {
       hash.update(`\n${message.id}=${message.embedTextHash}`);
     }
-    return `embed-${hash.digest('hex').slice(0, 32)}`;
+    return `embed-${hash.digest('hex').slice(0, 32)}-${queuedAt}`;
   }
 }

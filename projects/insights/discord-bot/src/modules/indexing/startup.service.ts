@@ -21,6 +21,8 @@ import { WhitelistService } from './whitelist.service';
 @Injectable()
 export class StartupService {
   private readonly logger = new Logger(StartupService.name);
+  /** Before the client logs in, so every message the live indexer stores was sent after it. */
+  private readonly listeningSince = new Date();
 
   constructor(
     @InjectScraper() private readonly scraper: DiscordScraper,
@@ -35,7 +37,7 @@ export class StartupService {
       await this.whitelist.refresh();
       await this.renormalize();
       await this.refreshAuthors();
-      await this.scraper.catchUp.run();
+      await this.scraper.catchUp.run(this.listeningSince);
     } catch (error) {
       this.logger.error(`Startup failed: ${errorMessage(error)}`);
     }
