@@ -22,6 +22,15 @@
       "path": "./platform/transcription/contracts"
     },
     {
+      "path": "./platform/embeddings/contracts"
+    },
+    {
+      "path": "./platform/embeddings/worker"
+    },
+    {
+      "path": "./platform/embeddings/client-nest"
+    },
+    {
       "path": "./libs/phrase-matching"
     },
     {
