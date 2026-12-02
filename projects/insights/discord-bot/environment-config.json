@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../tools/environment/environment-config.schema.json",
+  "hasConvex": false,
+  "secretsPaths": [
+    "platform/analytics/client",
+    "platform/postgres",
+    "platform/redis",
+    "projects/insights/discord-bot"
+  ]
+}

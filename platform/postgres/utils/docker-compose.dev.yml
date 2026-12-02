@@ -2,7 +2,8 @@ name: universe-postgres
 
 services:
   postgres:
-    image: postgres
+    # pgvector for the insights schema's embeddings.
+    image: pgvector/pgvector:pg18
     container_name: universe-db
     environment:
       POSTGRES_USER: postgres

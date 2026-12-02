@@ -1098,6 +1098,51 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  projects/insights/discord-bot:
+    dependencies:
+      '@libs/nest-core':
+        specifier: workspace:*
+        version: link:../../../libs/nest/core
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../../../libs/nest/universe-db
+      '@libs/queue':
+        specifier: workspace:*
+        version: link:../../../libs/queue
+      '@libs/redis-cache':
+        specifier: workspace:*
+        version: link:../../../libs/redis-cache
+      '@platform/analytics-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/analytics/client-nest
+      '@platform/embeddings-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/embeddings/client-nest
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../../platform/postgres/db
+      '@projects/insights-discord-scraper':
+        specifier: workspace:*
+        version: link:../discord-scraper
+      '@projects/insights-search':
+        specifier: workspace:*
+        version: link:../search
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+
+  projects/insights/discord-scraper:
+    dependencies:
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../../platform/postgres/db
+
+  projects/insights/search:
+    dependencies:
+      '@platform/postgres-db':
+        specifier: workspace:*
+        version: link:../../../platform/postgres/db
+
   projects/internet-monitor/service:
     dependencies:
       '@libs/nest-core':

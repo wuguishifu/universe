@@ -1,0 +1,29 @@
+# insights-discord-scraper
+
+Reads Discord messages, members and threads over Discord's HTTP API and stores them in the
+`insights` schema, for [insights-discord-bot](../discord-bot) and its scripts. It has no Nest
+dependencies: `createDiscordScraper({ rest, db, track, logger })` builds every part around one
+`@discordjs/rest` client (so they share its rate limit buckets) and one Drizzle database.
+
+## How it works
+
+- [`MessageIngestor`](src/lib/message-ingestor.ts): the one way messages get stored. Maps a
+  Discord message to a row ([`messages.ts`](src/lib/messages.ts)), works out its `embed_text`
+  ([`normalize.ts`](src/lib/normalize.ts)) and upserts it by Discord ID, so storing a message
+  again only updates it.
+- [`Backfiller`](src/lib/backfiller.ts): pages each enabled channel's history (and its active and
+  archived threads) backwards, saving its cursor after every page.
+- [`CatchUp`](src/lib/catch-up.ts): pages forwards from the newest stored message of each indexed
+  conversation.
+- [`AuthorsRefresher`](src/lib/authors-refresher.ts): copies a server's members into
+  `insights.authors`, and marks the ones no longer listed as having left.
+- [`NameDirectory`](src/lib/name-directory.ts): names for the users, roles and channels a batch of
+  messages mentions.
+- [`DiscordApi`](src/lib/discord-api.ts): the Discord routes it reads. Responses are typed by
+  discord-api-types, not validated.
+
+## Commands
+
+```sh
+nx test insights-discord-scraper
+```
