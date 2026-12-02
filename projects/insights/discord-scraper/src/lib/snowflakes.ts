@@ -45,3 +45,11 @@ export function nextPageCursor(
       : newestSnowflake(pageIds);
   return cursor ?? null;
 }
+
+/** Discord's epoch: snowflakes count milliseconds from the start of 2015. */
+const DISCORD_EPOCH_MS = 1_420_070_400_000n;
+
+/** When a snowflake was made. */
+export function snowflakeDate(id: string): Date {
+  return new Date(Number((BigInt(id) >> 22n) + DISCORD_EPOCH_MS));
+}

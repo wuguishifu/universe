@@ -4,7 +4,7 @@ import { type DiscordApi } from './discord-api';
 import { type Conversation, type InsightsStore } from './insights-store';
 import { type MessageIngestor } from './message-ingestor';
 import { type ConversationRef } from './messages';
-import { nextPageCursor, oldestSnowflake } from './snowflakes';
+import { nextPageCursor, oldestSnowflake, snowflakeDate } from './snowflakes';
 import { type ThreadDiscovery } from './thread-discovery';
 import {
   errorMessage,
@@ -27,12 +27,17 @@ export type BackfillOptions = {
 
 export type BackfillSummary = {
   conversations: number;
+  /** Conversations left alone because an earlier backfill finished them (never on a rescan). */
+  skipped: number;
   failed: number;
   messages: number;
   durationMs: number;
 };
 
 export const DEFAULT_BACKFILL_CONCURRENCY = 3;
+
+/** How often a conversation still being paged logs how far back it has got. */
+const PROGRESS_LOG_INTERVAL_MS = 15_000;
 
 /**
  * Stores the history of enabled channels and forums (with their threads), paging backwards from
@@ -62,6 +67,9 @@ export class Backfiller {
     const guildIds = [
       ...new Set(channels.map((channel) => channel.containerId)),
     ];
+    this.logger.log(
+      `Refreshing members of ${guildIds.length} servers for ${channels.length} channels`,
+    );
     for (const guildId of guildIds) {
       await this.authors.refresh(guildId);
     }
@@ -71,9 +79,13 @@ export class Backfiller {
       const parents = channels.filter(
         (channel) => channel.containerId === guildId,
       );
-      await this.threads.storeActiveThreads(guildId, parents);
+      const active = await this.threads.storeActiveThreads(guildId, parents);
+      this.logger.log(`[${guildId}] Found ${active.length} active threads`);
       for (const parent of parents) {
-        await this.threads.storeArchivedThreads(parent);
+        const archived = await this.threads.storeArchivedThreads(parent);
+        this.logger.log(
+          `${label(parent)}: found ${archived.length} archived threads`,
+        );
       }
       for (const parent of parents) {
         if (hasOwnMessages(parent.kind)) conversations.push(parent);
@@ -82,30 +94,54 @@ export class Backfiller {
       conversations.push(...(await this.store.listThreads(parentIds)));
     }
 
+    const pending = rescan
+      ? conversations
+      : conversations.filter(
+          (conversation) => !conversation.backfillCompletedAt,
+        );
+    const skipped = conversations.length - pending.length;
+    this.logger.log(
+      `Backfilling ${pending.length} conversations` +
+        (skipped ? ` (skipping ${skipped} already finished)` : '') +
+        `, ${concurrency} at a time`,
+    );
+
+    let started = 0;
+    let done = 0;
     let messages = 0;
     let failed = 0;
-    await forEachConcurrently(
-      conversations,
-      concurrency,
-      async (conversation) => {
-        try {
-          messages += await this.backfillConversation(conversation, rescan);
-        } catch (error) {
-          failed++;
-          this.logger.error(
-            `${label(conversation)}: backfill failed: ${errorMessage(error)}`,
-          );
-          this.track({
-            name: 'backfill_conversation-failed',
-            properties: conversationProperties(conversation),
-            extra: { error: errorMessage(error) },
-          });
-        }
-      },
-    );
+    const progress = () =>
+      `${done}/${pending.length} done, ${messages} messages so far`;
+    await forEachConcurrently(pending, concurrency, async (conversation) => {
+      started++;
+      try {
+        const stored = await this.backfillConversation(
+          conversation,
+          rescan,
+          `${started}/${pending.length}`,
+        );
+        messages += stored.messages;
+        done++;
+        this.logger.log(
+          `${label(conversation)}: stored ${stored.messages} messages in ${stored.pages} pages (${formatDuration(stored.durationMs)}); ${progress()}`,
+        );
+      } catch (error) {
+        failed++;
+        done++;
+        this.logger.error(
+          `${label(conversation)}: backfill failed: ${errorMessage(error)}; ${progress()}`,
+        );
+        this.track({
+          name: 'backfill_conversation-failed',
+          properties: conversationProperties(conversation),
+          extra: { error: errorMessage(error) },
+        });
+      }
+    });
 
     return {
       conversations: conversations.length,
+      skipped,
       failed,
       messages,
       durationMs: Date.now() - startedAt,
@@ -131,13 +167,11 @@ export class Backfiller {
     });
   }
 
-  /** Returns how many messages it stored. */
   private async backfillConversation(
     conversation: Conversation,
     rescan: boolean,
-  ): Promise<number> {
-    if (conversation.backfillCompletedAt && !rescan) return 0;
-
+    position: string,
+  ): Promise<{ messages: number; pages: number; durationMs: number }> {
     const startedAt = Date.now();
     const id = conversation.sourceConversationId;
     const ref = toConversationRef(conversation);
@@ -146,6 +180,12 @@ export class Backfiller {
       : (conversation.backfillBeforeId ?? undefined);
     let pages = 0;
     let messages = 0;
+    let loggedAt = startedAt;
+
+    this.logger.log(
+      `${label(conversation)}: starting (${position})` +
+        (before ? `, resuming from ${formatDate(snowflakeDate(before))}` : ''),
+    );
 
     for (;;) {
       const page = await this.api.getMessages(
@@ -168,19 +208,23 @@ export class Backfiller {
       const cursor = nextPageCursor('backward', ids);
       if (!cursor) break;
       before = cursor;
+
+      if (Date.now() - loggedAt >= PROGRESS_LOG_INTERVAL_MS) {
+        loggedAt = Date.now();
+        this.logger.log(
+          `${label(conversation)}: ${messages} messages so far, back to ${formatDate(snowflakeDate(cursor))}`,
+        );
+      }
     }
     await this.store.completeBackfill(id);
 
     const durationMs = Date.now() - startedAt;
-    this.logger.log(
-      `${label(conversation)}: stored ${messages} messages in ${pages} pages (${durationMs}ms)`,
-    );
     this.track({
       name: 'backfill_conversation-finished',
       properties: { ...conversationProperties(conversation), rescan },
       extra: { messages, pages, durationMs },
     });
-    return messages;
+    return { messages, pages, durationMs };
   }
 
   private async assertHistoryReadable(conversation: Conversation) {
@@ -213,4 +257,15 @@ export function conversationProperties(conversation: Conversation) {
 
 function label(conversation: Conversation): string {
   return `[${conversation.containerId}] #${conversation.name} (${conversation.sourceConversationId})`;
+}
+
+function formatDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60
+    ? `${seconds}s`
+    : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`;
 }

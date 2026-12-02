@@ -7,6 +7,7 @@ import {
   newestSnowflake,
   nextPageCursor,
   oldestSnowflake,
+  snowflakeDate,
 } from './snowflakes.ts';
 
 // Past 2^53 (Number loses precision) and of different lengths (strings sort wrong).
@@ -45,5 +46,15 @@ describe('nextPageCursor', () => {
   it('stops after a short page', () => {
     assert.equal(nextPageCursor('backward', page, 100), null);
     assert.equal(nextPageCursor('forward', [], 100), null);
+  });
+});
+
+describe('snowflakeDate', () => {
+  it('reads the timestamp from the ID', () => {
+    // Discord's documented example.
+    assert.equal(
+      snowflakeDate('175928847299117063').toISOString(),
+      '2016-04-30T11:18:25.796Z',
+    );
   });
 });
