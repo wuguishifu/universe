@@ -66,7 +66,8 @@ Use one `instruction` for every query against an index; it tells the model what 
 If the index was built with `dimensions`, pass the same `dimensions` here.
 
 Queries run ahead of queued indexing jobs and aren't retried. If there's no result within
-`timeoutMs` (default 10s), `embed()` throws `EmbeddingTimeoutError` and removes the job if it hadn't
-started. A failed job throws `EmbeddingRequestError`.
+`timeoutMs` (default 10s), counting from the call, so a slow Redis counts too, `embed()` throws
+`EmbeddingTimeoutError` and removes the job if it hadn't started. A failed job throws
+`EmbeddingRequestError`.
 
 `decodeVector` and `decodeEmbeddingResult` are exported for results read some other way.

@@ -150,8 +150,8 @@ export class EmbeddingsClient {
    * (e.g. a search). Runs ahead of queued indexing jobs and isn't retried: by the time a retry
    * ran, whoever asked would have given up.
    *
-   * @throws EmbeddingTimeoutError if there's no result within `timeoutMs`. A job that hadn't
-   * started yet is removed.
+   * @throws EmbeddingTimeoutError if there's no result within `timeoutMs`, which covers reaching
+   * Redis and adding the job too. A job that hadn't started yet is removed.
    * @throws EmbeddingRequestError if the job fails.
    */
   public async embed(
@@ -161,27 +161,54 @@ export class EmbeddingsClient {
     const { queueName, jobName, jobSchema, resultsSchema } =
       EMBEDDINGS_QUEUE_CONFIG.embed;
     const data = parseOrThrow(jobSchema, request, 'embedding request');
-    // Subscribed before the job is added, so its completion can't be missed.
-    const queueEvents = await this.getQueueEvents(queueName);
+    const deadline = Date.now() + timeoutMs;
+    const timedOut = (detail: string) =>
+      new EmbeddingTimeoutError(
+        `No embedding within ${timeoutMs}ms (${detail})`,
+      );
 
-    const job = await this.queue.add(jobName, data, {
+    // Subscribed before the job is added, so its completion can't be missed.
+    let queueEvents: QueueEvents;
+    try {
+      queueEvents = await beforeDeadline(
+        this.getQueueEvents(queueName),
+        deadline,
+      );
+    } catch (error) {
+      throw error instanceof DeadlineExceeded
+        ? timedOut('Redis not reachable')
+        : error;
+    }
+
+    const adding = this.queue.add(jobName, data, {
       attempts: 1,
       // Kept a little while after finishing: waitUntilFinished reads the job if it finished
       // before it started listening.
       removeOnComplete: { age: 60 },
       removeOnFail: { age: 60 * 60 },
     });
+    let job: Job;
+    try {
+      job = await beforeDeadline(adding, deadline);
+    } catch (error) {
+      if (!(error instanceof DeadlineExceeded)) throw error;
+      // Nobody will read it if it's added after all.
+      void adding.then((late) => late.remove()).catch(() => undefined);
+      throw timedOut('job not added');
+    }
 
+    // BullMQ's own wait limit only cleans up its listeners: the deadline always passes first, so
+    // a failed job's message (whatever it says) is never mistaken for a timeout.
+    const finished = job.waitUntilFinished(queueEvents, timeoutMs);
+    finished.catch(() => undefined);
     let result: unknown;
     try {
-      result = await job.waitUntilFinished(queueEvents, timeoutMs);
+      result = await beforeDeadline(finished, deadline);
     } catch (error) {
-      if (error instanceof Error && /timed out/.test(error.message)) {
+      if (error instanceof DeadlineExceeded) {
         // Fails (and is ignored) once the job has started; its result is then just never read.
-        await job.remove().catch(() => undefined);
-        throw new EmbeddingTimeoutError(
-          `No embedding within ${timeoutMs}ms (job ${job.id})`,
-        );
+        void job.remove().catch(() => undefined);
+        throw timedOut(`job ${job.id}`);
       }
       throw new EmbeddingRequestError(
         `Embedding job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -230,4 +257,27 @@ export class EmbeddingsClient {
     });
     return this.queueEvents;
   }
+}
+
+/** Thrown by `beforeDeadline` itself, so a timeout is never told apart by its message. */
+class DeadlineExceeded extends Error {}
+
+/** Settles like `promise`, or rejects with `DeadlineExceeded` once `deadline` (epoch ms) passes. */
+function beforeDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new DeadlineExceeded()),
+      Math.max(0, deadline - Date.now()),
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }

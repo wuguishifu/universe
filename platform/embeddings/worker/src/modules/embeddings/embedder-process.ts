@@ -94,6 +94,10 @@ export class EmbedderProcess {
   private nextId = 0;
   private restartAttempt = 0;
   private stopped = false;
+  /** Aborted by `stop()`, to end waits for a restart that may never succeed. */
+  private readonly stopping = new AbortController();
+  /** Requests sent to the embedder and not yet answered, which `stop()` lets finish. */
+  private readonly inFlight = new Set<Promise<unknown>>();
 
   private readonly readyTimeoutMs: number;
   private readonly requestTimeoutMs: number;
@@ -122,7 +126,7 @@ export class EmbedderProcess {
 
   /**
    * Embeds `request.inputs`, in order. While the embedder is restarting this waits for it, so jobs
-   * stay queued rather than burning through their attempts.
+   * stay queued rather than burning through their attempts, until `stop()`.
    */
   public async embed(request: EmbedderRequest): Promise<EmbedderEmbedding[]> {
     let child: ChildProcess | undefined;
@@ -132,7 +136,7 @@ export class EmbedderProcess {
       if (this.stopped) {
         throw new EmbedderUnavailableError('The embedder was stopped');
       }
-      await ready;
+      await untilStopped(ready, this.stopping.signal);
       child = this.child;
       if (child) break;
       // It went away while we waited; if a restart has begun, wait for that one instead.
@@ -140,11 +144,15 @@ export class EmbedderProcess {
         throw new EmbedderUnavailableError('The embedder exited');
       }
     }
+    // stop() may have begun while this one was resuming; it only waits for requests already sent.
+    if (this.stopped) {
+      throw new EmbedderUnavailableError('The embedder was stopped');
+    }
     const stdin = child.stdin;
     const retire = this.retire;
 
     const id = String(this.nextId++);
-    return new Promise((resolve, reject) => {
+    const answer = new Promise<EmbedderEmbedding[]>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(
@@ -162,11 +170,22 @@ export class EmbedderProcess {
       });
       stdin?.write(JSON.stringify({ id, ...request }) + '\n');
     });
+    this.inFlight.add(answer);
+    const settled = () => this.inFlight.delete(answer);
+    answer.then(settled, settled);
+    return answer;
   }
 
-  /** Stops the embedder: it exits once its stdin closes, or is killed after `timeoutMs`. */
+  /**
+   * Stops the embedder. Requests waiting for a restart fail straight away, and no more are taken;
+   * requests it's already working on are answered first (each is bounded by `requestTimeoutMs`).
+   * Then it exits once its stdin closes, or is killed after `timeoutMs`.
+   */
   public async stop(timeoutMs = 10_000): Promise<void> {
     this.stopped = true;
+    this.stopping.abort();
+    await Promise.allSettled(this.inFlight);
+
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
 
@@ -277,7 +296,10 @@ export class EmbedderProcess {
       for (;;) {
         const delay = this.restartDelayMs(this.restartAttempt++);
         this.options.logger.warn(`Restarting the embedder in ${delay}ms`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await untilStopped(
+          new Promise((resolve) => setTimeout(resolve, delay)),
+          this.stopping.signal,
+        );
         if (this.stopped) {
           throw new EmbedderUnavailableError('The embedder was stopped');
         }
@@ -332,4 +354,28 @@ function parseMessage(line: string): Message | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Settles like `promise`, or rejects once `signal` aborts (when the embedder is stopped). */
+function untilStopped<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(
+      new EmbedderUnavailableError('The embedder was stopped'),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () =>
+      reject(new EmbedderUnavailableError('The embedder was stopped'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }

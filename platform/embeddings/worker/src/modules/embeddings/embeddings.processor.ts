@@ -37,7 +37,8 @@ export class EmbeddingsProcessor
     });
   }
 
-  // Lets the job in progress finish before EmbedderService stops the embedder (onApplicationShutdown).
+  // Lets the job in progress finish. EmbedderService stops the embedder at the same time, which
+  // waits for that job's request but fails it if it's still waiting for the embedder to restart.
   async beforeApplicationShutdown() {
     await this.worker.close();
   }

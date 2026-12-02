@@ -140,4 +140,33 @@ describe('EmbedderProcess', () => {
       EmbedderUnavailableError,
     );
   });
+
+  it('lets a request in flight finish when stopping', async () => {
+    const child = embedder();
+    await child.start();
+    const answer = child.embed({ inputs: ['slow'] });
+    // Give the request time to reach the embedder before stopping.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await child.stop();
+    assert.equal(lengthOf((await answer)[0]?.vector ?? ''), 4);
+  });
+
+  it('fails a request waiting for a restart when stopping, so shutdown never hangs', async () => {
+    const child = embedder({ restartDelayMs: () => 60_000 });
+    await child.start();
+    await assert.rejects(
+      child.embed({ inputs: ['crash'] }),
+      EmbedderUnavailableError,
+    );
+    const waiting = child.embed({ inputs: ['a'] });
+    const startTime = Date.now();
+    await child.stop();
+    await assert.rejects(
+      waiting,
+      (error) =>
+        error instanceof EmbedderUnavailableError &&
+        /stopped/.test(error.message),
+    );
+    assert.ok(Date.now() - startTime < 1000);
+  });
 });

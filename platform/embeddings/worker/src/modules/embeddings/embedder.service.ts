@@ -1,7 +1,7 @@
 import {
+  BeforeApplicationShutdown,
   Injectable,
   Logger,
-  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 
@@ -15,7 +15,9 @@ import {
 
 /** The embedder child process, started with the app and stopped with it. */
 @Injectable()
-export class EmbedderService implements OnModuleInit, OnApplicationShutdown {
+export class EmbedderService
+  implements OnModuleInit, BeforeApplicationShutdown
+{
   private readonly logger = new Logger('Embedder');
   private readonly process: EmbedderProcess;
   private modelDimensions?: number;
@@ -46,7 +48,10 @@ export class EmbedderService implements OnModuleInit, OnApplicationShutdown {
     this.logger.log(`Loaded ${this.model} (${dimensions} dimensions)`);
   }
 
-  async onApplicationShutdown() {
+  // In the same phase as EmbeddingsProcessor closing its worker, which waits for the job in
+  // progress: stopping lets that job's request finish, but fails it if it's waiting on a restart
+  // that might never succeed, so shutdown can't hang.
+  async beforeApplicationShutdown() {
     await this.process.stop();
   }
 

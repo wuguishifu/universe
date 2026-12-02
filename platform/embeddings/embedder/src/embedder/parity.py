@@ -90,12 +90,20 @@ def main() -> None:
     ours_docs, ours_queries = ours(DOCUMENTS), ours(queries, instruction=INSTRUCTION)
     ref_docs, ref_queries = theirs(DOCUMENTS), theirs(queries, prompt=prompt)
     failures: list[str] = []
+    # Every threshold below is checked as `not score >= threshold`, which NaN fails too.
+
+    def check_finite(label: str, vectors: np.ndarray) -> None:
+        if not np.isfinite(vectors).all():
+            failures.append(f"{label} has non-finite values")
+
+    for label, vectors in [("our documents", ours_docs), ("our queries", ours_queries), ("the reference", ref_docs)]:
+        check_finite(label, vectors)
 
     print(f"Cosine with {REFERENCE_MODEL}@{REFERENCE_REVISION[:7]} (want ≥ {MIN_COSINE}):")
     for text, a, b in zip(DOCUMENTS + queries, np.vstack([ours_docs, ours_queries]), np.vstack([ref_docs, ref_queries])):
         cosine = float(a @ b)
         print(f"  {cosine:.5f}  {text[:60]!r}")
-        if cosine < MIN_COSINE:
+        if not cosine >= MIN_COSINE:
             failures.append(f"cosine {cosine:.5f} for {text[:60]!r}")
 
     print("Top document per query (ours / reference):")
@@ -107,17 +115,19 @@ def main() -> None:
 
     # Padding: an input's vector mustn't depend on what it's batched with.
     alone = np.stack([ours([text])[0] for text in DOCUMENTS])
-    worst = float(min((alone * ours_docs).sum(axis=1)))
+    check_finite("documents embedded alone", alone)
+    worst = float(np.min((alone * ours_docs).sum(axis=1)))
     print(f"Worst cosine between batched and alone: {worst:.5f} (want ≥ {MIN_BATCH_COSINE})")
-    if worst < MIN_BATCH_COSINE:
+    if not worst >= MIN_BATCH_COSINE:
         failures.append(f"batched vs alone cosine {worst:.5f}")
 
     # Matryoshka: a shortened vector should match the reference's renormalized prefix.
     short = ours(DOCUMENTS, dimensions=256)
+    check_finite("256-dimension vectors", short)
     ref_short = ref_docs[:, :256] / np.linalg.norm(ref_docs[:, :256], axis=1, keepdims=True)
-    worst = float(min((short * ref_short).sum(axis=1)))
+    worst = float(np.min((short * ref_short).sum(axis=1)))
     print(f"Worst cosine at 256 dimensions: {worst:.5f} (want ≥ {MIN_COSINE})")
-    if worst < MIN_COSINE:
+    if not worst >= MIN_COSINE:
         failures.append(f"256-dimension cosine {worst:.5f}")
 
     if failures:
