@@ -36,11 +36,12 @@ export class EmbeddingStoreService {
   }
 
   /**
-   * Messages in indexed channels that need embedding: worth embedding, with no embedding of their
-   * current text from the current model, not already queued (unless that's expired) and not
-   * already failed with this text.
+   * Claims messages in indexed channels that need embedding (worth embedding, with no embedding of
+   * their current text from the current model, not already failed with this text) and aren't
+   * queued already, unless that's expired. Claiming marks them queued in the same statement, and
+   * rows another claim holds are skipped, so a live enqueue and the sweep never both get a row.
    */
-  async findPending({
+  async claimPending({
     ids,
     limit,
   }: {
@@ -48,12 +49,8 @@ export class EmbeddingStoreService {
     limit: number;
   }): Promise<PendingMessage[]> {
     if (ids?.length === 0) return [];
-    const rows = await this.db
-      .select({
-        id: messages.id,
-        embedText: messages.embedText,
-        embedTextHash: messages.embedTextHash,
-      })
+    const claimable = this.db
+      .select({ id: messages.id })
       .from(messages)
       .where(
         and(
@@ -64,13 +61,30 @@ export class EmbeddingStoreService {
         ),
       )
       .orderBy(asc(messages.id))
-      .limit(limit);
+      .limit(limit)
+      // A row being claimed concurrently is skipped; once that claim commits, its lease excludes
+      // the row (Postgres rechecks the conditions on the locked row).
+      .for('update', { skipLocked: true });
+    const rows = await this.db
+      .update(messages)
+      .set({
+        embedQueuedAt: sql`now()`,
+        embedQueuedHash: sql`${messages.embedTextHash}`,
+      })
+      .where(inArray(messages.id, claimable))
+      .returning({
+        id: messages.id,
+        embedText: messages.embedText,
+        embedTextHash: messages.embedTextHash,
+      });
     // needsEmbedding() only matches rows that have both.
-    return rows.flatMap(({ id, embedText, embedTextHash }) =>
-      embedText !== null && embedTextHash !== null
-        ? [{ id, embedText, embedTextHash }]
-        : [],
-    );
+    return rows
+      .flatMap(({ id, embedText, embedTextHash }) =>
+        embedText !== null && embedTextHash !== null
+          ? [{ id, embedText, embedTextHash }]
+          : [],
+      )
+      .sort((a, b) => a.id - b.id);
   }
 
   /** How many messages need embedding, queued or not (failed ones aren't counted). */
@@ -80,17 +94,6 @@ export class EmbeddingStoreService {
       .from(messages)
       .where(this.needsEmbedding());
     return row?.pending ?? 0;
-  }
-
-  async markQueued(ids: number[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.db
-      .update(messages)
-      .set({
-        embedQueuedAt: new Date(),
-        embedQueuedHash: sql`${messages.embedTextHash}`,
-      })
-      .where(inArray(messages.id, ids));
   }
 
   /**

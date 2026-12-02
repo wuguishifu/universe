@@ -44,11 +44,14 @@ export class EmbeddingQueueService {
     const ids = stored
       .filter((message) => message.embedText !== null)
       .map((message) => message.id);
-    const pending = await this.store.findPending({ ids, limit: ids.length });
-    return this.enqueue(pending, trigger);
+    const claimed = await this.store.claimPending({ ids, limit: ids.length });
+    return this.enqueue(claimed, trigger);
   }
 
-  /** Returns how many batches it queued. */
+  /**
+   * Queues messages claimed with `claimPending`. Returns how many batches it queued. If adding the
+   * flows fails, the claim's lease runs out and the sweep tries again.
+   */
   async enqueue(
     pending: PendingMessage[],
     trigger: EmbeddingTrigger,
@@ -59,8 +62,6 @@ export class EmbeddingQueueService {
       batches.push(pending.slice(i, i + MAX_EMBEDDING_INPUTS));
     }
 
-    // Marked first: if adding the flows fails, the lease runs out and the sweep tries again.
-    await this.store.markQueued(pending.map((message) => message.id));
     const queuedAt = Date.now();
     await this.flows.addFlows(
       batches.map(
@@ -93,7 +94,7 @@ export class EmbeddingQueueService {
   }
 
   /**
-   * Unique to each enqueue. The embed_queued_at lease is what stops a batch being queued twice; a
+   * Unique to each enqueue. The claim (claimPending) is what stops a batch being queued twice; a
    * key from the texts alone would match a finished or failed job BullMQ still keeps, and adding
    * the flow again would then silently do nothing (a retry after a failure, or an edit back to
    * earlier text).

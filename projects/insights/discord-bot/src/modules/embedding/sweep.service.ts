@@ -81,7 +81,7 @@ export class SweepService implements OnModuleDestroy {
     const slots = Math.max(0, sweepMaxInFlight - inFlight);
     const pending =
       slots > 0
-        ? await this.store.findPending({ limit: slots * MAX_EMBEDDING_INPUTS })
+        ? await this.store.claimPending({ limit: slots * MAX_EMBEDDING_INPUTS })
         : [];
     const batches = await this.embeddingQueue.enqueue(pending, 'sweep');
     const remaining = await this.store.countPending();

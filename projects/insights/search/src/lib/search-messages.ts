@@ -95,6 +95,9 @@ export async function searchMessages(
     .where(
       and(
         eq(messageEmbeddings.model, model),
+        // A vector of the text before an edit would rank the message by words it no longer has;
+        // the message is searchable again once its new text is embedded.
+        eq(messageEmbeddings.inputHash, messages.embedTextHash),
         channelIds?.length
           ? or(
               inArray(messages.conversationId, channelIds),

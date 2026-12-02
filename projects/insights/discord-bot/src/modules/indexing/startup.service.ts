@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Once } from 'necord';
 
 import { TrackingService } from '@platform/analytics-client-nest';
@@ -13,14 +13,19 @@ import { InjectScraper } from '../scraper/scraper.module';
 
 import { WhitelistService } from './whitelist.service';
 
+const STARTUP_RETRY_BASE_MS = 5_000;
+const STARTUP_RETRY_MAX_MS = 5 * 60_000;
+
 /**
  * Once connected: rewrites embed_text left by an older normalizer, refreshes member names, catches
- * up on what was said while offline, and then starts the sweep, which embeds all of that. Live
+ * up on what was said while offline (retrying until that succeeds), and then starts the sweep,
+ * which embeds all of that. Live
  * messages are indexed throughout; storing one twice is harmless.
  */
 @Injectable()
-export class StartupService {
+export class StartupService implements OnModuleDestroy {
   private readonly logger = new Logger(StartupService.name);
+  private stopped = false;
   /** Before the client logs in, so every message the live indexer stores was sent after it. */
   private readonly listeningSince = new Date();
 
@@ -33,16 +38,34 @@ export class StartupService {
 
   @Once('clientReady')
   async onReady(): Promise<void> {
-    try {
-      await this.whitelist.refresh();
-      await this.renormalize();
-      await this.refreshAuthors();
-      await this.scraper.catchUp.run(this.listeningSince);
-    } catch (error) {
-      this.logger.error(`Startup failed: ${errorMessage(error)}`);
+    // Every step is safe to repeat, and only runs once per connection, so a transient failure
+    // (Postgres or Discord briefly unreachable) is retried rather than leaving messages sent
+    // while offline unindexed until the next restart.
+    for (let attempt = 1; !this.stopped; attempt++) {
+      try {
+        await this.whitelist.refresh();
+        await this.renormalize();
+        await this.refreshAuthors();
+        await this.scraper.catchUp.run(this.listeningSince);
+        break;
+      } catch (error) {
+        const delayMs = Math.min(
+          STARTUP_RETRY_BASE_MS * 2 ** (attempt - 1),
+          STARTUP_RETRY_MAX_MS,
+        );
+        this.logger.error(
+          `Startup failed (attempt ${attempt}), retrying in ${delayMs / 1000}s: ${errorMessage(error)}`,
+        );
+        // Meanwhile: whatever is stored still needs embedding.
+        this.sweep.start();
+        await new Promise((resolve) => setTimeout(resolve, delayMs).unref());
+      }
     }
-    // Even after a failure: whatever is stored still needs embedding.
     this.sweep.start();
+  }
+
+  onModuleDestroy() {
+    this.stopped = true;
   }
 
   private async renormalize(): Promise<void> {
