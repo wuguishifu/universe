@@ -1,0 +1,8 @@
+{
+  "name": "embeddings-embedder",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "// project": "A Python program (uv project) that ships inside embeddings-worker's release bundle. This file only exists so changes to it rebuild the worker (its implicitDependencies).",
+  "sourceRoot": "platform/embeddings/embedder/src",
+  "projectType": "library",
+  "tags": ["scope:server"]
+}

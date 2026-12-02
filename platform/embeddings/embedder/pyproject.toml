@@ -1,0 +1,32 @@
+# The embedding model runner that embeddings-worker keeps running as a child process
+# (EMBEDDER_PATH). Installed per host with `uv sync --frozen --no-dev --no-editable`, which puts an
+# `embedder` command in the venv.
+[project]
+name = "embedder"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "mlx>=0.32",
+  "mlx-embeddings>=0.1.0,<0.2",
+  "numpy>=2",
+  "tokenizers>=0.22",
+]
+
+[project.scripts]
+embedder = "embedder:main"
+
+[dependency-groups]
+# Only for the parity check (`python -m embedder.parity`), which compares against the unquantized
+# reference model on PyTorch. `uv sync` leaves it out unless asked with `--group parity`.
+parity = [
+  "sentence-transformers>=5",
+  "torch>=2.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv]
+# MLX runs on Apple Silicon only.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
