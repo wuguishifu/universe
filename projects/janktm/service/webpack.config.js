@@ -20,6 +20,12 @@ module.exports = {
       outputHashing: 'none',
       generatePackageJson: true,
     }),
-    new BundleBuildableLibsPlugin(['@platform/convex-contracts']),
+    new BundleBuildableLibsPlugin([
+      '@platform/convex-contracts',
+      // Reached only through insights-search, and Nx bundles a transitive
+      // workspace lib's root import but leaves its subpath exports
+      // (`/normalize`) external.
+      '@projects/insights-discord-scraper',
+    ]),
   ],
 };
