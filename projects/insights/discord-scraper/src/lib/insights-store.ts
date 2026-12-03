@@ -14,6 +14,7 @@ import {
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 import {
+  type InsightsAttachment,
   type InsightsConversationKind,
   insightsSchema,
 } from '@platform/postgres-db';
@@ -23,8 +24,15 @@ import {
   type MappedMessage,
   type MentionSource,
 } from './messages';
+import { WINDOWS_FROM_START } from './windows';
 
-const { conversations, authors, messages, messageEmbeddings } = insightsSchema;
+const { conversations, authors, messages, messageEmbeddings, windows } =
+  insightsSchema;
+
+type Transaction = Parameters<
+  Parameters<PostgresJsDatabase['transaction']>[0]
+>[0];
+type Executor = PostgresJsDatabase | Transaction;
 
 const SOURCE = 'discord' as const;
 
@@ -83,28 +91,28 @@ export class InsightsStore {
 
   // MARK: conversations
 
-  /** Adds or updates a channel, forum or thread. Leaves `enabled` and backfill progress alone. */
-  async upsertConversation(input: ConversationInput): Promise<void> {
-    await this.db
-      .insert(conversations)
-      .values({
-        source: SOURCE,
-        sourceConversationId: input.id,
-        containerId: input.containerId,
-        parentConversationId: input.parentConversationId,
-        kind: input.kind,
-        name: input.name,
-      })
-      .onConflictDoUpdate({
-        target: [conversations.source, conversations.sourceConversationId],
-        set: {
-          containerId: input.containerId,
-          parentConversationId: input.parentConversationId,
-          kind: input.kind,
-          name: input.name,
-          updatedAt: new Date(),
-        },
-      });
+  /**
+   * Adds or updates a channel, forum or thread. Leaves `enabled` and backfill progress alone. A
+   * new name or parent redoes the windows that show them in their header.
+   */
+  upsertConversation(input: ConversationInput): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({
+          name: conversations.name,
+          parentConversationId: conversations.parentConversationId,
+        })
+        .from(conversations)
+        .where(conversationIs(input.id));
+      await upsertConversationRow(tx, input);
+      if (
+        before &&
+        (before.name !== input.name ||
+          before.parentConversationId !== input.parentConversationId)
+      ) {
+        await markRenamed(tx, input.id);
+      }
+    });
   }
 
   async setEnabled(id: string, enabled: boolean): Promise<boolean> {
@@ -116,11 +124,16 @@ export class InsightsStore {
     return updated.length > 0;
   }
 
-  async renameConversation(id: string, name: string): Promise<void> {
-    await this.db
-      .update(conversations)
-      .set({ name })
-      .where(and(conversationIs(id), sql`${conversations.name} <> ${name}`));
+  /** Also redoes the windows that show the old name in their header. */
+  renameConversation(id: string, name: string): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      const renamed = await tx
+        .update(conversations)
+        .set({ name })
+        .where(and(conversationIs(id), sql`${conversations.name} <> ${name}`))
+        .returning({ id: conversations.sourceConversationId });
+      if (renamed.length > 0) await markRenamed(tx, id);
+    });
   }
 
   async getConversation(id: string): Promise<Conversation | undefined> {
@@ -170,10 +183,18 @@ export class InsightsStore {
       .where(conversationIs(id));
   }
 
+  /**
+   * Also has the whole conversation windowed: windows are left alone while a backfill is in
+   * progress, since each page it stores would otherwise redo them.
+   */
   async completeBackfill(id: string): Promise<void> {
     await this.db
       .update(conversations)
-      .set({ backfillCompletedAt: new Date() })
+      .set({
+        backfillCompletedAt: new Date(),
+        windowsDirtyFrom: WINDOWS_FROM_START,
+        windowsDirtySeq: sql`${conversations.windowsDirtySeq} + 1`,
+      })
       .where(conversationIs(id));
   }
 
@@ -279,11 +300,80 @@ export class InsightsStore {
   /**
    * Inserts or updates messages by their Discord ID, so storing one again is harmless; a copy older
    * than the stored edit is skipped, and not returned. The author name stays as first stored.
-   * Messages that are no longer worth embedding lose their embeddings.
+   * Messages that are no longer worth embedding lose their embeddings. New messages, and changes to
+   * what windows show of a message, mark its conversation's windows (and those of replies to it)
+   * for redoing; storing an unchanged message again doesn't.
    */
-  async upsertMessages(inputs: MessageInput[]): Promise<StoredMessage[]> {
-    if (inputs.length === 0) return [];
-    const stored = await this.db
+  upsertMessages(inputs: MessageInput[]): Promise<StoredMessage[]> {
+    if (inputs.length === 0) return Promise.resolve([]);
+    return this.db.transaction(async (tx) => {
+      const previous = new Map(
+        (
+          await tx
+            .select({
+              sourceMessageId: messages.sourceMessageId,
+              conversationId: messages.conversationId,
+              authorIsBot: messages.authorIsBot,
+              content: messages.content,
+              embedTextHash: messages.embedTextHash,
+              replyToSourceMessageId: messages.replyToSourceMessageId,
+              attachments: messages.attachments,
+            })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.source, SOURCE),
+                inArray(
+                  messages.sourceMessageId,
+                  inputs.map((input) => input.sourceMessageId),
+                ),
+              ),
+            )
+        ).map((row) => [row.sourceMessageId, row]),
+      );
+      const stored = await this.upsertMessageRows(tx, inputs);
+
+      const inputsById = new Map(
+        inputs.map((input) => [input.sourceMessageId, input]),
+      );
+      const changed = stored.filter((row) => {
+        const before = previous.get(row.sourceMessageId);
+        const input = inputsById.get(row.sourceMessageId);
+        return !before || !input || windowInputsDiffer(before, input);
+      });
+      const moved = stored.flatMap((row) => {
+        const before = previous.get(row.sourceMessageId);
+        return before && before.conversationId !== row.conversationId
+          ? [
+              {
+                conversationId: before.conversationId,
+                createdAt: row.createdAt,
+              },
+            ]
+          : [];
+      });
+      await markWindowsDirty(tx, [...changed, ...moved]);
+      await markRepliesDirty(
+        tx,
+        changed.map((row) => row.sourceMessageId),
+      );
+
+      const unembeddable = stored
+        .filter((message) => message.embedText === null)
+        .map((message) => message.id);
+      if (unembeddable.length > 0) {
+        await tx
+          .delete(messageEmbeddings)
+          .where(inArray(messageEmbeddings.messageId, unembeddable));
+      }
+      return stored.map(
+        ({ conversationId: _, createdAt: __, ...message }) => message,
+      );
+    });
+  }
+
+  private upsertMessageRows(tx: Transaction, inputs: MessageInput[]) {
+    return tx
       .insert(messages)
       .values(inputs)
       .onConflictDoUpdate({
@@ -310,19 +400,11 @@ export class InsightsStore {
       .returning({
         id: messages.id,
         sourceMessageId: messages.sourceMessageId,
+        conversationId: messages.conversationId,
+        createdAt: messages.createdAt,
         embedText: messages.embedText,
         embedTextHash: messages.embedTextHash,
       });
-
-    const unembeddable = stored
-      .filter((message) => message.embedText === null)
-      .map((message) => message.id);
-    if (unembeddable.length > 0) {
-      await this.db
-        .delete(messageEmbeddings)
-        .where(inArray(messageEmbeddings.messageId, unembeddable));
-    }
-    return stored;
   }
 
   /** The newest stored message of a conversation sent before `sentBefore`, where catching up starts. */
@@ -345,24 +427,35 @@ export class InsightsStore {
     return row?.id;
   }
 
-  /** Deletes messages (and so their embeddings), returning what they said. */
+  /**
+   * Deletes messages (and so their embeddings, and the windows they start or end), returning what
+   * they said. Their conversations' windows, and those of replies to them, are marked for redoing.
+   */
   deleteMessages(sourceMessageIds: string[]): Promise<DeletedMessage[]> {
     if (sourceMessageIds.length === 0) return Promise.resolve([]);
-    return this.db
-      .delete(messages)
-      .where(
-        and(
-          eq(messages.source, SOURCE),
-          inArray(messages.sourceMessageId, sourceMessageIds),
-        ),
-      )
-      .returning({
-        sourceMessageId: messages.sourceMessageId,
-        conversationId: messages.conversationId,
-        authorId: messages.authorId,
-        content: messages.content,
-        createdAt: messages.createdAt,
-      });
+    return this.db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(messages)
+        .where(
+          and(
+            eq(messages.source, SOURCE),
+            inArray(messages.sourceMessageId, sourceMessageIds),
+          ),
+        )
+        .returning({
+          sourceMessageId: messages.sourceMessageId,
+          conversationId: messages.conversationId,
+          authorId: messages.authorId,
+          content: messages.content,
+          createdAt: messages.createdAt,
+        });
+      await markWindowsDirty(tx, deleted);
+      await markRepliesDirty(
+        tx,
+        deleted.map((message) => message.sourceMessageId),
+      );
+      return deleted;
+    });
   }
 
   /** Messages whose embed_text an older normalizer wrote, oldest row first. */
@@ -397,6 +490,11 @@ export class InsightsStore {
     if (updates.length === 0) return;
     await this.db.transaction(async (tx) => {
       const unembeddable: number[] = [];
+      const rewritten: {
+        sourceMessageId: string;
+        conversationId: string;
+        createdAt: Date;
+      }[] = [];
       for (const { id, ...update } of updates) {
         // A live edit stored since the row was read already has current embed_text; keep it.
         const updated = await tx
@@ -408,11 +506,22 @@ export class InsightsStore {
               lt(messages.normalizerVersion, update.normalizerVersion),
             ),
           )
-          .returning({ id: messages.id });
+          .returning({
+            sourceMessageId: messages.sourceMessageId,
+            conversationId: messages.conversationId,
+            createdAt: messages.createdAt,
+          });
+        rewritten.push(...updated);
         if (updated.length > 0 && update.embedText === null) {
           unembeddable.push(id);
         }
       }
+      // Windows show embed_text, so they're redone too (only the changed ones get re-embedded).
+      await markWindowsDirty(tx, rewritten);
+      await markRepliesDirty(
+        tx,
+        rewritten.map((message) => message.sourceMessageId),
+      );
       if (unembeddable.length > 0) {
         await tx
           .delete(messageEmbeddings)
@@ -427,6 +536,18 @@ export class InsightsStore {
    */
   purgeChannel(channelId: string): Promise<{ messages: number }> {
     return this.db.transaction(async (tx) => {
+      // Deleting the messages drops their windows too; this catches any that don't end on one.
+      await tx
+        .delete(windows)
+        .where(
+          and(
+            eq(windows.source, SOURCE),
+            or(
+              eq(windows.conversationId, channelId),
+              eq(windows.parentConversationId, channelId),
+            ),
+          ),
+        );
       const deleted = await tx
         .delete(messages)
         .where(
@@ -481,6 +602,127 @@ export class InsightsStore {
       .groupBy(channel);
     return new Map(rows.map(({ channelId, ...counts }) => [channelId, counts]));
   }
+}
+
+type WindowInputs = {
+  conversationId: string;
+  authorIsBot: boolean;
+  content: string;
+  embedTextHash: string | null;
+  replyToSourceMessageId: string | null;
+  attachments: readonly Pick<InsightsAttachment, 'filename' | 'contentType'>[];
+};
+
+/** Whether anything a window shows of a message (or where it goes) changed. */
+function windowInputsDiffer(before: WindowInputs, after: WindowInputs) {
+  const attachmentsKey = (row: WindowInputs) =>
+    JSON.stringify(
+      row.attachments.map((a) => [a.filename, a.contentType ?? null]),
+    );
+  return (
+    before.conversationId !== after.conversationId ||
+    before.authorIsBot !== after.authorIsBot ||
+    before.content !== after.content ||
+    before.embedTextHash !== after.embedTextHash ||
+    before.replyToSourceMessageId !== after.replyToSourceMessageId ||
+    attachmentsKey(before) !== attachmentsKey(after)
+  );
+}
+
+/**
+ * Marks each conversation's windows for redoing from its earliest changed message, and bumps its
+ * dirty sequence so a windower run that read the marker before this doesn't clear it.
+ */
+async function markWindowsDirty(
+  db: Executor,
+  changes: readonly { conversationId: string; createdAt: Date }[],
+): Promise<void> {
+  const earliest = new Map<string, Date>();
+  for (const { conversationId, createdAt } of changes) {
+    const current = earliest.get(conversationId);
+    if (!current || createdAt < current) {
+      earliest.set(conversationId, createdAt);
+    }
+  }
+  for (const [conversationId, from] of earliest) {
+    await db
+      .update(conversations)
+      .set({
+        // LEAST ignores the null of a conversation that's up to date.
+        windowsDirtyFrom: sql`least(${conversations.windowsDirtyFrom}, ${from.toISOString()}::timestamptz)`,
+        windowsDirtySeq: sql`${conversations.windowsDirtySeq} + 1`,
+      })
+      .where(conversationIs(conversationId));
+  }
+}
+
+/** Windows quote the messages their replies point to, so a change to one redoes its replies'. */
+async function markRepliesDirty(
+  db: Executor,
+  sourceMessageIds: readonly string[],
+): Promise<void> {
+  if (sourceMessageIds.length === 0) return;
+  const replies = await db
+    .select({
+      conversationId: messages.conversationId,
+      createdAt: sql<Date>`min(${messages.createdAt})`.mapWith(
+        messages.createdAt,
+      ),
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.source, SOURCE),
+        inArray(messages.replyToSourceMessageId, [...sourceMessageIds]),
+      ),
+    )
+    .groupBy(messages.conversationId);
+  await markWindowsDirty(db, replies);
+}
+
+async function upsertConversationRow(db: Executor, input: ConversationInput) {
+  await db
+    .insert(conversations)
+    .values({
+      source: SOURCE,
+      sourceConversationId: input.id,
+      containerId: input.containerId,
+      parentConversationId: input.parentConversationId,
+      kind: input.kind,
+      name: input.name,
+    })
+    .onConflictDoUpdate({
+      target: [conversations.source, conversations.sourceConversationId],
+      set: {
+        containerId: input.containerId,
+        parentConversationId: input.parentConversationId,
+        kind: input.kind,
+        name: input.name,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Every window header names its conversation and, for a thread, the thread's channel or forum: a
+ * rename redoes the conversation's windows and its threads' from the start.
+ */
+async function markRenamed(db: Executor, id: string): Promise<void> {
+  await db
+    .update(conversations)
+    .set({
+      windowsDirtyFrom: WINDOWS_FROM_START,
+      windowsDirtySeq: sql`${conversations.windowsDirtySeq} + 1`,
+    })
+    .where(
+      and(
+        eq(conversations.source, SOURCE),
+        or(
+          eq(conversations.sourceConversationId, id),
+          eq(conversations.parentConversationId, id),
+        ),
+      ),
+    );
 }
 
 function conversationIs(id: string) {

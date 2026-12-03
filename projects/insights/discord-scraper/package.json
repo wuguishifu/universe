@@ -16,6 +16,11 @@
       "import": "./src/lib/normalize.ts",
       "default": "./src/lib/normalize.ts"
     },
+    "./readable-text": {
+      "types": "./src/lib/readable-text.ts",
+      "import": "./src/lib/readable-text.ts",
+      "default": "./src/lib/readable-text.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

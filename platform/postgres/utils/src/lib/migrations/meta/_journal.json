@@ -71,6 +71,13 @@
       "when": 1796245516353,
       "tag": "0009_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796260889121,
+      "tag": "0010_insights_windows",
+      "breakpoints": true
     }
   ]
 }

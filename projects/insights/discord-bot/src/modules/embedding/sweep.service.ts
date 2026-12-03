@@ -18,11 +18,13 @@ import {
 
 import { EmbeddingQueueService } from './embedding-queue.service';
 import { EmbeddingStoreService } from './embedding-store.service';
+import { WindowEmbeddingStoreService } from './window-embedding-store.service';
 
 /**
- * Embeds whatever isn't embedded yet: the backfill, catch-up, normalizer and model changes, and
- * anything the live path missed. Runs every SWEEP_INTERVAL_MS, keeping at most
- * SWEEP_MAX_IN_FLIGHT batches queued.
+ * Embeds whatever isn't embedded yet: the backfill, catch-up, normalizer and model changes,
+ * anything the live path missed, and windows (which only the sweep embeds). Runs every
+ * SWEEP_INTERVAL_MS, keeping at most SWEEP_MAX_IN_FLIGHT batches queued. Messages take the free
+ * slots first, so message search stays current while a big batch of windows is redone.
  */
 @Injectable()
 export class SweepService implements OnModuleDestroy {
@@ -31,7 +33,8 @@ export class SweepService implements OnModuleDestroy {
   private running?: Promise<void>;
 
   constructor(
-    private readonly store: EmbeddingStoreService,
+    private readonly messageStore: EmbeddingStoreService,
+    private readonly windowStore: WindowEmbeddingStoreService,
     private readonly embeddingQueue: EmbeddingQueueService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
@@ -79,24 +82,48 @@ export class SweepService implements OnModuleDestroy {
       'delayed',
     );
     const slots = Math.max(0, sweepMaxInFlight - inFlight);
-    const pending =
+    const messages =
       slots > 0
-        ? await this.store.claimPending({ limit: slots * MAX_EMBEDDING_INPUTS })
+        ? await this.messageStore.claimPending({
+            limit: slots * MAX_EMBEDDING_INPUTS,
+          })
         : [];
-    const batches = await this.embeddingQueue.enqueue(pending, 'sweep');
-    const remaining = await this.store.countPending();
+    const messageBatches = await this.embeddingQueue.enqueue(
+      messages,
+      'sweep',
+      'message',
+    );
+    const windowSlots = slots - messageBatches;
+    const windows =
+      windowSlots > 0
+        ? await this.windowStore.claimPending({
+            limit: windowSlots * MAX_EMBEDDING_INPUTS,
+          })
+        : [];
+    const windowBatches = await this.embeddingQueue.enqueue(
+      windows,
+      'sweep',
+      'window',
+    );
+    const [messagesLeft, windowsLeft] = await Promise.all([
+      this.messageStore.countPending(),
+      this.windowStore.countPending(),
+    ]);
+    const batches = messageBatches + windowBatches;
 
     if (batches > 0) {
       this.logger.log(
-        `Queued ${pending.length} messages in ${batches} batches (${remaining} still to embed)`,
+        `Queued ${messages.length} messages and ${windows.length} windows in ${batches} batches (${messagesLeft} messages and ${windowsLeft} windows still to embed)`,
       );
     }
-    if (remaining > 0 || inFlight > 0 || batches > 0) {
+    if (messagesLeft > 0 || windowsLeft > 0 || inFlight > 0 || batches > 0) {
       this.trackingService.trackEvent({
         name: 'embedding_sweep-tick',
         extra: {
-          pending: remaining,
-          enqueued: pending.length,
+          pending: messagesLeft,
+          pendingWindows: windowsLeft,
+          enqueued: messages.length,
+          enqueuedWindows: windows.length,
           batches,
           inFlight,
         },

@@ -8,15 +8,16 @@ import { EnvironmentService } from '../../config/environment';
 
 const { conversations, messages, messageEmbeddings } = insightsSchema;
 
-/** A message whose embed_text has no embedding from the current model yet. */
-export type PendingMessage = {
+/** A message or window whose embed_text has no embedding from the current model yet. */
+export type PendingEmbedding = {
   id: number;
   embedText: string;
   embedTextHash: string;
 };
 
-export type EmbeddedMessage = {
-  messageId: number;
+/** A vector for a message or window, by the batch's kind. */
+export type EmbeddedItem = {
+  id: number;
   inputHash: string;
   vector: number[];
   tokens: number;
@@ -47,7 +48,7 @@ export class EmbeddingStoreService {
   }: {
     ids?: number[];
     limit: number;
-  }): Promise<PendingMessage[]> {
+  }): Promise<PendingEmbedding[]> {
     if (ids?.length === 0) return [];
     const claimable = this.db
       .select({ id: messages.id })
@@ -100,7 +101,7 @@ export class EmbeddingStoreService {
    * Stores vectors, skipping messages that were deleted or whose text changed while they were
    * being embedded (the sweep embeds the new text). Returns the IDs it stored.
    */
-  write(embedded: EmbeddedMessage[]): Promise<number[]> {
+  write(embedded: EmbeddedItem[]): Promise<number[]> {
     if (embedded.length === 0) return Promise.resolve([]);
     return this.db.transaction(async (tx) => {
       const current = await tx
@@ -109,21 +110,21 @@ export class EmbeddingStoreService {
         .where(
           inArray(
             messages.id,
-            embedded.map((item) => item.messageId),
+            embedded.map((item) => item.id),
           ),
         )
         // Holds off a concurrent delete or edit until the vectors are in.
         .for('update');
       const hashes = new Map(current.map((row) => [row.id, row.hash]));
       const fresh = embedded.filter(
-        (item) => hashes.get(item.messageId) === item.inputHash,
+        (item) => hashes.get(item.id) === item.inputHash,
       );
       if (fresh.length > 0) {
         await tx
           .insert(messageEmbeddings)
           .values(
             fresh.map((item) => ({
-              messageId: item.messageId,
+              messageId: item.id,
               model: this.model,
               inputHash: item.inputHash,
               embedding: item.vector,
@@ -144,7 +145,7 @@ export class EmbeddingStoreService {
       }
       // Only for messages still holding the text this batch embedded: a stale one's queued or
       // failed marker belongs to the batch for its newer text, which is still to finish.
-      const ids = fresh.map((item) => item.messageId);
+      const ids = fresh.map((item) => item.id);
       if (ids.length > 0) {
         await tx
           .update(messages)
@@ -166,12 +167,12 @@ export class EmbeddingStoreService {
    * alone: their markers belong to the batch for the newer text.
    */
   async markFailed(
-    items: { messageId: number; inputHash: string }[],
+    items: { id: number; inputHash: string }[],
     error: string,
   ): Promise<void> {
     if (items.length === 0) return;
     await this.db.transaction(async (tx) => {
-      for (const { messageId, inputHash } of items) {
+      for (const { id, inputHash } of items) {
         await tx
           .update(messages)
           .set({
@@ -182,10 +183,7 @@ export class EmbeddingStoreService {
             embedQueuedHash: null,
           })
           .where(
-            and(
-              eq(messages.id, messageId),
-              eq(messages.embedTextHash, inputHash),
-            ),
+            and(eq(messages.id, id), eq(messages.embedTextHash, inputHash)),
           );
       }
     });

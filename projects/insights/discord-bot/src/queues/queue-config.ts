@@ -6,26 +6,36 @@ import { type QueueConfig, type UniverseJobData } from '@libs/queue';
 /** Redis key prefix for the bot's own queues. */
 export const INSIGHTS_QUEUE_PREFIX = 'insights-discord-bot-queue';
 
+/** What a batch embeds: messages, or windows of conversation. */
+export const EMBEDDING_KINDS = ['message', 'window'] as const;
+export type EmbeddingKind = (typeof EMBEDDING_KINDS)[number];
+
+const embeddingItem = z.object({
+  /** insights.messages.id or insights.windows.id, by the batch's kind. */
+  id: z.number().int(),
+  /** The embed_text_hash that was embedded. */
+  inputHash: z.string(),
+});
+// Batches queued before windows existed name the row `messageId`.
+const legacyEmbeddingItem = z
+  .object({ messageId: z.number().int(), inputHash: z.string() })
+  .transform(({ messageId, inputHash }) => ({ id: messageId, inputHash }));
+
 export const INSIGHTS_QUEUE_CONFIG = {
   /**
    * The parent of an embeddings-worker job (a BullMQ flow): stores the vectors of a batch of
-   * messages once they're ready.
+   * messages or windows once they're ready.
    */
   storeEmbeddings: {
     queueName: 'store-embeddings',
     jobName: 'store-embeddings',
     jobSchema: z.object({
+      /** Missing on batches queued before windows existed, which are all messages. */
+      kind: z.enum(EMBEDDING_KINDS).default('message'),
       /** What queued it: a new or edited message, or the sweep. */
       trigger: z.enum(['live', 'sweep']),
       /** In the same order as the embedding request's inputs. */
-      items: z.array(
-        z.object({
-          /** insights.messages.id */
-          messageId: z.number().int(),
-          /** The embed_text_hash that was embedded. */
-          inputHash: z.string(),
-        }),
-      ),
+      items: z.array(z.union([embeddingItem, legacyEmbeddingItem])),
       /** Epoch ms when it was queued. */
       queuedAt: z.number(),
     }),
