@@ -78,7 +78,7 @@ nx backfill insights-discord-bot [--channel=<id> ...] [--concurrency=3]
 nx backfill insights-discord-bot --rescan    # all history again: picks up edits and new message types
 
 # try a query (needs the embeddings worker)
-nx search insights-discord-bot "who wants to play games later" [--limit=10] [--channel=<id>]
+nx search insights-discord-bot "who wants to play games later" [--limit=10] [--context=2] [--channel=<id>]
 ```
 
 The scripts run with the bot's environment and ship in its image as `backfill.js`, `channels.js`

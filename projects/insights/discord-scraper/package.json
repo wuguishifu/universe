@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./normalize": {
+      "types": "./src/lib/normalize.ts",
+      "import": "./src/lib/normalize.ts",
+      "default": "./src/lib/normalize.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

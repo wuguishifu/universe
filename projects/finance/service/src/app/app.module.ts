@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { baseEnvironmentSchema, readEnvironment } from '@libs/nest-core';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import {
@@ -36,6 +37,14 @@ const developmentImports =
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => ({
         connectionString: env.environment.universeDbConnectionString,
+      }),
+    }),
+    ConvexAuthModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: ({ environment }: EnvironmentService) => ({
+        convexUrl: environment.convexUrl,
+        convexSiteUrl: environment.convexSiteUrl,
+        app: 'finance',
       }),
     }),
     CommonModule,

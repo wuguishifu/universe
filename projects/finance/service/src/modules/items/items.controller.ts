@@ -1,10 +1,10 @@
 import { Controller, Logger, UseGuards } from '@nestjs/common';
 import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
 
+import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import type { Id } from '@platform/convex-contracts';
 import { financeRootRouter } from '@projects/finance-contracts';
 
-import { ConvexJwtGuard, UserId } from '../../auth/convex-jwt.guard';
 import { formatPlaidError } from '../plaid/plaid.service';
 import { FinanceStoreService } from '../store/finance-store.service';
 import { SyncService } from '../sync/sync.service';

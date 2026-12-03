@@ -6,8 +6,10 @@
     "start": "next start"
   },
   "dependencies": {
+    "@convex-dev/auth": "*",
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",
-    "@platform/convex-contracts": "workspace:*"
+    "@platform/convex-contracts": "workspace:*",
+    "@projects/janktm-contracts": "workspace:*"
   }
 }

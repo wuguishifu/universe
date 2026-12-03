@@ -209,6 +209,9 @@
     },
     {
       "path": "./platform/webhooks-gateway/client-nest"
+    },
+    {
+      "path": "./libs/nest/convex-auth"
     }
   ],
   "compilerOptions": {

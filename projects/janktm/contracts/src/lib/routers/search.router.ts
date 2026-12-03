@@ -1,0 +1,109 @@
+import { z } from 'zod';
+
+import { c } from '../contract';
+import { errorSchema } from '../jobs';
+
+export const MAX_SEARCH_LIMIT = 50;
+export const MAX_SEARCH_CONTEXT = 10;
+
+export const searchMessagesQuerySchema = z.object({
+  /** What to look for, in plain words: results are ranked by meaning, not by matching words. */
+  q: z.string().trim().min(1).max(500),
+  limit: z.coerce.number().int().min(1).max(MAX_SEARCH_LIMIT).default(20),
+  /** Messages to include before and after each result, from the same channel or thread. */
+  context: z.coerce.number().int().min(0).max(MAX_SEARCH_CONTEXT).default(3),
+  /** Only this channel or forum (its threads included), from `channels`. */
+  channelId: z.string().min(1).optional(),
+});
+export type SearchMessagesQuery = z.input<typeof searchMessagesQuerySchema>;
+
+export const searchMessageSchema = z.object({
+  /** The message's ID at its source (Discord's). */
+  id: z.string(),
+  authorId: z.string(),
+  /** As it was when the message was stored. */
+  authorName: z.string(),
+  authorIsBot: z.boolean(),
+  /** The content with mentions as names and custom emoji as `:name:`. Can be empty (attachments only). */
+  text: z.string(),
+  attachments: z.array(
+    z.object({
+      filename: z.string(),
+      contentType: z.string().nullable(),
+      url: z.string(),
+    }),
+  ),
+  /** The ID of the message this one replies to, if any. */
+  replyToId: z.string().nullable(),
+  /** Epoch milliseconds. */
+  createdAt: z.number(),
+  editedAt: z.number().nullable(),
+  /** The message in Discord. */
+  url: z.string().nullable(),
+});
+export type SearchMessage = z.infer<typeof searchMessageSchema>;
+
+export const searchConversationSchema = z.object({
+  /** The channel or thread the message is in. */
+  id: z.string(),
+  name: z.string().nullable(),
+  /** For a thread, its channel or forum. */
+  parentId: z.string().nullable(),
+  parentName: z.string().nullable(),
+});
+
+export const searchHitSchema = z.object({
+  message: searchMessageSchema,
+  conversation: searchConversationSchema,
+  /** Cosine similarity with the query, from -1 to 1 (higher is closer). */
+  similarity: z.number(),
+  /** Oldest first. */
+  before: z.array(searchMessageSchema),
+  /** Oldest first. */
+  after: z.array(searchMessageSchema),
+});
+export type SearchHit = z.infer<typeof searchHitSchema>;
+
+export const searchChannelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(['channel', 'forum']),
+});
+export type SearchChannel = z.infer<typeof searchChannelSchema>;
+
+/**
+ * Semantic search over the Discord messages insights indexes. Called on behalf of a signed-in user:
+ * `Authorization: Bearer <Convex Auth JWT>`, and a 403 without a `janktm` grant.
+ */
+export const searchRouter = c.router(
+  {
+    messages: {
+      method: 'GET',
+      path: '/messages',
+      description:
+        'Discord messages closest in meaning to `q`, closest first, each with the messages around it.',
+      query: searchMessagesQuerySchema,
+      responses: {
+        200: z.object({ hits: z.array(searchHitSchema) }),
+        // The embeddings worker didn't answer in time.
+        503: errorSchema,
+      },
+    },
+    channels: {
+      method: 'GET',
+      path: '/channels',
+      description: 'The channels and forums whose messages are searchable.',
+      responses: {
+        200: z.object({ channels: z.array(searchChannelSchema) }),
+      },
+    },
+  },
+  {
+    pathPrefix: '/search',
+    commonResponses: {
+      400: errorSchema,
+      401: errorSchema,
+      403: errorSchema,
+    },
+  },
+);

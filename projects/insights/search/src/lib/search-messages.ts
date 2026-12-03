@@ -1,14 +1,15 @@
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
-import { type InsightsAttachment, insightsSchema } from '@platform/postgres-db';
+import { insightsSchema } from '@platform/postgres-db';
 
+import { type InsightsMessage, loadMessages } from './messages';
 import { toVectorLiteral } from './vectors';
 
 export { toVectorLiteral } from './vectors';
 
-const { conversations, messages, messageEmbeddings } = insightsSchema;
+const { messages, messageEmbeddings } = insightsSchema;
 
 /**
  * The instruction every search query is embedded with (`EmbeddingsClient.embedQuery`). Messages
@@ -27,71 +28,39 @@ export type SearchOptions = {
   limit?: number;
   /** Only messages in these channels or forums (threads included). */
   channelIds?: string[];
+  /**
+   * How many messages before and after each hit to include, from the same channel or thread.
+   * Default none.
+   */
+  context?: number;
 };
 
-export type SearchHit = {
-  messageId: number;
-  source: string;
-  sourceMessageId: string;
-  containerId: string;
-  conversationId: string;
-  conversationName: string | null;
-  parentConversationId: string | null;
-  parentConversationName: string | null;
-  authorId: string;
-  authorName: string;
-  content: string;
-  replyToSourceMessageId: string | null;
-  attachments: InsightsAttachment[];
-  createdAt: Date;
-  editedAt: Date | null;
+export type SearchHit = InsightsMessage & {
   /** Cosine similarity with the query, from -1 to 1 (higher is closer). */
   similarity: number;
+  /** Up to `context` messages sent just before the hit, oldest first. */
+  before: InsightsMessage[];
+  /** Up to `context` messages sent just after the hit, oldest first. */
+  after: InsightsMessage[];
 };
 
 /** The messages closest in meaning to a query, closest first. */
 export async function searchMessages(
   db: PostgresJsDatabase,
-  { vector, model, limit = DEFAULT_SEARCH_LIMIT, channelIds }: SearchOptions,
+  {
+    vector,
+    model,
+    limit = DEFAULT_SEARCH_LIMIT,
+    channelIds,
+    context = 0,
+  }: SearchOptions,
 ): Promise<SearchHit[]> {
-  const parent = alias(conversations, 'parent_conversation');
   const distance = sql<number>`${messageEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
 
-  const rows = await db
-    .select({
-      messageId: messages.id,
-      source: messages.source,
-      sourceMessageId: messages.sourceMessageId,
-      containerId: messages.containerId,
-      conversationId: messages.conversationId,
-      conversationName: conversations.name,
-      parentConversationId: messages.parentConversationId,
-      parentConversationName: parent.name,
-      authorId: messages.authorId,
-      authorName: messages.authorName,
-      content: messages.content,
-      replyToSourceMessageId: messages.replyToSourceMessageId,
-      attachments: messages.attachments,
-      createdAt: messages.createdAt,
-      editedAt: messages.editedAt,
-      distance: distance.mapWith(Number),
-    })
+  const ranked = await db
+    .select({ messageId: messages.id, distance: distance.mapWith(Number) })
     .from(messageEmbeddings)
     .innerJoin(messages, eq(messages.id, messageEmbeddings.messageId))
-    .leftJoin(
-      conversations,
-      and(
-        eq(conversations.source, messages.source),
-        eq(conversations.sourceConversationId, messages.conversationId),
-      ),
-    )
-    .leftJoin(
-      parent,
-      and(
-        eq(parent.source, messages.source),
-        eq(parent.sourceConversationId, messages.parentConversationId),
-      ),
-    )
     .where(
       and(
         eq(messageEmbeddings.model, model),
@@ -109,9 +78,100 @@ export async function searchMessages(
     // Ordering by the distance expression itself lets Postgres use the HNSW index.
     .orderBy(distance)
     .limit(limit);
+  if (ranked.length === 0) return [];
 
-  return rows.map(({ distance, ...hit }) => ({
-    ...hit,
-    similarity: 1 - distance,
-  }));
+  const hitIds = ranked.map(({ messageId }) => messageId);
+  const neighbors =
+    context > 0 ? await surroundingIds(db, hitIds, context) : [];
+  const loaded = new Map(
+    (
+      await loadMessages(db, [
+        ...hitIds,
+        ...neighbors.map(({ messageId }) => messageId),
+      ])
+    ).map((message) => [message.messageId, message]),
+  );
+
+  const hits: SearchHit[] = [];
+  for (const { messageId, distance } of ranked) {
+    const message = loaded.get(messageId);
+    // Deleted between the two queries.
+    if (!message) continue;
+    const around = (side: 'before' | 'after') =>
+      neighbors
+        .filter((row) => row.hitId === messageId && row.side === side)
+        .map((row) => loaded.get(row.messageId))
+        .filter((row) => row !== undefined)
+        .sort(byCreatedAt);
+    hits.push({
+      ...message,
+      similarity: 1 - distance,
+      before: around('before'),
+      after: around('after'),
+    });
+  }
+  return hits;
+}
+
+type Neighbor = {
+  hitId: number;
+  messageId: number;
+  side: 'before' | 'after';
+};
+
+/**
+ * The IDs of up to `count` messages on each side of each hit, in the same channel or thread: one
+ * query per side, each a lateral join.
+ */
+async function surroundingIds(
+  db: PostgresJsDatabase,
+  hitIds: number[],
+  count: number,
+): Promise<Neighbor[]> {
+  const side = async (which: 'before' | 'after'): Promise<Neighbor[]> => {
+    const hit = alias(messages, 'hit');
+    const near = alias(messages, 'near');
+    const isBefore = which === 'before';
+    // Ordered exactly as messages_conversation_created_at_idx is (DESC NULLS LAST, or backwards
+    // through it), so Postgres walks the index from the hit and stops after `count` rows instead
+    // of sorting the conversation. The row comparison keeps messages sent in the same millisecond
+    // as the hit (but not the hit itself); with only created_at in the ORDER BY their order among
+    // themselves is arbitrary, which is fine for context.
+    const neighbors = db
+      .select({ messageId: near.id })
+      .from(near)
+      .where(
+        and(
+          eq(near.source, hit.source),
+          eq(near.conversationId, hit.conversationId),
+          isBefore
+            ? lte(near.createdAt, hit.createdAt)
+            : gte(near.createdAt, hit.createdAt),
+          isBefore
+            ? sql`(${near.createdAt}, ${near.id}) < (${hit.createdAt}, ${hit.id})`
+            : sql`(${near.createdAt}, ${near.id}) > (${hit.createdAt}, ${hit.id})`,
+        ),
+      )
+      .orderBy(
+        isBefore
+          ? sql`${near.createdAt} desc nulls last`
+          : sql`${near.createdAt} asc nulls first`,
+      )
+      .limit(count)
+      .as('neighbors');
+    const rows = await db
+      .select({ hitId: hit.id, messageId: neighbors.messageId })
+      .from(hit)
+      .innerJoinLateral(neighbors, sql`true`)
+      .where(inArray(hit.id, hitIds));
+    return rows.map((row) => ({ ...row, side: which }));
+  };
+  const [before, after] = await Promise.all([side('before'), side('after')]);
+  return [...before, ...after];
+}
+
+function byCreatedAt(a: InsightsMessage, b: InsightsMessage): number {
+  return (
+    a.createdAt.getTime() - b.createdAt.getTime() || a.messageId - b.messageId
+  );
 }
