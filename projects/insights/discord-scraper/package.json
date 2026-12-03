@@ -21,6 +21,11 @@
       "import": "./src/lib/readable-text.ts",
       "default": "./src/lib/readable-text.ts"
     },
+    "./windows": {
+      "types": "./src/lib/windows.ts",
+      "import": "./src/lib/windows.ts",
+      "default": "./src/lib/windows.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

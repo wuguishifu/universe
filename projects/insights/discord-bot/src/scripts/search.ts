@@ -4,6 +4,10 @@ import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { EmbeddingsClient } from '@platform/embeddings-client-nest';
 import {
   INSIGHTS_QUERY_INSTRUCTION,
+  INSIGHTS_WINDOW_QUERY_INSTRUCTION,
+  needsWindowVector,
+  SEARCH_MODES,
+  type SearchMode,
   searchMessages,
 } from '@projects/insights-search';
 
@@ -18,9 +22,12 @@ import {
 import { EmbeddingScriptsModule } from './scripts.module';
 
 const USAGE =
-  'nx search insights-discord-bot "<query>" [--limit=<n>] [--context=<n>] [--channel=<id> ...]';
+  'nx search insights-discord-bot "<query>" [--mode=fused|windows|messages] [--limit=<n>] [--context=<n>] [--channel=<id> ...]';
 
-/** For trying out search: embeds a query and prints the closest messages. */
+const isSearchMode = (value: unknown): value is SearchMode =>
+  SEARCH_MODES.some((mode) => mode === value);
+
+/** For trying out search: embeds a query and prints the closest messages and windows. */
 @Injectable()
 class SearchCommand {
   private readonly logger = new Logger('Search');
@@ -42,13 +49,26 @@ class SearchCommand {
     if (!Number.isInteger(context) || context < 0) {
       throw new UsageError('--context must be a whole number');
     }
+    const { mode } = values;
+    if (!isSearchMode(mode)) {
+      throw new UsageError(`--mode must be one of ${SEARCH_MODES.join(', ')}`);
+    }
 
     const startedAt = Date.now();
-    const embedding = await this.embeddings.embedQuery(query, {
-      instruction: INSIGHTS_QUERY_INSTRUCTION,
-      // The first query can wait behind an indexing batch.
-      timeoutMs: 30_000,
-    });
+    // The first query can wait behind an indexing batch.
+    const timeoutMs = 30_000;
+    const [embedding, windowEmbedding] = await Promise.all([
+      this.embeddings.embedQuery(query, {
+        instruction: INSIGHTS_QUERY_INSTRUCTION,
+        timeoutMs,
+      }),
+      needsWindowVector(mode)
+        ? this.embeddings.embedQuery(query, {
+            instruction: INSIGHTS_WINDOW_QUERY_INSTRUCTION,
+            timeoutMs,
+          })
+        : undefined,
+    ]);
     const embeddedAt = Date.now();
     const { embeddingModel } = this.environmentService.environment;
     if (embedding.model !== embeddingModel) {
@@ -57,7 +77,9 @@ class SearchCommand {
       );
     }
     const hits = await searchMessages(this.db, {
+      mode,
       vector: embedding.vector,
+      windowVector: windowEmbedding?.vector,
       model: embedding.model,
       limit,
       channelIds: stringList(values.channel),
@@ -69,10 +91,14 @@ class SearchCommand {
         ? `#${hit.parentConversationName} › ${hit.conversationName ?? hit.conversationId}`
         : `#${hit.conversationName ?? hit.conversationId}`;
       console.log(
-        `${hit.similarity.toFixed(3)}  ${hit.createdAt.toISOString().slice(0, 16).replace('T', ' ')}  ${where}  ${hit.authorName}`,
+        `${hit.similarity.toFixed(3)}  ${hit.matchedBy.padEnd(7)}  ${hit.createdAt.toISOString().slice(0, 16).replace('T', ' ')}  ${where}  ${hit.authorName}`,
       );
-      const line = (message: { authorName: string; text: string }) =>
-        `${message.authorName}: ${message.text.replace(/\s+/g, ' ').slice(0, 200)}`;
+      const line = (message: {
+        authorName: string;
+        text: string;
+        replyTo: { authorName: string; text: string } | null;
+      }) =>
+        `${message.authorName}${message.replyTo ? ` (replying to ${message.replyTo.authorName}: "${message.replyTo.text}")` : ''}: ${message.text.replace(/\s+/g, ' ').slice(0, 200)}`;
       for (const message of hit.before)
         console.log(`         ${line(message)}`);
       console.log(`       > ${line(hit)}`);
@@ -93,6 +119,7 @@ void runScript(
   {
     usage: USAGE,
     options: {
+      mode: { type: 'string', default: 'fused' },
       limit: { type: 'string', default: '10' },
       context: { type: 'string', default: '0' },
       channel: { type: 'string', multiple: true },

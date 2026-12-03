@@ -4,14 +4,17 @@ import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { EmbeddingsClient } from '@platform/embeddings-client-nest';
 import {
   INSIGHTS_QUERY_INSTRUCTION,
+  INSIGHTS_WINDOW_QUERY_INSTRUCTION,
   type InsightsMessage,
   listIndexedChannels,
+  needsWindowVector,
   searchMessages,
 } from '@projects/insights-search';
 import type {
   SearchChannel,
   SearchHit,
   SearchMessage,
+  SearchMode,
 } from '@projects/janktm-contracts';
 
 /** Search over the Discord messages insights-discord-bot indexes. */
@@ -23,26 +26,38 @@ export class SearchService {
   ) {}
 
   /**
-   * The messages closest in meaning to `query`, each with `context` messages on either side.
+   * The messages and stretches of conversation closest in meaning to `query` (see SearchMode),
+   * each message match with `context` messages on either side.
    * @throws EmbeddingTimeoutError when the embeddings worker doesn't answer in time.
    */
   async search({
     query,
+    mode,
     limit,
     context,
     channelId,
   }: {
     query: string;
+    mode: SearchMode;
     limit: number;
     context: number;
     channelId?: string;
   }): Promise<SearchHit[]> {
-    const { vector, model } = await this.embeddings.embedQuery(query, {
-      instruction: INSIGHTS_QUERY_INSTRUCTION,
-    });
+    const [message, window] = await Promise.all([
+      this.embeddings.embedQuery(query, {
+        instruction: INSIGHTS_QUERY_INSTRUCTION,
+      }),
+      needsWindowVector(mode)
+        ? this.embeddings.embedQuery(query, {
+            instruction: INSIGHTS_WINDOW_QUERY_INSTRUCTION,
+          })
+        : undefined,
+    ]);
     const hits = await searchMessages(this.db, {
-      vector,
-      model,
+      mode,
+      vector: message.vector,
+      windowVector: window?.vector,
+      model: message.model,
       limit,
       context,
       channelIds: channelId ? [channelId] : undefined,
@@ -56,6 +71,7 @@ export class SearchService {
         parentName: hit.parentConversationName,
       },
       similarity: hit.similarity,
+      matchedBy: hit.matchedBy,
       before: hit.before.map(toSearchMessage),
       after: hit.after.map(toSearchMessage),
     }));
@@ -80,6 +96,11 @@ function toSearchMessage(message: InsightsMessage): SearchMessage {
       url,
     })),
     replyToId: message.replyToSourceMessageId,
+    replyTo: message.replyTo && {
+      id: message.replyTo.sourceMessageId,
+      authorName: message.replyTo.authorName,
+      text: message.replyTo.text,
+    },
     createdAt: message.createdAt.getTime(),
     editedAt: message.editedAt?.getTime() ?? null,
     url: message.url,
