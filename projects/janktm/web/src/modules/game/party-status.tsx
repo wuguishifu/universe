@@ -1,6 +1,14 @@
 import Link from 'next/link';
 
-import { Button, Spinner } from '@libs/web-ui';
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Spinner,
+} from '@libs/web-ui';
 
 /** What to show while a party is loading, failed to load, or doesn't exist. */
 export function PartyStatus({
@@ -37,12 +45,18 @@ function Message({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-4 pt-24 text-center">
-      <h1 className="font-display text-2xl font-semibold">{title}</h1>
-      <p className="text-muted-foreground">{children}</p>
-      <Button asChild variant="outline">
-        <Link href="/game">Enter a different code</Link>
-      </Button>
-    </div>
+    <Empty className="pt-24">
+      <EmptyHeader>
+        <EmptyTitle className="font-display text-2xl font-semibold">
+          <h1>{title}</h1>
+        </EmptyTitle>
+        <EmptyDescription className="text-base">{children}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button asChild variant="outline">
+          <Link href="/game">Enter a different code</Link>
+        </Button>
+      </EmptyContent>
+    </Empty>
   );
 }

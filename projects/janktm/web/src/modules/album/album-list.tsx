@@ -6,6 +6,13 @@ import type { FunctionReturnType } from 'convex/server';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Skeleton,
+} from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';
@@ -28,7 +35,16 @@ export function AlbumList() {
   }
   if (albums.length === 0) {
     return (
-      <p className="py-24 text-center text-muted-foreground">No albums yet.</p>
+      <Empty className="py-24">
+        <EmptyHeader>
+          <EmptyMedia>
+            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle className="font-display text-xl font-semibold">
+            No albums yet
+          </EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (
@@ -187,9 +203,9 @@ function byYear(albums: Album[]): [string, Album[]][] {
 function skeletons(count: number) {
   return Array.from({ length: count }, (_, i) => (
     <li key={i} aria-hidden>
-      <div className="aspect-4/3 animate-pulse rounded-xl bg-card" />
-      <div className="mt-3 h-5 w-2/3 animate-pulse rounded bg-card" />
-      <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-card" />
+      <Skeleton className="aspect-4/3 rounded-xl bg-card" />
+      <Skeleton className="mt-3 h-5 w-2/3 bg-card" />
+      <Skeleton className="mt-2 h-4 w-1/3 bg-card" />
     </li>
   ));
 }

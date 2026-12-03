@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import {
+  Avatar,
+  AvatarFallback,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -30,9 +32,13 @@ export function AccountMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account"
-        className="flex size-8 items-center justify-center rounded-full bg-primary font-display text-sm font-bold text-primary-foreground uppercase outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        {email?.[0] ?? ''}
+        <Avatar>
+          <AvatarFallback className="bg-primary font-display font-bold text-primary-foreground uppercase">
+            {email?.[0] ?? ''}
+          </AvatarFallback>
+        </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-48">
         <DropdownMenuLabel className="font-normal text-muted-foreground">

@@ -7,6 +7,12 @@ export const SEARCH_MODE_OPTIONS: { value: SearchMode; label: string }[] = [
   { value: 'messages', label: 'Single messages' },
 ];
 
+/**
+ * The channel picker's "All channels" value. A select item can't have an empty value, so the
+ * form sends this and the page reads it as no channel filter.
+ */
+export const ALL_CHANNELS = 'all';
+
 export const DEFAULT_SEARCH_MODE: SearchMode = 'fused';
 
 /** The mode a `?mode=` value names, or the default for anything else. */

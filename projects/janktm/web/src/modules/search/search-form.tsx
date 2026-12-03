@@ -1,17 +1,25 @@
 'use client';
 
-import { cn } from 'cn';
 import { SearchIcon } from 'lucide-react';
 import Form from 'next/form';
 import { useFormStatus } from 'react-dom';
 
-import { Button, Input, Spinner } from '@libs/web-ui';
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+} from '@libs/web-ui';
 import type { SearchChannel, SearchMode } from '@projects/janktm-contracts';
 
-import { SEARCH_MODE_OPTIONS } from './search-modes';
+import { ALL_CHANNELS, SEARCH_MODE_OPTIONS } from './search-modes';
 
-const selectClassName =
-  'h-10 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30';
+/** The trigger's own size variant sets its height, so the override has to match that variant. */
+const selectTriggerClassName = 'w-full data-[size=default]:h-10';
 
 /**
  * A plain GET form, so a search is a URL (`/search?q=...&channel=...&mode=...`) that can be
@@ -47,33 +55,39 @@ export function SearchForm({
         className="h-10 flex-1 text-base md:text-base"
       />
       {channels.length > 1 && (
-        <select
-          name="channel"
-          defaultValue={channelId ?? ''}
-          aria-label="Channel"
-          className={cn(selectClassName, 'sm:w-48')}
-        >
-          <option value="">All channels</option>
-          {channels.map((channel) => (
-            <option key={channel.id} value={channel.id}>
-              #{channel.name}
-            </option>
-          ))}
-        </select>
+        <Select name="channel" defaultValue={channelId ?? ALL_CHANNELS}>
+          <SelectTrigger
+            aria-label="Channel"
+            className={`${selectTriggerClassName} sm:w-48`}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_CHANNELS}>All channels</SelectItem>
+            {channels.map((channel) => (
+              <SelectItem key={channel.id} value={channel.id}>
+                #{channel.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
-      <select
-        name="mode"
-        defaultValue={mode}
-        aria-label="Search for"
-        title="Best matches mixes conversations and single messages"
-        className={cn(selectClassName, 'sm:w-40')}
-      >
-        {SEARCH_MODE_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <Select name="mode" defaultValue={mode}>
+        <SelectTrigger
+          aria-label="Search for"
+          title="Best matches mixes conversations and single messages"
+          className={`${selectTriggerClassName} sm:w-40`}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {SEARCH_MODE_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <SubmitButton />
     </Form>
   );

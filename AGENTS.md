@@ -6,6 +6,10 @@
 - Whenever we're making a new service that has endpoints, whenever possible we should be creating a contracts library using ts-rest and using the `@TsRestHandler` annotation for controllers. Do not use the plain decorators like `@Post` or `@Get` unless it is necessary.
 - Whenever we're making a new controller that has multiple endpoints, always use multiple ts-rest annotated methods for each endpoint instead of a single endpoint with a map of endpoints.
 
+## Web
+
+- Always default to shadcn components from `@libs/web-ui` in any web project. Before you hand-roll a control or styled element (select, button, input, tabs, toggle, badge, card, alert, skeleton, empty state, progress bar, …), check `libs/web/ui/src/lib/ui` for it. If shadcn has the component but the lib doesn't yet, add it with `nx run web-ui:shadcn-add --args="<name>"` (not `npx shadcn add`) and export it from `libs/web/ui/src/lib/ui/index.ts`. Write a custom element only when no shadcn component fits.
+
 ## Documentation
 
 READMEs, docs, `.env.example` files and code comments describe this repo's

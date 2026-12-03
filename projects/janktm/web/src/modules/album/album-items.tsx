@@ -12,7 +12,21 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { Spinner } from '@libs/web-ui';
+import {
+  buttonVariants,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Item as ItemRow,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  Skeleton,
+  Spinner,
+} from '@libs/web-ui';
 import { api, type Id } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';
@@ -56,16 +70,21 @@ export function AlbumItems({ slug }: { slug: string }) {
   }
   if (album === null) {
     return (
-      <div className="flex flex-col items-center gap-4 py-24 text-center">
-        <MonitorMark className="h-12 w-auto text-muted-foreground" />
-        <p className="text-muted-foreground">There&apos;s no album here.</p>
-        <Link
-          href="/album"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          All albums
-        </Link>
-      </div>
+      <Empty className="py-24">
+        <EmptyHeader>
+          <EmptyMedia>
+            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle className="font-display text-xl font-semibold">
+            There&apos;s no album here
+          </EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <Link href="/album" className={buttonVariants({ variant: 'link' })}>
+            All albums
+          </Link>
+        </EmptyContent>
+      </Empty>
     );
   }
 
@@ -103,15 +122,19 @@ export function AlbumItems({ slug }: { slug: string }) {
       </header>
 
       {status === 'Exhausted' && results.length === 0 && (
-        <div className="flex flex-col items-center gap-3 py-24 text-center">
-          <MonitorMark className="h-12 w-auto text-muted-foreground" />
-          <p className="font-display text-xl font-semibold">
-            Nothing here yet!
-          </p>
-          <p className="text-muted-foreground">
-            Upload photos and videos to get this album started.
-          </p>
-        </div>
+        <Empty className="py-24">
+          <EmptyHeader>
+            <EmptyMedia>
+              <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            </EmptyMedia>
+            <EmptyTitle className="font-display text-xl font-semibold">
+              Nothing here yet!
+            </EmptyTitle>
+            <EmptyDescription className="text-base">
+              Upload photos and videos to get this album started.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
 
       <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
@@ -122,11 +145,9 @@ export function AlbumItems({ slug }: { slug: string }) {
         ))}
         {status === 'LoadingFirstPage' &&
           Array.from({ length: 18 }, (_, i) => (
-            <li
-              key={i}
-              aria-hidden
-              className="aspect-square animate-pulse bg-card"
-            />
+            <li key={i} aria-hidden>
+              <Skeleton className="aspect-square rounded-none bg-card" />
+            </li>
           ))}
       </ul>
 
@@ -155,21 +176,29 @@ function DuplicatesBanner({
   if (!duplicates || duplicates.count === 0) return null;
   const count = `${duplicates.count}${duplicates.more ? '+' : ''}`;
   return (
-    <Link
-      href={duplicatesHref(slug)}
-      className="mt-4 flex items-center gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/50 hover:text-primary"
+    <ItemRow
+      asChild
+      variant="outline"
+      size="sm"
+      className="mt-4 flex-nowrap bg-card"
     >
-      <CopyIcon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        {count}{' '}
-        {duplicates.count === 1 && !duplicates.more ? 'file was' : 'files were'}{' '}
-        uploaded again and hidden as duplicates
-      </span>
-      <span className="flex shrink-0 items-center font-medium">
-        Review
-        <ChevronRightIcon className="size-4" />
-      </span>
-    </Link>
+      <Link href={duplicatesHref(slug)}>
+        <ItemMedia>
+          <CopyIcon className="size-4 text-muted-foreground" />
+        </ItemMedia>
+        <ItemContent>
+          {count}{' '}
+          {duplicates.count === 1 && !duplicates.more
+            ? 'file was'
+            : 'files were'}{' '}
+          uploaded again and hidden as duplicates
+        </ItemContent>
+        <ItemActions className="font-medium">
+          Review
+          <ChevronRightIcon className="size-4" />
+        </ItemActions>
+      </Link>
+    </ItemRow>
   );
 }
 

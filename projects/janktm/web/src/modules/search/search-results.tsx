@@ -10,6 +10,8 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
+  Badge,
+  Card,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -95,7 +97,7 @@ function HitCard({ hit }: { hit: SearchHit }) {
   const { message, conversation } = hit;
   const messages = [...hit.before, message, ...hit.after];
   return (
-    <article className="overflow-hidden rounded-xl border border-border/60 bg-card">
+    <Card className="gap-0 overflow-hidden py-0 shadow-none">
       <header className="flex items-center gap-2 border-b border-border/60 px-4 py-2 text-sm text-muted-foreground">
         <span className="truncate font-medium text-foreground">
           {conversationLabel(conversation)}
@@ -132,7 +134,7 @@ function HitCard({ hit }: { hit: SearchHit }) {
           />
         ))}
       </ol>
-    </article>
+    </Card>
   );
 }
 
@@ -178,9 +180,9 @@ function MessageRow({
             {message.authorName}
           </span>
           {message.authorIsBot && (
-            <span className="rounded bg-muted px-1 text-[0.65rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            <Badge variant="secondary" className="self-center uppercase">
               Bot
-            </span>
+            </Badge>
           )}
           <LocalTime at={message.createdAt} className="text-xs" />
         </div>
