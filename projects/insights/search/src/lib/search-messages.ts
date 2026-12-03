@@ -22,6 +22,43 @@ const { messages, messageEmbeddings, windows, windowEmbeddings } =
   insightsSchema;
 
 /**
+ * Extra nearest neighbours fetched beyond the limit, to make up for stale vectors (of text since
+ * edited or redone, until the sweep re-embeds it), which are dropped after the query.
+ */
+const STALE_SLACK = 10;
+
+type Transaction = Parameters<
+  Parameters<PostgresJsDatabase['transaction']>[0]
+>[0];
+
+/**
+ * HNSW candidates kept while searching (pgvector's default is 40). On this data, raising it to 100
+ * found about 2% more of the exact top 40 for about 10ms a query.
+ */
+const HNSW_EF_SEARCH = 100;
+
+/**
+ * Runs a nearest-neighbour query with the settings it needs to use its HNSW index correctly, for
+ * this transaction only:
+ * - Iterative index scans: without them an HNSW scan stops after `hnsw.ef_search` candidates and
+ *   filters afterwards, so a channel filter, or a limit above ef_search, silently returns fewer
+ *   rows. `relaxed_order` can return rows slightly out of order, so callers sort by distance again.
+ * - Custom plans: the driver prepares statements, and a generic plan (which Postgres may switch to
+ *   after a few runs) can't see the vector or the limit, so it scans every vector instead.
+ */
+function nearestNeighbours<T>(
+  db: PostgresJsDatabase,
+  query: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`set local hnsw.iterative_scan = relaxed_order`);
+    await tx.execute(sql.raw(`set local hnsw.ef_search = ${HNSW_EF_SEARCH}`));
+    await tx.execute(sql`set local plan_cache_mode = force_custom_plan`);
+    return query(tx);
+  });
+}
+
+/**
  * The instruction every message query is embedded with (`EmbeddingsClient.embedQuery`). Messages
  * are embedded without one. Changing it changes every query's vector, so keep it fixed.
  */
@@ -229,39 +266,50 @@ async function closestMessages(
   },
 ): Promise<MessageMatch[]> {
   const distance = sql<number>`${messageEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
-  const rows = await db
-    .select({
-      messageId: messages.id,
-      conversationId: messages.conversationId,
-      createdAt: messages.createdAt,
-      distance: distance.mapWith(Number),
-    })
-    .from(messageEmbeddings)
-    .innerJoin(messages, eq(messages.id, messageEmbeddings.messageId))
-    .where(
-      and(
-        eq(messageEmbeddings.model, model),
-        // A vector of the text before an edit would rank the message by words it no longer has;
-        // the message is searchable again once its new text is embedded.
-        eq(messageEmbeddings.inputHash, messages.embedTextHash),
-        channelIds?.length
-          ? or(
-              inArray(messages.conversationId, channelIds),
-              inArray(messages.parentConversationId, channelIds),
-            )
-          : undefined,
-      ),
-    )
-    // Ordering by the distance expression itself lets Postgres use the HNSW index.
-    .orderBy(distance)
-    .limit(limit);
-  return rows.map((row, index) => ({
-    messageId: row.messageId,
-    conversationId: row.conversationId,
-    position: { createdAt: row.createdAt, id: row.messageId },
-    distance: row.distance,
-    rank: index + 1,
-  }));
+  const rows = await nearestNeighbours(db, (tx) =>
+    tx
+      .select({
+        messageId: messages.id,
+        conversationId: messages.conversationId,
+        createdAt: messages.createdAt,
+        distance: distance.mapWith(Number),
+        // Checked here rather than in WHERE: Postgres can't tell the two hashes nearly always
+        // match, guesses the condition drops almost every row, and scans every vector instead of
+        // walking the HNSW index.
+        fresh: sql<boolean>`${messageEmbeddings.inputHash} = ${messages.embedTextHash}`,
+      })
+      .from(messageEmbeddings)
+      .innerJoin(messages, eq(messages.id, messageEmbeddings.messageId))
+      .where(
+        and(
+          eq(messageEmbeddings.model, model),
+          channelIds?.length
+            ? or(
+                inArray(messages.conversationId, channelIds),
+                inArray(messages.parentConversationId, channelIds),
+              )
+            : undefined,
+        ),
+      )
+      // Ordering by the distance expression itself lets Postgres use the HNSW index.
+      .orderBy(distance)
+      .limit(limit + STALE_SLACK),
+  );
+  return (
+    rows
+      // A vector of the text before an edit would rank the message by words it no longer has; the
+      // message is searchable again once its new text is embedded.
+      .filter((row) => row.fresh)
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, limit)
+      .map((row, index) => ({
+        messageId: row.messageId,
+        conversationId: row.conversationId,
+        position: { createdAt: row.createdAt, id: row.messageId },
+        distance: row.distance,
+        rank: index + 1,
+      }))
+  );
 }
 
 /** The window query's closest windows, closest first. */
@@ -280,38 +328,47 @@ async function closestWindows(
   },
 ): Promise<WindowMatch[]> {
   const distance = sql<number>`${windowEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
-  const rows = await db
-    .select({
-      conversationId: windows.conversationId,
-      firstMessageId: windows.firstMessageId,
-      firstCreatedAt: windows.firstCreatedAt,
-      lastMessageId: windows.lastMessageId,
-      lastCreatedAt: windows.lastCreatedAt,
-      distance: distance.mapWith(Number),
-    })
-    .from(windowEmbeddings)
-    .innerJoin(windows, eq(windows.id, windowEmbeddings.windowId))
-    .where(
-      and(
-        eq(windowEmbeddings.model, model),
-        // A window redone since it was embedded is searchable again once its new text is.
-        eq(windowEmbeddings.inputHash, windows.embedTextHash),
-        channelIds?.length
-          ? or(
-              inArray(windows.conversationId, channelIds),
-              inArray(windows.parentConversationId, channelIds),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(distance)
-    .limit(limit);
-  return rows.map((row) => ({
-    conversationId: row.conversationId,
-    first: { createdAt: row.firstCreatedAt, id: row.firstMessageId },
-    last: { createdAt: row.lastCreatedAt, id: row.lastMessageId },
-    distance: row.distance,
-  }));
+  const rows = await nearestNeighbours(db, (tx) =>
+    tx
+      .select({
+        conversationId: windows.conversationId,
+        firstMessageId: windows.firstMessageId,
+        firstCreatedAt: windows.firstCreatedAt,
+        lastMessageId: windows.lastMessageId,
+        lastCreatedAt: windows.lastCreatedAt,
+        distance: distance.mapWith(Number),
+        // Not in WHERE, for the same reason as in closestMessages.
+        fresh: sql<boolean>`${windowEmbeddings.inputHash} = ${windows.embedTextHash}`,
+      })
+      .from(windowEmbeddings)
+      .innerJoin(windows, eq(windows.id, windowEmbeddings.windowId))
+      .where(
+        and(
+          eq(windowEmbeddings.model, model),
+          channelIds?.length
+            ? or(
+                inArray(windows.conversationId, channelIds),
+                inArray(windows.parentConversationId, channelIds),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(distance)
+      .limit(limit + STALE_SLACK),
+  );
+  return (
+    rows
+      // A window redone since it was embedded is searchable again once its new text is.
+      .filter((row) => row.fresh)
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, limit)
+      .map((row) => ({
+        conversationId: row.conversationId,
+        first: { createdAt: row.firstCreatedAt, id: row.firstMessageId },
+        last: { createdAt: row.lastCreatedAt, id: row.lastMessageId },
+        distance: row.distance,
+      }))
+  );
 }
 
 /**
