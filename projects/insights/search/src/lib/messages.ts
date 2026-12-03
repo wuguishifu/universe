@@ -8,6 +8,11 @@ import {
   insightsSchema,
 } from '@projects/insights-db-schema';
 import { readableTexts } from '@projects/insights-discord-scraper/readable-text';
+import {
+  cutText,
+  REPLY_QUOTE_MAX_CHARACTERS,
+  renderBody,
+} from '@projects/insights-discord-scraper/windows';
 
 import { messageUrl } from './links';
 
@@ -30,11 +35,22 @@ export type InsightsMessage = {
   /** The content for people to read: mentions as names, custom emoji as `:name:`. */
   text: string;
   replyToSourceMessageId: string | null;
+  /**
+   * What it replies to, quoted: its author and the start of its text (attachments as `[image]` or
+   * `[file: name]`). Null when it isn't a reply or the replied-to message isn't stored.
+   */
+  replyTo: ReplyQuote | null;
   attachments: InsightsAttachment[];
   createdAt: Date;
   editedAt: Date | null;
   /** The message in its source's own app, if it has one. */
   url: string | null;
+};
+
+export type ReplyQuote = {
+  sourceMessageId: string;
+  authorName: string;
+  text: string;
 };
 
 /** The messages with these IDs, in no particular order. IDs that don't exist are left out. */
@@ -81,10 +97,59 @@ export async function loadMessages(
     )
     .where(inArray(messages.id, [...messageIds]));
 
-  const texts = await readableTexts(db, rows);
+  const [texts, quotes] = await Promise.all([
+    readableTexts(db, rows),
+    replyQuotes(
+      db,
+      rows.flatMap((row) =>
+        row.replyToSourceMessageId ? [row.replyToSourceMessageId] : [],
+      ),
+    ),
+  ]);
   return rows.map(({ embedText: _, ...row }, index) => ({
     ...row,
     text: texts[index] ?? row.content,
+    replyTo: row.replyToSourceMessageId
+      ? (quotes.get(row.replyToSourceMessageId) ?? null)
+      : null,
     url: messageUrl(row),
   }));
+}
+
+/** Quotes of the replied-to messages that are stored, by source message ID. */
+async function replyQuotes(
+  db: PostgresJsDatabase,
+  sourceMessageIds: readonly string[],
+): Promise<Map<string, ReplyQuote>> {
+  const ids = [...new Set(sourceMessageIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      source: messages.source,
+      sourceMessageId: messages.sourceMessageId,
+      containerId: messages.containerId,
+      authorName: messages.authorName,
+      content: messages.content,
+      embedText: messages.embedText,
+      attachments: messages.attachments,
+    })
+    .from(messages)
+    .where(inArray(messages.sourceMessageId, ids));
+  const texts = await readableTexts(db, rows);
+  return new Map(
+    rows.map((row, index) => [
+      row.sourceMessageId,
+      {
+        sourceMessageId: row.sourceMessageId,
+        authorName: row.authorName,
+        text: cutText(
+          renderBody({
+            text: texts[index] ?? row.content,
+            attachments: row.attachments,
+          }).replace(/\s+/g, ' '),
+          REPLY_QUOTE_MAX_CHARACTERS,
+        ),
+      },
+    ]),
+  );
 }

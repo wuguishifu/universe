@@ -1,5 +1,10 @@
 import { cn } from 'cn';
-import { ExternalLinkIcon, PaperclipIcon, SearchXIcon } from 'lucide-react';
+import {
+  CornerUpLeftIcon,
+  ExternalLinkIcon,
+  PaperclipIcon,
+  SearchXIcon,
+} from 'lucide-react';
 
 import {
   Alert,
@@ -12,26 +17,33 @@ import {
   EmptyTitle,
   Skeleton,
 } from '@libs/web-ui';
-import type { SearchHit, SearchMessage } from '@projects/janktm-contracts';
+import type {
+  SearchHit,
+  SearchMessage,
+  SearchMode,
+} from '@projects/janktm-contracts';
 
 import { loadSearch } from '../janktm-service/search';
 
 import { LocalTime } from './local-time';
 
 const RESULT_LIMIT = 20;
-/** Messages shown on each side of a result. */
+/** Messages shown on each side of a message result (a conversation result shows its window). */
 const CONTEXT = 3;
 
 export async function SearchResults({
   q,
   channelId,
+  mode,
 }: {
   q: string;
   channelId: string | undefined;
+  mode: SearchMode;
 }) {
   const result = await loadSearch({
     q,
     channelId,
+    mode,
     limit: RESULT_LIMIT,
     context: CONTEXT,
   });
@@ -108,9 +120,11 @@ function HitCard({ hit }: { hit: SearchHit }) {
             key={each.id}
             message={each}
             isHit={each.id === message.id}
-            // Like Discord: a run of messages from one person shows their name once.
+            // Like Discord: a run of messages from one person shows their name once, and a reply
+            // always shows it under its quote.
             showAuthor={
               index === 0 ||
+              each.replyTo !== null ||
               messages[index - 1]?.authorId !== each.authorId ||
               each.id === message.id ||
               messages[index - 1]?.id === message.id
@@ -141,6 +155,18 @@ function MessageRow({
         showAuthor && 'mt-1.5',
       )}
     >
+      {message.replyTo && (
+        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <CornerUpLeftIcon
+            className="size-3 shrink-0"
+            aria-label="Replying to"
+          />
+          <span className="shrink-0 font-medium">
+            {message.replyTo.authorName}
+          </span>
+          <span className="truncate">{message.replyTo.text}</span>
+        </p>
+      )}
       {showAuthor && (
         <div className="flex items-baseline gap-2">
           <span

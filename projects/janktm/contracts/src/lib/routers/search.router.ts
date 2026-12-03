@@ -6,12 +6,24 @@ import { errorSchema } from '../jobs';
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_CONTEXT = 10;
 
+/**
+ * - `messages`: single messages closest to the query.
+ * - `windows`: stretches of conversation closest to the query.
+ * - `fused`: both, merged by rank: exact one-line matches and whole exchanges.
+ */
+export const SEARCH_MODES = ['fused', 'windows', 'messages'] as const;
+export type SearchMode = (typeof SEARCH_MODES)[number];
+
 export const searchMessagesQuerySchema = z.object({
   /** What to look for, in plain words: results are ranked by meaning, not by matching words. */
   q: z.string().trim().min(1).max(500),
   limit: z.coerce.number().int().min(1).max(MAX_SEARCH_LIMIT).default(20),
-  /** Messages to include before and after each result, from the same channel or thread. */
+  /**
+   * Messages to include before and after each message result, from the same channel or thread. A
+   * result found by its conversation window shows that window instead.
+   */
   context: z.coerce.number().int().min(0).max(MAX_SEARCH_CONTEXT).default(3),
+  mode: z.enum(SEARCH_MODES).default('fused'),
   /** Only this channel or forum (its threads included), from `channels`. */
   channelId: z.string().min(1).optional(),
 });
@@ -35,6 +47,10 @@ export const searchMessageSchema = z.object({
   ),
   /** The ID of the message this one replies to, if any. */
   replyToId: z.string().nullable(),
+  /** The message it replies to, quoted (its text cut short), when that message is stored. */
+  replyTo: z
+    .object({ id: z.string(), authorName: z.string(), text: z.string() })
+    .nullable(),
   /** Epoch milliseconds. */
   createdAt: z.number(),
   editedAt: z.number().nullable(),
@@ -55,8 +71,16 @@ export const searchConversationSchema = z.object({
 export const searchHitSchema = z.object({
   message: searchMessageSchema,
   conversation: searchConversationSchema,
-  /** Cosine similarity with the query, from -1 to 1 (higher is closer). */
+  /**
+   * Cosine similarity with the query, from -1 to 1 (higher is closer): the message's, or for a
+   * result found only by its window, the window's.
+   */
   similarity: z.number(),
+  /**
+   * What found it: the message itself, a window of conversation it's in (then `before` and `after`
+   * are the rest of that window), or both.
+   */
+  matchedBy: z.enum(['message', 'window', 'both']),
   /** Oldest first. */
   before: z.array(searchMessageSchema),
   /** Oldest first. */

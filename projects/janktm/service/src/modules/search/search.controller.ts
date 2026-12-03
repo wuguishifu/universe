@@ -20,11 +20,12 @@ export class SearchController {
   public messages(@UserId() userId: Id<'users'>) {
     return tsRestHandler(
       janktmRootRouter.search.messages,
-      async ({ query: { q, limit, context, channelId } }) => {
+      async ({ query: { q, mode, limit, context, channelId } }) => {
         const startedAt = Date.now();
         try {
           const hits = await this.searchService.search({
             query: q,
+            mode,
             limit,
             context,
             channelId,

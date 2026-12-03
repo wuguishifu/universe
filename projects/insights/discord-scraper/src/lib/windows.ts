@@ -258,7 +258,8 @@ function estimateTokens(text: string): number {
   return Math.ceil([...text].length / CHARACTERS_PER_TOKEN);
 }
 
-function cutText(text: string, maxCharacters: number): string {
+/** `text`, cut to `maxCharacters` with an ellipsis if it's longer. */
+export function cutText(text: string, maxCharacters: number): string {
   const characters = [...text];
   if (characters.length <= maxCharacters) return text;
   return `${characters
