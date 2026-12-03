@@ -9,6 +9,14 @@ import numpy as np
 from mlx_embeddings.utils import load_model
 from tokenizers import Encoding, Tokenizer
 
+CACHE_LIMIT_BYTES = 512 * 1024**2
+"""
+Most freed GPU memory MLX keeps for reuse. By default it keeps nearly all of it, and passes of
+different lengths leave buffers of different sizes, so the process ends up holding GBs it isn't
+using. Short passes fit under this and still reuse their buffers; long ones allocate theirs again,
+which is small next to the pass itself.
+"""
+
 
 @dataclass
 class Embedding:
@@ -50,6 +58,7 @@ def plan_batches(lengths: list[int], batch_tokens: int) -> list[list[int]]:
 
 class Embedder:
     def __init__(self, model_dir: Path, max_tokens: int, batch_tokens: int):
+        mx.set_cache_limit(CACHE_LIMIT_BYTES)
         self.model = load_model(model_dir)
         mx.eval(self.model.parameters())
         self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
