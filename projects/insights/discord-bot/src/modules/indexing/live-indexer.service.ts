@@ -84,13 +84,18 @@ export class LiveIndexerService implements OnModuleInit {
     );
   }
 
-  /** Handles a raw gateway event, logging failures (an event isn't retried). */
+  /**
+   * Handles a raw gateway event, logging failures (an event isn't retried). The handler gets a
+   * copy: right after emitting, discord.js builds its own objects from the same payload and
+   * mutates it (`member.user = mention` on every mentioned member, a circular reference), which
+   * would otherwise break storing `raw` once the handler's first `await` returns.
+   */
   private on<T>(
     event: GatewayDispatchEvents,
     handler: (data: T) => Promise<unknown>,
   ) {
     this.client.ws.on(event, (data: T) => {
-      handler(data).catch((error: unknown) =>
+      handler(structuredClone(data)).catch((error: unknown) =>
         this.logger.error(`${event} failed: ${errorMessage(error)}`),
       );
     });
