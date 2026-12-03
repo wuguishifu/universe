@@ -107,6 +107,28 @@ export function splitSessions(
 }
 
 /**
+ * The index in `messages` where its last session starts: 0 if it's all one session. Messages that
+ * don't get lines are skipped, as in `splitSessions`. Lets the windower cut a long history a page at
+ * a time while holding back the session that may continue on the next page.
+ */
+export function lastSessionStart(messages: readonly WindowMessage[]): number {
+  let start = 0;
+  let previous: WindowMessage | undefined;
+  messages.forEach((message, index) => {
+    if (!isWindowLine(message)) return;
+    if (
+      previous &&
+      message.createdAt.getTime() - previous.createdAt.getTime() >=
+        SESSION_GAP_MS
+    ) {
+      start = index;
+    }
+    previous = message;
+  });
+  return start;
+}
+
+/**
  * Every window of a stretch of one conversation that starts at a session's first message.
  * `messages` must be in the order they were sent; `replyTargets` holds the messages they reply to,
  * by source message ID, wherever they are.

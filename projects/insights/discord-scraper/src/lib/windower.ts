@@ -17,6 +17,7 @@ import { hashEmbedText } from './normalize';
 import { readableTexts } from './readable-text';
 import {
   cutConversation,
+  lastSessionStart,
   type ReplyTarget,
   SESSION_GAP_MS,
   type WindowDraft,
@@ -28,12 +29,21 @@ import {
 
 const { conversations, messages, windows } = insightsSchema;
 
+type Transaction = Parameters<
+  Parameters<PostgresJsDatabase['transaction']>[0]
+>[0];
+
 const SOURCE = 'discord' as const;
 
 /** Rows read per query while looking back for where a session starts. */
 const SESSION_LOOKBACK_PAGE = 500;
 /** Rows per insert, and IDs per `IN` list. */
 const WRITE_BATCH = 500;
+/**
+ * Messages read per query while redoing a conversation, so redoing a long history from the start
+ * holds a page and the session it ends in, not the whole history.
+ */
+const LOAD_PAGE = 2000;
 
 /** A conversation whose windows need redoing. */
 export type DirtyConversation = {
@@ -137,23 +147,17 @@ export class Windower {
     return marked.length;
   }
 
-  /** Redoes one conversation's windows from its marker onward. */
+  /** Redoes one conversation's windows from its marker onward, a page of sessions at a time. */
   async rewindow(conversation: DirtyConversation): Promise<RewindowResult> {
     const { conversationId } = conversation;
     const from = await this.sessionStart(
       conversationId,
       conversation.dirtyFrom,
     );
-    const loaded = await this.loadMessages(conversationId, from);
-    const targets = await this.loadReplyTargets(loaded);
     const header: WindowHeader = {
       conversationName: conversation.name,
       parentName: conversation.parentName,
     };
-    const drafts = cutConversation(loaded, header, targets).map((draft) => ({
-      ...draft,
-      embedTextHash: hashEmbedText(draft.embedText),
-    }));
 
     return this.db.transaction(async (tx) => {
       // A window can't straddle `from` (it starts a session), so these are all it replaces.
@@ -178,47 +182,33 @@ export class Windower {
       const existingByFirst = new Map(
         existing.map((row) => [row.firstMessageId, row]),
       );
-      const kept = new Set(drafts.map((draft) => draft.firstMessageId));
+      const kept = new Set<number>();
+      let upserted = 0;
+      let unchanged = 0;
+
+      for await (const sessions of this.sessionPages(conversationId, from)) {
+        const targets = await this.loadReplyTargets(sessions);
+        const drafts = cutConversation(sessions, header, targets).map(
+          (draft) => ({
+            ...draft,
+            embedTextHash: hashEmbedText(draft.embedText),
+          }),
+        );
+        const changed = drafts.filter((draft) => {
+          const row = existingByFirst.get(draft.firstMessageId);
+          return !row || differs(row, draft);
+        });
+        for (const draft of drafts) kept.add(draft.firstMessageId);
+        await this.writeWindows(tx, conversation, changed);
+        upserted += changed.length;
+        unchanged += drafts.length - changed.length;
+      }
 
       const stale = existing
         .filter((row) => !kept.has(row.firstMessageId))
         .map((row) => row.id);
       for (const ids of chunks(stale, WRITE_BATCH)) {
         await tx.delete(windows).where(inArray(windows.id, ids));
-      }
-
-      const changed = drafts.filter((draft) => {
-        const row = existingByFirst.get(draft.firstMessageId);
-        return !row || differs(row, draft);
-      });
-      for (const batch of chunks(changed, WRITE_BATCH)) {
-        await tx
-          .insert(windows)
-          .values(
-            batch.map((draft) => ({
-              source: SOURCE,
-              conversationId,
-              parentConversationId: conversation.parentConversationId,
-              ...draft,
-              windowerVersion: WINDOWER_VERSION,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: windows.firstMessageId,
-            set: {
-              conversationId: sql`excluded.conversation_id`,
-              parentConversationId: sql`excluded.parent_conversation_id`,
-              lastMessageId: sql`excluded.last_message_id`,
-              firstCreatedAt: sql`excluded.first_created_at`,
-              lastCreatedAt: sql`excluded.last_created_at`,
-              messageCount: sql`excluded.message_count`,
-              complete: sql`excluded.complete`,
-              embedText: sql`excluded.embed_text`,
-              embedTextHash: sql`excluded.embed_text_hash`,
-              windowerVersion: sql`excluded.windower_version`,
-              updatedAt: new Date(),
-            },
-          });
       }
 
       const cleared = await tx
@@ -234,12 +224,74 @@ export class Windower {
         .returning({ id: conversations.sourceConversationId });
 
       return {
-        upserted: changed.length,
+        upserted,
         deleted: stale.length,
-        unchanged: drafts.length - changed.length,
+        unchanged,
         cleared: cleared.length > 0,
       };
     });
+  }
+
+  private async writeWindows(
+    tx: Transaction,
+    conversation: DirtyConversation,
+    changed: (WindowDraft & { embedTextHash: string })[],
+  ): Promise<void> {
+    const { conversationId } = conversation;
+    for (const batch of chunks(changed, WRITE_BATCH)) {
+      await tx
+        .insert(windows)
+        .values(
+          batch.map((draft) => ({
+            source: SOURCE,
+            conversationId,
+            parentConversationId: conversation.parentConversationId,
+            ...draft,
+            windowerVersion: WINDOWER_VERSION,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: windows.firstMessageId,
+          set: {
+            conversationId: sql`excluded.conversation_id`,
+            parentConversationId: sql`excluded.parent_conversation_id`,
+            lastMessageId: sql`excluded.last_message_id`,
+            firstCreatedAt: sql`excluded.first_created_at`,
+            lastCreatedAt: sql`excluded.last_created_at`,
+            messageCount: sql`excluded.message_count`,
+            complete: sql`excluded.complete`,
+            embedText: sql`excluded.embed_text`,
+            embedTextHash: sql`excluded.embed_text_hash`,
+            windowerVersion: sql`excluded.windower_version`,
+            updatedAt: new Date(),
+          },
+        });
+    }
+  }
+
+  /**
+   * The conversation's messages that get lines, from `from` on, as runs of whole sessions: each
+   * page's last session is held back until the next page shows where it ends.
+   */
+  private async *sessionPages(
+    conversationId: string,
+    from: Date,
+  ): AsyncGenerator<WindowMessage[]> {
+    let carried: WindowMessage[] = [];
+    let after: { createdAt: Date; id: number } | undefined;
+    for (;;) {
+      const page = await this.loadMessages(conversationId, from, after);
+      const buffered = [...carried, ...page];
+      const last = page.at(-1);
+      if (!last || page.length < LOAD_PAGE) {
+        if (buffered.length > 0) yield buffered;
+        return;
+      }
+      after = last;
+      const split = lastSessionStart(buffered);
+      if (split > 0) yield buffered.slice(0, split);
+      carried = buffered.slice(split);
+    }
   }
 
   /**
@@ -283,10 +335,14 @@ export class Windower {
     }
   }
 
-  /** The conversation's messages that get lines, from `from` on, in the order they were sent. */
+  /**
+   * Up to LOAD_PAGE of the conversation's messages that get lines, from `from` on (and after
+   * `after`), in the order they were sent.
+   */
   private async loadMessages(
     conversationId: string,
     from: Date,
+    after: { createdAt: Date; id: number } | undefined,
   ): Promise<WindowMessage[]> {
     const rows = await this.db
       .select({
@@ -309,9 +365,13 @@ export class Windower {
           eq(messages.conversationId, conversationId),
           windowLine(),
           sql`${messages.createdAt} >= ${from.toISOString()}::timestamptz`,
+          after
+            ? sql`(${messages.createdAt}, ${messages.id}) > (${after.createdAt.toISOString()}::timestamptz, ${after.id})`
+            : undefined,
         ),
       )
-      .orderBy(asc(messages.createdAt), asc(messages.id));
+      .orderBy(asc(messages.createdAt), asc(messages.id))
+      .limit(LOAD_PAGE);
     const texts = await readableTexts(this.db, rows);
     return rows.map((row, index) => ({
       id: row.id,

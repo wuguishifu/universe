@@ -43,7 +43,8 @@ backfill script: pages channel history into insights.messages; the windower and 
   in [`windows.ts`](../discord-scraper/src/lib/windows.ts); bump `WINDOWER_VERSION` when they
   change and the bot redoes every conversation on its next start. Each message write marks its
   conversation (`windows_dirty_from`) in the same transaction, and the windower redoes it from the
-  session holding that time, writing only windows that changed. Conversations mid-backfill wait
+  session holding that time, a page at a time, writing only windows that changed. Renaming a
+  channel or thread redoes its windows (and its threads') from the start, since headers show names. Conversations mid-backfill wait
   until it finishes. The last window of a session isn't embedded until it's full or the session has
   been quiet for 30 minutes.
 - **Edits and deletes**: an edit updates the row, and the sweep re-embeds it if `embed_text`

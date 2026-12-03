@@ -6,6 +6,7 @@ import {
   cutConversation,
   cutSession,
   isWindowLine,
+  lastSessionStart,
   renderBody,
   type ReplyTarget,
   SESSION_GAP_MS,
@@ -227,5 +228,18 @@ describe('renderBody', () => {
       }),
       'look [image] [file: notes.txt]',
     );
+  });
+});
+
+describe('lastSessionStart', () => {
+  it('finds where the last session starts', () => {
+    const messages = [
+      ...run(3),
+      message(10, 'bot', { authorIsBot: true }),
+      ...run(2, 3 + SESSION_GAP_MS / 60_000),
+    ];
+    assert.equal(lastSessionStart(messages), 4);
+    assert.equal(lastSessionStart(run(5)), 0);
+    assert.equal(lastSessionStart([]), 0);
   });
 });

@@ -91,28 +91,28 @@ export class InsightsStore {
 
   // MARK: conversations
 
-  /** Adds or updates a channel, forum or thread. Leaves `enabled` and backfill progress alone. */
-  async upsertConversation(input: ConversationInput): Promise<void> {
-    await this.db
-      .insert(conversations)
-      .values({
-        source: SOURCE,
-        sourceConversationId: input.id,
-        containerId: input.containerId,
-        parentConversationId: input.parentConversationId,
-        kind: input.kind,
-        name: input.name,
-      })
-      .onConflictDoUpdate({
-        target: [conversations.source, conversations.sourceConversationId],
-        set: {
-          containerId: input.containerId,
-          parentConversationId: input.parentConversationId,
-          kind: input.kind,
-          name: input.name,
-          updatedAt: new Date(),
-        },
-      });
+  /**
+   * Adds or updates a channel, forum or thread. Leaves `enabled` and backfill progress alone. A
+   * new name or parent redoes the windows that show them in their header.
+   */
+  upsertConversation(input: ConversationInput): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({
+          name: conversations.name,
+          parentConversationId: conversations.parentConversationId,
+        })
+        .from(conversations)
+        .where(conversationIs(input.id));
+      await upsertConversationRow(tx, input);
+      if (
+        before &&
+        (before.name !== input.name ||
+          before.parentConversationId !== input.parentConversationId)
+      ) {
+        await markRenamed(tx, input.id);
+      }
+    });
   }
 
   async setEnabled(id: string, enabled: boolean): Promise<boolean> {
@@ -124,11 +124,16 @@ export class InsightsStore {
     return updated.length > 0;
   }
 
-  async renameConversation(id: string, name: string): Promise<void> {
-    await this.db
-      .update(conversations)
-      .set({ name })
-      .where(and(conversationIs(id), sql`${conversations.name} <> ${name}`));
+  /** Also redoes the windows that show the old name in their header. */
+  renameConversation(id: string, name: string): Promise<void> {
+    return this.db.transaction(async (tx) => {
+      const renamed = await tx
+        .update(conversations)
+        .set({ name })
+        .where(and(conversationIs(id), sql`${conversations.name} <> ${name}`))
+        .returning({ id: conversations.sourceConversationId });
+      if (renamed.length > 0) await markRenamed(tx, id);
+    });
   }
 
   async getConversation(id: string): Promise<Conversation | undefined> {
@@ -673,6 +678,51 @@ async function markRepliesDirty(
     )
     .groupBy(messages.conversationId);
   await markWindowsDirty(db, replies);
+}
+
+async function upsertConversationRow(db: Executor, input: ConversationInput) {
+  await db
+    .insert(conversations)
+    .values({
+      source: SOURCE,
+      sourceConversationId: input.id,
+      containerId: input.containerId,
+      parentConversationId: input.parentConversationId,
+      kind: input.kind,
+      name: input.name,
+    })
+    .onConflictDoUpdate({
+      target: [conversations.source, conversations.sourceConversationId],
+      set: {
+        containerId: input.containerId,
+        parentConversationId: input.parentConversationId,
+        kind: input.kind,
+        name: input.name,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Every window header names its conversation and, for a thread, the thread's channel or forum: a
+ * rename redoes the conversation's windows and its threads' from the start.
+ */
+async function markRenamed(db: Executor, id: string): Promise<void> {
+  await db
+    .update(conversations)
+    .set({
+      windowsDirtyFrom: WINDOWS_FROM_START,
+      windowsDirtySeq: sql`${conversations.windowsDirtySeq} + 1`,
+    })
+    .where(
+      and(
+        eq(conversations.source, SOURCE),
+        or(
+          eq(conversations.sourceConversationId, id),
+          eq(conversations.parentConversationId, id),
+        ),
+      ),
+    );
 }
 
 function conversationIs(id: string) {
