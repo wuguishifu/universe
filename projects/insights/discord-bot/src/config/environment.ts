@@ -30,6 +30,8 @@ export const environmentSchema = baseEnvironmentSchema.extend({
    * other apps out of the embeddings worker's queue.
    */
   sweepMaxInFlight: z.coerce.number().int().positive().default(8),
+  /** How often the windower redoes the windows of conversations whose messages changed. */
+  windowerIntervalMs: z.coerce.number().int().positive().default(10_000),
   /** A queued batch that hasn't finished in this long is assumed lost, and queued again. */
   embedLeaseMs: z.coerce
     .number()

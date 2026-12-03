@@ -12,15 +12,16 @@ import { SweepService } from '../embedding/sweep.service';
 import { InjectScraper } from '../scraper/scraper.module';
 
 import { WhitelistService } from './whitelist.service';
+import { WindowerService } from './windower.service';
 
 const STARTUP_RETRY_BASE_MS = 5_000;
 const STARTUP_RETRY_MAX_MS = 5 * 60_000;
 
 /**
- * Once connected: rewrites embed_text left by an older normalizer, refreshes member names, catches
- * up on what was said while offline (retrying until that succeeds), and then starts the sweep,
- * which embeds all of that. Live
- * messages are indexed throughout; storing one twice is harmless.
+ * Once connected: rewrites embed_text left by an older normalizer, marks windows from an older
+ * windower for redoing, refreshes member names, catches up on what was said while offline
+ * (retrying until that succeeds), and then starts the windower and the sweep, which window and
+ * embed all of that. Live messages are indexed throughout; storing one twice is harmless.
  */
 @Injectable()
 export class StartupService implements OnModuleDestroy {
@@ -33,6 +34,7 @@ export class StartupService implements OnModuleDestroy {
     @InjectScraper() private readonly scraper: DiscordScraper,
     private readonly whitelist: WhitelistService,
     private readonly sweep: SweepService,
+    private readonly windower: WindowerService,
     private readonly trackingService: TrackingService,
   ) {}
 
@@ -49,6 +51,7 @@ export class StartupService implements OnModuleDestroy {
         if (!prepared) {
           await this.whitelist.refresh();
           await this.renormalize();
+          await this.windower.markOutdated();
           await this.refreshAuthors();
           prepared = true;
         }
@@ -71,16 +74,21 @@ export class StartupService implements OnModuleDestroy {
         this.logger.error(
           `Startup failed (attempt ${attempt}), retrying in ${delayMs / 1000}s: ${errorMessage(error)}`,
         );
-        // Meanwhile: whatever is stored still needs embedding.
-        this.sweep.start();
+        // Meanwhile: whatever is stored still needs windowing and embedding.
+        this.start();
         await new Promise((resolve) => setTimeout(resolve, delayMs).unref());
       }
     }
-    this.sweep.start();
+    this.start();
   }
 
   onModuleDestroy() {
     this.stopped = true;
+  }
+
+  private start(): void {
+    this.windower.start();
+    this.sweep.start();
   }
 
   private async renormalize(): Promise<void> {

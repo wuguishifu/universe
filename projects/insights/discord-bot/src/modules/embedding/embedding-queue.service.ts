@@ -11,6 +11,7 @@ import { type StoredMessage } from '@projects/insights-discord-scraper';
 
 import { EnvironmentService } from '../../config/environment';
 import {
+  type EmbeddingKind,
   INSIGHTS_JOB_OPTIONS,
   INSIGHTS_QUEUE_CONFIG,
   type InsightsQueueConfig,
@@ -18,14 +19,14 @@ import {
 
 import {
   EmbeddingStoreService,
-  type PendingMessage,
+  type PendingEmbedding,
 } from './embedding-store.service';
 
 export type EmbeddingTrigger = 'live' | 'sweep';
 
 /**
- * Queues messages on the embeddings worker in batches, each as a flow whose parent
- * (StoreEmbeddingsProcessor) stores the vectors.
+ * Queues messages and windows on the embeddings worker in batches (each of one kind), each as a
+ * flow whose parent (StoreEmbeddingsProcessor) stores the vectors.
  */
 @Injectable()
 export class EmbeddingQueueService {
@@ -45,19 +46,20 @@ export class EmbeddingQueueService {
       .filter((message) => message.embedText !== null)
       .map((message) => message.id);
     const claimed = await this.store.claimPending({ ids, limit: ids.length });
-    return this.enqueue(claimed, trigger);
+    return this.enqueue(claimed, trigger, 'message');
   }
 
   /**
-   * Queues messages claimed with `claimPending`. Returns how many batches it queued. If adding the
-   * flows fails, the claim's lease runs out and the sweep tries again.
+   * Queues messages or windows claimed with their store's `claimPending`. Returns how many batches
+   * it queued. If adding the flows fails, the claim's lease runs out and the sweep tries again.
    */
   async enqueue(
-    pending: PendingMessage[],
+    pending: PendingEmbedding[],
     trigger: EmbeddingTrigger,
+    kind: EmbeddingKind,
   ): Promise<number> {
     if (pending.length === 0) return 0;
-    const batches: PendingMessage[][] = [];
+    const batches: PendingEmbedding[][] = [];
     for (let i = 0; i < pending.length; i += MAX_EMBEDDING_INPUTS) {
       batches.push(pending.slice(i, i + MAX_EMBEDDING_INPUTS));
     }
@@ -66,15 +68,16 @@ export class EmbeddingQueueService {
     await this.flows.addFlows(
       batches.map(
         (batch): FlowSpec<InsightsQueueConfig, 'storeEmbeddings'> => ({
-          idempotencyKey: this.jobId(batch, queuedAt),
+          idempotencyKey: this.jobId(kind, batch, queuedAt),
           parent: {
             queueConfig: INSIGHTS_QUEUE_CONFIG,
             queueKey: 'storeEmbeddings',
             data: {
+              kind,
               trigger,
-              items: batch.map((message) => ({
-                messageId: message.id,
-                inputHash: message.embedTextHash,
+              items: batch.map((item) => ({
+                id: item.id,
+                inputHash: item.embedTextHash,
               })),
               queuedAt,
             },
@@ -82,7 +85,7 @@ export class EmbeddingQueueService {
           },
           children: [
             this.embeddings.child(
-              { inputs: batch.map((message) => message.embedText) },
+              { inputs: batch.map((item) => item.embedText) },
               // The parent records the failure, so the sweep stops retrying that text.
               { onFailure: 'run-parent' },
             ),
@@ -99,13 +102,17 @@ export class EmbeddingQueueService {
    * the flow again would then silently do nothing (a retry after a failure, or an edit back to
    * earlier text).
    */
-  private jobId(batch: PendingMessage[], queuedAt: number): string {
+  private jobId(
+    kind: EmbeddingKind,
+    batch: PendingEmbedding[],
+    queuedAt: number,
+  ): string {
     const hash = createHash('sha256').update(
       this.environmentService.environment.embeddingModel,
     );
-    for (const message of batch) {
-      hash.update(`\n${message.id}=${message.embedTextHash}`);
+    for (const item of batch) {
+      hash.update(`\n${item.id}=${item.embedTextHash}`);
     }
-    return `embed-${hash.digest('hex').slice(0, 32)}-${queuedAt}`;
+    return `embed-${kind}-${hash.digest('hex').slice(0, 32)}-${queuedAt}`;
   }
 }

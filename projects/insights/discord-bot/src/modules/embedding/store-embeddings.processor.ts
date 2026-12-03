@@ -15,7 +15,11 @@ import {
   type InsightsQueueJob,
 } from '../../queues/queue-config';
 
-import { EmbeddingStoreService } from './embedding-store.service';
+import {
+  type EmbeddedItem,
+  EmbeddingStoreService,
+} from './embedding-store.service';
+import { WindowEmbeddingStoreService } from './window-embedding-store.service';
 
 /** Stores a batch's vectors once the embeddings worker has made them. */
 @Processor(INSIGHTS_QUEUE_CONFIG.storeEmbeddings.queueName, { concurrency: 2 })
@@ -24,7 +28,8 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
 
   constructor(
     private readonly embeddings: EmbeddingsClient,
-    private readonly store: EmbeddingStoreService,
+    private readonly messageStore: EmbeddingStoreService,
+    private readonly windowStore: WindowEmbeddingStoreService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
   ) {
@@ -41,7 +46,10 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
   override async process(
     job: InsightsQueueJob<'storeEmbeddings'>,
   ): Promise<void> {
-    const { trigger, items, queuedAt } = job.data;
+    // Parsed again so batches queued before windows existed read as message batches.
+    const { kind, trigger, items, queuedAt } =
+      INSIGHTS_QUEUE_CONFIG.storeEmbeddings.jobSchema.parse(job.data);
+    const store = kind === 'window' ? this.windowStore : this.messageStore;
     const expectedModel = this.environmentService.environment.embeddingModel;
 
     let result;
@@ -49,16 +57,16 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       result = await this.embeddings.getResult(job);
     } catch (error) {
       if (!(error instanceof EmbeddingFailedError)) throw error;
-      await this.store.markFailed(items, error.message);
+      await store.markFailed(items, error.message);
       this.logger.warn(
-        `Embedding ${items.length} messages failed: ${error.message}`,
+        `Embedding ${items.length} ${kind}s failed: ${error.message}`,
       );
       this.trackingService.trackEvent({
         name: 'embedding_batch-failed',
-        properties: { trigger, size: items.length },
+        properties: { kind, trigger, size: items.length },
         extra: {
           error: error.message,
-          messageIds: items.map((item) => item.messageId),
+          ids: items.map((item) => item.id),
         },
       });
       return;
@@ -76,6 +84,7 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       this.trackingService.trackEvent({
         name: 'embedding_model-mismatch',
         properties: {
+          kind,
           expected: expectedModel,
           actual: result.model,
           dimensions: result.dimensions,
@@ -89,8 +98,8 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       );
     }
 
-    const written = await this.store.write(
-      result.embeddings.flatMap((embedding, i) => {
+    const embedded = result.embeddings.flatMap(
+      (embedding, i): EmbeddedItem[] => {
         const item = items[i];
         return item
           ? [
@@ -102,11 +111,12 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
               },
             ]
           : [];
-      }),
+      },
     );
+    const written = await store.write(embedded);
     this.trackingService.trackEvent({
       name: 'embedding_batch-finished',
-      properties: { trigger, size: items.length },
+      properties: { kind, trigger, size: items.length },
       extra: {
         written: written.length,
         // From queueing the batch to its vectors being stored.

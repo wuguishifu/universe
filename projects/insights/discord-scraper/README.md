@@ -20,6 +20,14 @@ dependencies: `createDiscordScraper({ rest, db, track, logger })` builds every p
   `insights.authors`, and marks the ones no longer listed as having left.
 - [`NameDirectory`](src/lib/name-directory.ts): names for the users, roles and channels a batch of
   messages mentions.
+- [`Windower`](src/lib/windower.ts): keeps `insights.windows` in step with the messages. Every
+  message write in [`InsightsStore`](src/lib/insights-store.ts) marks its conversation
+  (`windows_dirty_from`); the windower redoes a marked conversation from the session holding that
+  time, writes the windows that changed, and clears the marker unless something touched it
+  meanwhile. How windows are cut and rendered is [`windows.ts`](src/lib/windows.ts), a pure
+  function with its own tests.
+- [`readableTexts`](src/lib/readable-text.ts): message content with mentions named, for window
+  transcripts and search results (also exported as `./readable-text`).
 - [`DiscordApi`](src/lib/discord-api.ts): the Discord routes it reads. Responses are typed by
   discord-api-types, not validated.
 

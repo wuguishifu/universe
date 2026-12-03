@@ -79,6 +79,19 @@ export const insightsConversations = insightsPgSchema.table(
     backfillCompletedAt: timestamp('backfill_completed_at', {
       withTimezone: true,
     }),
+    /**
+     * The earliest message time whose windows (insights.windows) need redoing, or null when they're
+     * current. Set in the same transaction as the message change; the windower redoes the
+     * conversation from the session holding this time onward, then clears it.
+     */
+    windowsDirtyFrom: timestamp('windows_dirty_from', { withTimezone: true }),
+    /**
+     * Bumped whenever windows_dirty_from is set, so the windower only clears a marker nothing has
+     * touched since it read it (a message stored mid-run may not move windows_dirty_from earlier).
+     */
+    windowsDirtySeq: bigint('windows_dirty_seq', { mode: 'number' })
+      .notNull()
+      .default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -231,9 +244,108 @@ export const insightsMessageEmbeddings = insightsPgSchema.table(
   ],
 );
 
+/**
+ * Consecutive messages of one conversation, embedded together so a search can match meaning spread
+ * over several messages. Derived from insights.messages by the bot's windower and redone whenever
+ * the messages change; see `windows.ts` in insights-discord-scraper for how they're cut. A window's
+ * messages are the conversation's messages from its first to its last.
+ */
+export const insightsWindows = insightsPgSchema.table(
+  'windows',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    source: text('source', { enum: INSIGHTS_SOURCES }).notNull(),
+    conversationId: text('conversation_id').notNull(),
+    /** For a window in a thread, the thread's channel or forum. */
+    parentConversationId: text('parent_conversation_id'),
+    // Deleting either end drops the window; the windower rebuilds what's left from the dirty marker.
+    firstMessageId: bigint('first_message_id', { mode: 'number' })
+      .notNull()
+      .references(() => insightsMessages.id, { onDelete: 'cascade' }),
+    lastMessageId: bigint('last_message_id', { mode: 'number' })
+      .notNull()
+      .references(() => insightsMessages.id, { onDelete: 'cascade' }),
+    firstCreatedAt: timestamp('first_created_at', {
+      withTimezone: true,
+    }).notNull(),
+    lastCreatedAt: timestamp('last_created_at', {
+      withTimezone: true,
+    }).notNull(),
+    /** The messages it shows (bots and empty messages aren't). */
+    messageCount: integer('message_count').notNull(),
+    /**
+     * Hit its size limit, so only an edit can change it. An incomplete window (its session's last)
+     * isn't embedded until its session has been quiet for the session gap.
+     */
+    complete: boolean('complete').notNull(),
+    /** The transcript that gets embedded. */
+    embedText: text('embed_text').notNull(),
+    embedTextHash: text('embed_text_hash').notNull(),
+    /** The windower version that cut it; conversations with older windows are redone. */
+    windowerVersion: integer('windower_version').notNull(),
+    /** As on insights.messages. */
+    embedQueuedAt: timestamp('embed_queued_at', { withTimezone: true }),
+    embedQueuedHash: text('embed_queued_hash'),
+    embedFailedAt: timestamp('embed_failed_at', { withTimezone: true }),
+    embedFailedHash: text('embed_failed_hash'),
+    embedError: text('embed_error'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // Windows of a conversation never start at the same message.
+    uniqueIndex('windows_first_message_idx').on(table.firstMessageId),
+    index('windows_last_message_idx').on(table.lastMessageId),
+    index('windows_conversation_last_created_at_idx').on(
+      table.source,
+      table.conversationId,
+      table.lastCreatedAt,
+    ),
+    index('windows_parent_conversation_idx').on(
+      table.source,
+      table.parentConversationId,
+    ),
+  ],
+);
+
+/** One vector per window per model, like message_embeddings. */
+export const insightsWindowEmbeddings = insightsPgSchema.table(
+  'window_embeddings',
+  {
+    windowId: bigint('window_id', { mode: 'number' })
+      .notNull()
+      .references(() => insightsWindows.id, { onDelete: 'cascade' }),
+    model: text('model').notNull(),
+    /** The window's embed_text_hash when this was embedded; a mismatch means it's stale. */
+    inputHash: text('input_hash').notNull(),
+    embedding: halfvec('embedding', {
+      dimensions: INSIGHTS_EMBEDDING_DIMENSIONS,
+    }).notNull(),
+    tokens: integer('tokens').notNull(),
+    truncated: boolean('truncated').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.windowId, table.model] }),
+    index('window_embeddings_embedding_idx').using(
+      'hnsw',
+      table.embedding.op('halfvec_cosine_ops'),
+    ),
+  ],
+);
+
 export const insightsSchema = {
   conversations: insightsConversations,
   authors: insightsAuthors,
   messages: insightsMessages,
   messageEmbeddings: insightsMessageEmbeddings,
+  windows: insightsWindows,
+  windowEmbeddings: insightsWindowEmbeddings,
 };
