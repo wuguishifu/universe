@@ -136,6 +136,23 @@ export function fuse(
     .map(({ distance: _, ...result }) => result);
 }
 
+/**
+ * At most `max` of `items`, keeping the one at `index` and as many on each side of it as fit,
+ * shifted to stay within the list: the messages a long window result shows around its hit.
+ */
+export function sliceAround<T>(
+  items: readonly T[],
+  index: number,
+  max: number,
+): T[] {
+  if (items.length <= max) return [...items];
+  const start = Math.min(
+    Math.max(0, index - Math.floor((max - 1) / 2)),
+    items.length - max,
+  );
+  return items.slice(start, start + max);
+}
+
 function rrf(rank: number): number {
   return 1 / (RRF_K + rank);
 }

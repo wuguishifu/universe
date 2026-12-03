@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -102,7 +102,14 @@ export async function loadMessages(
     replyQuotes(
       db,
       rows.flatMap((row) =>
-        row.replyToSourceMessageId ? [row.replyToSourceMessageId] : [],
+        row.replyToSourceMessageId
+          ? [
+              {
+                source: row.source,
+                sourceMessageId: row.replyToSourceMessageId,
+              },
+            ]
+          : [],
       ),
     ),
   ]);
@@ -110,19 +117,29 @@ export async function loadMessages(
     ...row,
     text: texts[index] ?? row.content,
     replyTo: row.replyToSourceMessageId
-      ? (quotes.get(row.replyToSourceMessageId) ?? null)
+      ? (quotes.get(replyKey(row.source, row.replyToSourceMessageId)) ?? null)
       : null,
     url: messageUrl(row),
   }));
 }
 
-/** Quotes of the replied-to messages that are stored, by source message ID. */
+/** Message IDs are only unique within their source. */
+function replyKey(source: InsightsSource, sourceMessageId: string): string {
+  return `${source}:${sourceMessageId}`;
+}
+
+/** Quotes of the replied-to messages that are stored, by `replyKey`. */
 async function replyQuotes(
   db: PostgresJsDatabase,
-  sourceMessageIds: readonly string[],
+  references: readonly { source: InsightsSource; sourceMessageId: string }[],
 ): Promise<Map<string, ReplyQuote>> {
-  const ids = [...new Set(sourceMessageIds)];
-  if (ids.length === 0) return new Map();
+  const bySource = new Map<InsightsSource, Set<string>>();
+  for (const { source, sourceMessageId } of references) {
+    const ids = bySource.get(source) ?? new Set<string>();
+    ids.add(sourceMessageId);
+    bySource.set(source, ids);
+  }
+  if (bySource.size === 0) return new Map();
   const rows = await db
     .select({
       source: messages.source,
@@ -134,11 +151,20 @@ async function replyQuotes(
       attachments: messages.attachments,
     })
     .from(messages)
-    .where(inArray(messages.sourceMessageId, ids));
+    .where(
+      or(
+        ...[...bySource].map(([source, ids]) =>
+          and(
+            eq(messages.source, source),
+            inArray(messages.sourceMessageId, [...ids]),
+          ),
+        ),
+      ),
+    );
   const texts = await readableTexts(db, rows);
   return new Map(
     rows.map((row, index) => [
-      row.sourceMessageId,
+      replyKey(row.source, row.sourceMessageId),
       {
         sourceMessageId: row.sourceMessageId,
         authorName: row.authorName,

@@ -7,6 +7,7 @@ import {
   type MessageMatch,
   mergeSpans,
   type Position,
+  sliceAround,
   type WindowMatch,
 } from './fusion.ts';
 
@@ -110,5 +111,22 @@ describe('fuse', () => {
       fuse([message('a', 1, 1), message('a', 2, 2)], [], 1).length,
       1,
     );
+  });
+});
+
+describe('sliceAround', () => {
+  const items = Array.from({ length: 30 }, (_, i) => i);
+
+  it('keeps everything when it fits', () => {
+    assert.deepEqual(sliceAround([1, 2, 3], 1, 5), [1, 2, 3]);
+  });
+
+  it('centres on the index', () => {
+    assert.deepEqual(sliceAround(items, 15, 5), [13, 14, 15, 16, 17]);
+  });
+
+  it('shifts to stay within the list', () => {
+    assert.deepEqual(sliceAround(items, 1, 4), [0, 1, 2, 3]);
+    assert.deepEqual(sliceAround(items, 29, 4), [26, 27, 28, 29]);
   });
 });

@@ -7,6 +7,7 @@ import { insightsSchema } from '@projects/insights-db-schema';
 import {
   comparePositions,
   fuse,
+  sliceAround,
   type MessageMatch,
   mergeSpans,
   type Position,
@@ -26,6 +27,16 @@ const { messages, messageEmbeddings, windows, windowEmbeddings } =
  * edited or redone, until the sweep re-embeds it), which are dropped after the query.
  */
 const STALE_SLACK = 10;
+/**
+ * Most nearest neighbours fetched while looking past stale vectors, as after a normalizer or
+ * windower version bump, before the sweep has re-embedded the changed text.
+ */
+const MAX_CANDIDATES = 2000;
+/**
+ * Most messages a window result shows. A window has at most 10 people's messages, but bots' in
+ * between and merged overlapping windows can make the stretch much longer.
+ */
+const MAX_WINDOW_MESSAGES = 20;
 
 type Transaction = Parameters<
   Parameters<PostgresJsDatabase['transaction']>[0]
@@ -205,7 +216,11 @@ export async function searchMessages(
         ? 1 - (closest.get(hitId) ?? result.message.distance)
         : 1 - result.span.distance,
       matchedBy: result.message ? 'both' : 'window',
-      window: ids,
+      window: sliceAround(
+        ids,
+        Math.max(0, ids.indexOf(hitId)),
+        MAX_WINDOW_MESSAGES,
+      ),
     };
   });
 
@@ -266,50 +281,44 @@ async function closestMessages(
   },
 ): Promise<MessageMatch[]> {
   const distance = sql<number>`${messageEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
-  const rows = await nearestNeighbours(db, (tx) =>
-    tx
-      .select({
-        messageId: messages.id,
-        conversationId: messages.conversationId,
-        createdAt: messages.createdAt,
-        distance: distance.mapWith(Number),
-        // Checked here rather than in WHERE: Postgres can't tell the two hashes nearly always
-        // match, guesses the condition drops almost every row, and scans every vector instead of
-        // walking the HNSW index.
-        fresh: sql<boolean>`${messageEmbeddings.inputHash} = ${messages.embedTextHash}`,
-      })
-      .from(messageEmbeddings)
-      .innerJoin(messages, eq(messages.id, messageEmbeddings.messageId))
-      .where(
-        and(
-          eq(messageEmbeddings.model, model),
-          channelIds?.length
-            ? or(
-                inArray(messages.conversationId, channelIds),
-                inArray(messages.parentConversationId, channelIds),
-              )
-            : undefined,
-        ),
-      )
-      // Ordering by the distance expression itself lets Postgres use the HNSW index.
-      .orderBy(distance)
-      .limit(limit + STALE_SLACK),
+  const rows = await freshNearest(limit, (count) =>
+    nearestNeighbours(db, (tx) =>
+      tx
+        .select({
+          messageId: messages.id,
+          conversationId: messages.conversationId,
+          createdAt: messages.createdAt,
+          distance: distance.mapWith(Number),
+          // Checked here rather than in WHERE (see freshNearest): Postgres can't tell the two hashes
+          // nearly always match, guesses the condition drops almost every row, and scans every
+          // vector instead of walking the HNSW index.
+          fresh: sql<boolean>`${messageEmbeddings.inputHash} = ${messages.embedTextHash}`,
+        })
+        .from(messageEmbeddings)
+        .innerJoin(messages, eq(messages.id, messageEmbeddings.messageId))
+        .where(
+          and(
+            eq(messageEmbeddings.model, model),
+            channelIds?.length
+              ? or(
+                  inArray(messages.conversationId, channelIds),
+                  inArray(messages.parentConversationId, channelIds),
+                )
+              : undefined,
+          ),
+        )
+        // Ordering by the distance expression itself lets Postgres use the HNSW index.
+        .orderBy(distance)
+        .limit(count),
+    ),
   );
-  return (
-    rows
-      // A vector of the text before an edit would rank the message by words it no longer has; the
-      // message is searchable again once its new text is embedded.
-      .filter((row) => row.fresh)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, limit)
-      .map((row, index) => ({
-        messageId: row.messageId,
-        conversationId: row.conversationId,
-        position: { createdAt: row.createdAt, id: row.messageId },
-        distance: row.distance,
-        rank: index + 1,
-      }))
-  );
+  return rows.map((row, index) => ({
+    messageId: row.messageId,
+    conversationId: row.conversationId,
+    position: { createdAt: row.createdAt, id: row.messageId },
+    distance: row.distance,
+    rank: index + 1,
+  }));
 }
 
 /** The window query's closest windows, closest first. */
@@ -328,47 +337,70 @@ async function closestWindows(
   },
 ): Promise<WindowMatch[]> {
   const distance = sql<number>`${windowEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
-  const rows = await nearestNeighbours(db, (tx) =>
-    tx
-      .select({
-        conversationId: windows.conversationId,
-        firstMessageId: windows.firstMessageId,
-        firstCreatedAt: windows.firstCreatedAt,
-        lastMessageId: windows.lastMessageId,
-        lastCreatedAt: windows.lastCreatedAt,
-        distance: distance.mapWith(Number),
-        // Not in WHERE, for the same reason as in closestMessages.
-        fresh: sql<boolean>`${windowEmbeddings.inputHash} = ${windows.embedTextHash}`,
-      })
-      .from(windowEmbeddings)
-      .innerJoin(windows, eq(windows.id, windowEmbeddings.windowId))
-      .where(
-        and(
-          eq(windowEmbeddings.model, model),
-          channelIds?.length
-            ? or(
-                inArray(windows.conversationId, channelIds),
-                inArray(windows.parentConversationId, channelIds),
-              )
-            : undefined,
-        ),
-      )
-      .orderBy(distance)
-      .limit(limit + STALE_SLACK),
+  const rows = await freshNearest(limit, (count) =>
+    nearestNeighbours(db, (tx) =>
+      tx
+        .select({
+          conversationId: windows.conversationId,
+          firstMessageId: windows.firstMessageId,
+          firstCreatedAt: windows.firstCreatedAt,
+          lastMessageId: windows.lastMessageId,
+          lastCreatedAt: windows.lastCreatedAt,
+          distance: distance.mapWith(Number),
+          // Not in WHERE, for the same reason as in closestMessages.
+          fresh: sql<boolean>`${windowEmbeddings.inputHash} = ${windows.embedTextHash}`,
+        })
+        .from(windowEmbeddings)
+        .innerJoin(windows, eq(windows.id, windowEmbeddings.windowId))
+        .where(
+          and(
+            eq(windowEmbeddings.model, model),
+            channelIds?.length
+              ? or(
+                  inArray(windows.conversationId, channelIds),
+                  inArray(windows.parentConversationId, channelIds),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(distance)
+        .limit(count),
+    ),
   );
-  return (
-    rows
-      // A window redone since it was embedded is searchable again once its new text is.
-      .filter((row) => row.fresh)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, limit)
-      .map((row) => ({
-        conversationId: row.conversationId,
-        first: { createdAt: row.firstCreatedAt, id: row.firstMessageId },
-        last: { createdAt: row.lastCreatedAt, id: row.lastMessageId },
-        distance: row.distance,
-      }))
-  );
+  return rows.map((row) => ({
+    conversationId: row.conversationId,
+    first: { createdAt: row.firstCreatedAt, id: row.firstMessageId },
+    last: { createdAt: row.lastCreatedAt, id: row.lastMessageId },
+    distance: row.distance,
+  }));
+}
+
+/**
+ * The `limit` closest rows whose vector is of their current text, closest first. Stale vectors
+ * (their text edited or redone, until the sweep re-embeds it) are dropped: they'd rank a row by
+ * words it no longer has. When stale rows crowd out fresh ones, `fetch` is asked for more, up to
+ * MAX_CANDIDATES, until enough are fresh or there are no more rows.
+ */
+async function freshNearest<T extends { fresh: boolean; distance: number }>(
+  limit: number,
+  fetch: (count: number) => Promise<T[]>,
+): Promise<T[]> {
+  for (
+    let count = limit + STALE_SLACK;
+    ;
+    count = Math.min(count * 4, MAX_CANDIDATES)
+  ) {
+    const rows = await fetch(count);
+    const fresh = rows.filter((row) => row.fresh);
+    if (
+      fresh.length >= limit ||
+      rows.length < count ||
+      count >= MAX_CANDIDATES
+    ) {
+      // Iterative scans in relaxed order can return rows slightly out of order.
+      return fresh.sort((a, b) => a.distance - b.distance).slice(0, limit);
+    }
+  }
 }
 
 /**
