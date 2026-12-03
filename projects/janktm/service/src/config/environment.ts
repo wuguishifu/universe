@@ -12,12 +12,20 @@ export const environmentSchema = baseEnvironmentSchema
   .extend({
     /** Bearer token for every endpoint but health and version. */
     apiToken: z.string().min(16),
-    /** Must be the ffmpeg worker's Redis: flows only work within one. */
+    /**
+     * Must be the ffmpeg, backups and embeddings workers' Redis: flows only work within one, and
+     * search embeds its queries on the embeddings worker.
+     */
     redisUrl: z.string().min(1),
 
     convexUrl: z.string().min(1),
+    /** Convex Auth's JWT issuer, for the search routes' signed-in users. */
+    convexSiteUrl: z.url(),
     /** Must match JANKTM_CONVEX_SECRET on the convex deployment. */
     janktmConvexSecret: z.string().min(16),
+
+    /** Search reads the messages insights-discord-bot indexes (the `insights` schema). */
+    universeDbConnectionString: z.string().min(1),
 
     // s3 variables
     s3Endpoint: z.string().min(1),

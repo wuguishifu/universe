@@ -21,6 +21,16 @@ export default function Home() {
           Album
         </Link>
         <Link
+          href="/search"
+          className={buttonVariants({
+            variant: 'outline',
+            size: 'lg',
+            className: 'h-11 px-5 text-base',
+          })}
+        >
+          Search
+        </Link>
+        <Link
           href="/game"
           className={buttonVariants({
             variant: 'outline',

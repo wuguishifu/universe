@@ -3,20 +3,25 @@ import {
   createParamDecorator,
   type ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConvexHttpClient } from 'convex/browser';
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 
 import type { IncomingHttpHeaders } from 'http';
 
 import { extractAuthTokenFromHeader } from '@libs/nest-core';
-import type { Id } from '@platform/convex-contracts';
+import { api, type Id } from '@platform/convex-contracts';
 
-import { EnvironmentService } from '../config/environment';
-import { ConvexService } from '../modules/common/convex.service';
+import {
+  CONVEX_AUTH_CONFIG,
+  type ConvexApp,
+  type ConvexAuthConfig,
+} from './config';
 
 type AuthedRequest = { headers: IncomingHttpHeaders; userId?: Id<'users'> };
 
@@ -32,9 +37,10 @@ const KEY_FETCH_ERROR_CODES = new Set([
 
 /**
  * Requires `Authorization: Bearer <JWT>` from Convex Auth (what `convexAuthNextjsToken()` returns in
- * finance-web), checked against the deployment's JWKS. The token's subject is `<userId>|<sessionId>`.
- * Accounts are shared by every app on the deployment, so the user also needs a `finance` grant
- * (platform/convex/app/convex/access), which is checked with convex on every request: 403 without.
+ * a Next app), checked against the deployment's JWKS. The token's subject is `<userId>|<sessionId>`.
+ * Accounts are shared by every app on the deployment, so the user also needs a grant for the
+ * module's `app` (platform/convex/app/convex/access), which is checked with Convex on every
+ * request: 403 without.
  *
  * Signing out doesn't revoke a token that's already issued (they last an hour), but revoking the
  * grant or deleting the account takes effect on the next request.
@@ -43,13 +49,14 @@ const KEY_FETCH_ERROR_CODES = new Set([
 export class ConvexJwtGuard implements CanActivate {
   private readonly logger = new Logger(ConvexJwtGuard.name);
   private readonly issuer: string;
+  private readonly convexUrl: string;
+  private readonly app: ConvexApp;
   private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
 
-  constructor(
-    environmentService: EnvironmentService,
-    private readonly convexService: ConvexService,
-  ) {
-    this.issuer = environmentService.environment.convexSiteUrl;
+  constructor(@Inject(CONVEX_AUTH_CONFIG) config: ConvexAuthConfig) {
+    this.issuer = config.convexSiteUrl.replace(/\/+$/, '');
+    this.convexUrl = config.convexUrl;
+    this.app = config.app;
     this.jwks = createRemoteJWKSet(
       new URL(`${this.issuer}/.well-known/jwks.json`),
     );
@@ -63,11 +70,21 @@ export class ConvexJwtGuard implements CanActivate {
     const userId = await this.verifiedUserId(token);
     if (!userId) throw new UnauthorizedException();
     // Not caught: if convex can't answer, fail the request rather than let it through.
-    if (!(await this.convexService.canUseFinance(token))) {
-      throw new ForbiddenException();
-    }
+    if (!(await this.hasGrant(token))) throw new ForbiddenException();
     request.userId = userId;
     return true;
+  }
+
+  /**
+   * Whether the user `token` belongs to has a grant for the app. Asked as that user, so it needs
+   * no secret, and a revoked grant or deleted account takes effect immediately.
+   */
+  private async hasGrant(token: string): Promise<boolean> {
+    const client = new ConvexHttpClient(this.convexUrl, { auth: token });
+    const { status } = await client.query(api.access.viewer.status, {
+      app: this.app,
+    });
+    return status === 'ok';
   }
 
   /**

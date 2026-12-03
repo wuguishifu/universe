@@ -33,6 +33,9 @@
   "exclude": ["node_modules", "jest.config.ts", "**/*.spec.ts", "**/*.test.ts"],
   "references": [
     {
+      "path": "../contracts"
+    },
+    {
       "path": "../../../platform/convex/contracts"
     },
     {

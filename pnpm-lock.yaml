@@ -645,6 +645,21 @@ importers:
         specifier: '*'
         version: 4.5.0(axios@1.20.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
 
+  libs/nest/convex-auth:
+    dependencies:
+      '@libs/nest-core':
+        specifier: workspace:*
+        version: link:../core
+      '@platform/convex-contracts':
+        specifier: workspace:*
+        version: link:../../../platform/convex/contracts
+      convex:
+        specifier: '*'
+        version: 1.37.0(react@19.2.3)
+      jose:
+        specifier: '*'
+        version: 5.10.0
+
   libs/nest/core: {}
 
   libs/nest/dead-letter:
@@ -1058,6 +1073,9 @@ importers:
 
   projects/finance/service:
     dependencies:
+      '@libs/nest-convex-auth':
+        specifier: workspace:*
+        version: link:../../../libs/nest/convex-auth
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
@@ -1142,6 +1160,9 @@ importers:
       '@platform/postgres-db':
         specifier: workspace:*
         version: link:../../../platform/postgres/db
+      '@projects/insights-discord-scraper':
+        specifier: workspace:*
+        version: link:../discord-scraper
 
   projects/internet-monitor/service:
     dependencies:
@@ -1270,12 +1291,18 @@ importers:
 
   projects/janktm/service:
     dependencies:
+      '@libs/nest-convex-auth':
+        specifier: workspace:*
+        version: link:../../../libs/nest/convex-auth
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
       '@libs/nest-s3':
         specifier: workspace:*
         version: link:../../../libs/nest/s3
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../../../libs/nest/universe-db
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue
@@ -1288,12 +1315,18 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@platform/embeddings-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/embeddings/client-nest
       '@platform/ffmpeg-client-nest':
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/client-nest
       '@platform/ffmpeg-contracts':
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/contracts
+      '@projects/insights-search':
+        specifier: workspace:*
+        version: link:../../insights/search
       '@projects/janktm-contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1306,6 +1339,9 @@ importers:
 
   projects/janktm/web:
     dependencies:
+      '@convex-dev/auth':
+        specifier: '*'
+        version: 0.0.96(@auth/core@0.41.3)(convex@1.37.0(react@19.2.3))(react@19.2.3)
       '@libs/web-auth':
         specifier: workspace:*
         version: link:../../../libs/web/auth
@@ -1315,6 +1351,9 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@projects/janktm-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   projects/mega-client/contracts: {}
 

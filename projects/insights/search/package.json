@@ -14,6 +14,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@platform/postgres-db": "workspace:*"
+    "@platform/postgres-db": "workspace:*",
+    "@projects/insights-discord-scraper": "workspace:*"
   }
 }

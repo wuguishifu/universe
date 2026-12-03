@@ -15,6 +15,9 @@
   "exclude": ["src/**/*.spec.ts"],
   "references": [
     {
+      "path": "../discord-scraper/tsconfig.lib.json"
+    },
+    {
       "path": "../../../platform/postgres/db/tsconfig.lib.json"
     }
   ]

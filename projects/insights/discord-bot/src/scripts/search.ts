@@ -18,7 +18,7 @@ import {
 import { EmbeddingScriptsModule } from './scripts.module';
 
 const USAGE =
-  'nx search insights-discord-bot "<query>" [--limit=<n>] [--channel=<id> ...]';
+  'nx search insights-discord-bot "<query>" [--limit=<n>] [--context=<n>] [--channel=<id> ...]';
 
 /** For trying out search: embeds a query and prints the closest messages. */
 @Injectable()
@@ -37,6 +37,10 @@ class SearchCommand {
     const limit = Number(values.limit);
     if (!Number.isInteger(limit) || limit < 1) {
       throw new UsageError('--limit must be a positive integer');
+    }
+    const context = Number(values.context);
+    if (!Number.isInteger(context) || context < 0) {
+      throw new UsageError('--context must be a whole number');
     }
 
     const startedAt = Date.now();
@@ -57,6 +61,7 @@ class SearchCommand {
       model: embedding.model,
       limit,
       channelIds: stringList(values.channel),
+      context,
     });
 
     for (const hit of hits) {
@@ -66,7 +71,13 @@ class SearchCommand {
       console.log(
         `${hit.similarity.toFixed(3)}  ${hit.createdAt.toISOString().slice(0, 16).replace('T', ' ')}  ${where}  ${hit.authorName}`,
       );
-      console.log(`       ${hit.content.replace(/\s+/g, ' ').slice(0, 200)}\n`);
+      const line = (message: { authorName: string; text: string }) =>
+        `${message.authorName}: ${message.text.replace(/\s+/g, ' ').slice(0, 200)}`;
+      for (const message of hit.before)
+        console.log(`         ${line(message)}`);
+      console.log(`       > ${line(hit)}`);
+      for (const message of hit.after) console.log(`         ${line(message)}`);
+      console.log();
     }
     this.logger.log(
       `${hits.length} results; embedding the query took ${embeddedAt - startedAt}ms, searching ${Date.now() - embeddedAt}ms`,
@@ -83,6 +94,7 @@ void runScript(
     usage: USAGE,
     options: {
       limit: { type: 'string', default: '10' },
+      context: { type: 'string', default: '0' },
       channel: { type: 'string', multiple: true },
     },
   },

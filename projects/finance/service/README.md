@@ -13,9 +13,10 @@ browser ──► finance-web ── server actions, as the signed-in user
               │  CF-Access-Client-Id / -Secret             (optional)
               ▼
             finance-service
-              1. ConvexJwtGuard: checks the JWT against ${CONVEX_SITE_URL}/.well-known/jwks.json;
-                 the user is the token's subject (<userId>|<sessionId>). Then asks Convex, with the
-                 same token, whether that user has a `finance` grant (api.access.viewer.status)
+              1. ConvexJwtGuard (@libs/nest-convex-auth): checks the JWT against
+                 ${CONVEX_SITE_URL}/.well-known/jwks.json; the user is the token's subject
+                 (<userId>|<sessionId>). Then asks Convex, with the same token, whether that user
+                 has a `finance` grant (api.access.viewer.status)
               2. Plaid: link.createToken / item.exchangePublicToken / item.get / item.remove
               3. AES-256-GCM with PLAID_TOKEN_KEY, bound to userId + itemId
               4. Postgres: finance.items / accounts / balance_snapshots (FinanceStoreService)
