@@ -76,7 +76,7 @@ transaction since the cursor, and the balance history carries the last balance o
 for accounts that still exist; a closed account stops at its last snapshot.
 
 The contract is in [finance-contracts](../contracts/src/lib/root.ts). The schema is in
-[postgres-db](../../../platform/postgres/db/src/schemas/finance.ts); change it and generate a
+[finance-db-schema](../db-schema/src/schema.ts); change it and generate a
 migration as described in [postgres-utils](../../../platform/postgres/utils/README.md). Removing an
 item cascades to its accounts and snapshots.
 

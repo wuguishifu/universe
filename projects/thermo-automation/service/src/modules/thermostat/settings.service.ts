@@ -2,11 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { thermoSettings } from '@platform/postgres-db';
 import type {
   Settings,
   UpdateSettings,
 } from '@projects/thermo-automation-contracts';
+import { thermoSettings } from '@projects/thermo-automation-db-schema';
 
 const toSettings = ({
   locationId,

@@ -9,7 +9,7 @@
     "@libs/redis-cache": "workspace:*",
     "@platform/analytics-client-nest": "workspace:*",
     "@platform/embeddings-client-nest": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
+    "@projects/insights-db-schema": "workspace:*",
     "@projects/insights-discord-scraper": "workspace:*",
     "@projects/insights-search": "workspace:*",
     "tslib": "^2.3.0"

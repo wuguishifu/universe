@@ -1,5 +1,5 @@
 // Pure, with only type imports, so `node --test` can load it on Node's type stripping.
-import type { InsightsConversationKind } from '@platform/postgres-db';
+import type { InsightsConversationKind } from '@projects/insights-db-schema';
 
 // Discord's channel types: https://discord.com/developers/docs/resources/channel#channel-object-channel-types
 const CHANNEL_KINDS: ReadonlyMap<number, InsightsConversationKind> = new Map([

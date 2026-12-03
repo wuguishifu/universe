@@ -70,7 +70,7 @@ backfill script: pages channel history into insights.messages; the windower and 
   one: the sweep fills in the new model's vectors next to the old ones.
 
 The schema is in
-[`platform/postgres/db/src/schemas/insights.ts`](../../../platform/postgres/db/src/schemas/insights.ts).
+[`insights-db-schema`](../db-schema/src/schema.ts).
 
 ## Environment
 

@@ -10,7 +10,6 @@
     "@libs/queue": "workspace:*",
     "@platform/backups-contracts": "workspace:*",
     "@platform/notifications-client-nest": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
     "tslib": "^2.3.0"
   }
 }

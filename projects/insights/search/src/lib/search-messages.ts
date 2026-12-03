@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
-import { insightsSchema } from '@platform/postgres-db';
+import { insightsSchema } from '@projects/insights-db-schema';
 
 import { type InsightsMessage, loadMessages } from './messages';
 import { toVectorLiteral } from './vectors';

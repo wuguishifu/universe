@@ -15,7 +15,7 @@
   "exclude": ["src/**/*.spec.ts"],
   "references": [
     {
-      "path": "../../../platform/postgres/db/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
     }
   ]
 }

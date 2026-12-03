@@ -670,9 +670,9 @@ importers:
       '@platform/notifications-client-nest':
         specifier: workspace:*
         version: link:../../../platform/notifications/client-nest
-      '@platform/postgres-db':
+      '@platform/postgres-queue-schema':
         specifier: workspace:*
-        version: link:../../../platform/postgres/db
+        version: link:../../../platform/postgres/queue-schema
       drizzle-orm:
         specifier: '*'
         version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
@@ -736,6 +736,8 @@ importers:
 
   platform/analytics/contracts: {}
 
+  platform/analytics/db-schema: {}
+
   platform/analytics/service:
     dependencies:
       '@libs/nest-core':
@@ -747,9 +749,9 @@ importers:
       '@platform/analytics-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@platform/postgres-db':
+      '@platform/analytics-db-schema':
         specifier: workspace:*
-        version: link:../../postgres/db
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -792,9 +794,6 @@ importers:
       '@platform/notifications-client-nest':
         specifier: workspace:*
         version: link:../../notifications/client-nest
-      '@platform/postgres-db':
-        specifier: workspace:*
-        version: link:../../postgres/db
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -953,7 +952,7 @@ importers:
         specifier: ^2.3.0
         version: 2.8.1
 
-  platform/postgres/db: {}
+  platform/postgres/queue-schema: {}
 
   platform/postgres/utils: {}
 
@@ -1069,6 +1068,8 @@ importers:
 
   projects/finance/contracts: {}
 
+  projects/finance/db-schema: {}
+
   projects/finance/sandbox: {}
 
   projects/finance/service:
@@ -1085,15 +1086,15 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
-      '@platform/postgres-db':
-        specifier: workspace:*
-        version: link:../../../platform/postgres/db
       '@platform/webhooks-gateway-client-nest':
         specifier: workspace:*
         version: link:../../../platform/webhooks-gateway/client-nest
       '@projects/finance-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/finance-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -1116,6 +1117,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  projects/insights/db-schema: {}
+
   projects/insights/discord-bot:
     dependencies:
       '@libs/nest-core':
@@ -1136,9 +1139,9 @@ importers:
       '@platform/embeddings-client-nest':
         specifier: workspace:*
         version: link:../../../platform/embeddings/client-nest
-      '@platform/postgres-db':
+      '@projects/insights-db-schema':
         specifier: workspace:*
-        version: link:../../../platform/postgres/db
+        version: link:../db-schema
       '@projects/insights-discord-scraper':
         specifier: workspace:*
         version: link:../discord-scraper
@@ -1151,15 +1154,15 @@ importers:
 
   projects/insights/discord-scraper:
     dependencies:
-      '@platform/postgres-db':
+      '@projects/insights-db-schema':
         specifier: workspace:*
-        version: link:../../../platform/postgres/db
+        version: link:../db-schema
 
   projects/insights/search:
     dependencies:
-      '@platform/postgres-db':
+      '@projects/insights-db-schema':
         specifier: workspace:*
-        version: link:../../../platform/postgres/db
+        version: link:../db-schema
       '@projects/insights-discord-scraper':
         specifier: workspace:*
         version: link:../discord-scraper
@@ -1220,9 +1223,6 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
-      '@platform/postgres-db':
-        specifier: workspace:*
-        version: link:../../../platform/postgres/db
       '@platform/transcription-client-nest':
         specifier: workspace:*
         version: link:../../../platform/transcription/client-nest
@@ -1232,9 +1232,14 @@ importers:
       '@projects/jankbot-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/jankbot-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
+
+  projects/jankbot/db-schema: {}
 
   projects/jankbot/gateway:
     dependencies:
@@ -1277,12 +1282,12 @@ importers:
       '@platform/analytics-client-nest':
         specifier: workspace:*
         version: link:../../../platform/analytics/client-nest
-      '@platform/postgres-db':
-        specifier: workspace:*
-        version: link:../../../platform/postgres/db
       '@projects/jankbot-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/jankbot-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -1527,6 +1532,8 @@ importers:
 
   projects/thermo-automation/contracts: {}
 
+  projects/thermo-automation/db-schema: {}
+
   projects/thermo-automation/mcp:
     dependencies:
       '@platform/mcp-toolkit':
@@ -1550,12 +1557,12 @@ importers:
       '@platform/analytics-client-nest':
         specifier: workspace:*
         version: link:../../../platform/analytics/client-nest
-      '@platform/postgres-db':
-        specifier: workspace:*
-        version: link:../../../platform/postgres/db
       '@projects/thermo-automation-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/thermo-automation-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1

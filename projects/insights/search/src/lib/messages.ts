@@ -6,7 +6,7 @@ import {
   type InsightsAttachment,
   type InsightsSource,
   insightsSchema,
-} from '@platform/postgres-db';
+} from '@projects/insights-db-schema';
 import { readableTexts } from '@projects/insights-discord-scraper/readable-text';
 
 import { messageUrl } from './links';

@@ -6,7 +6,7 @@ import {
   EmbeddingFailedError,
   EmbeddingsClient,
 } from '@platform/embeddings-client-nest';
-import { INSIGHTS_EMBEDDING_DIMENSIONS } from '@platform/postgres-db';
+import { INSIGHTS_EMBEDDING_DIMENSIONS } from '@projects/insights-db-schema';
 import { errorMessage } from '@projects/insights-discord-scraper';
 
 import { EnvironmentService } from '../../config/environment';

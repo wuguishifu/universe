@@ -20,7 +20,7 @@
   "exclude": ["eslint.config.js", "eslint.config.cjs", "eslint.config.mjs"],
   "references": [
     {
-      "path": "../../postgres/db/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
     },
     {
       "path": "../contracts/tsconfig.lib.json"

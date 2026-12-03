@@ -11,7 +11,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
-import { insightsSchema } from '@platform/postgres-db';
+import { insightsSchema } from '@projects/insights-db-schema';
 
 import { hashEmbedText } from './normalize';
 import { readableTexts } from './readable-text';
