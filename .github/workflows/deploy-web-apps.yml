@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      apps: ${{ steps.apps.outputs.apps }}
+      apps: ${{ steps.apps.outputs.web }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,11 +54,12 @@ jobs:
 
       - name: Find affected web apps
         id: apps
-        uses: ./.github/actions/affected-web-apps
+        uses: ./.github/actions/affected-projects
         with:
+          type: web
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
-          all: ${{ github.event_name == 'workflow_dispatch' }}
+          all-projects: ${{ github.event_name == 'workflow_dispatch' }}
 
   # Builds each app here instead of on Vercel and deploys it to production as soon as it's built.
   # Web apps don't share contracts the way the server apps do, so they don't wait on each other.

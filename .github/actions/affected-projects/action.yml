@@ -1,0 +1,149 @@
+name: Affected Projects
+description: >-
+  List the deployable apps of one type (or every type) affected between two commits, or every app
+  when `all-projects` is true. Packages must already be installed and the history between base and
+  head fetched.
+
+# What makes a project each type of app:
+#   web:    a vercel-config.json at its root (deployed to Vercel)
+#   server: an app-config.json and a Dockerfile at its root
+#   mobile: an eas.json and an .eas/workflows/build.yml at its root
+inputs:
+  type:
+    description: 'Which apps to list: web, server, mobile or all'
+    required: true
+  base:
+    description: Base commit for nx affected
+    required: true
+  head:
+    description: Head commit for nx affected
+    required: true
+  all-projects:
+    description: List every app of the type instead of only the affected ones
+    required: false
+    default: 'false'
+
+# A type that wasn't asked for is always [].
+outputs:
+  web:
+    description: 'JSON array of {project, root, vercelProject, vercelProjectId}, e.g. [{"project": "sapphire-web", ...}]'
+    value: ${{ steps.apps.outputs.web }}
+  server:
+    description: 'JSON array of {project, root, imageName}, e.g. [{"project": "jankbot-core", ...}]'
+    value: ${{ steps.apps.outputs.server }}
+  mobile:
+    description: 'JSON array of {project, root}, e.g. [{"project": "sapphire-mobile", ...}]'
+    value: ${{ steps.apps.outputs.mobile }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find affected projects
+      id: apps
+      shell: bash
+      env:
+        TYPE: ${{ inputs.type }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        ALL_PROJECTS: ${{ inputs.all-projects }}
+      run: |
+        case "$TYPE" in
+          web|server|mobile|all) ;;
+          *)
+            echo "::error::type must be web, server, mobile or all (got '$TYPE')"
+            exit 1
+            ;;
+        esac
+        wants() { [ "$TYPE" == "all" ] || [ "$TYPE" == "$1" ]; }
+
+        # Every nx invocation costs a couple of seconds, so read all project roots from one graph
+        # export instead of running `nx show project` per project.
+        GRAPH_FILE="$RUNNER_TEMP/project-graph.json"
+        pnpm --silent nx graph --file="$GRAPH_FILE" > /dev/null
+        ROOTS=$(jq -c '.graph.nodes | map_values(.data.root)' "$GRAPH_FILE")
+
+        if [ "$ALL_PROJECTS" == "true" ]; then
+          CANDIDATES=$(echo "$ROOTS" | jq -c 'keys')
+          echo "All projects: $CANDIDATES"
+        else
+          CANDIDATES=$(pnpm --silent nx show projects --affected --base="$BASE" --head="$HEAD" --json)
+          echo "Affected projects ($BASE..$HEAD): $CANDIDATES"
+        fi
+
+        WEB='[]'
+        SERVER='[]'
+        MOBILE='[]'
+        for PROJECT in $(echo "$CANDIDATES" | jq -r '.[]'); do
+          ROOT=$(echo "$ROOTS" | jq -r --arg project "$PROJECT" '.[$project]')
+
+          CONFIG_FILE="$ROOT/vercel-config.json"
+          if wants web && [ -f "$CONFIG_FILE" ]; then
+            ALLOWED_KEYS='["$schema", "projectName", "projectId"]'
+            UNKNOWN_KEYS=$(jq -r --argjson allowed "$ALLOWED_KEYS" 'keys - $allowed | join(", ")' "$CONFIG_FILE")
+            if [ -n "$UNKNOWN_KEYS" ]; then
+              echo "::error file=$CONFIG_FILE::unknown keys: $UNKNOWN_KEYS (see .github/config/vercel-config.schema.json)"
+              exit 1
+            fi
+
+            PROJECT_NAME=$(jq -r '.projectName // empty' "$CONFIG_FILE")
+            if [ -z "$PROJECT_NAME" ]; then
+              echo "::error file=$CONFIG_FILE::missing projectName"
+              exit 1
+            fi
+
+            PROJECT_ID=$(jq -r '.projectId // empty' "$CONFIG_FILE")
+            if ! [[ "$PROJECT_ID" =~ ^prj_[A-Za-z0-9]+$ ]]; then
+              echo "::error file=$CONFIG_FILE::projectId must look like prj_..."
+              exit 1
+            fi
+
+            WEB=$(echo "$WEB" | jq -c \
+              --arg project "$PROJECT" --arg root "$ROOT" \
+              --arg vercelProject "$PROJECT_NAME" --arg vercelProjectId "$PROJECT_ID" \
+              '. + [{project: $project, root: $root, vercelProject: $vercelProject, vercelProjectId: $vercelProjectId}]')
+          fi
+
+          CONFIG_FILE="$ROOT/app-config.json"
+          if wants server && [ -f "$CONFIG_FILE" ]; then
+            ALLOWED_KEYS='["$schema", "imageName"]'
+            UNKNOWN_KEYS=$(jq -r --argjson allowed "$ALLOWED_KEYS" 'keys - $allowed | join(", ")' "$CONFIG_FILE")
+            if [ -n "$UNKNOWN_KEYS" ]; then
+              echo "::error file=$CONFIG_FILE::unknown keys: $UNKNOWN_KEYS (see .github/config/app-config.schema.json)"
+              exit 1
+            fi
+
+            IMAGE_NAME=$(jq -r '.imageName // empty' "$CONFIG_FILE")
+            if [ -z "$IMAGE_NAME" ]; then
+              echo "::error file=$CONFIG_FILE::missing imageName"
+              exit 1
+            fi
+
+            if [ ! -f "$ROOT/Dockerfile" ]; then
+              echo "::error file=$CONFIG_FILE::$ROOT has an app-config.json but no Dockerfile"
+              exit 1
+            fi
+
+            SERVER=$(echo "$SERVER" | jq -c \
+              --arg project "$PROJECT" --arg root "$ROOT" --arg imageName "$IMAGE_NAME" \
+              '. + [{project: $project, root: $root, imageName: $imageName}]')
+          fi
+
+          if wants mobile && [ -f "$ROOT/eas.json" ]; then
+            if [ ! -f "$ROOT/.eas/workflows/build.yml" ]; then
+              echo "::error file=$ROOT/eas.json::$ROOT has an eas.json but no .eas/workflows/build.yml"
+              exit 1
+            fi
+
+            MOBILE=$(echo "$MOBILE" | jq -c --arg project "$PROJECT" --arg root "$ROOT" \
+              '. + [{project: $project, root: $root}]')
+          fi
+        done
+
+        echo "Web apps: $WEB"
+        echo "Server apps: $SERVER"
+        echo "Mobile apps: $MOBILE"
+        {
+          echo "web=$WEB"
+          echo "server=$SERVER"
+          echo "mobile=$MOBILE"
+        } >> "$GITHUB_OUTPUT"
