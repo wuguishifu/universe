@@ -38,7 +38,7 @@
       "path": "../../../libs/nest/convex-auth/tsconfig.lib.json"
     },
     {
-      "path": "../../../platform/postgres/db/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/convex/contracts/tsconfig.lib.json"

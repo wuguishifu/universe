@@ -44,7 +44,7 @@
       "path": "../../../platform/embeddings/client-nest/tsconfig.lib.json"
     },
     {
-      "path": "../../../platform/postgres/db/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
     },
     {
       "path": "../discord-scraper/tsconfig.lib.json"

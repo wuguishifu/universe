@@ -32,7 +32,7 @@ import {
   financeBalanceSnapshots,
   financeItems,
   financeTransactions,
-} from '@platform/postgres-db';
+} from '@projects/finance-db-schema';
 
 const SEED_PREFIX = 'seed-';
 const FAKE_TOKEN = 'seed:not-a-real-token';

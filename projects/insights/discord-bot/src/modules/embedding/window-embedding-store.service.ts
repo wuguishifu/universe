@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { insightsSchema } from '@platform/postgres-db';
+import { insightsSchema } from '@projects/insights-db-schema';
 import { SESSION_GAP_MS } from '@projects/insights-discord-scraper';
 
 import { EnvironmentService } from '../../config/environment';

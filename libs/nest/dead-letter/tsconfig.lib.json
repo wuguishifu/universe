@@ -20,7 +20,7 @@
       "path": "../universe-db/tsconfig.lib.json"
     },
     {
-      "path": "../../../platform/postgres/db/tsconfig.lib.json"
+      "path": "../../../platform/postgres/queue-schema/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/notifications/client-nest/tsconfig.lib.json"

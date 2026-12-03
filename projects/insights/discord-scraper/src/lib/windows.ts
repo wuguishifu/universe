@@ -1,5 +1,5 @@
 // Pure, with only type imports, so `node --test` can load it on Node's type stripping.
-import type { InsightsAttachment } from '@platform/postgres-db';
+import type { InsightsAttachment } from '@projects/insights-db-schema';
 
 /**
  * Bump whenever anything below changes the windows it cuts or the text it renders: on its next

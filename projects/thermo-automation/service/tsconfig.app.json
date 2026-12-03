@@ -30,7 +30,7 @@
       "path": "../../../libs/nest/core/tsconfig.lib.json"
     },
     {
-      "path": "../../../platform/postgres/db/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"

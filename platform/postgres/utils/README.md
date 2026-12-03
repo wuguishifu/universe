@@ -1,7 +1,7 @@
 # postgres-utils
 
 Developer tooling for the Universe Postgres database: a local container and migrations. Kept apart
-from `postgres-db` because it needs privileged credentials.
+from the schema libs because it needs privileged credentials.
 
 ## Local database
 
@@ -18,7 +18,13 @@ no password.
 
 ## Migrations
 
-Change the schema in `platform/postgres/db`, then:
+Each Postgres schema is its own lib, next to the project that owns it (`projects/finance/db-schema`,
+`platform/analytics/db-schema`, `platform/postgres/queue-schema`, ...), so a schema change only marks
+the apps that import it as affected. [`drizzle.config.ts`](drizzle.config.ts) reads them all with
+globs; a new schema lib goes in `<project>/db-schema/src/schema.ts` so they match it. Migrations stay
+in one folder here, since one image applies them all.
+
+Change a schema, then:
 
 1. `nx migrate:generate postgres-utils`
 2. Review the generated SQL.

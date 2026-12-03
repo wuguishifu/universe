@@ -17,7 +17,7 @@ import {
   type InsightsAttachment,
   type InsightsConversationKind,
   insightsSchema,
-} from '@platform/postgres-db';
+} from '@projects/insights-db-schema';
 
 import {
   type KnownAuthor,

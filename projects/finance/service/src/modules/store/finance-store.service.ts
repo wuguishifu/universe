@@ -12,12 +12,6 @@ import {
 import type { PgColumn } from 'drizzle-orm/pg-core';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import {
-  financeAccounts,
-  financeBalanceSnapshots,
-  financeItems,
-  financeTransactions,
-} from '@platform/postgres-db';
 import type {
   History,
   ItemSummary,
@@ -26,6 +20,12 @@ import type {
   Overview,
   TransactionsPage,
 } from '@projects/finance-contracts';
+import {
+  financeAccounts,
+  financeBalanceSnapshots,
+  financeItems,
+  financeTransactions,
+} from '@projects/finance-db-schema';
 
 import { ItemsError } from '../items/items.errors';
 
@@ -103,7 +103,7 @@ const itemNotFound = () =>
   new ItemsError(404, 'ITEM_NOT_FOUND', 'No such item');
 
 /**
- * finance's tables in Postgres (platform/postgres/db/src/schemas/finance.ts). Every method is scoped
+ * finance's tables in Postgres (`@projects/finance-db-schema`). Every method is scoped
  * to a user, and another user's item is reported as not found, so item IDs can't be probed.
  */
 @Injectable()

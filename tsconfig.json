@@ -70,9 +70,6 @@
       "path": "./platform/analytics/service"
     },
     {
-      "path": "./platform/postgres/db"
-    },
-    {
       "path": "./platform/postgres/utils"
     },
     {
@@ -212,6 +209,24 @@
     },
     {
       "path": "./libs/nest/convex-auth"
+    },
+    {
+      "path": "./projects/thermo-automation/db-schema"
+    },
+    {
+      "path": "./platform/postgres/queue-schema"
+    },
+    {
+      "path": "./platform/analytics/db-schema"
+    },
+    {
+      "path": "./projects/insights/db-schema"
+    },
+    {
+      "path": "./projects/finance/db-schema"
+    },
+    {
+      "path": "./projects/jankbot/db-schema"
     }
   ],
   "compilerOptions": {

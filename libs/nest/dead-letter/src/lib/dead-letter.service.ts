@@ -3,7 +3,7 @@ import type { Job } from 'bullmq';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { NotificationsClient } from '@platform/notifications-client-nest';
-import { deadLetterJobs } from '@platform/postgres-db';
+import { deadLetterJobs } from '@platform/postgres-queue-schema';
 
 import {
   DEAD_LETTER_CONFIG,

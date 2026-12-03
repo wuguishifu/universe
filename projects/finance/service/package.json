@@ -5,7 +5,7 @@
   "dependencies": {
     "@projects/finance-contracts": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
+    "@projects/finance-db-schema": "workspace:*",
     "@libs/nest-convex-auth": "workspace:*",
     "@libs/nest-core": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",

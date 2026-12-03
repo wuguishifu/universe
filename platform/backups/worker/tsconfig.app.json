@@ -25,28 +25,25 @@
   ],
   "references": [
     {
-      "path": "../contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../../postgres/db/tsconfig.lib.json"
-    },
-    {
       "path": "../../notifications/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../contracts/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/queue/tsconfig.lib.json"
     },
     {
-      "path": "../../../libs/nest/s3/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/nest/core/tsconfig.lib.json"
-    },
-    {
       "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
     },
     {
+      "path": "../../../libs/nest/s3/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/nest/dead-letter/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/core/tsconfig.lib.json"
     }
   ]
 }

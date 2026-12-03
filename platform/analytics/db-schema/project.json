@@ -1,0 +1,8 @@
+{
+  "name": "analytics-db-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/analytics/db-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {}
+}

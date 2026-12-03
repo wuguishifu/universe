@@ -1,0 +1,8 @@
+{
+  "name": "postgres-queue-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/postgres/queue-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {}
+}

@@ -6,7 +6,7 @@ import type {
   APIUser,
 } from 'discord.js';
 
-import type { InsightsAttachment } from '@platform/postgres-db';
+import type { InsightsAttachment } from '@projects/insights-db-schema';
 
 /** Discord's message types worth keeping; joins, pins, boosts and the like aren't. */
 export const STORED_MESSAGE_TYPES: ReadonlySet<number> = new Set([

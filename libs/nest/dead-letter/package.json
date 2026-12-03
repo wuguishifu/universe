@@ -16,7 +16,7 @@
   "dependencies": {
     "@libs/nest-universe-db": "workspace:*",
     "@platform/notifications-client-nest": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
+    "@platform/postgres-queue-schema": "workspace:*",
     "drizzle-orm": "*"
   }
 }

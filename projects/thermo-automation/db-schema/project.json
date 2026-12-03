@@ -1,0 +1,8 @@
+{
+  "name": "thermo-automation-db-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/thermo-automation/db-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {}
+}
