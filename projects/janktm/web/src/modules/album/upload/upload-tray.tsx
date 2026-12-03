@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Button, Spinner } from '@libs/web-ui';
+import { Button, Progress, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { formatBytes, formatCount } from '../format';
@@ -265,17 +265,10 @@ function StatusIcon({ busy, failed }: { busy: boolean; failed: boolean }) {
 
 function ProgressBar({ value, pulsing }: { value: number; pulsing: boolean }) {
   return (
-    <div className="mx-4 mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
-      <div
-        className={cn(
-          'h-full rounded-full bg-primary transition-[width] duration-300',
-          pulsing && 'animate-pulse',
-        )}
-        style={{
-          width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`,
-        }}
-      />
-    </div>
+    <Progress
+      value={Math.round(Math.min(1, Math.max(0, value)) * 100)}
+      className={cn('mx-4 mb-3 h-1.5 w-auto', pulsing && 'animate-pulse')}
+    />
   );
 }
 

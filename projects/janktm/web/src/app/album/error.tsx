@@ -1,6 +1,6 @@
 'use client';
 
-import { buttonVariants } from '@libs/web-ui';
+import { Button } from '@libs/web-ui';
 
 import { MonitorMark } from '../../modules/brand/logo';
 
@@ -11,9 +11,7 @@ export default function AlbumError({ reset }: { reset: () => void }) {
       <p className="text-muted-foreground">
         Something went wrong loading the album.
       </p>
-      <button type="button" onClick={reset} className={buttonVariants()}>
-        Try again
-      </button>
+      <Button onClick={reset}>Try again</Button>
     </main>
   );
 }

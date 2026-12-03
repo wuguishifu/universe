@@ -10,7 +10,16 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import { Button, Input, Label } from '@libs/web-ui';
+import {
+  Button,
+  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  Label,
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@libs/web-ui';
 import type { Id } from '@platform/convex-contracts';
 
 import {
@@ -491,29 +500,28 @@ function RoundModeToggle({
   const selected = ROUND_MODES.find((mode) => mode.value === value);
   return (
     <div className="space-y-1.5">
-      <div
-        role="radiogroup"
+      <ToggleGroup
+        type="single"
+        value={value}
+        // Clicking the selected mode again would clear it; a mode is always required.
+        onValueChange={(next) => {
+          const mode = ROUND_MODES.find((each) => each.value === next);
+          if (mode) onChange(mode.value);
+        }}
         aria-label="How rounds are scored"
-        className="grid grid-cols-2 gap-1 rounded-lg border bg-background p-1"
+        spacing={1}
+        className="grid w-full grid-cols-2 border bg-background p-1"
       >
         {ROUND_MODES.map((mode) => (
-          <button
+          <ToggleGroupItem
             key={mode.value}
-            type="button"
-            role="radio"
-            aria-checked={mode.value === value}
-            onClick={() => onChange(mode.value)}
-            className={cn(
-              'rounded-md px-2 py-1.5 text-sm font-semibold transition-colors',
-              mode.value === value
-                ? 'bg-secondary text-foreground shadow-sm'
-                : 'text-muted-foreground hover:bg-muted',
-            )}
+            value={mode.value}
+            className="h-auto px-2 py-1.5 font-semibold whitespace-normal text-muted-foreground data-[state=on]:bg-secondary data-[state=on]:text-foreground data-[state=on]:shadow-sm"
           >
             {mode.label}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
       {selected && (
         <p className="text-xs text-muted-foreground">{selected.description}</p>
       )}
@@ -695,19 +703,21 @@ function PointsInput({
 }) {
   const id = useId();
   return (
-    <div
+    <InputGroup
       className={cn(
-        'flex items-center gap-2 rounded-lg border px-2.5 py-1.5',
-        muted ? 'border-dashed bg-muted/50' : 'bg-background',
+        'h-10',
+        muted && 'border-dashed bg-muted/50 dark:bg-muted/50',
       )}
     >
-      <label
-        htmlFor={id}
-        className="shrink-0 text-xs font-semibold text-muted-foreground uppercase"
-      >
-        {label}
-      </label>
-      <input
+      <InputGroupAddon>
+        <Label
+          htmlFor={id}
+          className="text-xs font-semibold text-muted-foreground uppercase"
+        >
+          {label}
+        </Label>
+      </InputGroupAddon>
+      <InputGroupInput
         id={id}
         type="number"
         inputMode="decimal"
@@ -715,8 +725,8 @@ function PointsInput({
         min={0}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full min-w-0 [appearance:textfield] bg-transparent text-right text-base font-semibold tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="[appearance:textfield] text-right text-base font-semibold tabular-nums md:text-base [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-    </div>
+    </InputGroup>
   );
 }

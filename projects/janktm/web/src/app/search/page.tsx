@@ -2,7 +2,10 @@ import { Suspense } from 'react';
 
 import { loadSearchChannels } from '../../modules/janktm-service/search';
 import { SearchForm } from '../../modules/search/search-form';
-import { parseSearchMode } from '../../modules/search/search-modes';
+import {
+  ALL_CHANNELS,
+  parseSearchMode,
+} from '../../modules/search/search-modes';
 import {
   SearchResults,
   SearchResultsSkeleton,
@@ -21,7 +24,8 @@ export default async function SearchPage({
 }) {
   const params = await searchParams;
   const q = single(params.q);
-  const channelId = single(params.channel);
+  const channel = single(params.channel);
+  const channelId = channel === ALL_CHANNELS ? undefined : channel;
   const mode = parseSearchMode(single(params.mode));
   const channels = await loadSearchChannels();
 

@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
-import { buttonVariants, Spinner } from '@libs/web-ui';
+import { Button, buttonVariants, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { MonitorMark } from '../brand/logo';
@@ -99,14 +99,14 @@ export function ItemViewer({
     >
       <header className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
         {mode === 'modal' ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => actions.current.close()}
             aria-label="Close"
-            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
           >
             <XIcon />
-          </button>
+          </Button>
         ) : (
           <Link
             href={albumHref}

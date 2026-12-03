@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import { useMutation } from 'convex/react';
 import { useState } from 'react';
 
+import { Badge, Button, Card } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import {
@@ -41,7 +42,7 @@ export function EventCard({
     : Math.round(myResults.reduce((sum, r) => sum + r.points, 0) * 100) / 100;
 
   return (
-    <article className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
+    <Card className="gap-4 p-4 shadow-xs">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-display text-xl font-semibold">{event.name}</h3>
@@ -66,9 +67,9 @@ export function EventCard({
           )}
         </div>
         {myResults.length > 0 && (
-          <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-bold text-primary">
+          <Badge className="h-auto bg-primary/15 px-2.5 py-1 font-bold text-primary">
             +{pointsLabel(myPoints)}
-          </span>
+          </Badge>
         )}
       </header>
 
@@ -92,7 +93,7 @@ export function EventCard({
           namesById={namesById}
         />
       )}
-    </article>
+    </Card>
   );
 }
 
@@ -157,9 +158,9 @@ function RoundSection({
           <h4 className="font-semibold">Round {round + 1}</h4>
           {multiplier !== 1 && (
             <>
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
+              <Badge className="bg-primary/15 font-bold text-primary">
                 {multiplierLabel(multiplier)} points
-              </span>
+              </Badge>
               <span className="text-xs text-muted-foreground">
                 {describeScoring(scoring, multiplier)}
               </span>
@@ -179,9 +180,9 @@ function RoundSection({
             {places.map((place) => {
               const selected = myResult?.place === place;
               return (
-                <button
+                <Button
                   key={place}
-                  type="button"
+                  variant={selected ? 'default' : 'outline'}
                   aria-pressed={selected}
                   aria-label={
                     showHeader
@@ -191,15 +192,12 @@ function RoundSection({
                   disabled={pendingPlace !== null}
                   onClick={() => void choose(place)}
                   className={cn(
-                    'h-10 min-w-14 rounded-lg border px-3 text-sm font-semibold transition-all active:translate-y-px disabled:opacity-60',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                      : 'bg-background hover:bg-muted',
+                    'h-10 min-w-14 px-3 font-semibold',
                     pendingPlace === place && 'animate-pulse',
                   )}
                 >
                   {placeLabel(place, scoredPlaces)}
-                </button>
+                </Button>
               );
             })}
           </div>

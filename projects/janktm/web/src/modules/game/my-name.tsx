@@ -4,6 +4,7 @@ import { useMutation } from 'convex/react';
 import { PencilIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { Button, Input } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { errorMessage } from './format';
@@ -45,23 +46,19 @@ export function MyName({
     return (
       <p className="text-sm opacity-80">
         Playing as{' '}
-        <button
-          type="button"
+        <Button
+          variant="link"
           onClick={() => setDraft(me.name)}
-          className="inline-flex items-center gap-1 font-semibold underline decoration-dotted underline-offset-2"
+          className="h-auto gap-1 p-0 font-semibold"
           aria-label={`Playing as ${me.name}, rename`}
         >
           {me.name}
           <PencilIcon className="size-3" />
-        </button>
+        </Button>
         {' · '}
-        <button
-          type="button"
-          onClick={onSwitch}
-          className="underline underline-offset-2"
-        >
+        <Button variant="link" onClick={onSwitch} className="h-auto p-0">
           switch
-        </button>
+        </Button>
       </p>
     );
   }
@@ -75,29 +72,21 @@ export function MyName({
       }}
     >
       <div className="flex items-center gap-1.5">
-        <input
+        <Input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && cancel()}
           aria-label="Your name"
           autoFocus
           autoComplete="off"
-          className="h-8 w-full min-w-0 rounded-md border border-input bg-background/60 px-2 text-sm font-semibold outline-none placeholder:text-muted-foreground focus:border-ring"
+          className="font-semibold"
         />
-        <button
-          type="submit"
-          disabled={saving || !draft.trim()}
-          className="h-8 shrink-0 rounded-md bg-primary px-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-        >
+        <Button type="submit" disabled={saving || !draft.trim()}>
           Save
-        </button>
-        <button
-          type="button"
-          onClick={cancel}
-          className="h-8 shrink-0 px-1.5 text-sm underline underline-offset-2 opacity-80"
-        >
+        </Button>
+        <Button type="button" variant="ghost" onClick={cancel}>
           Cancel
-        </button>
+        </Button>
       </div>
       {error && (
         <p role="alert" className="text-xs font-medium text-destructive">

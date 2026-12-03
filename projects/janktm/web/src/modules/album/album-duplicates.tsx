@@ -8,12 +8,20 @@ import { useState } from 'react';
 
 import {
   Button,
+  buttonVariants,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Skeleton,
   Spinner,
 } from '@libs/web-ui';
 import { api, type Id } from '@platform/convex-contracts';
@@ -151,19 +159,27 @@ export function AlbumDuplicates({ slug }: { slug: string }) {
       )}
 
       {status === 'Exhausted' && results.length === 0 && (
-        <div className="flex flex-col items-center gap-3 py-24 text-center">
-          <MonitorMark className="h-12 w-auto text-muted-foreground" />
-          <p className="font-display text-xl font-semibold">No duplicates</p>
-          <p className="text-muted-foreground">
-            Every file in this album is one of a kind.
-          </p>
-          <Link
-            href={`/album/${slug}`}
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            Back to the album
-          </Link>
-        </div>
+        <Empty className="py-24">
+          <EmptyHeader>
+            <EmptyMedia>
+              <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            </EmptyMedia>
+            <EmptyTitle className="font-display text-xl font-semibold">
+              No duplicates
+            </EmptyTitle>
+            <EmptyDescription className="text-base">
+              Every file in this album is one of a kind.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link
+              href={`/album/${slug}`}
+              className={buttonVariants({ variant: 'link' })}
+            >
+              Back to the album
+            </Link>
+          </EmptyContent>
+        </Empty>
       )}
 
       <ul className="divide-y divide-border/60">
@@ -181,8 +197,8 @@ export function AlbumDuplicates({ slug }: { slug: string }) {
         {status === 'LoadingFirstPage' &&
           Array.from({ length: 6 }, (_, i) => (
             <li key={i} aria-hidden className="flex items-center gap-4 py-3">
-              <div className="size-16 shrink-0 animate-pulse rounded-md bg-card" />
-              <div className="h-4 w-48 animate-pulse rounded bg-card" />
+              <Skeleton className="size-16 shrink-0 bg-card" />
+              <Skeleton className="h-4 w-48 bg-card" />
             </li>
           ))}
       </ul>

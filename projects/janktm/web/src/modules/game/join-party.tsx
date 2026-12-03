@@ -3,7 +3,7 @@
 import { useMutation } from 'convex/react';
 import { useState } from 'react';
 
-import { Button, Input } from '@libs/web-ui';
+import { Button, Card, Input } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { errorMessage } from './format';
@@ -37,7 +37,7 @@ export function JoinParty({
   };
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
+    <Card className="gap-4 p-4">
       <div>
         <h2 className="font-display text-xl font-semibold">Who are you?</h2>
         <p className="text-sm text-muted-foreground">
@@ -93,6 +93,6 @@ export function JoinParty({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
