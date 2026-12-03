@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      apps: ${{ steps.apps.outputs.apps }}
+      apps: ${{ steps.apps.outputs.mobile }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,8 +48,9 @@ jobs:
 
       - name: Find affected mobile apps
         id: apps
-        uses: ./.github/actions/affected-mobile-apps
+        uses: ./.github/actions/affected-projects
         with:
+          type: mobile
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
 

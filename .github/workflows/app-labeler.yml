@@ -38,24 +38,11 @@ jobs:
         id: base
         run: echo "sha=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Find affected server apps
-        id: server
-        uses: ./.github/actions/affected-server-apps
+      - name: Find affected apps
+        id: apps
+        uses: ./.github/actions/affected-projects
         with:
-          base: ${{ steps.base.outputs.sha }}
-          head: HEAD
-
-      - name: Find affected mobile apps
-        id: mobile
-        uses: ./.github/actions/affected-mobile-apps
-        with:
-          base: ${{ steps.base.outputs.sha }}
-          head: HEAD
-
-      - name: Find affected web apps
-        id: web
-        uses: ./.github/actions/affected-web-apps
-        with:
+          type: all
           base: ${{ steps.base.outputs.sha }}
           head: HEAD
 
@@ -64,9 +51,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          SERVER_APPS: ${{ steps.server.outputs.apps }}
-          MOBILE_APPS: ${{ steps.mobile.outputs.apps }}
-          WEB_APPS: ${{ steps.web.outputs.apps }}
+          SERVER_APPS: ${{ steps.apps.outputs.server }}
+          MOBILE_APPS: ${{ steps.apps.outputs.mobile }}
+          WEB_APPS: ${{ steps.apps.outputs.web }}
         run: |
           # Every app label is <prefix><project>; labels with one of these prefixes are owned by
           # this workflow, so any that no longer match an affected app get removed.
