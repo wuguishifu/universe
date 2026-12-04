@@ -63,11 +63,11 @@ describe('buildHistory', () => {
       { date: '2026-11-02', value: 1000 },
       { date: '2026-11-03', value: 1200 },
     ]);
-    // A card-only item charts what's owed, positive.
+    // A card-only item charts its balance, so more owed is further below zero.
     assert.equal(card?.liability, true);
     assert.deepEqual(card?.points, [
-      { date: '2026-11-02', value: 300.1 },
-      { date: '2026-11-03', value: 300.1 },
+      { date: '2026-11-02', value: -300.1 },
+      { date: '2026-11-03', value: -300.1 },
     ]);
   });
 
