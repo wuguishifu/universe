@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-s3": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "@libs/queue": "workspace:*",
     "@libs/redis-cache": "workspace:*",

@@ -5,6 +5,7 @@
     "platform/analytics/client",
     "platform/postgres",
     "platform/redis",
+    "platform/s3",
     "projects/insights/discord-bot"
   ]
 }

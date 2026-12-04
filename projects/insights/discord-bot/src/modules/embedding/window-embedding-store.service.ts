@@ -160,6 +160,20 @@ export class WindowEmbeddingStoreService {
     });
   }
 
+  /** Releases claims without recording a failure, so the next sweep queues them again. */
+  async release(items: { id: number; inputHash: string }[]): Promise<void> {
+    if (items.length === 0) return;
+    await this.db
+      .update(windows)
+      .set({ embedQueuedAt: null, embedQueuedHash: null })
+      .where(
+        inArray(
+          windows.id,
+          items.map((item) => item.id),
+        ),
+      );
+  }
+
   private needsEmbedding() {
     return and(
       sql`${windows.embedFailedHash} is distinct from ${windows.embedTextHash}`,

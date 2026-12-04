@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { REST } from 'discord.js';
 
+import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
 import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
@@ -24,7 +25,7 @@ import { QueueModule } from '../queues/queue.module';
 })
 class DiscordRestModule {}
 
-/** What every script needs: the bot's config, Postgres, analytics and the scraper. */
+/** What every script needs: the bot's config, Postgres, S3, analytics and the scraper. */
 @Module({
   imports: [
     EnvironmentModule,
@@ -45,6 +46,11 @@ class DiscordRestModule {}
       useFactory: (env: EnvironmentService) => ({
         connectionString: env.environment.universeDbConnectionString,
       }),
+    }),
+    // Deleting messages (purging a channel) deletes their images' copies too.
+    S3Module.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: (env: EnvironmentService) => env.environment.s3,
     }),
     DiscordRestModule,
     ScraperModule,

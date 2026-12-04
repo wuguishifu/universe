@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
 import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
@@ -32,6 +33,10 @@ import { AppController } from './app.controller';
       useFactory: (env: EnvironmentService) => ({
         connectionString: env.environment.universeDbConnectionString,
       }),
+    }),
+    S3Module.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: (env: EnvironmentService) => env.environment.s3,
     }),
     // Reuses QueueModule's Redis connection: the embedding flows' queues must share a Redis.
     EmbeddingsClientModule.forRoot(),

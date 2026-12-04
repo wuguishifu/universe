@@ -18,6 +18,7 @@ import {
   type EmbeddingResult,
   type EmbeddingsJob,
   type EmbeddingsJobResult,
+  isEmbeddingFailure,
 } from '@platform/embeddings-contracts';
 
 import { EnvironmentService } from '../../config/environment';
@@ -114,7 +115,27 @@ export abstract class EmbeddingsProcessor
 
       let next = 0;
       const embeddings: EmbeddingResult['embeddings'] = inputs.map(
-        (_, i) => failures.get(i) ?? embedded[next++] ?? missing(i),
+        (input, i) => {
+          const result = failures.get(i) ?? embedded[next++] ?? missing(i);
+          const local = prepared[i];
+          // The embedder names the file it was given, which means nothing to the caller.
+          if (
+            isEmbeddingFailure(result) &&
+            input.type === 'image' &&
+            local?.type === 'image'
+          ) {
+            const { bucket, key } = input.content;
+            return {
+              error: {
+                ...result.error,
+                message: result.error.message
+                  .split(local.path)
+                  .join(`s3://${bucket}/${key}`),
+              },
+            };
+          }
+          return result;
+        },
       );
 
       return {

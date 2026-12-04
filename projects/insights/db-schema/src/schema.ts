@@ -44,7 +44,23 @@ export type InsightsConversationKind =
  */
 export const INSIGHTS_EMBEDDING_DIMENSIONS = 1024;
 
-/** Metadata of a message's attachments. The files themselves aren't kept. */
+/**
+ * Every image_embeddings vector has this many dimensions (the image model's full size). Image
+ * vectors are in their own space, so they're never compared with message or window vectors.
+ */
+export const INSIGHTS_IMAGE_EMBEDDING_DIMENSIONS = 2048;
+
+/**
+ * - `attachment`: an image file sent with the message.
+ * - `gif_embed`: a GIF a link unfurled into (Tenor and the like), by its still thumbnail.
+ */
+export const INSIGHTS_IMAGE_KINDS = ['attachment', 'gif_embed'] as const;
+export type InsightsImageKind = (typeof INSIGHTS_IMAGE_KINDS)[number];
+
+/**
+ * Metadata of a message's attachments. The files themselves aren't kept, except a copy of each
+ * image (insights.images).
+ */
 export type InsightsAttachment = {
   id: string;
   filename: string;
@@ -176,6 +192,13 @@ export const insightsMessages = insightsPgSchema.table(
     /** The normalizer version that wrote embed_text; older rows are redone when it changes. */
     normalizerVersion: integer('normalizer_version').notNull(),
     /**
+     * The image extractor version that wrote its insights.images rows; older rows (0: never) are
+     * redone on startup.
+     */
+    imageExtractorVersion: integer('image_extractor_version')
+      .notNull()
+      .default(0),
+    /**
      * Set when an embedding batch is queued, so the sweep doesn't queue the same text again while
      * it's in flight. Expires after a while in case the batch is lost.
      */
@@ -209,6 +232,9 @@ export const insightsMessages = insightsPgSchema.table(
       table.replyToSourceMessageId,
     ),
     index('messages_normalizer_version_idx').on(table.normalizerVersion),
+    index('messages_image_extractor_version_idx').on(
+      table.imageExtractorVersion,
+    ),
   ],
 );
 
@@ -341,6 +367,95 @@ export const insightsWindowEmbeddings = insightsPgSchema.table(
   ],
 );
 
+/**
+ * Images in messages, for image search. Derived from each message (its attachments and GIF embeds)
+ * when it's stored; see `images.ts` in insights-discord-scraper for which count. The bot copies
+ * each one to S3 (a normalized master and a thumbnail, under `object_key`), since Discord's
+ * attachment URLs expire, then embeds the master.
+ */
+export const insightsImages = insightsPgSchema.table(
+  'images',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    messageId: bigint('message_id', { mode: 'number' })
+      .notNull()
+      .references(() => insightsMessages.id, { onDelete: 'cascade' }),
+    /** The attachment's ID, or `embed-<index>` for a GIF embed. */
+    sourceImageId: text('source_image_id').notNull(),
+    kind: text('kind', { enum: INSIGHTS_IMAGE_KINDS }).notNull(),
+    /**
+     * Where it's downloaded from: an attachment's Discord URL (refreshed before each download, as
+     * they expire) or the embed's thumbnail URL.
+     */
+    sourceUrl: text('source_url').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    contentType: text('content_type'),
+    /** The copies' key prefix: `<object_key>/master.webp` and `<object_key>/thumb.webp`. */
+    objectKey: text('object_key').notNull(),
+    /** Set once copied. Its embeddings' input_hash; a new copy means re-embedding. */
+    masterSha256: text('master_sha256'),
+    copiedAt: timestamp('copied_at', { withTimezone: true }),
+    /** As embed_queued_at on messages, for the copy. */
+    copyQueuedAt: timestamp('copy_queued_at', { withTimezone: true }),
+    /** Copying failed for a reason retrying won't fix (gone, or not an image); it isn't retried. */
+    copyFailedAt: timestamp('copy_failed_at', { withTimezone: true }),
+    copyError: text('copy_error'),
+    /** As on insights.messages, with master_sha256 as the input. */
+    embedQueuedAt: timestamp('embed_queued_at', { withTimezone: true }),
+    embedQueuedHash: text('embed_queued_hash'),
+    embedFailedAt: timestamp('embed_failed_at', { withTimezone: true }),
+    embedFailedHash: text('embed_failed_hash'),
+    embedError: text('embed_error'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex('images_message_source_image_idx').on(
+      table.messageId,
+      table.sourceImageId,
+    ),
+    // The copy step looks for these.
+    index('images_uncopied_idx')
+      .on(table.id)
+      .where(sql`${table.copiedAt} is null and ${table.copyFailedAt} is null`),
+  ],
+);
+
+/** One vector per image per model, like message_embeddings. */
+export const insightsImageEmbeddings = insightsPgSchema.table(
+  'image_embeddings',
+  {
+    imageId: bigint('image_id', { mode: 'number' })
+      .notNull()
+      .references(() => insightsImages.id, { onDelete: 'cascade' }),
+    /** As the image embeddings worker reports it (name, version and pixel limit). */
+    model: text('model').notNull(),
+    /** The image's master_sha256 when this was embedded; a mismatch means it's stale. */
+    inputHash: text('input_hash').notNull(),
+    embedding: halfvec('embedding', {
+      dimensions: INSIGHTS_IMAGE_EMBEDDING_DIMENSIONS,
+    }).notNull(),
+    /** Visual tokens the model read. */
+    tokens: integer('tokens').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.imageId, table.model] }),
+    index('image_embeddings_embedding_idx').using(
+      'hnsw',
+      table.embedding.op('halfvec_cosine_ops'),
+    ),
+  ],
+);
+
 export const insightsSchema = {
   conversations: insightsConversations,
   authors: insightsAuthors,
@@ -348,4 +463,6 @@ export const insightsSchema = {
   messageEmbeddings: insightsMessageEmbeddings,
   windows: insightsWindows,
   windowEmbeddings: insightsWindowEmbeddings,
+  images: insightsImages,
+  imageEmbeddings: insightsImageEmbeddings,
 };

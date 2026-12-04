@@ -5,7 +5,7 @@ import { AuthorsRefresher } from './authors-refresher';
 import { Backfiller } from './backfiller';
 import { CatchUp } from './catch-up';
 import { DiscordApi } from './discord-api';
-import { InsightsStore } from './insights-store';
+import { InsightsStore, type RemoveImageObjects } from './insights-store';
 import { MessageIngestor } from './message-ingestor';
 import { NameDirectory } from './name-directory';
 import { ThreadDiscovery } from './thread-discovery';
@@ -33,14 +33,17 @@ export function createDiscordScraper({
   db,
   track,
   logger,
+  removeImageObjects,
 }: {
   rest: REST;
   db: PostgresJsDatabase;
   track: TrackEvent;
   logger: ScraperLogger;
+  /** Deletes images' S3 copies once their rows are gone (see InsightsStore). */
+  removeImageObjects?: RemoveImageObjects;
 }): DiscordScraper {
   const api = new DiscordApi(rest);
-  const store = new InsightsStore(db);
+  const store = new InsightsStore(db, { removeImageObjects });
   const names = new NameDirectory(api, store);
   const ingestor = new MessageIngestor(store, names);
   const authors = new AuthorsRefresher(api, store, track, logger);
