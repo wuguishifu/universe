@@ -16,12 +16,18 @@ import {
   EMBEDDINGS_QUEUE_CONFIG,
   EMBEDDINGS_QUEUE_PREFIX,
   INDEXING_JOB_PRIORITY,
+  isEmbeddingFailure,
+  textInput,
   type DecodedEmbedding,
   type DecodedEmbeddingResult,
+  type EmbeddingRole,
   type EmbeddingsJobData,
 } from '@platform/embeddings-contracts';
 
-export type EmbeddingRequest = EmbeddingsJobData<'embed'>;
+export type EmbeddingRequest = EmbeddingsJobData<'text'>;
+
+/** Which worker deployment (and so which model) embeds the request. Defaults to `'text'`. */
+export type EmbeddingRoleOption = { role?: EmbeddingRole };
 
 /** Options for the embedding job itself (see `FlowChildOptions`). */
 export type EmbeddingJobOptions = FlowChildOptions;
@@ -53,34 +59,46 @@ export class EmbeddingRequestError extends Error {
 
 export const DEFAULT_EMBED_TIMEOUT_MS = 10_000;
 
-const embeddings = defineFlowService({
-  label: 'embedding',
-  prefix: EMBEDDINGS_QUEUE_PREFIX,
-  queue: EMBEDDINGS_QUEUE_CONFIG.embed,
-  // Indexing yields to queries, which `embed()` adds without a priority.
-  defaultJobOptions: {
-    ...DEFAULT_QUEUE_CONFIG,
-    priority: INDEXING_JOB_PRIORITY,
-  },
-  failedError: EmbeddingFailedError,
-});
+function embeddingFlows(role: EmbeddingRole) {
+  return defineFlowService({
+    label: 'embedding',
+    prefix: EMBEDDINGS_QUEUE_PREFIX,
+    queue: EMBEDDINGS_QUEUE_CONFIG[role],
+    // Indexing yields to queries, which `embed()` adds without a priority.
+    defaultJobOptions: {
+      ...DEFAULT_QUEUE_CONFIG,
+      priority: INDEXING_JOB_PRIORITY,
+    },
+    failedError: EmbeddingFailedError,
+  });
+}
+
+const flowsByRole = {
+  text: embeddingFlows('text'),
+  image: embeddingFlows('image'),
+} satisfies Record<EmbeddingRole, ReturnType<typeof embeddingFlows>>;
 
 /**
- * Embeds text on the embeddings worker: as BullMQ flows for indexing, where the app's own job runs
- * with the vectors once they're ready, or with `embed()`/`embedQuery()` for a search that waits.
+ * Embeds text and images on the embeddings workers: as BullMQ flows for indexing, where the app's
+ * own job runs with the vectors once they're ready, or with `embed()`/`embedQuery()` for a search
+ * that waits. Every call takes a `role`, the worker deployment to use (`'text'` unless set).
  */
 export class EmbeddingsClient {
-  private queueEvents?: Promise<QueueEvents>;
+  private readonly queueEvents = new Map<EmbeddingRole, Promise<QueueEvents>>();
 
   constructor(
     private readonly flows: FlowClient,
-    /** The worker's queue, under its prefix but on the app's Redis connection. */
-    private readonly queue: Queue,
+    /** Each role's queue, under the workers' prefix but on the app's Redis connection. */
+    private readonly queues: Record<EmbeddingRole, Queue>,
   ) {}
 
   async onModuleDestroy() {
-    const queueEvents = await this.queueEvents?.catch(() => undefined);
-    await queueEvents?.close();
+    await Promise.all(
+      [...this.queueEvents.values()].map(async (pending) => {
+        const queueEvents = await pending.catch(() => undefined);
+        await queueEvents?.close();
+      }),
+    );
   }
 
   /**
@@ -90,7 +108,7 @@ export class EmbeddingsClient {
    * @example
    * await embeddings.addFlow({
    *   idempotencyKey: `messages-${firstMessageId}`,
-   *   request: { inputs: messages.map((message) => message.content) },
+   *   request: { inputs: messages.map((message) => textInput(message.content)) },
    *   parent: {
    *     queueConfig: MY_QUEUE_CONFIG,
    *     queueKey: 'storeEmbeddings',
@@ -103,7 +121,8 @@ export class EmbeddingsClient {
     request,
     parent,
     jobOptions,
-  }: {
+    role,
+  }: EmbeddingRoleOption & {
     /**
      * Makes adding the flow again a no-op while its jobs are still in Redis (e.g. when the job
      * that adds it retries). Used as both jobs' ID, so it can't contain ':'.
@@ -116,7 +135,7 @@ export class EmbeddingsClient {
     const { parentJobId, node } = await this.flows.addFlow({
       idempotencyKey,
       parent,
-      children: [this.child(request, jobOptions)],
+      children: [this.child(request, { ...jobOptions, role })],
     });
     const embeddingJobId = node.children?.[0]?.job.id;
     if (!embeddingJobId) {
@@ -131,18 +150,25 @@ export class EmbeddingsClient {
    */
   public child(
     request: EmbeddingRequest,
-    options?: EmbeddingJobOptions,
+    {
+      role = 'text',
+      ...options
+    }: EmbeddingJobOptions & EmbeddingRoleOption = {},
   ): FlowJobNode {
-    return embeddings.child(request, options);
+    return flowsByRole[role].child(request, options);
   }
 
   /**
-   * Reads the embedding result from inside the parent's processor, with each vector decoded.
+   * Reads the embedding result from inside the parent's processor, with each vector decoded. Pass
+   * the `role` the child was added with.
    *
    * @throws EmbeddingFailedError if the embedding failed (only with `onFailure: 'run-parent'`).
    */
-  public async getResult(parentJob: Job): Promise<DecodedEmbeddingResult> {
-    return decodeEmbeddingResult(await embeddings.getResult(parentJob));
+  public async getResult(
+    parentJob: Job,
+    { role = 'text' }: EmbeddingRoleOption = {},
+  ): Promise<DecodedEmbeddingResult> {
+    return decodeEmbeddingResult(await flowsByRole[role].getResult(parentJob));
   }
 
   /**
@@ -156,10 +182,12 @@ export class EmbeddingsClient {
    */
   public async embed(
     request: EmbeddingRequest,
-    { timeoutMs = DEFAULT_EMBED_TIMEOUT_MS }: { timeoutMs?: number } = {},
+    {
+      timeoutMs = DEFAULT_EMBED_TIMEOUT_MS,
+      role = 'text',
+    }: { timeoutMs?: number } & EmbeddingRoleOption = {},
   ): Promise<DecodedEmbeddingResult> {
-    const { queueName, jobName, jobSchema, resultsSchema } =
-      EMBEDDINGS_QUEUE_CONFIG.embed;
+    const { jobName, jobSchema, resultsSchema } = EMBEDDINGS_QUEUE_CONFIG[role];
     const data = parseOrThrow(jobSchema, request, 'embedding request');
     const deadline = Date.now() + timeoutMs;
     const timedOut = (detail: string) =>
@@ -170,17 +198,14 @@ export class EmbeddingsClient {
     // Subscribed before the job is added, so its completion can't be missed.
     let queueEvents: QueueEvents;
     try {
-      queueEvents = await beforeDeadline(
-        this.getQueueEvents(queueName),
-        deadline,
-      );
+      queueEvents = await beforeDeadline(this.getQueueEvents(role), deadline);
     } catch (error) {
       throw error instanceof DeadlineExceeded
         ? timedOut('Redis not reachable')
         : error;
     }
 
-    const adding = this.queue.add(jobName, data, {
+    const adding = this.queues[role].add(jobName, data, {
       attempts: 1,
       // Kept a little while after finishing: waitUntilFinished reads the job if it finished
       // before it started listening.
@@ -221,7 +246,7 @@ export class EmbeddingsClient {
 
   /**
    * Embeds one search query with the index's `instruction`, and waits for it (see `embed`).
-   * The documents it's compared against are embedded without an instruction.
+   * The documents it's compared against are embedded without an instruction, with the same `role`.
    */
   public async embedQuery(
     query: string,
@@ -229,33 +254,52 @@ export class EmbeddingsClient {
       instruction,
       dimensions,
       timeoutMs,
-    }: { instruction: string; dimensions?: number; timeoutMs?: number },
+      role,
+    }: {
+      instruction: string;
+      dimensions?: number;
+      timeoutMs?: number;
+    } & EmbeddingRoleOption,
   ): Promise<QueryEmbedding> {
     const result = await this.embed(
-      { inputs: [query], instruction, dimensions },
-      { timeoutMs },
+      { inputs: [textInput(query)], instruction, dimensions },
+      { timeoutMs, role },
     );
     const [embedding] = result.embeddings;
     if (!embedding) {
       throw new EmbeddingRequestError('The embedding result had no vector');
     }
+    // Only image inputs fail on their own, so this would be a worker bug.
+    if (isEmbeddingFailure(embedding)) {
+      throw new EmbeddingRequestError(
+        `The query wasn't embedded: ${embedding.error.message}`,
+      );
+    }
     return { ...embedding, model: result.model, dimensions: result.dimensions };
   }
 
-  private getQueueEvents(queueName: string): Promise<QueueEvents> {
-    this.queueEvents ??= (async () => {
-      const queueEvents = new QueueEvents(queueName, {
-        connection: this.queue.opts.connection,
-        prefix: EMBEDDINGS_QUEUE_PREFIX,
+  private getQueueEvents(role: EmbeddingRole): Promise<QueueEvents> {
+    let pending = this.queueEvents.get(role);
+    if (!pending) {
+      pending = (async () => {
+        const queueEvents = new QueueEvents(
+          EMBEDDINGS_QUEUE_CONFIG[role].queueName,
+          {
+            connection: this.queues[role].opts.connection,
+            prefix: EMBEDDINGS_QUEUE_PREFIX,
+          },
+        );
+        await queueEvents.waitUntilReady();
+        return queueEvents;
+      })();
+      this.queueEvents.set(role, pending);
+      // Try again next time rather than keep a connection that never came up.
+      pending.catch(() => {
+        if (this.queueEvents.get(role) === pending)
+          this.queueEvents.delete(role);
       });
-      await queueEvents.waitUntilReady();
-      return queueEvents;
-    })();
-    // Try again next time rather than keep a connection that never came up.
-    this.queueEvents.catch(() => {
-      this.queueEvents = undefined;
-    });
-    return this.queueEvents;
+    }
+    return pending;
   }
 }
 

@@ -838,6 +838,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-s3':
+        specifier: workspace:*
+        version: link:../../../libs/nest/s3
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue

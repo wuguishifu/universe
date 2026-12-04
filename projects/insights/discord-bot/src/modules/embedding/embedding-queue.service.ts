@@ -6,6 +6,7 @@ import { FlowClient, type FlowSpec } from '@libs/queue';
 import {
   EmbeddingsClient,
   MAX_EMBEDDING_INPUTS,
+  textInput,
 } from '@platform/embeddings-client-nest';
 import { type StoredMessage } from '@projects/insights-discord-scraper';
 
@@ -85,7 +86,7 @@ export class EmbeddingQueueService {
           },
           children: [
             this.embeddings.child(
-              { inputs: batch.map((item) => item.embedText) },
+              { inputs: batch.map((item) => textInput(item.embedText)) },
               // The parent records the failure, so the sweep stops retrying that text.
               { onFailure: 'run-parent' },
             ),

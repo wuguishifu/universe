@@ -1,11 +1,11 @@
 // Only type imports, so scripts and specs can import this file directly (Node strips the types).
-import type { Embedding, EmbeddingResult } from './embedding';
+import type { Embedding, EmbeddingFailure, EmbeddingResult } from './embedding';
 
 /** An embedding with its vector decoded. */
 export type DecodedEmbedding = Omit<Embedding, 'vector'> & { vector: number[] };
-/** An embedding result with every vector decoded. */
+/** An embedding result with every vector decoded; inputs that failed are left as they were. */
 export type DecodedEmbeddingResult = Omit<EmbeddingResult, 'embeddings'> & {
-  embeddings: DecodedEmbedding[];
+  embeddings: (DecodedEmbedding | EmbeddingFailure)[];
 };
 
 /** Reads a vector from the base64 little-endian float32 the worker returns. */
@@ -39,9 +39,10 @@ export function decodeEmbeddingResult(
 ): DecodedEmbeddingResult {
   return {
     ...result,
-    embeddings: result.embeddings.map((embedding) => ({
-      ...embedding,
-      vector: Array.from(decodeVector(embedding.vector)),
-    })),
+    embeddings: result.embeddings.map((embedding) =>
+      'error' in embedding
+        ? embedding
+        : { ...embedding, vector: Array.from(decodeVector(embedding.vector)) },
+    ),
   };
 }

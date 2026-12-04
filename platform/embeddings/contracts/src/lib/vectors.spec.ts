@@ -73,3 +73,26 @@ describe('decodeEmbeddingResult', () => {
     assert.deepEqual(decoded.embeddings[1]?.vector, [1, 0]);
   });
 });
+
+describe('decodeEmbeddingResult with failed inputs', () => {
+  it('keeps a failed input as it was, in its place', () => {
+    const failure = {
+      error: { code: 'decode_failed' as const, message: 'not an image' },
+    };
+    const decoded = decodeEmbeddingResult({
+      model: 'model@1#px524288',
+      dimensions: 2,
+      embeddings: [
+        failure,
+        { vector: encodeVector([1, 0]), tokens: 4, truncated: false },
+      ],
+      analytics: { waitTimeMs: 1, embedProcessingTimeMs: 2, totalTokens: 4 },
+    });
+    assert.deepEqual(decoded.embeddings[0], failure);
+    assert.deepEqual(decoded.embeddings[1], {
+      vector: [1, 0],
+      tokens: 4,
+      truncated: false,
+    });
+  });
+});

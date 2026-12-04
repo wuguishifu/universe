@@ -12,6 +12,16 @@ dependencies = [
   "tokenizers>=0.22",
 ]
 
+[project.optional-dependencies]
+# Only for image models (Qwen3-VL-Embedding), so a text-only deployment's venv stays small. The image
+# worker installs it with `uv sync --extra vision`.
+vision = [
+  "mlx-vlm>=0.8.2,<0.9",
+  "mlx-lm>=0.32,<0.33",
+  "pillow>=11",
+  "transformers>=5.26,<6",
+]
+
 [project.scripts]
 embedder = "embedder:main"
 
@@ -21,6 +31,9 @@ embedder = "embedder:main"
 parity = [
   "sentence-transformers>=5",
   "torch>=2.8",
+  # parity_vision runs Qwen's own reference implementation, which needs these.
+  "qwen-vl-utils>=0.0.14",
+  "torchvision>=0.23",
 ]
 
 [build-system]

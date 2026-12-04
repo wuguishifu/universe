@@ -57,6 +57,8 @@ def plan_batches(lengths: list[int], batch_tokens: int) -> list[list[int]]:
 
 
 class Embedder:
+    input_types = ("text",)
+
     def __init__(self, model_dir: Path, max_tokens: int, batch_tokens: int):
         mx.set_cache_limit(CACHE_LIMIT_BYTES)
         self.model = load_model(model_dir)
