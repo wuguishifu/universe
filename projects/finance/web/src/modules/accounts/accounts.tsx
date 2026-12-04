@@ -176,7 +176,7 @@ function ConnectionCard({
           )}
           <HistoryChart
             points={shown}
-            label={`${name} ${series?.liability ? 'owed' : 'net value'}`}
+            label={`${name} ${series?.liability ? 'balance' : 'net value'}`}
             height={180}
           />
         </div>

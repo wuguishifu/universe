@@ -157,8 +157,8 @@ export const historySchema = z.object({
       itemId: z.string(),
       institutionName: z.string().nullable(),
       /**
-       * Every account in it is a credit card or loan; `value` is then what's owed (positive)
-       * rather than net value.
+       * Every account in it is a credit card or loan. `value` is the item's net value either way,
+       * so what's owed is negative.
        */
       liability: z.boolean(),
       points: historyPointSchema.array(),

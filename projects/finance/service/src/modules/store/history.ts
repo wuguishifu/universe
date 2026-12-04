@@ -100,13 +100,10 @@ export function buildHistory({
     }
   }
 
-  const toPoints = (totals: Map<number, number>, sign = 1): HistoryPoint[] =>
+  const toPoints = (totals: Map<number, number>): HistoryPoint[] =>
     [...totals.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([day, value]) => ({
-        date: toDate(day),
-        value: cents(sign * value),
-      }));
+      .map(([day, value]) => ({ date: toDate(day), value: cents(value) }));
 
   // Whether everything in an item is owed, from every snapshot it has (not only USD ones).
   const typesByItem = new Map<string, (string | null)[]>();
@@ -125,7 +122,7 @@ export function buildHistory({
       return {
         ...item,
         liability,
-        points: totals ? toPoints(totals, liability ? -1 : 1) : [],
+        points: totals ? toPoints(totals) : [],
       };
     }),
   };
