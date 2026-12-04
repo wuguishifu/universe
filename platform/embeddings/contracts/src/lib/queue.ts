@@ -7,17 +7,32 @@ import {
   type QueueConfig,
 } from '@libs/queue';
 
-import { EMBED_JOB_NAME, EMBEDDINGS_QUEUE_NAME } from './constants';
-import { embeddingRequestSchema, embeddingResultSchema } from './embedding';
+import {
+  EMBED_JOB_NAME,
+  EMBEDDINGS_IMAGE_QUEUE_NAME,
+  EMBEDDINGS_QUEUE_NAME,
+} from './constants';
+import {
+  embeddingRequestSchema,
+  embeddingResultSchema,
+  type EmbeddingRole,
+} from './embedding';
 
+/** One queue per role, with the same jobs: each worker deployment takes its role's. */
 export const EMBEDDINGS_QUEUE_CONFIG = {
-  embed: {
+  text: {
     queueName: EMBEDDINGS_QUEUE_NAME,
     jobName: EMBED_JOB_NAME,
     jobSchema: embeddingRequestSchema,
     resultsSchema: embeddingResultSchema,
   },
-} satisfies Record<string, QueueConfig>;
+  image: {
+    queueName: EMBEDDINGS_IMAGE_QUEUE_NAME,
+    jobName: EMBED_JOB_NAME,
+    jobSchema: embeddingRequestSchema,
+    resultsSchema: embeddingResultSchema,
+  },
+} satisfies Record<EmbeddingRole, QueueConfig>;
 
 export type EmbeddingsQueueConfig = typeof EMBEDDINGS_QUEUE_CONFIG;
 export type EmbeddingsQueueKey = keyof EmbeddingsQueueConfig;

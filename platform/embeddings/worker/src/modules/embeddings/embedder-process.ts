@@ -5,8 +5,12 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 
+/** An image is passed as a local file the worker has already downloaded. */
+export type EmbedderInput =
+  { type: 'text'; content: string } | { type: 'image'; path: string };
+
 export type EmbedderRequest = {
-  inputs: string[];
+  inputs: EmbedderInput[];
   instruction?: string;
   dimensions?: number;
 };
@@ -17,6 +21,13 @@ export type EmbedderEmbedding = {
   tokens: number;
   truncated: boolean;
 };
+
+/** An input the embedder couldn't embed, e.g. an image that won't decode. */
+export type EmbedderFailure = {
+  error: { code: 'decode_failed'; message: string };
+};
+
+export type EmbedderInputType = EmbedderInput['type'];
 
 export type EmbedderLogger = {
   log(message: string): void;
@@ -46,26 +57,38 @@ export type EmbedderProcessOptions = {
   restartDelayMs?: (attempt: number) => number;
 };
 
-type Ready = { dimensions: number };
+type Ready = { dimensions: number; inputTypes: EmbedderInputType[] };
 
 type Pending = {
-  resolve: (embeddings: EmbedderEmbedding[]) => void;
+  resolve: (embeddings: (EmbedderEmbedding | EmbedderFailure)[]) => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
   inputCount: number;
 };
 
 const messageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ready'), dimensions: z.number().int() }),
+  z.object({
+    type: z.literal('ready'),
+    dimensions: z.number().int(),
+    inputTypes: z.array(z.enum(['text', 'image'])),
+  }),
   z.object({
     type: z.literal('result'),
     id: z.string(),
     embeddings: z.array(
-      z.object({
-        vector: z.string(),
-        tokens: z.number().int(),
-        truncated: z.boolean(),
-      }),
+      z.union([
+        z.object({
+          vector: z.string(),
+          tokens: z.number().int(),
+          truncated: z.boolean(),
+        }),
+        z.object({
+          error: z.object({
+            code: z.literal('decode_failed'),
+            message: z.string(),
+          }),
+        }),
+      ]),
     ),
   }),
   // No ID when the embedder couldn't read the request it failed.
@@ -125,10 +148,13 @@ export class EmbedderProcess {
   }
 
   /**
-   * Embeds `request.inputs`, in order. While the embedder is restarting this waits for it, so jobs
+   * Embeds `request.inputs`, in order; an input it couldn't embed comes back as an
+   * `EmbedderFailure` in its place. While the embedder is restarting this waits for it, so jobs
    * stay queued rather than burning through their attempts, until `stop()`.
    */
-  public async embed(request: EmbedderRequest): Promise<EmbedderEmbedding[]> {
+  public async embed(
+    request: EmbedderRequest,
+  ): Promise<(EmbedderEmbedding | EmbedderFailure)[]> {
     let child: ChildProcess | undefined;
     for (;;) {
       const ready = this.ready;
@@ -152,24 +178,26 @@ export class EmbedderProcess {
     const retire = this.retire;
 
     const id = String(this.nextId++);
-    const answer = new Promise<EmbedderEmbedding[]>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(
-          new EmbedderUnavailableError(
-            `The embedder didn't answer within ${this.requestTimeoutMs}ms; restarting it`,
-          ),
-        );
-        retire?.(`didn't answer within ${this.requestTimeoutMs}ms`);
-      }, this.requestTimeoutMs);
-      this.pending.set(id, {
-        resolve,
-        reject,
-        timer,
-        inputCount: request.inputs.length,
-      });
-      stdin?.write(JSON.stringify({ id, ...request }) + '\n');
-    });
+    const answer = new Promise<(EmbedderEmbedding | EmbedderFailure)[]>(
+      (resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(
+            new EmbedderUnavailableError(
+              `The embedder didn't answer within ${this.requestTimeoutMs}ms; restarting it`,
+            ),
+          );
+          retire?.(`didn't answer within ${this.requestTimeoutMs}ms`);
+        }, this.requestTimeoutMs);
+        this.pending.set(id, {
+          resolve,
+          reject,
+          timer,
+          inputCount: request.inputs.length,
+        });
+        stdin?.write(JSON.stringify({ id, ...request }) + '\n');
+      },
+    );
     this.inFlight.add(answer);
     const settled = () => this.inFlight.delete(answer);
     answer.then(settled, settled);
@@ -247,7 +275,10 @@ export class EmbedderProcess {
           isReady = true;
           this.restartAttempt = 0;
           clearTimeout(readyTimer);
-          resolve({ dimensions: message.dimensions });
+          resolve({
+            dimensions: message.dimensions,
+            inputTypes: message.inputTypes,
+          });
           return;
         }
         this.settle(message);

@@ -5,6 +5,7 @@ import { TrackingService } from '@platform/analytics-client-nest';
 import {
   EmbeddingFailedError,
   EmbeddingsClient,
+  isEmbeddingFailure,
 } from '@platform/embeddings-client-nest';
 import { INSIGHTS_EMBEDDING_DIMENSIONS } from '@projects/insights-db-schema';
 import { errorMessage } from '@projects/insights-discord-scraper';
@@ -98,10 +99,21 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       );
     }
 
+    // Only image inputs can fail on their own, so a text batch never has any; recorded like a
+    // failed batch if one does, so the sweep doesn't retry that text forever.
+    const failed = result.embeddings.flatMap((embedding, i) => {
+      const item = items[i];
+      return item && isEmbeddingFailure(embedding)
+        ? [{ item, message: embedding.error.message }]
+        : [];
+    });
+    for (const { item, message } of failed) {
+      await store.markFailed([item], message);
+    }
     const embedded = result.embeddings.flatMap(
       (embedding, i): EmbeddedItem[] => {
         const item = items[i];
-        return item
+        return item && !isEmbeddingFailure(embedding)
           ? [
               {
                 ...item,
@@ -121,7 +133,10 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
         written: written.length,
         // From queueing the batch to its vectors being stored.
         endToEndMs: Date.now() - queuedAt,
-        truncatedCount: result.embeddings.filter((e) => e.truncated).length,
+        truncatedCount: result.embeddings.filter(
+          (e) => !isEmbeddingFailure(e) && e.truncated,
+        ).length,
+        failedCount: failed.length,
         ...result.analytics,
       },
     });

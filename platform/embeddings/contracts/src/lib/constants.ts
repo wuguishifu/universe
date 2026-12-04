@@ -2,12 +2,16 @@
 
 /** The embeddings worker's Bull prefix. */
 export const EMBEDDINGS_QUEUE_PREFIX = 'embeddings-worker-queue';
+/** The `text` role's queue. */
 export const EMBEDDINGS_QUEUE_NAME = 'embeddings-queue';
+/** The `image` role's queue. */
+export const EMBEDDINGS_IMAGE_QUEUE_NAME = 'embeddings-image-queue';
 export const EMBED_JOB_NAME = 'embed';
 
 /**
  * Most inputs in one job. The worker runs one job at a time, so this also bounds how long a query
- * waits behind an indexing job. Chunk bigger sets into several jobs.
+ * waits behind an indexing job. Chunk bigger sets into several jobs. Images take far longer than
+ * text (around half a second each), so image indexing should use much smaller jobs than this.
  */
 export const MAX_EMBEDDING_INPUTS = 128;
 /**

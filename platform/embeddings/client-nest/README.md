@@ -1,9 +1,13 @@
 # embeddings-client-nest
 
-Embeds text on the [embeddings worker](../worker) from other NestJS apps: as
+Embeds text and images on the [embeddings workers](../worker) from other NestJS apps: as
 [BullMQ flows](https://docs.bullmq.io/guide/flows) for indexing, where a job in your app's own queue
 (the parent) runs once the vectors are ready, or with `embed()`/`embedQuery()` for a search that
 waits for its vector.
+
+Every call takes a `role`, the worker deployment that embeds it: `'text'` (the default) for text
+indexes, or `'image'` for images and the text queries that search them. Their vectors are in
+different spaces, so an index uses one role for both its documents and its queries.
 
 ## Setup
 
@@ -22,13 +26,17 @@ export class AppModule {}
 
 ## Indexing
 
-Embed up to `MAX_EMBEDDING_INPUTS` (128) texts per flow, without an `instruction`. Inputs can't be
-empty or only whitespace, so filter those out first.
+Embed up to `MAX_EMBEDDING_INPUTS` (128) inputs per flow, without an `instruction`. Each input is
+`{ type: 'text', content }` (`textInput(content)` builds one), or with `role: 'image'`
+`{ type: 'image', content: { bucket, key } }`, an image the image worker reads from S3 with its own
+credentials. Text can't be empty or only whitespace, so filter that out first. Images take about
+half a second each and a running job can't be interrupted by a query, so keep image flows small
+(around 8).
 
 ```ts
 await this.embeddings.addFlow({
   idempotencyKey: `messages-${batchId}`,
-  request: { inputs: messages.map((message) => message.content) },
+  request: { inputs: messages.map((message) => textInput(message.content)) },
   parent: {
     queueConfig: MY_QUEUE_CONFIG,
     queueKey: 'storeEmbeddings',
@@ -42,13 +50,18 @@ so cosine similarity is a dot product:
 
 ```ts
 override async process(job: MyQueueJob<'storeEmbeddings'>) {
-  const { model, embeddings } = await this.embeddings.getResult(job);
-  // embeddings[i]: { vector: number[], tokens, truncated }
+  const { model, embeddings } = await this.embeddings.getResult(job); // { role } if not text
+  // embeddings[i]: { vector: number[], tokens, truncated }, or for an image that can't be
+  // embedded { error: { code: 'not_found' | 'too_large' | 'decode_failed', message } }
 }
 ```
 
+`isEmbeddingFailure(embeddings[i])` tells the two apart. A failed input won't work on a retry, so
+record it; anything that might (S3 or the worker being down) fails the whole job instead.
+
 Store `model` with the vectors: vectors from different models can't be compared, so a new value
-means the index needs embedding again.
+means the index needs embedding again. The image worker's includes the size it scales images to
+(`…#px524288`), which changes its vectors too.
 
 `idempotencyKey`, `jobOptions` (`attempts`, `backoff`, `priority`, `onFailure`, ...) and `child()` for
 custom flows work as in the [transcription client](../../transcription/client-nest/README.md).
@@ -59,6 +72,11 @@ A failed embedding with `onFailure: 'run-parent'` makes `getResult` throw `Embed
 ```ts
 const { vector, model } = await this.embeddings.embedQuery(searchText, {
   instruction: 'Given a search query, retrieve Discord messages relevant to it',
+});
+// Searching images: the same, with the image worker.
+await this.embeddings.embedQuery('a cat', {
+  instruction: 'Retrieve images that match the description',
+  role: 'image',
 });
 ```
 
