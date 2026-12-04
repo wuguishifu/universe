@@ -14,7 +14,7 @@ export const environmentSchema = baseEnvironmentSchema
     apiToken: z.string().min(16),
     /**
      * Must be the ffmpeg, backups and embeddings workers' Redis: flows only work within one, and
-     * search embeds its queries on the embeddings worker.
+     * search embeds its queries on the embeddings worker. Search results are cached in it too.
      */
     redisUrl: z.string().min(1),
 

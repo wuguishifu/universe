@@ -23,7 +23,7 @@ export class SearchController {
       async ({ query: { q, mode, limit, context, channelId } }) => {
         const startedAt = Date.now();
         try {
-          const hits = await this.searchService.search({
+          const { hits, cached } = await this.searchService.search({
             query: q,
             mode,
             limit,
@@ -32,7 +32,7 @@ export class SearchController {
           });
           // Not the query itself: what people search for stays out of the logs.
           this.logger.log(
-            `${userId} searched: ${hits.length} hits in ${Date.now() - startedAt}ms`,
+            `${userId} searched: ${hits.length} hits in ${Date.now() - startedAt}ms${cached ? ' (cached)' : ''}`,
           );
           return { status: 200, body: { hits } };
         } catch (error) {
@@ -56,7 +56,7 @@ export class SearchController {
       async ({ query: { q, limit, context, channelId } }) => {
         const startedAt = Date.now();
         try {
-          const hits = await this.searchService.searchImages({
+          const { hits, cached } = await this.searchService.searchImages({
             query: q,
             limit,
             context,
@@ -64,7 +64,7 @@ export class SearchController {
           });
           // Not the query itself, as with messages.
           this.logger.log(
-            `${userId} searched images: ${hits.length} hits in ${Date.now() - startedAt}ms`,
+            `${userId} searched images: ${hits.length} hits in ${Date.now() - startedAt}ms${cached ? ' (cached)' : ''}`,
           );
           return { status: 200, body: { hits } };
         } catch (error) {
