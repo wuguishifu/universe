@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuthActions } from '@convex-dev/auth/react';
+import { useConvex } from 'convex/react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 
@@ -16,6 +17,7 @@ import {
   Label,
   Spinner,
 } from '@libs/web-ui';
+import { api } from '@platform/convex-contracts';
 
 import { DEFAULT_HOME_PATH } from './paths';
 
@@ -73,6 +75,7 @@ export function SignInForm({
   redirectTo?: string;
 }) {
   const { signIn } = useAuthActions();
+  const convex = useConvex();
   const router = useRouter();
   const [step, setStep] = useState<Step>({ kind: 'signIn' });
   const [pending, setPending] = useState(false);
@@ -94,6 +97,16 @@ export function SignInForm({
         case 'signIn':
         case 'signUp': {
           const email = field('email');
+          if (step.kind === 'signUp') {
+            const status = await convex.query(api.access.viewer.signUpStatus, {
+              email,
+            });
+            if (status !== 'invited') {
+              setError(SIGN_UP_BLOCKED[status]);
+              setPending(false);
+              return;
+            }
+          }
           const { signingIn } = await signIn('password', {
             flow: step.kind,
             email,
@@ -258,15 +271,30 @@ function LinkButton({
   );
 }
 
+const SIGN_UP_BLOCKED = {
+  notInvited:
+    "That email hasn't been invited. Ask for an invite, or check the address for typos.",
+  hasAccount: 'That email already has an account. Sign in instead.',
+} as const;
+
 /**
- * Convex Auth's errors reach the client as text with the server's message (and any ConvexError
- * data) somewhere in it, so look for the known ones rather than parsing.
+ * Convex Auth's errors reach the client as text, so look for the known ones rather than parsing.
+ * Production Convex replaces the text with "[Request ID: …] Server Error", so those mostly match
+ * against a dev deployment. Otherwise the step's fallback says what probably went wrong, with the
+ * request ID that finds the real error in the Convex logs.
  */
 function errorMessage(error: unknown, step: Step): string {
   const text = error instanceof Error ? error.message : String(error);
-  if (text.includes('not_invited')) {
-    return "Sign-ups are invite-only, and that email isn't invited.";
-  }
+  const known = knownMessage(text);
+  if (known) return known;
+  const requestId = /Request ID: (\w+)/.exec(text)?.[1];
+  const fallback = FALLBACK[step.kind];
+  return requestId ? `${fallback} (Error ID: ${requestId})` : fallback;
+}
+
+function knownMessage(text: string): string | null {
+  if (text.includes('not_invited')) return SIGN_UP_BLOCKED.notInvited;
+  if (text.includes('already exists')) return SIGN_UP_BLOCKED.hasAccount;
   if (text.includes('no_access')) {
     return "This account isn't invited to anything anymore.";
   }
@@ -276,17 +304,13 @@ function errorMessage(error: unknown, step: Step): string {
   if (text.includes('Invalid password')) {
     return 'Passwords need at least 8 characters.';
   }
-  switch (step.kind) {
-    case 'signUp':
-      return text.includes('already exists')
-        ? 'That email already has an account. Sign in instead.'
-        : "Couldn't create your account.";
-    case 'verify':
-    case 'reset':
-      return "That code didn't work. Check it, or go back and get a new one.";
-    case 'forgot':
-      return "Couldn't send a code to that email.";
-    case 'signIn':
-      return "Couldn't sign in. Check your email and password.";
-  }
+  return null;
 }
+
+const FALLBACK: Record<Step['kind'], string> = {
+  signIn: "Couldn't sign in. Check your email and password.",
+  signUp: "Couldn't create your account.",
+  verify: "That code didn't work. Check it, or go back and get a new one.",
+  reset: "That code didn't work. Check it, or go back and get a new one.",
+  forgot: "Couldn't send a code to that email.",
+};
