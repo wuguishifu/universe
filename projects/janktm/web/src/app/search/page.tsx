@@ -1,6 +1,10 @@
 import { Suspense } from 'react';
 
 import { loadSearchChannels } from '../../modules/janktm-service/search';
+import {
+  ImageResults,
+  ImageResultsSkeleton,
+} from '../../modules/search/image-results';
 import { SearchForm } from '../../modules/search/search-form';
 import {
   ALL_CHANNELS,
@@ -36,7 +40,8 @@ export default async function SearchPage({
           Search
         </h1>
         <p className="text-muted-foreground">
-          Discord messages, found by what they mean rather than the exact words.
+          Discord messages and images, found by what they mean rather than the
+          exact words.
         </p>
       </div>
       <SearchForm
@@ -47,12 +52,21 @@ export default async function SearchPage({
       />
       {q && (
         <div className="mt-8">
-          <Suspense
-            key={`${q}:${channelId ?? ''}:${mode}`}
-            fallback={<SearchResultsSkeleton />}
-          >
-            <SearchResults q={q} channelId={channelId} mode={mode} />
-          </Suspense>
+          {mode === 'images' ? (
+            <Suspense
+              key={`${q}:${channelId ?? ''}:${mode}`}
+              fallback={<ImageResultsSkeleton />}
+            >
+              <ImageResults q={q} channelId={channelId} />
+            </Suspense>
+          ) : (
+            <Suspense
+              key={`${q}:${channelId ?? ''}:${mode}`}
+              fallback={<SearchResultsSkeleton />}
+            >
+              <SearchResults q={q} channelId={channelId} mode={mode} />
+            </Suspense>
+          )}
         </div>
       )}
     </main>

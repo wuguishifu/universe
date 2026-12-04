@@ -1,7 +1,7 @@
 # insights-search
 
-Semantic search over the messages, and windows of conversation, in the `insights` schema, which
-[insights-discord-bot](../discord-bot) fills. janktm-service serves it to janktm-web.
+Semantic search over the messages, windows of conversation and images in the `insights` schema,
+which [insights-discord-bot](../discord-bot) fills. janktm-service serves it to janktm-web.
 
 ## How it works
 
@@ -42,6 +42,32 @@ const hits = await searchMessages(db, {
 });
 ```
 
+### Images
+
+`searchImages(db, { vector, model, limit, channelIds, context })` returns the images closest to a
+text query, best first, each with the message it was posted in and, with `context`, the messages
+around that. The query is embedded by the image worker, with its own instruction:
+
+```ts
+const query = await embeddings.embedQuery(text, {
+  instruction: INSIGHTS_IMAGE_QUERY_INSTRUCTION,
+  role: 'image',
+});
+const hits = await searchImages(db, {
+  vector: query.vector,
+  model: query.model,
+  limit: 30,
+  context: 2,
+});
+```
+
+Only images whose vector is of their current copy are returned (HNSW over `halfvec(2048)`). An image
+posted more than once (the same GIF or meme, byte for byte once copied) is one result, its closest
+post. A hit gives its copies' keys in the bot's images bucket (`masterKey`, `thumbKey`), not URLs:
+the caller signs them.
+
+### What a message carries
+
 Every message comes with `text`, its content for people to read: mentions as names and custom
 emoji as `:name:` (the `embed_text` it was embedded from, or for messages that weren't embedded,
 the content run through the scraper's `normalizeContent` with the stored member and channel names).
@@ -57,4 +83,5 @@ whitelist (until they're purged).
 ```sh
 nx test insights-search
 nx search insights-discord-bot "<query>" --mode=windows   # try it from the command line
+nx search insights-discord-bot "a cat" --mode=images
 ```

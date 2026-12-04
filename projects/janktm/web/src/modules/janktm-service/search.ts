@@ -6,6 +6,8 @@ import { z } from 'zod';
 import type {
   SearchChannel,
   SearchHit,
+  SearchImageHit,
+  SearchImagesQuery,
   SearchMessagesQuery,
 } from '@projects/janktm-contracts';
 
@@ -21,6 +23,18 @@ export function loadSearch(
 ): Promise<Loaded<{ hits: SearchHit[] }>> {
   return withJanktmService(async (client) => {
     const response = await client.search.messages({ query });
+    return response.status === 200
+      ? { ok: true, hits: response.body.hits }
+      : failure(response);
+  });
+}
+
+/** The images closest to `query.q`, each with its message and the messages around it. */
+export function loadImageSearch(
+  query: SearchImagesQuery,
+): Promise<Loaded<{ hits: SearchImageHit[] }>> {
+  return withJanktmService(async (client) => {
+    const response = await client.search.images({ query });
     return response.status === 200
       ? { ok: true, hits: response.body.hits }
       : failure(response);

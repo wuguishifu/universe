@@ -201,21 +201,33 @@ export class S3Service {
     );
   }
 
-  public getSignedUrl({
-    key,
-    bucket,
-  }: {
-    key: string;
-    bucket: string;
-  }): Promise<string> {
+  /**
+   * A URL to GET one object without credentials, for 15 minutes unless `expiresInSeconds` says
+   * otherwise. It downloads as a file, unless `inline` (to show it in the page, as with `<img>`).
+   */
+  public getSignedUrl(
+    {
+      key,
+      bucket,
+    }: {
+      key: string;
+      bucket: string;
+    },
+    {
+      expiresInSeconds = 60 * 15,
+      inline = false,
+    }: { expiresInSeconds?: number; inline?: boolean } = {},
+  ): Promise<string> {
     return getSignedUrl(
       this.s3Client,
       new GetObjectCommand({
         Bucket: bucket,
         Key: key,
-        ResponseContentDisposition: `attachment; filename="${key}"`,
+        ResponseContentDisposition: inline
+          ? 'inline'
+          : `attachment; filename="${key}"`,
       }),
-      { expiresIn: 60 * 15 },
+      { expiresIn: expiresInSeconds },
     );
   }
 

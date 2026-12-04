@@ -49,6 +49,38 @@ export class SearchController {
     );
   }
 
+  @TsRestHandler(janktmRootRouter.search.images)
+  public images(@UserId() userId: Id<'users'>) {
+    return tsRestHandler(
+      janktmRootRouter.search.images,
+      async ({ query: { q, limit, context, channelId } }) => {
+        const startedAt = Date.now();
+        try {
+          const hits = await this.searchService.searchImages({
+            query: q,
+            limit,
+            context,
+            channelId,
+          });
+          // Not the query itself, as with messages.
+          this.logger.log(
+            `${userId} searched images: ${hits.length} hits in ${Date.now() - startedAt}ms`,
+          );
+          return { status: 200, body: { hits } };
+        } catch (error) {
+          if (error instanceof EmbeddingTimeoutError) {
+            this.logger.warn(`Image search timed out: ${error.message}`);
+            return {
+              status: 503,
+              body: { message: 'Search is busy right now. Try again shortly.' },
+            };
+          }
+          throw error;
+        }
+      },
+    );
+  }
+
   @TsRestHandler(janktmRootRouter.search.channels)
   public channels() {
     return tsRestHandler(janktmRootRouter.search.channels, async () => ({
