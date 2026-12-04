@@ -162,18 +162,21 @@ export class ImageEmbeddingStoreService {
     });
   }
 
-  /** Releases claims without recording a failure, so the next sweep queues them again. */
+  /**
+   * Releases claims without recording a failure, so the next sweep queues them again. Only the
+   * claim this batch made: a row claimed again since (its input changed after this lease ran out)
+   * keeps that newer claim.
+   */
   async release(items: { id: number; inputHash: string }[]): Promise<void> {
     if (items.length === 0) return;
-    await this.db
-      .update(images)
-      .set({ embedQueuedAt: null, embedQueuedHash: null })
-      .where(
-        inArray(
-          images.id,
-          items.map((item) => item.id),
-        ),
-      );
+    await this.db.transaction(async (tx) => {
+      for (const { id, inputHash } of items) {
+        await tx
+          .update(images)
+          .set({ embedQueuedAt: null, embedQueuedHash: null })
+          .where(and(eq(images.id, id), eq(images.embedQueuedHash, inputHash)));
+      }
+    });
   }
 
   private needsEmbedding() {

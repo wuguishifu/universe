@@ -77,6 +77,19 @@ export class ImageCopyStoreService {
     return updated.length > 0;
   }
 
+  /**
+   * Whether any image row still has this object key. Keys come from the message and image IDs, so
+   * a row deleted and added again (an embed hidden and shown) gets the same key as before.
+   */
+  async objectKeyInUse(objectKey: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: images.id })
+      .from(images)
+      .where(eq(images.objectKey, objectKey))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** It isn't tried again (it's gone from Discord, or isn't an image). */
   async markFailed(id: number, error: string): Promise<void> {
     await this.db

@@ -151,9 +151,13 @@ export class ImageCopyService implements OnModuleDestroy {
         throw error;
       }
       await this.objects.put(image.objectKey, normalized);
-      if (!(await this.store.markCopied(image.id, normalized.masterSha256))) {
+      if (
+        !(await this.store.markCopied(image.id, normalized.masterSha256)) &&
+        !(await this.store.objectKeyInUse(image.objectKey))
+      ) {
         // Its message was deleted or edited while this ran; its row (and so the delete that
-        // would have taken these) is gone.
+        // would have taken these) is gone. Unless a newer row has the same key, whose copy these
+        // may now be.
         await this.objects.remove([image.objectKey]);
       }
       return 'copied';
