@@ -49,6 +49,14 @@
         ]
       }
     },
+    "db:seed": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "platform/postgres/utils",
+        "command": "tsx ./src/lib/seed-from-prod.ts"
+      }
+    },
     "db:backup": {
       "executor": "nx:run-commands",
       "cache": false,

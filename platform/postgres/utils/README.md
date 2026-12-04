@@ -42,6 +42,32 @@ it skips the confirmation prompt. `MIGRATIONS_DIR` overrides where it reads migr
 The `Dockerfile` packages migrations as a runnable image. `nx bundle:migrate postgres-utils` builds
 its contents into `dist/platform/postgres/migrations`.
 
+## Seeding from production
+
+`nx db:seed postgres-utils` replaces your local database with a copy of production's, then runs
+this branch's migrations on top. The copy includes drizzle's migrations table, so only the
+migrations production hasn't run yet are applied, which also tries them on real data.
+
+```sh
+nx db:seed postgres-utils
+nx db:seed postgres-utils --args="--email you@example.com --yes"
+```
+
+- **Target:** `UNIVERSE_DB_CONNECTION_STRING` from `.env.local`. The seed refuses any host but
+  localhost, and drops the database before restoring into it.
+- **Source:** `SEED_SOURCE_DB_CONNECTION_STRING` if set, otherwise `UNIVERSE_DB_CONNECTION_STRING`
+  from the `prod` Infisical environment (log in with `nx auth environment`).
+- **Users:** `finance.items.user_id` holds Convex user ids, so production's items are handed to one
+  user on the Convex deployment `platform/convex/app/.env.local` points at: the one given by
+  `--email` or `--user`, or the only user there. Every other table is copied as-is.
+- `pg_dump` and `pg_restore` run in Docker, in the `postgres` image matching the local server's
+  major version, which must be at least production's and have its extensions (pgvector).
+
+The copy is all of production's data, including bank transactions and Discord messages. The dump
+sits in `tmp/postgres-seed` only while the seed runs. Some things still don't work against the
+copy: Plaid access tokens are encrypted with production's key, so refreshing finance items fails,
+and insights images point at objects only production's bucket has.
+
 ## Backup and restore
 
 [`scripts/backup.sh`](scripts/backup.sh) dumps a whole server (roles with their password hashes,
