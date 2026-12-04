@@ -4,10 +4,12 @@ import { createHash } from 'node:crypto';
 
 import { FlowClient, type FlowSpec } from '@libs/queue';
 import {
+  type EmbeddingInput,
   EmbeddingsClient,
   MAX_EMBEDDING_INPUTS,
   textInput,
 } from '@platform/embeddings-client-nest';
+import { imageMasterKey } from '@projects/insights-discord-scraper';
 import { type StoredMessage } from '@projects/insights-discord-scraper';
 
 import { EnvironmentService } from '../../config/environment';
@@ -22,12 +24,36 @@ import {
   EmbeddingStoreService,
   type PendingEmbedding,
 } from './embedding-store.service';
+import { type PendingImage } from './image-embedding-store.service';
 
 export type EmbeddingTrigger = 'live' | 'sweep';
 
 /**
- * Queues messages and windows on the embeddings worker in batches (each of one kind), each as a
- * flow whose parent (StoreEmbeddingsProcessor) stores the vectors.
+ * Most images per batch. The image worker takes about a second an image and can't stop a job to
+ * answer a search, so a search waits behind at most this many (well inside embedQuery's 10s).
+ */
+export const IMAGE_EMBED_BATCH = 4;
+
+/** One thing to embed: its row, the input hash that's stored with its vector, and the input. */
+export type EmbeddingQueueItem = {
+  id: number;
+  inputHash: string;
+  input: EmbeddingInput;
+};
+
+/** Messages or windows claimed from their stores, as queue items. */
+export function textItems(pending: PendingEmbedding[]): EmbeddingQueueItem[] {
+  return pending.map((item) => ({
+    id: item.id,
+    inputHash: item.embedTextHash,
+    input: textInput(item.embedText),
+  }));
+}
+
+/**
+ * Queues messages, windows and images on the embeddings workers in batches (each of one kind),
+ * each as a flow whose parent (StoreEmbeddingsProcessor) stores the vectors. Images go to the
+ * image worker, as their copies' masters in S3.
  */
 @Injectable()
 export class EmbeddingQueueService {
@@ -47,22 +73,37 @@ export class EmbeddingQueueService {
       .filter((message) => message.embedText !== null)
       .map((message) => message.id);
     const claimed = await this.store.claimPending({ ids, limit: ids.length });
-    return this.enqueue(claimed, trigger, 'message');
+    return this.enqueue(textItems(claimed), trigger, 'message');
+  }
+
+  /** Images claimed from ImageEmbeddingStoreService, as queue items. */
+  imageItems(pending: PendingImage[]): EmbeddingQueueItem[] {
+    const bucket = this.environmentService.environment.imagesBucket;
+    return pending.map((image) => ({
+      id: image.id,
+      inputHash: image.masterSha256,
+      input: {
+        type: 'image',
+        content: { bucket, key: imageMasterKey(image.objectKey) },
+      },
+    }));
   }
 
   /**
-   * Queues messages or windows claimed with their store's `claimPending`. Returns how many batches
-   * it queued. If adding the flows fails, the claim's lease runs out and the sweep tries again.
+   * Queues items claimed from their store's `claimPending`. Returns how many batches it queued.
+   * If adding the flows fails, the claim's lease runs out and the sweep tries again.
    */
   async enqueue(
-    pending: PendingEmbedding[],
+    items: EmbeddingQueueItem[],
     trigger: EmbeddingTrigger,
     kind: EmbeddingKind,
   ): Promise<number> {
-    if (pending.length === 0) return 0;
-    const batches: PendingEmbedding[][] = [];
-    for (let i = 0; i < pending.length; i += MAX_EMBEDDING_INPUTS) {
-      batches.push(pending.slice(i, i + MAX_EMBEDDING_INPUTS));
+    if (items.length === 0) return 0;
+    const batchSize =
+      kind === 'image' ? IMAGE_EMBED_BATCH : MAX_EMBEDDING_INPUTS;
+    const batches: EmbeddingQueueItem[][] = [];
+    for (let i = 0; i < items.length; i += batchSize) {
+      batches.push(items.slice(i, i + batchSize));
     }
 
     const queuedAt = Date.now();
@@ -76,19 +117,16 @@ export class EmbeddingQueueService {
             data: {
               kind,
               trigger,
-              items: batch.map((item) => ({
-                id: item.id,
-                inputHash: item.embedTextHash,
-              })),
+              items: batch.map(({ id, inputHash }) => ({ id, inputHash })),
               queuedAt,
             },
             opts: INSIGHTS_JOB_OPTIONS.storeEmbeddings,
           },
           children: [
             this.embeddings.child(
-              { inputs: batch.map((item) => textInput(item.embedText)) },
-              // The parent records the failure, so the sweep stops retrying that text.
-              { onFailure: 'run-parent' },
+              { inputs: batch.map((item) => item.input) },
+              // The parent records the failure, so the sweep stops retrying that input.
+              { onFailure: 'run-parent', role: roleOf(kind) },
             ),
           ],
         }),
@@ -99,21 +137,28 @@ export class EmbeddingQueueService {
 
   /**
    * Unique to each enqueue. The claim (claimPending) is what stops a batch being queued twice; a
-   * key from the texts alone would match a finished or failed job BullMQ still keeps, and adding
+   * key from the inputs alone would match a finished or failed job BullMQ still keeps, and adding
    * the flow again would then silently do nothing (a retry after a failure, or an edit back to
    * earlier text).
    */
   private jobId(
     kind: EmbeddingKind,
-    batch: PendingEmbedding[],
+    batch: EmbeddingQueueItem[],
     queuedAt: number,
   ): string {
+    const { embeddingModel, imageEmbeddingModel } =
+      this.environmentService.environment;
     const hash = createHash('sha256').update(
-      this.environmentService.environment.embeddingModel,
+      kind === 'image' ? imageEmbeddingModel : embeddingModel,
     );
     for (const item of batch) {
-      hash.update(`\n${item.id}=${item.embedTextHash}`);
+      hash.update(`\n${item.id}=${item.inputHash}`);
     }
     return `embed-${kind}-${hash.digest('hex').slice(0, 32)}-${queuedAt}`;
   }
+}
+
+/** Which embeddings worker a kind's batches go to. */
+export function roleOf(kind: EmbeddingKind) {
+  return kind === 'image' ? 'image' : 'text';
 }

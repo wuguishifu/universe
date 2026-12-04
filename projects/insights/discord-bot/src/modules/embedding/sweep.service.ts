@@ -16,15 +16,21 @@ import {
   type InsightsQueueConfig,
 } from '../../queues/queue-config';
 
-import { EmbeddingQueueService } from './embedding-queue.service';
+import {
+  EmbeddingQueueService,
+  IMAGE_EMBED_BATCH,
+  textItems,
+} from './embedding-queue.service';
 import { EmbeddingStoreService } from './embedding-store.service';
+import { ImageEmbeddingStoreService } from './image-embedding-store.service';
 import { WindowEmbeddingStoreService } from './window-embedding-store.service';
 
 /**
  * Embeds whatever isn't embedded yet: the backfill, catch-up, normalizer and model changes,
- * anything the live path missed, and windows (which only the sweep embeds). Runs every
+ * anything the live path missed, and windows and images (which only the sweep embeds). Runs every
  * SWEEP_INTERVAL_MS, keeping at most SWEEP_MAX_IN_FLIGHT batches queued. Messages take the free
- * slots first, so message search stays current while a big batch of windows is redone.
+ * slots first, then windows, then images, so message search stays current while a big batch of
+ * windows is redone or a backlog of images embedded.
  */
 @Injectable()
 export class SweepService implements OnModuleDestroy {
@@ -35,6 +41,7 @@ export class SweepService implements OnModuleDestroy {
   constructor(
     private readonly messageStore: EmbeddingStoreService,
     private readonly windowStore: WindowEmbeddingStoreService,
+    private readonly imageStore: ImageEmbeddingStoreService,
     private readonly embeddingQueue: EmbeddingQueueService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
@@ -89,7 +96,7 @@ export class SweepService implements OnModuleDestroy {
           })
         : [];
     const messageBatches = await this.embeddingQueue.enqueue(
-      messages,
+      textItems(messages),
       'sweep',
       'message',
     );
@@ -101,29 +108,50 @@ export class SweepService implements OnModuleDestroy {
           })
         : [];
     const windowBatches = await this.embeddingQueue.enqueue(
-      windows,
+      textItems(windows),
       'sweep',
       'window',
     );
-    const [messagesLeft, windowsLeft] = await Promise.all([
+    const imageSlots = windowSlots - windowBatches;
+    const images =
+      imageSlots > 0
+        ? await this.imageStore.claimPending({
+            limit: imageSlots * IMAGE_EMBED_BATCH,
+          })
+        : [];
+    const imageBatches = await this.embeddingQueue.enqueue(
+      this.embeddingQueue.imageItems(images),
+      'sweep',
+      'image',
+    );
+    const [messagesLeft, windowsLeft, imagesLeft] = await Promise.all([
       this.messageStore.countPending(),
       this.windowStore.countPending(),
+      this.imageStore.countPending(),
     ]);
-    const batches = messageBatches + windowBatches;
+    const batches = messageBatches + windowBatches + imageBatches;
 
     if (batches > 0) {
       this.logger.log(
-        `Queued ${messages.length} messages and ${windows.length} windows in ${batches} batches (${messagesLeft} messages and ${windowsLeft} windows still to embed)`,
+        `Queued ${messages.length} messages, ${windows.length} windows and ${images.length} images in ${batches} batches (${messagesLeft} messages, ${windowsLeft} windows and ${imagesLeft} images still to embed)`,
       );
     }
-    if (messagesLeft > 0 || windowsLeft > 0 || inFlight > 0 || batches > 0) {
+    if (
+      messagesLeft > 0 ||
+      windowsLeft > 0 ||
+      imagesLeft > 0 ||
+      inFlight > 0 ||
+      batches > 0
+    ) {
       this.trackingService.trackEvent({
         name: 'embedding_sweep-tick',
         extra: {
           pending: messagesLeft,
           pendingWindows: windowsLeft,
+          pendingImages: imagesLeft,
           enqueued: messages.length,
           enqueuedWindows: windows.length,
+          enqueuedImages: images.length,
           batches,
           inFlight,
         },

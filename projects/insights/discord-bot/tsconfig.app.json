@@ -26,31 +26,34 @@
   ],
   "references": [
     {
-      "path": "../../../libs/nest/core/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/queue/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/redis-cache/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/embeddings/client-nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../db-schema/tsconfig.lib.json"
+      "path": "../search/tsconfig.lib.json"
     },
     {
       "path": "../discord-scraper/tsconfig.lib.json"
     },
     {
-      "path": "../search/tsconfig.lib.json"
+      "path": "../db-schema/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/embeddings/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/redis-cache/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/queue/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/s3/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/core/tsconfig.lib.json"
     }
   ]
 }

@@ -4,6 +4,8 @@ export * from './lib/catch-up';
 export * from './lib/channels';
 export * from './lib/discord-api';
 export * from './lib/discord-scraper';
+export * from './lib/image-normalize';
+export * from './lib/images';
 export * from './lib/insights-store';
 export * from './lib/message-ingestor';
 export * from './lib/messages';

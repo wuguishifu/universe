@@ -160,6 +160,25 @@ export class WindowEmbeddingStoreService {
     });
   }
 
+  /**
+   * Releases claims without recording a failure, so the next sweep queues them again. Only the
+   * claim this batch made: a row claimed again since (its input changed after this lease ran out)
+   * keeps that newer claim.
+   */
+  async release(items: { id: number; inputHash: string }[]): Promise<void> {
+    if (items.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      for (const { id, inputHash } of items) {
+        await tx
+          .update(windows)
+          .set({ embedQueuedAt: null, embedQueuedHash: null })
+          .where(
+            and(eq(windows.id, id), eq(windows.embedQueuedHash, inputHash)),
+          );
+      }
+    });
+  }
+
   private needsEmbedding() {
     return and(
       sql`${windows.embedFailedHash} is distinct from ${windows.embedTextHash}`,

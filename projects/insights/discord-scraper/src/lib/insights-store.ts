@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   or,
@@ -20,13 +21,18 @@ import {
 } from '@projects/insights-db-schema';
 
 import {
+  type ExtractedImage,
+  imageObjectKey,
+  type ImageSource,
+} from './images';
+import {
   type KnownAuthor,
   type MappedMessage,
   type MentionSource,
 } from './messages';
 import { WINDOWS_FROM_START } from './windows';
 
-const { conversations, authors, messages, messageEmbeddings, windows } =
+const { conversations, authors, messages, messageEmbeddings, windows, images } =
   insightsSchema;
 
 type Transaction = Parameters<
@@ -56,11 +62,14 @@ export type AuthorInput = {
   isBot: boolean;
 };
 
-/** A message ready to store: its mapped columns plus what to embed. */
+/** A message ready to store: its mapped columns plus what to embed, and its images. */
 export type MessageInput = MappedMessage & {
   embedText: string | null;
   embedTextHash: string | null;
   normalizerVersion: number;
+  /** What `extractImages` found (none for bots), by IMAGE_EXTRACTOR_VERSION `imageExtractorVersion`. */
+  images: ExtractedImage[];
+  imageExtractorVersion: number;
 };
 
 export type StoredMessage = {
@@ -83,11 +92,36 @@ export type DeletedMessage = {
   authorId: string;
   content: string;
   createdAt: Date;
+  /** Its insights.images rows, which went with it. */
+  imageCount: number;
+};
+
+/** What re-extracting a stored message's images needs. */
+export type StaleImageMessage = {
+  id: number;
+  sourceMessageId: string;
+  authorIsBot: boolean;
+} & ImageSource;
+
+/**
+ * Deletes the S3 copies under these images' object keys (see `imageObjectKey`). Called after the
+ * rows are gone for good (their transaction committed); a failure leaves the copies behind, which
+ * the caller reports.
+ */
+export type RemoveImageObjects = (objectKeys: string[]) => Promise<void>;
+// It should report its own failures rather than throw: the rows are already gone either way.
+
+export type InsightsStoreOptions = {
+  /** Unset where nothing is ever copied (no S3), e.g. a script that only reads. */
+  removeImageObjects?: RemoveImageObjects;
 };
 
 /** Reads and writes the insights schema for the Discord indexer. */
 export class InsightsStore {
-  constructor(private readonly db: PostgresJsDatabase) {}
+  constructor(
+    private readonly db: PostgresJsDatabase,
+    private readonly options: InsightsStoreOptions = {},
+  ) {}
 
   // MARK: conversations
 
@@ -304,9 +338,10 @@ export class InsightsStore {
    * what windows show of a message, mark its conversation's windows (and those of replies to it)
    * for redoing; storing an unchanged message again doesn't.
    */
-  upsertMessages(inputs: MessageInput[]): Promise<StoredMessage[]> {
-    if (inputs.length === 0) return Promise.resolve([]);
-    return this.db.transaction(async (tx) => {
+  async upsertMessages(inputs: MessageInput[]): Promise<StoredMessage[]> {
+    if (inputs.length === 0) return [];
+    const removedKeys: string[] = [];
+    const written = await this.db.transaction(async (tx) => {
       const previous = new Map(
         (
           await tx
@@ -366,16 +401,29 @@ export class InsightsStore {
           .delete(messageEmbeddings)
           .where(inArray(messageEmbeddings.messageId, unembeddable));
       }
+      // Only rows this upsert wrote: a skipped older copy mustn't undo the edit's images.
+      removedKeys.push(
+        ...(await syncImages(
+          tx,
+          stored.map((row) => ({
+            id: row.id,
+            sourceMessageId: row.sourceMessageId,
+            images: inputsById.get(row.sourceMessageId)?.images ?? [],
+          })),
+        )),
+      );
       return stored.map(
         ({ conversationId: _, createdAt: __, ...message }) => message,
       );
     });
+    await this.removeImageObjects(removedKeys);
+    return written;
   }
 
   private upsertMessageRows(tx: Transaction, inputs: MessageInput[]) {
     return tx
       .insert(messages)
-      .values(inputs)
+      .values(inputs.map(({ images: _, ...input }) => input))
       .onConflictDoUpdate({
         target: [messages.source, messages.sourceMessageId],
         set: {
@@ -391,6 +439,7 @@ export class InsightsStore {
           embedText: sql`excluded.embed_text`,
           embedTextHash: sql`excluded.embed_text_hash`,
           normalizerVersion: sql`excluded.normalizer_version`,
+          imageExtractorVersion: sql`excluded.image_extractor_version`,
           updatedAt: new Date(),
         },
         // A page read before an edit can be stored after it; it mustn't undo the edit. Same-age
@@ -431,9 +480,28 @@ export class InsightsStore {
    * Deletes messages (and so their embeddings, and the windows they start or end), returning what
    * they said. Their conversations' windows, and those of replies to them, are marked for redoing.
    */
-  deleteMessages(sourceMessageIds: string[]): Promise<DeletedMessage[]> {
-    if (sourceMessageIds.length === 0) return Promise.resolve([]);
-    return this.db.transaction(async (tx) => {
+  async deleteMessages(sourceMessageIds: string[]): Promise<DeletedMessage[]> {
+    if (sourceMessageIds.length === 0) return [];
+    const removedKeys: string[] = [];
+    const deletedMessages = await this.db.transaction(async (tx) => {
+      // Read before the cascade takes the rows: the copies outlive them otherwise.
+      const doomed = await tx
+        .select({
+          sourceMessageId: messages.sourceMessageId,
+          objectKey: images.objectKey,
+          copied: sql<boolean>`${images.copiedAt} is not null`,
+        })
+        .from(images)
+        .innerJoin(messages, eq(messages.id, images.messageId))
+        .where(
+          and(
+            eq(messages.source, SOURCE),
+            inArray(messages.sourceMessageId, sourceMessageIds),
+          ),
+        );
+      removedKeys.push(
+        ...doomed.filter((row) => row.copied).map((row) => row.objectKey),
+      );
       const deleted = await tx
         .delete(messages)
         .where(
@@ -454,8 +522,72 @@ export class InsightsStore {
         tx,
         deleted.map((message) => message.sourceMessageId),
       );
-      return deleted;
+      return deleted.map((message) => ({
+        ...message,
+        imageCount: doomed.filter(
+          (row) => row.sourceMessageId === message.sourceMessageId,
+        ).length,
+      }));
     });
+    await this.removeImageObjects(removedKeys);
+    return deletedMessages;
+  }
+
+  /** Messages whose images an older extractor found (or none yet), oldest row first. */
+  findStaleImageExtraction(
+    imageExtractorVersion: number,
+    limit: number,
+  ): Promise<StaleImageMessage[]> {
+    return this.db
+      .select({
+        id: messages.id,
+        sourceMessageId: messages.sourceMessageId,
+        authorIsBot: messages.authorIsBot,
+        attachments: sql<
+          ImageSource['attachments']
+        >`${messages.raw}->'attachments'`,
+        embeds: sql<ImageSource['embeds']>`${messages.raw}->'embeds'`,
+      })
+      .from(messages)
+      .where(lt(messages.imageExtractorVersion, imageExtractorVersion))
+      .orderBy(asc(messages.id))
+      .limit(limit);
+  }
+
+  /**
+   * Replaces these messages' insights.images rows with what a newer extractor found, and records
+   * the version. A message stored since it was read (already current) is left alone.
+   */
+  async updateImages(
+    updates: {
+      id: number;
+      sourceMessageId: string;
+      images: ExtractedImage[];
+    }[],
+    imageExtractorVersion: number,
+  ): Promise<void> {
+    if (updates.length === 0) return;
+    const removedKeys = await this.db.transaction(async (tx) => {
+      const current = await tx
+        .update(messages)
+        .set({ imageExtractorVersion })
+        .where(
+          and(
+            inArray(
+              messages.id,
+              updates.map((update) => update.id),
+            ),
+            lt(messages.imageExtractorVersion, imageExtractorVersion),
+          ),
+        )
+        .returning({ id: messages.id });
+      const ids = new Set(current.map((row) => row.id));
+      return syncImages(
+        tx,
+        updates.filter((update) => ids.has(update.id)),
+      );
+    });
+    await this.removeImageObjects(removedKeys);
   }
 
   /** Messages whose embed_text an older normalizer wrote, oldest row first. */
@@ -534,8 +666,25 @@ export class InsightsStore {
    * Deletes a channel's (or forum's) messages, embeddings and threads, and resets its backfill,
    * so a later backfill starts over. Its own row stays, with `enabled` as it was.
    */
-  purgeChannel(channelId: string): Promise<{ messages: number }> {
-    return this.db.transaction(async (tx) => {
+  async purgeChannel(channelId: string): Promise<{ messages: number }> {
+    const removedKeys: string[] = [];
+    const purged = await this.db.transaction(async (tx) => {
+      // Read before the cascade takes the rows: the copies outlive them otherwise.
+      const copied = await tx
+        .select({ objectKey: images.objectKey })
+        .from(images)
+        .innerJoin(messages, eq(messages.id, images.messageId))
+        .where(
+          and(
+            eq(messages.source, SOURCE),
+            or(
+              eq(messages.conversationId, channelId),
+              eq(messages.parentConversationId, channelId),
+            ),
+            isNotNull(images.copiedAt),
+          ),
+        );
+      removedKeys.push(...copied.map((row) => row.objectKey));
       // Deleting the messages drops their windows too; this catches any that don't end on one.
       await tx
         .delete(windows)
@@ -574,6 +723,8 @@ export class InsightsStore {
         .where(conversationIs(channelId));
       return { messages: deleted.length };
     });
+    await this.removeImageObjects(removedKeys);
+    return purged;
   }
 
   /** Stored and embedded message counts per channel or forum, threads included. */
@@ -602,6 +753,94 @@ export class InsightsStore {
       .groupBy(channel);
     return new Map(rows.map(({ channelId, ...counts }) => [channelId, counts]));
   }
+
+  private async removeImageObjects(objectKeys: string[]): Promise<void> {
+    if (objectKeys.length === 0) return;
+    await this.options.removeImageObjects?.(objectKeys);
+  }
+}
+
+/**
+ * Makes each message's insights.images rows match `images`: new ones are added (to be copied and
+ * embedded), ones it no longer has are deleted, and the rest keep their copies and embeddings.
+ * Returns the object keys of deleted images that had been copied, for removing once committed.
+ */
+async function syncImages(
+  tx: Transaction,
+  found: readonly {
+    id: number;
+    sourceMessageId: string;
+    images: readonly ExtractedImage[];
+  }[],
+): Promise<string[]> {
+  if (found.length === 0) return [];
+  const existing = await tx
+    .select({
+      id: images.id,
+      messageId: images.messageId,
+      sourceImageId: images.sourceImageId,
+      objectKey: images.objectKey,
+      copied: sql<boolean>`${images.copiedAt} is not null`,
+    })
+    .from(images)
+    .where(
+      inArray(
+        images.messageId,
+        found.map((message) => message.id),
+      ),
+    );
+  const wanted = new Set(
+    found.flatMap((message) =>
+      message.images.map((image) => `${message.id}/${image.sourceImageId}`),
+    ),
+  );
+  const gone = existing.filter(
+    (row) => !wanted.has(`${row.messageId}/${row.sourceImageId}`),
+  );
+  if (gone.length > 0) {
+    await tx.delete(images).where(
+      inArray(
+        images.id,
+        gone.map((row) => row.id),
+      ),
+    );
+  }
+
+  const rows = found.flatMap((message) =>
+    message.images.map((image) => ({
+      messageId: message.id,
+      sourceImageId: image.sourceImageId,
+      kind: image.kind,
+      sourceUrl: image.sourceUrl,
+      width: image.width,
+      height: image.height,
+      contentType: image.contentType,
+      objectKey: imageObjectKey(
+        SOURCE,
+        message.sourceMessageId,
+        image.sourceImageId,
+      ),
+    })),
+  );
+  if (rows.length > 0) {
+    await tx
+      .insert(images)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [images.messageId, images.sourceImageId],
+        // An attachment's URL is re-signed on every fetch; the image itself never changes, so its
+        // copy and embedding stay.
+        set: {
+          kind: sql`excluded.kind`,
+          sourceUrl: sql`excluded.source_url`,
+          width: sql`excluded.width`,
+          height: sql`excluded.height`,
+          contentType: sql`excluded.content_type`,
+          updatedAt: new Date(),
+        },
+      });
+  }
+  return gone.filter((row) => row.copied).map((row) => row.objectKey);
 }
 
 type WindowInputs = {

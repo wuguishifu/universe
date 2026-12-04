@@ -8,12 +8,22 @@ import {
   RESTJSONErrorCodes,
   Routes,
 } from 'discord.js';
+import { z } from 'zod';
 
 import { type DiscordMessage } from './messages';
 import { MESSAGES_PAGE_SIZE } from './snowflakes';
 
 /** The most members Discord returns per page. */
 export const MEMBERS_PAGE_SIZE = 1000;
+
+/** The most attachment URLs Discord refreshes per request. */
+export const REFRESH_URLS_LIMIT = 50;
+
+const refreshedUrlsSchema = z.object({
+  refreshed_urls: z.array(
+    z.object({ original: z.string(), refreshed: z.string() }),
+  ),
+});
 
 type ArchivedThreads = {
   threads: APIThreadChannel[];
@@ -39,6 +49,20 @@ export class DiscordApi {
   ): Promise<T> {
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     return (await this.rest.get(route, query ? { query } : {})) as T;
+  }
+
+  /**
+   * Fresh, signed copies of attachment URLs, by the URL given. Discord's attachment URLs expire
+   * about a day after they're fetched; any bot can refresh any of them, so this works for old
+   * messages too. At most REFRESH_URLS_LIMIT per call.
+   */
+  async refreshAttachmentUrls(urls: string[]): Promise<Map<string, string>> {
+    if (urls.length === 0) return new Map();
+    const response = await this.rest.post('/attachments/refresh-urls', {
+      body: { attachment_urls: urls },
+    });
+    const { refreshed_urls } = refreshedUrlsSchema.parse(response);
+    return new Map(refreshed_urls.map((url) => [url.original, url.refreshed]));
   }
 
   /** Up to MESSAGES_PAGE_SIZE messages before or after `cursor` (or the newest), newest first. */

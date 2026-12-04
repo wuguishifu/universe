@@ -7,20 +7,43 @@ import {
   EmbeddingsClient,
   isEmbeddingFailure,
 } from '@platform/embeddings-client-nest';
-import { INSIGHTS_EMBEDDING_DIMENSIONS } from '@projects/insights-db-schema';
+import {
+  INSIGHTS_EMBEDDING_DIMENSIONS,
+  INSIGHTS_IMAGE_EMBEDDING_DIMENSIONS,
+} from '@projects/insights-db-schema';
 import { errorMessage } from '@projects/insights-discord-scraper';
 
 import { EnvironmentService } from '../../config/environment';
 import {
+  type EmbeddingKind,
   INSIGHTS_QUEUE_CONFIG,
   type InsightsQueueJob,
 } from '../../queues/queue-config';
 
+import { roleOf } from './embedding-queue.service';
 import {
   type EmbeddedItem,
   EmbeddingStoreService,
 } from './embedding-store.service';
+import { ImageEmbeddingStoreService } from './image-embedding-store.service';
 import { WindowEmbeddingStoreService } from './window-embedding-store.service';
+
+type Item = { id: number; inputHash: string };
+
+/** What each kind's store does with a batch's outcome. */
+type KindStore = {
+  write(embedded: EmbeddedItem[]): Promise<number[]>;
+  markFailed(items: Item[], error: string): Promise<void>;
+  release(items: Item[]): Promise<void>;
+};
+
+/**
+ * BullMQ fails a job whose worker stopped renewing its lock (a restart mid-job) without retrying
+ * it. That says nothing about the inputs, so the batch is queued again rather than recorded.
+ */
+function isTransientFailure(message: string): boolean {
+  return /stalled more than allowable limit/i.test(message);
+}
 
 /** Stores a batch's vectors once the embeddings worker has made them. */
 @Processor(INSIGHTS_QUEUE_CONFIG.storeEmbeddings.queueName, { concurrency: 2 })
@@ -31,6 +54,7 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
     private readonly embeddings: EmbeddingsClient,
     private readonly messageStore: EmbeddingStoreService,
     private readonly windowStore: WindowEmbeddingStoreService,
+    private readonly imageStore: ImageEmbeddingStoreService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
   ) {
@@ -50,21 +74,25 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
     // Parsed again so batches queued before windows existed read as message batches.
     const { kind, trigger, items, queuedAt } =
       INSIGHTS_QUEUE_CONFIG.storeEmbeddings.jobSchema.parse(job.data);
-    const store = kind === 'window' ? this.windowStore : this.messageStore;
-    const expectedModel = this.environmentService.environment.embeddingModel;
+    const store = this.storeFor(kind);
+    const { model: expectedModel, dimensions: expectedDimensions } =
+      this.expected(kind);
 
     let result;
     try {
-      result = await this.embeddings.getResult(job);
+      result = await this.embeddings.getResult(job, { role: roleOf(kind) });
     } catch (error) {
       if (!(error instanceof EmbeddingFailedError)) throw error;
-      await store.markFailed(items, error.message);
+      const transient = isTransientFailure(error.message);
+      await (transient
+        ? store.release(items)
+        : store.markFailed(items, error.message));
       this.logger.warn(
-        `Embedding ${items.length} ${kind}s failed: ${error.message}`,
+        `Embedding ${items.length} ${kind}s failed${transient ? ' (queued again)' : ''}: ${error.message}`,
       );
       this.trackingService.trackEvent({
         name: 'embedding_batch-failed',
-        properties: { kind, trigger, size: items.length },
+        properties: { kind, trigger, size: items.length, transient },
         extra: {
           error: error.message,
           ids: items.map((item) => item.id),
@@ -73,14 +101,14 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       return;
     }
 
-    // Left queued rather than failed: once the worker or EMBEDDING_MODEL is fixed, the lease runs
-    // out and the sweep queues them again.
+    // Left queued rather than failed: once the worker or the model setting is fixed, the lease
+    // runs out and the sweep queues them again.
     if (
       result.model !== expectedModel ||
-      result.dimensions !== INSIGHTS_EMBEDDING_DIMENSIONS
+      result.dimensions !== expectedDimensions
     ) {
       this.logger.error(
-        `The embeddings worker returned ${result.model} (${result.dimensions} dimensions), expected ${expectedModel} (${INSIGHTS_EMBEDDING_DIMENSIONS}); not storing ${items.length} vectors`,
+        `The embeddings worker returned ${result.model} (${result.dimensions} dimensions) for ${kind}s, expected ${expectedModel} (${expectedDimensions}); not storing ${items.length} vectors`,
       );
       this.trackingService.trackEvent({
         name: 'embedding_model-mismatch',
@@ -99,12 +127,17 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
       );
     }
 
-    // Only image inputs can fail on their own, so a text batch never has any; recorded like a
-    // failed batch if one does, so the sweep doesn't retry that text forever.
+    // An input that failed on its own (an image that's missing or won't decode) won't work on a
+    // retry; recorded so the sweep stops queueing it until it changes.
     const failed = result.embeddings.flatMap((embedding, i) => {
       const item = items[i];
       return item && isEmbeddingFailure(embedding)
-        ? [{ item, message: embedding.error.message }]
+        ? [
+            {
+              item,
+              message: `${embedding.error.code}: ${embedding.error.message}`,
+            },
+          ]
         : [];
     });
     for (const { item, message } of failed) {
@@ -140,5 +173,27 @@ export class StoreEmbeddingsProcessor extends WorkerHost {
         ...result.analytics,
       },
     });
+  }
+
+  private storeFor(kind: EmbeddingKind): KindStore {
+    switch (kind) {
+      case 'message':
+        return this.messageStore;
+      case 'window':
+        return this.windowStore;
+      case 'image':
+        return this.imageStore;
+    }
+  }
+
+  private expected(kind: EmbeddingKind) {
+    const { embeddingModel, imageEmbeddingModel } =
+      this.environmentService.environment;
+    return kind === 'image'
+      ? {
+          model: imageEmbeddingModel,
+          dimensions: INSIGHTS_IMAGE_EMBEDDING_DIMENSIONS,
+        }
+      : { model: embeddingModel, dimensions: INSIGHTS_EMBEDDING_DIMENSIONS };
   }
 }

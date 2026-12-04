@@ -1,3 +1,4 @@
+import { extractImages, IMAGE_EXTRACTOR_VERSION } from './images';
 import {
   type InsightsStore,
   type MessageInput,
@@ -14,6 +15,8 @@ import { NORMALIZER_VERSION, toEmbedText } from './normalize';
 
 /** How many rows `renormalize` rewrites at a time. */
 const RENORMALIZE_BATCH = 500;
+/** How many messages `reextractImages` redoes at a time. */
+const REEXTRACT_BATCH = 500;
 
 /**
  * Turns Discord messages into insights.messages rows, with their embed_text, and stores them. The
@@ -65,6 +68,9 @@ export class MessageIngestor {
         embedText: embed?.embedText ?? null,
         embedTextHash: embed?.embedTextHash ?? null,
         normalizerVersion: NORMALIZER_VERSION,
+        // Bots' messages aren't searched, their images included.
+        images: mapped.authorIsBot ? [] : extractImages(message),
+        imageExtractorVersion: IMAGE_EXTRACTOR_VERSION,
       };
     });
     return this.store.upsertMessages(inputs);
@@ -105,6 +111,31 @@ export class MessageIngestor {
         }
       }
       await this.store.updateEmbedText(updates);
+      total += rows.length;
+    }
+  }
+
+  /**
+   * Redoes the insights.images rows of every message an older image extractor (or none) read,
+   * from its stored `raw`. The bot copies and embeds the images this finds. Returns how many
+   * messages it read.
+   */
+  async reextractImages(): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const rows = await this.store.findStaleImageExtraction(
+        IMAGE_EXTRACTOR_VERSION,
+        REEXTRACT_BATCH,
+      );
+      if (rows.length === 0) return total;
+      await this.store.updateImages(
+        rows.map((row) => ({
+          id: row.id,
+          sourceMessageId: row.sourceMessageId,
+          images: row.authorIsBot ? [] : extractImages(row),
+        })),
+        IMAGE_EXTRACTOR_VERSION,
+      );
       total += rows.length;
     }
   }

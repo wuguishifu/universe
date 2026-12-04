@@ -1,7 +1,10 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
-import { type InsightsSource, insightsSchema } from '@projects/insights-db-schema';
+import {
+  type InsightsSource,
+  insightsSchema,
+} from '@projects/insights-db-schema';
 
 import { collectMentionIds, normalizeContent } from './normalize';
 

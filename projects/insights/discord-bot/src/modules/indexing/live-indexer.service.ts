@@ -16,6 +16,8 @@ import {
   type DiscordMessage,
   type DiscordScraper,
   errorMessage,
+  extractImages,
+  isBotMessage,
   toAuthor,
 } from '@projects/insights-discord-scraper';
 
@@ -143,6 +145,8 @@ export class LiveIndexerService implements OnModuleInit {
         conversationId: message.channel_id,
         messageId: message.id,
         embeddable: row.embedText !== null,
+        // Bots' images aren't searched (see MessageIngestor).
+        imageCount: isBotMessage(message) ? 0 : extractImages(message).length,
       },
       extra: { ingestLagMs: Date.now() - new Date(at).getTime() },
     });
@@ -161,6 +165,7 @@ export class LiveIndexerService implements OnModuleInit {
         guildId: guildId ?? null,
         conversationId: deleted[0]?.conversationId ?? null,
         count: deleted.length,
+        imageCount: deleted.reduce((sum, m) => sum + m.imageCount, 0),
       },
       // The one event that keeps what was said: it's gone from the index and from Discord.
       extra: {

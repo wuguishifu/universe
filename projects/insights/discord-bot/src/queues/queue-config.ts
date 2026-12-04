@@ -6,14 +6,14 @@ import { type QueueConfig, type UniverseJobData } from '@libs/queue';
 /** Redis key prefix for the bot's own queues. */
 export const INSIGHTS_QUEUE_PREFIX = 'insights-discord-bot-queue';
 
-/** What a batch embeds: messages, or windows of conversation. */
-export const EMBEDDING_KINDS = ['message', 'window'] as const;
+/** What a batch embeds: messages, windows of conversation, or images. */
+export const EMBEDDING_KINDS = ['message', 'window', 'image'] as const;
 export type EmbeddingKind = (typeof EMBEDDING_KINDS)[number];
 
 const embeddingItem = z.object({
-  /** insights.messages.id or insights.windows.id, by the batch's kind. */
+  /** insights.messages.id, insights.windows.id or insights.images.id, by the batch's kind. */
   id: z.number().int(),
-  /** The embed_text_hash that was embedded. */
+  /** The embed_text_hash (an image's master_sha256) that was embedded. */
   inputHash: z.string(),
 });
 // Batches queued before windows existed name the row `messageId`.
