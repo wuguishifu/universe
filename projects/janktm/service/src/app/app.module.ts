@@ -8,7 +8,11 @@ import { BackupsClientModule } from '@platform/backups-client-nest';
 import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
-import { EnvironmentModule, EnvironmentService } from '../config/environment';
+import {
+  EnvironmentModule,
+  EnvironmentService,
+  PUBLIC_S3_STORE,
+} from '../config/environment';
 import { CommonModule } from '../modules/common/common.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
 import { SearchModule } from '../modules/search/search.module';
@@ -25,6 +29,13 @@ import { AppController } from './app.controller';
     S3Module.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => env.environment.s3,
+    }),
+    S3Module.forRootAsync({
+      name: PUBLIC_S3_STORE,
+      inject: [EnvironmentService],
+      useFactory: ({
+        environment: { s3, s3PublicEndpoint },
+      }: EnvironmentService) => s3 && { ...s3, endpoint: s3PublicEndpoint },
     }),
     // Reuses QueueModule's Redis connection: the ffmpeg flows' queues must share a Redis.
     FfmpegClientModule.forRoot(),

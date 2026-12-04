@@ -7,6 +7,9 @@ import {
 } from '@libs/nest-core';
 import { s3EnvAdapter } from '@libs/nest-s3';
 
+/** The S3 store registered at S3_PUBLIC_ENDPOINT, for presigned URLs that browsers open. */
+export const PUBLIC_S3_STORE = 'public';
+
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema
   .extend({
@@ -33,6 +36,11 @@ export const environmentSchema = baseEnvironmentSchema
     s3AccessKeyId: z.string().min(1),
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
+    /**
+     * The same store as S3_ENDPOINT, as browsers reach it. URLs handed to the web app are signed
+     * for this host, since a presigned URL only works at the host it was signed for.
+     */
+    s3PublicEndpoint: z.url(),
     /**
      * The album's originals: uploads from the app under `.uploads/`, and the files of albums
      * imported before uploads (one top-level folder each).

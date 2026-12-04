@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 
 import { RedisCacheService } from '@libs/nest-redis-cache';
-import { S3Service } from '@libs/nest-s3';
+import { InjectS3, S3Service } from '@libs/nest-s3';
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type { RedisValueKey } from '@libs/redis-cache';
 import { EmbeddingsClient } from '@platform/embeddings-client-nest';
@@ -25,7 +25,7 @@ import {
   type SearchMode,
 } from '@projects/janktm-contracts';
 
-import { EnvironmentService } from '../../config/environment';
+import { EnvironmentService, PUBLIC_S3_STORE } from '../../config/environment';
 import {
   type CachedImageHit,
   JANKTM_REDIS,
@@ -45,7 +45,8 @@ export class SearchService {
   constructor(
     @Inject(UNIVERSE_DB) private readonly db: UniverseDb,
     private readonly embeddings: EmbeddingsClient,
-    private readonly s3: S3Service,
+    /** The browser opens image URLs, so they're signed for the public endpoint. */
+    @InjectS3(PUBLIC_S3_STORE) private readonly publicS3: S3Service,
     private readonly cache: RedisCacheService,
     private readonly environmentService: EnvironmentService,
   ) {}
@@ -178,7 +179,7 @@ export class SearchService {
   }: CachedImageHit): Promise<SearchImageHit> {
     const bucket = this.environmentService.environment.insightsImagesBucket;
     const sign = (key: string) =>
-      this.s3.getSignedUrl(
+      this.publicS3.getSignedUrl(
         { bucket, key },
         { expiresInSeconds: SEARCH_IMAGE_URL_TTL_SECONDS, inline: true },
       );
