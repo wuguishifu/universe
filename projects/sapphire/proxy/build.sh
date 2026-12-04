@@ -26,10 +26,16 @@ fi
 # gomobile looks gobind up on PATH, so put the pinned build first.
 export PATH="$(dirname "$(go tool -n gobind)"):$PATH"
 
+# gomobile builds carry no VCS build info, so tsnet would report its version as
+# "x.y.z-ERR-BuildInfo". Stamp the tailscale.com version from go.mod instead.
+TS_VERSION="$(go list -m -f '{{.Version}}' tailscale.com)"
+TS_VERSION="${TS_VERSION#v}"
+LDFLAGS="-s -w -X tailscale.com/version.longStamp=$TS_VERSION -X tailscale.com/version.shortStamp=$TS_VERSION"
+
 build_ios() {
   mkdir -p "ios/Frameworks"
   rm -rf "ios/Frameworks/Sapphireproxy.xcframework"
-  go tool gomobile bind -target=ios,iossimulator -iosversion=15.1 -ldflags="-s -w" \
+  go tool gomobile bind -target=ios,iossimulator -iosversion=15.1 -ldflags="$LDFLAGS" \
     -o "ios/Frameworks/Sapphireproxy.xcframework" .
 }
 
@@ -41,7 +47,7 @@ build_android() {
   fi
   mkdir -p "android/libs"
   go tool gomobile bind -target=android/arm64,android/amd64 -androidapi 24 \
-    -javapkg dev.wuguishifu.sapphire -ldflags="-s -w" \
+    -javapkg dev.wuguishifu.sapphire -ldflags="$LDFLAGS" \
     -o "android/libs/sapphireproxy.aar" .
   rm -f "android/libs/sapphireproxy-sources.jar"
 }
