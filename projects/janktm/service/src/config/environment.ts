@@ -46,6 +46,12 @@ export const environmentSchema = baseEnvironmentSchema
      */
     albumBackupBucket: z.string().min(1).default('janktm-album-backups'),
 
+    /**
+     * Where insights-discord-bot copies the images it indexes (its IMAGES_BUCKET). Image search
+     * hands out presigned URLs for them, so the S3 key must be able to read it.
+     */
+    insightsImagesBucket: z.string().min(1).default('insights-images'),
+
     /** For capture times without an offset (most EXIF), e.g. "America/Los_Angeles". */
     albumDefaultTimeZone: z
       .string()

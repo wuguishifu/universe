@@ -3,11 +3,14 @@ import { Inject, Injectable, Logger, Module } from '@nestjs/common';
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { EmbeddingsClient } from '@platform/embeddings-client-nest';
 import {
+  INSIGHTS_IMAGE_QUERY_INSTRUCTION,
   INSIGHTS_QUERY_INSTRUCTION,
   INSIGHTS_WINDOW_QUERY_INSTRUCTION,
+  type InsightsMessage,
   needsWindowVector,
   SEARCH_MODES,
   type SearchMode,
+  searchImages,
   searchMessages,
 } from '@projects/insights-search';
 
@@ -22,12 +25,15 @@ import {
 import { EmbeddingScriptsModule } from './scripts.module';
 
 const USAGE =
-  'nx search insights-discord-bot "<query>" [--mode=fused|windows|messages] [--limit=<n>] [--context=<n>] [--channel=<id> ...]';
+  'nx search insights-discord-bot "<query>" [--mode=fused|windows|messages|images] [--limit=<n>] [--context=<n>] [--channel=<id> ...]';
 
 const isSearchMode = (value: unknown): value is SearchMode =>
   SEARCH_MODES.some((mode) => mode === value);
 
-/** For trying out search: embeds a query and prints the closest messages and windows. */
+/** The first query can wait behind an indexing batch. */
+const QUERY_TIMEOUT_MS = 30_000;
+
+/** For trying out search: embeds a query and prints the closest messages, windows or images. */
 @Injectable()
 class SearchCommand {
   private readonly logger = new Logger('Search');
@@ -50,13 +56,21 @@ class SearchCommand {
       throw new UsageError('--context must be a whole number');
     }
     const { mode } = values;
+    if (mode === 'images') {
+      return this.images(query, {
+        limit,
+        context,
+        channelIds: stringList(values.channel),
+      });
+    }
     if (!isSearchMode(mode)) {
-      throw new UsageError(`--mode must be one of ${SEARCH_MODES.join(', ')}`);
+      throw new UsageError(
+        `--mode must be one of ${[...SEARCH_MODES, 'images'].join(', ')}`,
+      );
     }
 
     const startedAt = Date.now();
-    // The first query can wait behind an indexing batch.
-    const timeoutMs = 30_000;
+    const timeoutMs = QUERY_TIMEOUT_MS;
     const [embedding, windowEmbedding] = await Promise.all([
       this.embeddings.embedQuery(query, {
         instruction: INSIGHTS_QUERY_INSTRUCTION,
@@ -87,18 +101,9 @@ class SearchCommand {
     });
 
     for (const hit of hits) {
-      const where = hit.parentConversationName
-        ? `#${hit.parentConversationName} › ${hit.conversationName ?? hit.conversationId}`
-        : `#${hit.conversationName ?? hit.conversationId}`;
       console.log(
-        `${hit.similarity.toFixed(3)}  ${hit.matchedBy.padEnd(7)}  ${hit.createdAt.toISOString().slice(0, 16).replace('T', ' ')}  ${where}  ${hit.authorName}`,
+        `${hit.similarity.toFixed(3)}  ${hit.matchedBy.padEnd(7)}  ${stamp(hit)}  ${where(hit)}  ${hit.authorName}`,
       );
-      const line = (message: {
-        authorName: string;
-        text: string;
-        replyTo: { authorName: string; text: string } | null;
-      }) =>
-        `${message.authorName}${message.replyTo ? ` (replying to ${message.replyTo.authorName}: "${message.replyTo.text}")` : ''}: ${message.text.replace(/\s+/g, ' ').slice(0, 200)}`;
       for (const message of hit.before)
         console.log(`         ${line(message)}`);
       console.log(`       > ${line(hit)}`);
@@ -109,6 +114,65 @@ class SearchCommand {
       `${hits.length} results; embedding the query took ${embeddedAt - startedAt}ms, searching ${Date.now() - embeddedAt}ms`,
     );
   }
+
+  /** Prints the closest images, by their copies' keys in the images bucket. */
+  private async images(
+    query: string,
+    options: { limit: number; context: number; channelIds?: string[] },
+  ): Promise<void> {
+    const startedAt = Date.now();
+    const embedding = await this.embeddings.embedQuery(query, {
+      instruction: INSIGHTS_IMAGE_QUERY_INSTRUCTION,
+      role: 'image',
+      timeoutMs: QUERY_TIMEOUT_MS,
+    });
+    const embeddedAt = Date.now();
+    const { imageEmbeddingModel } = this.environmentService.environment;
+    if (embedding.model !== imageEmbeddingModel) {
+      this.logger.warn(
+        `The image worker runs ${embedding.model}, but stored vectors are from ${imageEmbeddingModel}`,
+      );
+    }
+    const hits = await searchImages(this.db, {
+      vector: embedding.vector,
+      model: embedding.model,
+      ...options,
+    });
+
+    for (const hit of hits) {
+      const { message } = hit;
+      console.log(
+        `${hit.similarity.toFixed(3)}  ${hit.kind.padEnd(10)}  ${stamp(message)}  ${where(message)}  ${message.authorName}  ${hit.masterKey}`,
+      );
+      for (const each of hit.before) console.log(`         ${line(each)}`);
+      console.log(`       > ${line(message)}`);
+      for (const each of hit.after) console.log(`         ${line(each)}`);
+      if (message.url) console.log(`         ${message.url}`);
+      console.log();
+    }
+    this.logger.log(
+      `${hits.length} results; embedding the query took ${embeddedAt - startedAt}ms, searching ${Date.now() - embeddedAt}ms`,
+    );
+  }
+}
+
+function where(message: InsightsMessage): string {
+  const own = message.conversationName ?? message.conversationId;
+  return message.parentConversationName
+    ? `#${message.parentConversationName} › ${own}`
+    : `#${own}`;
+}
+
+function stamp(message: InsightsMessage): string {
+  return message.createdAt.toISOString().slice(0, 16).replace('T', ' ');
+}
+
+function line(message: InsightsMessage): string {
+  const reply = message.replyTo
+    ? ` (replying to ${message.replyTo.authorName}: "${message.replyTo.text}")`
+    : '';
+  const text = message.text.replace(/\s+/g, ' ').slice(0, 200);
+  return `${message.authorName}${reply}: ${text || '[image]'}`;
 }
 
 @Module({ imports: [EmbeddingScriptsModule], providers: [SearchCommand] })

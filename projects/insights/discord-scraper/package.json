@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./images": {
+      "types": "./src/lib/images.ts",
+      "import": "./src/lib/images.ts",
+      "default": "./src/lib/images.ts"
+    },
     "./normalize": {
       "types": "./src/lib/normalize.ts",
       "import": "./src/lib/normalize.ts",

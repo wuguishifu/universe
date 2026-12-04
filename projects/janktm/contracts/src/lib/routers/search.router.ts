@@ -5,6 +5,8 @@ import { errorSchema } from '../jobs';
 
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_CONTEXT = 10;
+/** How long an image result's URLs work for. */
+export const SEARCH_IMAGE_URL_TTL_SECONDS = 60 * 60;
 
 /**
  * - `messages`: single messages closest to the query.
@@ -88,6 +90,47 @@ export const searchHitSchema = z.object({
 });
 export type SearchHit = z.infer<typeof searchHitSchema>;
 
+export const searchImagesQuerySchema = z.object({
+  /** What the image shows, in plain words. */
+  q: z.string().trim().min(1).max(500),
+  limit: z.coerce.number().int().min(1).max(MAX_SEARCH_LIMIT).default(30),
+  /** Messages to include before and after each image's message, from the same channel or thread. */
+  context: z.coerce.number().int().min(0).max(MAX_SEARCH_CONTEXT).default(2),
+  /** Only this channel or forum (its threads included), from `channels`. */
+  channelId: z.string().min(1).optional(),
+});
+export type SearchImagesQuery = z.input<typeof searchImagesQuerySchema>;
+
+export const searchImageSchema = z.object({
+  id: z.number().int(),
+  /** An attachment, or the still of a GIF a link unfurled into. */
+  kind: z.enum(['attachment', 'gif_embed']),
+  /** The original's size; both URLs keep its shape. */
+  width: z.number().int(),
+  height: z.number().int(),
+  /**
+   * Presigned WebP URLs, good for SEARCH_IMAGE_URL_TTL_SECONDS: the image at most 2048px on its
+   * longest side (a GIF's first frame), and a thumbnail at most 384px.
+   */
+  url: z.string(),
+  thumbUrl: z.string(),
+});
+export type SearchImage = z.infer<typeof searchImageSchema>;
+
+export const searchImageHitSchema = z.object({
+  image: searchImageSchema,
+  /** The message it was posted in. */
+  message: searchMessageSchema,
+  conversation: searchConversationSchema,
+  /** Cosine similarity with the query, from -1 to 1 (higher is closer). */
+  similarity: z.number(),
+  /** Oldest first. */
+  before: z.array(searchMessageSchema),
+  /** Oldest first. */
+  after: z.array(searchMessageSchema),
+});
+export type SearchImageHit = z.infer<typeof searchImageHitSchema>;
+
 export const searchChannelSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -110,6 +153,18 @@ export const searchRouter = c.router(
       responses: {
         200: z.object({ hits: z.array(searchHitSchema) }),
         // The embeddings worker didn't answer in time.
+        503: errorSchema,
+      },
+    },
+    images: {
+      method: 'GET',
+      path: '/images',
+      description:
+        'Images posted in Discord that are closest to `q`, closest first, each with its message and the messages around it. An image posted more than once is one result.',
+      query: searchImagesQuerySchema,
+      responses: {
+        200: z.object({ hits: z.array(searchImageHitSchema) }),
+        // The image embeddings worker didn't answer in time.
         503: errorSchema,
       },
     },

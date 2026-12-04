@@ -14,9 +14,13 @@ import {
   SelectValue,
   Spinner,
 } from '@libs/web-ui';
-import type { SearchChannel, SearchMode } from '@projects/janktm-contracts';
+import type { SearchChannel } from '@projects/janktm-contracts';
 
-import { ALL_CHANNELS, SEARCH_MODE_OPTIONS } from './search-modes';
+import {
+  ALL_CHANNELS,
+  SEARCH_MODE_OPTIONS,
+  type SearchPageMode,
+} from './search-modes';
 
 /** The trigger's own size variant sets its height, so the override has to match that variant. */
 const selectTriggerClassName = 'w-full data-[size=default]:h-10';
@@ -33,7 +37,7 @@ export function SearchForm({
 }: {
   q: string;
   channelId: string | undefined;
-  mode: SearchMode;
+  mode: SearchPageMode;
   channels: SearchChannel[];
 }) {
   return (
@@ -49,8 +53,12 @@ export function SearchForm({
         defaultValue={q}
         required
         maxLength={500}
-        placeholder="What was that conversation about…"
-        aria-label="Search messages"
+        placeholder={
+          mode === 'images'
+            ? 'What was in the picture…'
+            : 'What was that conversation about…'
+        }
+        aria-label={mode === 'images' ? 'Search images' : 'Search messages'}
         autoFocus={!q}
         className="h-10 flex-1 text-base md:text-base"
       />
@@ -75,7 +83,7 @@ export function SearchForm({
       <Select name="mode" defaultValue={mode}>
         <SelectTrigger
           aria-label="Search for"
-          title="Best matches mixes conversations and single messages"
+          title="Best matches mixes conversations and single messages; Images finds pictures by what they show"
           className={`${selectTriggerClassName} sm:w-40`}
         >
           <SelectValue />
