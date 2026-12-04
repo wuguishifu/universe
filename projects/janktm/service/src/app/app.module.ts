@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
+import { RedisCacheModule } from '@libs/nest-redis-cache';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { BackupsClientModule } from '@platform/backups-client-nest';
@@ -30,6 +31,13 @@ import { AppController } from './app.controller';
     // The same for backups-worker's, and the embeddings worker's.
     BackupsClientModule.forRoot(),
     EmbeddingsClientModule.forRoot(),
+    // Search results, so a shared search link doesn't run the search again.
+    RedisCacheModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: (env: EnvironmentService) => ({
+        url: env.environment.redisUrl,
+      }),
+    }),
     UniverseDbModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => ({

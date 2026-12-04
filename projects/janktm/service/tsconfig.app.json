@@ -50,6 +50,9 @@
       "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
     },
     {
+      "path": "../../../libs/redis-cache/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/queue/tsconfig.lib.json"
     },
     {
@@ -57,6 +60,9 @@
     },
     {
       "path": "../../../libs/nest/s3/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/redis-cache/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/nest/core/tsconfig.lib.json"
