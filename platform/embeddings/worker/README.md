@@ -50,20 +50,20 @@ app ──(BullMQ, Redis)──▶ embeddings-queue ───────▶ wor
 
 ## Environment
 
-| Variable                     | What it is                                                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`                  | Redis for the queue (from `environment-config.json`'s `secretsPaths`)                                                            |
-| `EMBEDDINGS_ROLE`            | `text` (default) or `image`: the queue it takes jobs from, and what its model must embed                                         |
-| `EMBEDDER_PATH`              | The `embedder` command in the embedder's venv (installed with `--extra vision` for the image role)                               |
-| `EMBEDDING_MODEL_DIR`        | A local copy of the model (see `setup-embedder.sh` for the files each needs)                                                     |
-| `EMBEDDING_MODEL`            | The name and version results report, e.g. `Qwen3-Embedding-0.6B-8bit@407ad23`. Change it whenever the model files change.        |
-| `EMBEDDING_MAX_TOKENS`       | Inputs are truncated to this many tokens (default 8192); truncated ones are flagged                                              |
-| `EMBEDDING_BATCH_TOKENS`     | Text models: most tokens in one forward pass once padded (default 8192)                                                          |
-| `EMBEDDER_MEMORY_LIMIT_MB`   | Optional guideline for MLX's memory use: past it, MLX frees its cache before allocating more                                     |
-| `EMBEDDING_IMAGE_MAX_PIXELS` | Image role: images are scaled down to about this many pixels (default 524288). Part of `model`.                                  |
-| `EMBEDDING_IMAGE_MAX_BYTES`  | Image role: bigger objects fail as `too_large` (default 20MB)                                                                    |
-| `EMBEDDING_IMAGE_WORK_DIR`   | Image role: where each job downloads its images (default the OS temp dir); deleted when the job ends                             |
-| `S3_*`                       | Image role: `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, read access to images |
+| Variable                     | What it is                                                                                                                                                |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDIS_URL`                  | Redis for the queue (from `environment-config.json`'s `secretsPaths`)                                                                                     |
+| `EMBEDDINGS_ROLE`            | `text` (default) or `image`: the queue it takes jobs from, and what its model must embed                                                                  |
+| `EMBEDDER_PATH`              | The `embedder` command in the embedder's venv (installed with `--extra vision` for the image role)                                                        |
+| `EMBEDDING_MODEL_DIR`        | A local copy of the model (see `setup-embedder.sh` for the files each needs)                                                                              |
+| `EMBEDDING_MODEL`            | The name and version results report, e.g. `Qwen3-Embedding-0.6B-8bit@407ad23`. Change it whenever the model files change.                                 |
+| `EMBEDDING_MAX_TOKENS`       | Inputs are truncated to this many tokens (default 8192); truncated ones are flagged                                                                       |
+| `EMBEDDING_BATCH_TOKENS`     | Text models: most tokens in one forward pass once padded (default 8192)                                                                                   |
+| `EMBEDDER_MEMORY_LIMIT_MB`   | Optional guideline for MLX's memory use: past it, MLX frees its cache before allocating more                                                              |
+| `EMBEDDING_IMAGE_MAX_PIXELS` | Image role: images are scaled down to about this many pixels (default 524288). Part of `model`.                                                           |
+| `EMBEDDING_IMAGE_MAX_BYTES`  | Image role: bigger objects fail as `too_large` (default 20MB)                                                                                             |
+| `EMBEDDING_IMAGE_WORK_DIR`   | Image role: where each job downloads its images (default the OS temp dir); deleted when the job ends                                                      |
+| `S3_*`                       | Image role: `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, from `secretsPaths`; read access to the images |
 
 [`tools/scripts/embeddings/setup-embedder.sh`](../../../tools/scripts/embeddings/setup-embedder.sh)
 `[text|image]` installs the embedder and the pinned model into `bin/` and prints the values to use
