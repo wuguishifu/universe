@@ -22,9 +22,9 @@ export type EmbedderEmbedding = {
   truncated: boolean;
 };
 
-/** An input the embedder couldn't embed, e.g. an image that won't decode. */
+/** An input the embedder couldn't embed: an image that won't decode, or has too many pixels. */
 export type EmbedderFailure = {
-  error: { code: 'decode_failed'; message: string };
+  error: { code: 'decode_failed' | 'too_large'; message: string };
 };
 
 export type EmbedderInputType = EmbedderInput['type'];
@@ -84,7 +84,7 @@ const messageSchema = z.discriminatedUnion('type', [
         }),
         z.object({
           error: z.object({
-            code: z.literal('decode_failed'),
+            code: z.enum(['decode_failed', 'too_large']),
             message: z.string(),
           }),
         }),

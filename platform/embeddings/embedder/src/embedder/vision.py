@@ -63,6 +63,10 @@ def open_image(path: Path):
         # The worker downloads every image before asking, so this is its fault, not the image's:
         # fail the request so it's retried.
         raise
+    except Image.DecompressionBombError as error:
+        # Pillow refuses images over twice MAX_IMAGE_PIXELS (~179M pixels), which a small file can
+        # claim. Not an OSError, so it needs its own case to stay this input's failure.
+        raise ImageInputError("too_large", f"Too many pixels to read: {error}") from error
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise ImageInputError("decode_failed", f"Couldn't read the image: {error}") from error
 

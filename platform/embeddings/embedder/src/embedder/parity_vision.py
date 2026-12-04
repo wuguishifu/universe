@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .vision import ImageInput, TextInput, VisionEmbedder
+from .vision import ImageInput, ImageInputError, TextInput, VisionEmbedder
 
 REFERENCE_MODEL = "Qwen/Qwen3-VL-Embedding-2B"
 # Pinned so a re-run compares against the same weights and the same reference code.
@@ -53,8 +53,18 @@ def main() -> None:
     if not paths:
         raise SystemExit(f"No images in {args.images}")
 
+    failures: list[str] = []
     embedder = VisionEmbedder(args.model_dir, max_tokens=8192, image_max_pixels=args.image_max_pixels)
-    ours_images = np.stack([e.vector for e in embedder.embed([ImageInput(p) for p in paths])])
+    # An image the embedder can't read is a failed check, not something to compare.
+    ours_by_path = dict(zip(paths, embedder.embed([ImageInput(p) for p in paths])))
+    for path, result in ours_by_path.items():
+        if isinstance(result, ImageInputError):
+            failures.append(f"{path.name}: {result.code}: {result}")
+    paths = [p for p in paths if not isinstance(ours_by_path[p], ImageInputError)]
+    if not paths:
+        print("FAILED:\n  " + "\n  ".join(failures))
+        sys.exit(1)
+    ours_images = np.stack([ours_by_path[p].vector for p in paths])
     ours_queries = np.stack([e.vector for e in embedder.embed([TextInput(q) for q in QUERIES], instruction=INSTRUCTION)])
     del embedder
 
@@ -75,7 +85,6 @@ def main() -> None:
     ref_images = theirs([{"image": str(p)} for p in paths])
     ref_queries = theirs([{"text": q, "instruction": INSTRUCTION} for q in QUERIES])
 
-    failures: list[str] = []
     print(f"Cosine with {REFERENCE_MODEL}@{REFERENCE_REVISION[:7]} (want ≥ {MIN_COSINE}):")
     labels = [p.name for p in paths] + [repr(q) for q in QUERIES]
     for label, a, b in zip(labels, np.vstack([ours_images, ours_queries]), np.vstack([ref_images, ref_queries])):

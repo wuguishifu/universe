@@ -77,7 +77,8 @@ export type Embedding = z.infer<typeof embeddingSchema>;
 /**
  * Why one input has no vector. Each is permanent for that input, so retrying it won't help:
  * - `not_found`: there's no such S3 object.
- * - `too_large`: the object is bigger than the worker will read.
+ * - `too_large`: the object is bigger than the worker will read, or has more pixels than it will
+ *   decode.
  * - `decode_failed`: it isn't an image the worker can read.
  *
  * Anything that might work next time (S3 or the model being down) fails the whole job instead.

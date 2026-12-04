@@ -12,7 +12,7 @@ Then, per request {"id", "inputs": [{"type": "text", "content"} | {"type": "imag
 "instruction"?: str, "dimensions"?: int}, it answers with either {"type": "result", "id",
 "embeddings": [...]} in input order, each {"vector", "tokens", "truncated"} (vector base64
 little-endian float32, L2-normalized) or {"error": {"code", "message"}} for an input that can't be
-embedded (an image that won't decode), or {"type": "error", "id", "message"} when the whole
+embedded (an image that won't decode, `decode_failed`, or has too many pixels, `too_large`), or {"type": "error", "id", "message"} when the whole
 request failed.
 """
 
