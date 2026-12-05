@@ -14,7 +14,7 @@ desktop/
     lib/commands.ts    typed wrappers for the Rust commands
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file
-  src-tauri/           the Tauri app crate: window, commands, tray, hotkeys
+  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   Cargo.toml           the Cargo workspace for both crates
 ```
@@ -116,6 +116,6 @@ hotkey ─► ReplayBuffer::last(2 min) from each ─► ffmpeg sidecar:
 
 ## Talking to clipper-service
 
-The API calls go from the UI with the ts-rest client for `@projects/clipper-contracts`. Rust
-does the work on files: hashing the original, making the proxy with ffmpeg, and PUTting it to
-the presigned URL the UI got.
+Not built yet: clips are only saved locally. The plan is for Rust to sign in with Convex Auth,
+upload each saved clip's original to clipper-service's pipeline (a resumable multipart upload),
+and follow its progress through a Convex subscription.

@@ -228,6 +228,9 @@ impl Recorder {
             state.source = source;
             state.tracks = tracks;
             state.last_error = None;
+            // The old run's buffer is being dropped. Until the new run starts, there's nothing
+            // to save: saving the old run's segments would label them as the new source.
+            state.run = None;
         }
         self.shared.restart.store(true, Ordering::Relaxed);
         self.shared.kill_child();

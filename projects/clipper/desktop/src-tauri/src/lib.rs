@@ -77,7 +77,10 @@ fn list_capture_windows() -> Vec<WindowInfo> {
 /// Switches what's recorded. The buffer starts over.
 #[tauri::command]
 fn set_source(state: tauri::State<AppState>, source: CaptureSource) {
-    let tracks = tracks_for(&source, &state.settings.lock().unwrap());
+    // Held until the recorder has the new pair, so `apply_settings` can't interleave and leave
+    // it with a stale source or stale tracks.
+    let settings = state.settings.lock().unwrap();
+    let tracks = tracks_for(&source, &settings);
     state.recorder.set_capture(source, tracks);
 }
 
@@ -85,9 +88,11 @@ fn set_source(state: tauri::State<AppState>, source: CaptureSource) {
 /// tracks, the buffer starts over.
 #[tauri::command]
 fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
+    // Held while the source is read and the new pair applied: see `set_source`.
+    let mut current = state.settings.lock().unwrap();
     let source = state.recorder.status().source;
     let tracks = tracks_for(&source, &settings);
-    *state.settings.lock().unwrap() = settings;
+    *current = settings;
     state.recorder.set_capture(source, tracks);
 }
 
@@ -135,6 +140,18 @@ fn clip_name(source: &CaptureSource) -> String {
     }
 }
 
+/// `<stem>.mp4` in `dir`, or `<stem> (2).mp4`, `<stem> (3).mp4`… if it's taken, so a clip saved
+/// in the same second as the last one doesn't overwrite it. (Saves run one at a time.)
+fn unused_path(dir: &std::path::Path, stem: &str) -> PathBuf {
+    let mut path = dir.join(format!("{stem}.mp4"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).mp4"));
+        n += 1;
+    }
+    path
+}
+
 /// Clears `AppState::saving` when dropped, so a save that panics doesn't leave it set and every
 /// later save ignored.
 struct SavingGuard<'a>(&'a Mutex<bool>);
@@ -158,12 +175,12 @@ fn save_clip_in_background(app: &AppHandle) {
             *saving = true;
             SavingGuard(&state.saving)
         };
-        let name = format!(
-            "{} {}.mp4",
+        let stem = format!(
+            "{} {}",
             clip_name(&state.recorder.status().source),
             chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
         );
-        let path = state.clips_dir.join(name);
+        let path = unused_path(&state.clips_dir, &stem);
         let result = state.recorder.save_clip(&path);
         drop(guard);
 
@@ -283,6 +300,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn never_reuses_a_clip_name() {
+        let dir = std::env::temp_dir().join(format!("clipper-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(first, dir.join("Clipper 2026-12-05 20-00-00.mp4"));
+        std::fs::write(&first, b"").unwrap();
+        let second = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(second, dir.join("Clipper 2026-12-05 20-00-00 (2).mp4"));
+        std::fs::write(&second, b"").unwrap();
+        assert_eq!(
+            unused_path(&dir, "Clipper 2026-12-05 20-00-00"),
+            dir.join("Clipper 2026-12-05 20-00-00 (3).mp4")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn clears_the_saving_flag_when_a_save_panics() {
