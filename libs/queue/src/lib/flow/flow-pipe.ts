@@ -1,9 +1,7 @@
 // Only type imports, so the spec can run this file on Node's type stripping.
 import type { FlowJobNode } from 'bullmq';
 
-import type { QueueConfigMap } from '../common';
-
-import type { FlowParentJob } from './flow-client';
+import type { FlowParentJob, QueueConfigMap } from '../common';
 
 declare const pipeTypes: unique symbol;
 
