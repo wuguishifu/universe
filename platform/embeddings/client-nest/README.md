@@ -63,8 +63,8 @@ Store `model` with the vectors: vectors from different models can't be compared,
 means the index needs embedding again. The image worker's includes the size it scales images to
 (`…#px524288`), which changes its vectors too.
 
-`idempotencyKey`, `jobOptions` (`attempts`, `backoff`, `priority`, `onFailure`, ...) and `child()` for
-custom flows work as in the [transcription client](../../transcription/client-nest/README.md).
+`idempotencyKey`, `jobOptions` (`attempts`, `backoff`, `priority`, `onFailure`, ...), `step()` for
+pipes and `child()` for custom flows work as in the [transcription client](../../transcription/client-nest/README.md).
 A failed embedding with `onFailure: 'run-parent'` makes `getResult` throw `EmbeddingFailedError`.
 
 ## Searching

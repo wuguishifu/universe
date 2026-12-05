@@ -74,21 +74,22 @@ request (see [Requests from another job](#requests-from-another-job)).
 ### Requests from another job
 
 Sometimes the command can't be known when the flow is added, e.g. cuts at the timestamps a model
-picks. `deferredChild` adds an ffmpeg job with a job of yours (the producer) as its child, and
-runs whatever the producer returns. The whole pipeline is still one flow, with one idempotency key.
+picks. In a pipe, `deferredStep` adds an ffmpeg job that runs whatever the step before it (the
+producer) returns. The whole pipeline is still one flow, with one idempotency key.
 
 ```ts
-await this.flows.addFlow({
+await this.flows.addPipe({
   idempotencyKey: clipId,
-  parent: { queueConfig: MY_QUEUE_CONFIG, queueKey: 'publish', data: { clipId } },
-  children: [
-    this.ffmpeg.deferredChild(
-      { name: 'analyze', queueName: MY_QUEUE_CONFIG.analyze.queueName, data: { clipId } },
-      { onFailure: 'run-parent' },
-    ),
+  steps: [
+    jobStep(MY_QUEUE_CONFIG, 'analyze', { clipId }),
+    this.ffmpeg.deferredStep({ onFailure: 'run-parent' }),
+    pipeEnd(MY_QUEUE_CONFIG, 'publish', { clipId }),
   ],
 });
 ```
+
+With `addFlow`, `deferredChild(producerNode, options)` builds the same job around a producer you
+give it.
 
 The producer returns an `FfmpegRequestOrSkip` (give its queue
 `resultsSchema: ffmpegRequestOrSkipSchema` from `@platform/ffmpeg-contracts`):
@@ -139,24 +140,24 @@ What happens to the parent after that is up to `jobOptions.onFailure`:
 
 ### Custom flows
 
-To chain services, build the job with `child()` and add the flow with `FlowClient` (from
-`@libs/queue`). For example, take the audio out of a video and transcribe it:
+To chain services, add a pipe with `FlowClient` (from `@libs/queue`): build each job with its
+client's `step()`, in the order they run, and end with your own job. For example, take the audio out
+of a video and transcribe it:
 
 ```ts
-await this.flows.addFlow({
+await this.flows.addPipe({
   idempotencyKey: clipId,
-  parent: { queueConfig: MY_QUEUE_CONFIG, queueKey: 'publish', data },
-  children: [
-    this.transcription.child(
-      { source: { type: 's3', bucket, key: audioKey } },
-      { children: [this.ffmpeg.child(extractAudio)] }, // writes audioKey first
-    ),
+  steps: [
+    this.ffmpeg.step(extractAudio), // writes audioKey
+    this.transcription.step({ source: { type: 's3', bucket, key: audioKey } }),
+    pipeEnd(MY_QUEUE_CONFIG, 'publish', data),
   ],
 });
 ```
 
-A parent only reads its direct children's results, so here it gets the transcript but not the
-ffmpeg result.
+A job only reads the result of the one before it, so `publish` gets the transcript but not the
+ffmpeg result. For a job that waits on several at once, build them with `child()` and use
+`addFlow`.
 
 ### Many flows at once
 
