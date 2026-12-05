@@ -15,6 +15,22 @@
 - `s3-public.wuguishifu.dev` is the S3 store's public ingress. `s3.wuguishifu.dev` is reachable only inside the tailnet. A presigned URL works only at the host it was signed for, so any URL handed to a browser or other outside client must be signed for the public endpoint: Convex signs with `ALBUM_S3_PUBLIC_ENDPOINT`, and janktm-service with its `public` S3 store (`S3_PUBLIC_ENDPOINT`). Server-to-server calls keep using `S3_ENDPOINT`.
 - This file is the only place that should name these hosts. READMEs, `.env.example` files and comments name the env vars instead (see Documentation below).
 
+## Queues and Jobs
+
+- Service-to-service work goes through BullMQ queues by default. Use HTTP only when the caller needs a synchronous answer.
+- Every service uses one Redis, so any service can queue a job for another. BullMQ flows depend on this: all queues in a flow have to share a Redis.
+- A queue is defined by a `*_QUEUE_CONFIG` entry (queue name, job name, zod `jobSchema`, optional `resultsSchema`) in the owning project's contracts lib, and processed with `@UniverseProcessor`.
+- To have another service run jobs and get the result back, chain the jobs with `FlowClient` from `@libs/queue` (`libs/queue/src/lib/flow`):
+  - **Pipe (default):** `flows.addPipe({ idempotencyKey, steps: [...] })` when every job has at most one child. List the steps in the order they run and end with `pipeEnd(...)`, your own job. Build steps with a service client's `step()` (e.g. `ffmpeg.step(request)`) or `jobStep(...)` for your own jobs. The compiler checks that each step reads what the step before it returns.
+  - **Flow:** `flows.addFlow` when a job waits on several children at once.
+  - **Bulk:** `flows.addFlows` adds many flows in one round trip. There is no bulk pipe.
+  - Leave existing `addFlow`/`addFlows` call sites as they are unless asked to convert them.
+- Things that break flows:
+  - `idempotencyKey` becomes every job's ID, so two jobs in the same queue (e.g. two ffmpeg steps) each need their own `jobId`.
+  - A queue's registered `defaultJobOptions` don't apply to jobs added through a flow or pipe. Pass `attempts`, `backoff` and so on in the step's options.
+  - A job reads its children's results with the service client's `getResult(job)`, and only from direct children.
+- A new service whose jobs others chain should expose a client in `platform/<service>/client-nest` built on `defineFlowService`, with `child()`, `step()` and `getResult()`.
+
 ## Documentation
 
 READMEs, docs, `.env.example` files and code comments describe this repo's
