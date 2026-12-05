@@ -1,8 +1,9 @@
 # clipper-desktop
 
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
-source goes on its own track, plus one mixed, loudness-normalized track. Clips can then be sent
-to [clipper-service](../service/README.md) to find the moment worth posting.
+source goes on its own track, plus one mixed, loudness-normalized track. Sending clips to
+[clipper-service](../service/README.md), to find the moment worth posting, is planned but not
+built yet (see "Talking to clipper-service" below).
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 

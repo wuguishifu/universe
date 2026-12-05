@@ -67,8 +67,24 @@ pub struct RecorderStatus {
     pub track_states: Vec<TrackState>,
 }
 
+/// A run's folder of segments, deleted when the last holder lets go of it: the run, once it's
+/// over, or a save that was still reading its segments.
+struct RunDir(PathBuf);
+
+impl RunDir {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for RunDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 struct Run {
-    dir: PathBuf,
+    dir: Arc<RunDir>,
     started: Instant,
     /// The tracks this run's segments hold, in order.
     tracks: Vec<AudioSource>,
@@ -239,12 +255,15 @@ impl Recorder {
     /// Joins the newest segments into `out` (an .mp4): up to the window, or since recording
     /// started if that's less. Takes a second or two for a full window.
     pub fn save_clip(&self, out: &Path) -> Result<(), String> {
-        let (dir, source, tracks) = {
+        // Holding the run's folder keeps its segments on disk until this save is done, even if
+        // the run ends (a source switch, ffmpeg exiting) partway through.
+        let (run_dir, source, tracks) = {
             let state = self.shared.state.lock().unwrap();
             let run = state.run.as_ref().ok_or("not recording")?;
             (run.dir.clone(), state.source.clone(), run.tracks.clone())
         };
-        let finished = read_segments(&dir);
+        let dir = run_dir.path();
+        let finished = read_segments(dir);
         let partial_bytes =
             fs::metadata(dir.join(segment_name(finished.len()))).map_or(0, |m| m.len());
         let names: Vec<String> = pick_segments(&finished, self.shared.config.window, partial_bytes)
@@ -272,7 +291,7 @@ impl Recorder {
         let measuring = Instant::now();
         let loudness = measure_args(&names, &tracks).and_then(|args| {
             let output = no_window(&mut Command::new(&self.shared.config.ffmpeg))
-                .current_dir(&dir)
+                .current_dir(dir)
                 .args(args)
                 .output()
                 .ok()?;
@@ -283,7 +302,7 @@ impl Recorder {
 
         let saving = Instant::now();
         let output = no_window(&mut Command::new(&self.shared.config.ffmpeg))
-            .current_dir(&dir)
+            .current_dir(dir)
             .args(save_args(&names, &tracks, gain_db))
             .arg(out)
             .output()
@@ -564,7 +583,7 @@ fn supervise(shared: &Arc<Shared>) {
     while !shared.stop.load(Ordering::Relaxed) {
         attempt += 1;
         shared.restart.store(false, Ordering::Relaxed);
-        let dir = shared.config.work_dir.join(format!("run{attempt}"));
+        let dir = Arc::new(RunDir(shared.config.work_dir.join(format!("run{attempt}"))));
         let (source, tracks) = {
             let state = shared.state.lock().unwrap();
             (state.source.clone(), state.tracks.clone())
@@ -579,7 +598,8 @@ fn supervise(shared: &Arc<Shared>) {
         shared.state.lock().unwrap().run = None;
         shared.levels.lock().unwrap().clear();
         shared.track_states.lock().unwrap().clear();
-        let _ = fs::remove_dir_all(&dir);
+        // Deletes the folder, unless a save is still reading it: then that save does, when done.
+        drop(dir);
 
         if let Err(e) = result {
             tracing::error!(error = %e, "recording stopped");
@@ -605,11 +625,12 @@ fn supervise(shared: &Arc<Shared>) {
 
 fn run_once(
     shared: &Arc<Shared>,
-    dir: &Path,
+    run_dir: &Arc<RunDir>,
     source: &CaptureSource,
     tracks: &[AudioSource],
 ) -> Result<(), String> {
     let config = &shared.config;
+    let dir = run_dir.path();
     fs::create_dir_all(dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
     let log = fs::File::create(dir.join("ffmpeg.log")).map_err(|e| e.to_string())?;
 
@@ -645,11 +666,19 @@ fn run_once(
     };
 
     *shared.child.lock().unwrap() = Some(child);
-    shared.state.lock().unwrap().run = Some(Run {
-        dir: dir.to_owned(),
-        started: Instant::now(),
-        tracks: tracks.to_vec(),
-    });
+    {
+        let mut state = shared.state.lock().unwrap();
+        // Only if this run is still what's wanted. set_capture changes the source and clears
+        // `run` under this lock, so a switch while this run was starting can't leave this run's
+        // segments saveable under the new source's name. (The loop below ends this run.)
+        if state.source == *source && state.tracks == tracks {
+            state.run = Some(Run {
+                dir: run_dir.clone(),
+                started: Instant::now(),
+                tracks: tracks.to_vec(),
+            });
+        }
+    }
 
     // Wait for ffmpeg to exit, deleting old segments as it goes.
     let exit = loop {
@@ -771,6 +800,19 @@ mod tests {
             serde_json::to_string(&CaptureSource::Display).unwrap(),
             r#"{"kind":"display"}"#
         );
+    }
+
+    #[test]
+    fn keeps_a_runs_folder_until_the_last_save_is_done() {
+        let path = std::env::temp_dir().join(format!("clipper-run-{}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        let run = Arc::new(RunDir(path.clone()));
+        let saving = run.clone();
+        // The run ends while a save is still reading its segments.
+        drop(run);
+        assert!(path.exists());
+        drop(saving);
+        assert!(!path.exists());
     }
 
     #[test]
