@@ -10,7 +10,13 @@ import {
 } from '../_generated/server';
 
 import { assertClipperSecret, clipperSecret } from './auth';
-import { addDailySpend, dailySpend, moveClipJob, utcDay } from './helpers';
+import {
+  addDailySpend,
+  dailySpend,
+  moveClipJob,
+  setPipelineStage,
+  utcDay,
+} from './helpers';
 import { clipJobState, outcome, tokenUsage } from './validators';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,6 +77,7 @@ export const start = mutation({
       // A retry after the worker died mid-attempt: it never got to say so.
       await ctx.db.patch('clipperClipJobs', job._id, started);
     }
+    await setPipelineStage(ctx, job, 'analyzing');
     return {
       status: 'proceed' as const,
       clipJobId: job._id,
@@ -84,6 +91,8 @@ export const start = mutation({
         key: clip.key,
         durationSec: clip.durationSec,
         game: clip.game,
+        /** For the pipeline, which cuts the moments out of it. */
+        raw: clip.raw,
       },
     };
   },
@@ -125,6 +134,10 @@ export const complete = mutation({
       { found: outcome.status === 'found' ? 1 : 0, spendUsd: costUsd },
     );
     await addDailySpend(ctx, costUsd);
+    // With nothing found, the pipeline's finalize job ends it in a moment.
+    if (outcome.status === 'found') {
+      await setPipelineStage(ctx, job, 'cutting');
+    }
     return { runFinished: finished, run };
   },
 });

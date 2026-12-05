@@ -37,6 +37,7 @@ import type * as auth from "../auth.js";
 import type * as clipper_auth from "../clipper/auth.js";
 import type * as clipper_clipJobs from "../clipper/clipJobs.js";
 import type * as clipper_helpers from "../clipper/helpers.js";
+import type * as clipper_pipeline from "../clipper/pipeline.js";
 import type * as clipper_runs from "../clipper/runs.js";
 import type * as clipper_tables from "../clipper/tables.js";
 import type * as clipper_validators from "../clipper/validators.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "clipper/auth": typeof clipper_auth;
   "clipper/clipJobs": typeof clipper_clipJobs;
   "clipper/helpers": typeof clipper_helpers;
+  "clipper/pipeline": typeof clipper_pipeline;
   "clipper/runs": typeof clipper_runs;
   "clipper/tables": typeof clipper_tables;
   "clipper/validators": typeof clipper_validators;

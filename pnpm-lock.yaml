@@ -1041,6 +1041,9 @@ importers:
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue
+      '@platform/ffmpeg-contracts':
+        specifier: workspace:*
+        version: link:../../../platform/ffmpeg/contracts
 
   projects/clipper/service:
     dependencies:
@@ -1059,6 +1062,12 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@platform/ffmpeg-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/ffmpeg/client-nest
+      '@platform/ffmpeg-contracts':
+        specifier: workspace:*
+        version: link:../../../platform/ffmpeg/contracts
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts

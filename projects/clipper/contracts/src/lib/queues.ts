@@ -6,6 +6,7 @@ import {
   type UniverseJobData,
   type UniverseQueue,
 } from '@libs/queue';
+import { ffmpegRequestOrSkipSchema } from '@platform/ffmpeg-contracts';
 
 /** Redis key prefix for clipper's queues. */
 export const CLIPPER_QUEUE_PREFIX = 'clipper-queue';
@@ -15,6 +16,9 @@ export const CLIPPER_QUEUE_CONFIG = {
    * One clip in one run, to send to Gemini. The job ID is the clip job's Convex ID, so adding the
    * same one twice queues it once. Everything else (the clip, the run's options) is read from
    * Convex when the job starts, so a cancelled run's jobs see it.
+   *
+   * In the pipeline it's a flow job between the ffmpeg jobs that make the proxy (its child) and cut
+   * the moments out (its parent), and returns the cut's ffmpeg request.
    */
   analyze: {
     queueName: 'analyze',
@@ -22,7 +26,19 @@ export const CLIPPER_QUEUE_CONFIG = {
     jobSchema: z.object({
       clipJobId: z.string(),
       runId: z.string(),
+      pipeline: z.literal(true).optional(),
     }),
+    /** Nothing outside the pipeline. */
+    resultsSchema: ffmpegRequestOrSkipSchema.optional(),
+  },
+  /**
+   * The pipeline's last job, which always runs: saves the cuts (or why there are none) to the clip,
+   * so its stage always ends final. Job ID: the clip job's.
+   */
+  finalize: {
+    queueName: 'finalize',
+    jobName: 'finalize-clip',
+    jobSchema: z.object({ clipJobId: z.string() }),
   },
 } satisfies Record<string, QueueConfig>;
 
@@ -47,6 +63,13 @@ export const CLIPPER_JOB_OPTIONS = {
   analyze: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 15_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Only Convex can fail it.
+  finalize: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
   },
