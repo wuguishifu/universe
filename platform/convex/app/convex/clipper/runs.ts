@@ -1,17 +1,18 @@
 import { paginationOptsValidator } from 'convex/server';
-import { ConvexError, type Infer, v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 
 import { internal } from '../_generated/api';
 import { type Id } from '../_generated/dataModel';
-import {
-  internalMutation,
-  mutation,
-  type MutationCtx,
-  query,
-} from '../_generated/server';
+import { internalMutation, mutation, query } from '../_generated/server';
 
 import { assertClipperSecret, clipperSecret } from './auth';
-import { EMPTY_COUNTS, moveClipJob } from './helpers';
+import {
+  addClipToRun,
+  EMPTY_COUNTS,
+  moveClipJob,
+  queueInRun,
+  upsertClip,
+} from './helpers';
 import { clipInput, runOptions, runSource } from './validators';
 
 /** Cancelled clip jobs per transaction; a bigger run's cancel continues in scheduled ones. */
@@ -62,55 +63,19 @@ export const addClips = mutation({
     let alreadyInRun = 0;
     for (const clip of clips) {
       const clipId = await upsertClip(ctx, clip);
-      const existing = await ctx.db
-        .query('clipperClipJobs')
-        .withIndex('by_run_clip', (q) =>
-          q.eq('runId', run._id).eq('clipId', clipId),
-        )
-        .unique();
-      if (existing) {
+      const { job, isNew } = await addClipToRun(ctx, run, clipId, clip.sha256);
+      if (isNew) {
+        added++;
+      } else {
         alreadyInRun++;
-        if (existing.state === 'queued') toQueue.push(existing._id);
-        continue;
       }
-      toQueue.push(
-        await ctx.db.insert('clipperClipJobs', {
-          runId: run._id,
-          clipId,
-          sha256: clip.sha256,
-          state: 'queued',
-          attempts: 0,
-          usage: { input: 0, audioInput: 0, output: 0, thinking: 0 },
-          costUsd: 0,
-        }),
-      );
-      added++;
+      if (job.state === 'queued') toQueue.push(job._id);
     }
 
-    if (added > 0) {
-      await ctx.db.patch('clipperRuns', run._id, {
-        counts: { ...run.counts, queued: run.counts.queued + added },
-        status: 'running',
-        finishedAt: undefined,
-      });
-    }
+    await queueInRun(ctx, run, added);
     return { clipJobIds: toQueue, added, alreadyInRun, source: run.source };
   },
 });
-
-async function upsertClip(
-  ctx: MutationCtx,
-  clip: Infer<typeof clipInput>,
-): Promise<Id<'clipperClips'>> {
-  const existing = await ctx.db
-    .query('clipperClips')
-    .withIndex('by_sha256', (q) => q.eq('sha256', clip.sha256))
-    .unique();
-  if (!existing) return await ctx.db.insert('clipperClips', clip);
-  // The latest submission knows best where the original is now.
-  await ctx.db.patch('clipperClips', existing._id, clip);
-  return existing._id;
-}
 
 /**
  * Stops a run: its queued clip jobs are cancelled (in batches, for big runs), and clip jobs that

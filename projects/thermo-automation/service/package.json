@@ -5,7 +5,7 @@
   "dependencies": {
     "@projects/thermo-automation-contracts": "workspace:*",
     "@platform/analytics-client-nest": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
+    "@projects/thermo-automation-db-schema": "workspace:*",
     "@libs/nest-core": "workspace:*",
     "@libs/http": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",

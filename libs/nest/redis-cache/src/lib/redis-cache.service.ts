@@ -127,13 +127,16 @@ export class RedisCacheService implements OnApplicationShutdown {
   /** Every id of a per-id value key. Scans the keyspace, so keep it off hot paths. */
   async getAll<K extends RedisValueKey<z.ZodType, true>>({
     key,
+    idPrefix = '',
   }: {
     key: K;
+    /** Only ids that start with this. The returned ids still include it. */
+    idPrefix?: string;
   }): Promise<Map<string, RedisOutput<K>>> {
     const prefix = `${key.key}:`;
     const values = new Map<string, RedisOutput<K>>();
     const stream = this.client.scanStream({
-      match: `${escapeGlob(prefix)}*`,
+      match: `${escapeGlob(prefix + idPrefix)}*`,
       count: SCAN_BATCH_SIZE,
     });
 

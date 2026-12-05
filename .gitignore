@@ -58,6 +58,10 @@ npm-debug.*
 
 .env
 .env.local
+# a cloud convex deployment's .env.local, kept aside by `nx up environment`
+.env.local.cloud
+# personal values for the local environment (tools/environment/README.md)
+tools/environment/local/overrides.env
 
 # React Native
 

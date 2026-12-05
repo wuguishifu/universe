@@ -1,6 +1,7 @@
+import { cn } from 'cn';
 import Link from 'next/link';
 
-import { buttonVariants, cn } from '@libs/ui-web';
+import { buttonVariants } from '@libs/web-ui';
 
 export function SocialMediaButton({
   href,

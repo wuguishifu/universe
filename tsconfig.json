@@ -4,7 +4,13 @@
   "files": [],
   "references": [
     {
-      "path": "./libs/ui-web"
+      "path": "./libs/web/ui"
+    },
+    {
+      "path": "./libs/web/auth"
+    },
+    {
+      "path": "./projects/admin/web"
     },
     {
       "path": "./platform/convex/contracts"
@@ -14,6 +20,15 @@
     },
     {
       "path": "./platform/transcription/contracts"
+    },
+    {
+      "path": "./platform/embeddings/contracts"
+    },
+    {
+      "path": "./platform/embeddings/worker"
+    },
+    {
+      "path": "./platform/embeddings/client-nest"
     },
     {
       "path": "./libs/phrase-matching"
@@ -26,6 +41,15 @@
     },
     {
       "path": "./projects/portfolio/web"
+    },
+    {
+      "path": "./projects/insights/discord-bot"
+    },
+    {
+      "path": "./projects/insights/discord-scraper"
+    },
+    {
+      "path": "./projects/insights/search"
     },
     {
       "path": "./projects/jankbot/core"
@@ -44,9 +68,6 @@
     },
     {
       "path": "./platform/analytics/service"
-    },
-    {
-      "path": "./platform/postgres/db"
     },
     {
       "path": "./platform/postgres/utils"
@@ -133,7 +154,79 @@
       "path": "./platform/mcp/service"
     },
     {
-      "path": "./projects/wuguishifu/web"
+      "path": "./projects/docs/web"
+    },
+    {
+      "path": "./projects/janktm/contracts"
+    },
+    {
+      "path": "./projects/janktm/web"
+    },
+    {
+      "path": "./projects/janktm/service"
+    },
+    {
+      "path": "./platform/ffmpeg/contracts"
+    },
+    {
+      "path": "./platform/ffmpeg/client-nest"
+    },
+    {
+      "path": "./platform/ffmpeg/worker"
+    },
+    {
+      "path": "./platform/backups/client-nest"
+    },
+    {
+      "path": "./projects/finance/contracts"
+    },
+    {
+      "path": "./platform/backups/contracts"
+    },
+    {
+      "path": "./projects/finance/sandbox"
+    },
+    {
+      "path": "./projects/finance/service"
+    },
+    {
+      "path": "./platform/backups/worker"
+    },
+    {
+      "path": "./libs/nest/dead-letter"
+    },
+    {
+      "path": "./projects/finance/web"
+    },
+    {
+      "path": "./platform/webhooks-gateway/contracts"
+    },
+    {
+      "path": "./platform/webhooks-gateway/service"
+    },
+    {
+      "path": "./platform/webhooks-gateway/client-nest"
+    },
+    {
+      "path": "./libs/nest/convex-auth"
+    },
+    {
+      "path": "./projects/thermo-automation/db-schema"
+    },
+    {
+      "path": "./platform/postgres/queue-schema"
+    },
+    {
+      "path": "./platform/analytics/db-schema"
+    },
+    {
+      "path": "./projects/insights/db-schema"
+    },
+    {
+      "path": "./projects/finance/db-schema"
+    },
+    {
+      "path": "./projects/jankbot/db-schema"
     },
     {
       "path": "./projects/clipper/desktop"

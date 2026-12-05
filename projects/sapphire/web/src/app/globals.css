@@ -1,8 +1,7 @@
-@import 'tailwindcss';
-@source "../../../../../libs/ui-web/";
-@custom-variant dark (&:where(.dark, .dark *));
-
+@import '@libs/web-ui/styles.css';
 @import './glow.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-jersey: var(--font-jersey);
@@ -144,8 +143,6 @@ body {
     --parallax-2: 0px;
     --parallax-3: 0px;
     --parallax-4: 0px;
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
   }
 }
 

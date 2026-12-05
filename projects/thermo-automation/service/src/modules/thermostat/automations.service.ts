@@ -2,11 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { thermoAutomations } from '@platform/postgres-db';
 import type {
   Automation,
   AutomationInput,
 } from '@projects/thermo-automation-contracts';
+import { thermoAutomations } from '@projects/thermo-automation-db-schema';
 
 type AutomationRow = typeof thermoAutomations.$inferSelect;
 

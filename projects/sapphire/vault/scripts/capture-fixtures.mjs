@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Logs in to the throwaway vault account and writes its responses to the test fixtures.
-// Needs `.env.local` from `nx setup environment` (Infisical `projects/sapphire/vault`) and a Mac
-// on the tailnet. The account only holds dummy items, so the fixtures (including its master
-// password) are committed.
+// Needs `.env.local` from `nx setup environment` and network access to the vault server. The output holds the account's master password and enough to decrypt its vault,
+// so it's gitignored: only `expected.json` is tracked.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +29,9 @@ const deviceIdentifier = '5a9f3c1e-7b2d-4e8a-9c6f-0d1e2f3a4b5c';
 const outDir = path.join(root, 'tests/SapphireVaultCoreTests/Fixtures');
 
 async function request(method, url, init) {
-  const response = await fetch(url, { method, ...init });
+  // Same as VaultApi.clientVersion: without it, the sync leaves out SSH keys.
+  const headers = { 'Bitwarden-Client-Version': '2024.12.0', ...init.headers };
+  const response = await fetch(url, { method, ...init, headers });
   const text = await response.text();
   if (!response.ok) {
     throw new Error(`${method} ${url}: ${response.status} ${text}`);

@@ -25,10 +25,9 @@ const idTokenClaimsSchema = z.object({
 const TIMEOUT_MS = 10_000;
 
 /**
- * This service as an OIDC client of Authelia, which does the actual sign-in (two factors, and
- * only for users its `mcp` authorization policy allows). In the cluster, auth.wuguishifu.dev
- * resolves to Traefik through the CoreDNS rewrite, so Authelia never has to be public: only the
- * user's browser, on the tailnet, visits it.
+ * This service as an OIDC client of Authelia, which does the actual sign-in (and decides who may
+ * sign in, through its authorization policy for the client). Only the user's browser visits
+ * Authelia, so it doesn't need to be reachable by MCP clients.
  */
 @Injectable()
 export class AutheliaService {

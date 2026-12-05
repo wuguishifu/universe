@@ -9,7 +9,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@libs/ui-web';
+} from '@libs/web-ui';
 
 import { type CaptureSource, commands, type WindowInfo } from '../lib/commands';
 

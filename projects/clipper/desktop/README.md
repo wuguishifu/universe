@@ -10,7 +10,7 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
 ```plaintext
 desktop/
-  src/                 the UI (Vite + React + Tailwind, @libs/ui-web)
+  src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
     lib/commands.ts    typed wrappers for the Rust commands
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file

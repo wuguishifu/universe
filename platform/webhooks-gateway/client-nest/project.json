@@ -1,0 +1,9 @@
+{
+  "name": "webhooks-gateway-client-nest",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/webhooks-gateway/client-nest/src",
+  "projectType": "library",
+  "tags": ["scope:shared"],
+  "// targets": "to see all targets run: nx show project webhooks-gateway-client-nest --web",
+  "targets": {}
+}

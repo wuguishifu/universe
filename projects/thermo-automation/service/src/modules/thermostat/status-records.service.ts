@@ -2,12 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gte } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { thermoDeviceStatusRecords } from '@platform/postgres-db';
 import type { HistoryPoint } from '@projects/thermo-automation-contracts';
+import { thermoDeviceStatusRecords } from '@projects/thermo-automation-db-schema';
 
 export type StatusRecord = typeof thermoDeviceStatusRecords.$inferInsert;
 
-/** A row per device per tick. Never deleted: longer history is for Redash. */
+/** A row per device per tick. Never deleted, so the full history is kept. */
 @Injectable()
 export class StatusRecordsService {
   constructor(@Inject(UNIVERSE_DB) private readonly db: UniverseDb) {}

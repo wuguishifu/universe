@@ -1,0 +1,9 @@
+{
+  "name": "embeddings-client-nest",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/embeddings/client-nest/src",
+  "projectType": "library",
+  "tags": ["scope:shared"],
+  "// targets": "to see all targets run: nx show project embeddings-client-nest --web",
+  "targets": {}
+}

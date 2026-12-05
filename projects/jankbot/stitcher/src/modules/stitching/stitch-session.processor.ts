@@ -11,7 +11,6 @@ import path from 'path';
 import { S3ObjectNotFoundError, S3Service } from '@libs/nest-s3';
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { TrackingService } from '@platform/analytics-client-nest';
-import { jankbotSchema } from '@platform/postgres-db';
 import {
   createCompilationS3Key,
   createLegacyUtteranceS3Key,
@@ -21,6 +20,7 @@ import {
   phraseSlug,
   UTTERANCE_WAV,
 } from '@projects/jankbot-contracts';
+import { jankbotSchema } from '@projects/jankbot-db-schema';
 
 import { EnvironmentService } from '../../config/environment';
 

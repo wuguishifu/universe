@@ -18,7 +18,7 @@ requires = ["uv_build>=0.8,<0.12"]
 build-backend = "uv_build"
 
 [tool.uv]
-# The hosts this runs on: the Mac mini (Metal) and, eventually, a Linux CUDA box.
+# Supported hosts: Apple Silicon macOS (Metal) and x86_64 Linux (CUDA).
 environments = [
   "sys_platform == 'darwin' and platform_machine == 'arm64'",
   "sys_platform == 'linux' and platform_machine == 'x86_64'",

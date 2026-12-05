@@ -32,9 +32,8 @@ drops the bot from voice for a few seconds.
 
 ## Local development
 
-1. Secrets in Infisical dev `/projects/jankbot/gateway`: `DISCORD_TOKEN` (the same bot as core) and `REDIS_URL` (the
-   same Redis as core). Then `nx setup environment`. (Or use a gitignored `.env`; see `.env.example`.) Set
-   `ROLE=primary` and a `NAME` that's in core's `VOICE_BOTS`.
+1. `nx setup environment` writes `.env.local` (see `.env.example`): `DISCORD_TOKEN` (the same bot as core) and
+   `REDIS_URL` (the same Redis as core). Set `ROLE=primary` and a `NAME` that's in core's `VOICE_BOTS`.
 2. `pnpm nx serve jankbot-gateway`, alongside `pnpm nx serve jankbot-core`.
 
 To try more than one voice bot locally, run another gateway with a second bot's token, `ROLE=worker`, its own `NAME`

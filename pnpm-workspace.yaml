@@ -1,6 +1,7 @@
 packages:
   - 'libs/*'
   - 'libs/nest/*'
+  - 'libs/web/*'
   - 'platform/*/*'
   - 'projects/*/*'
 allowBuilds:
@@ -19,5 +20,7 @@ allowBuilds:
   unrs-resolver: true
 autoInstallPeers: true
 ignoreWorkspaceRootCheck: true
+minimumReleaseAgeExclude:
+  - tailwind-merge@3.7.2
 nodeLinker: hoisted
 strictPeerDependencies: false

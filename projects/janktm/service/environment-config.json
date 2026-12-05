@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../tools/environment/environment-config.schema.json",
+  "hasConvex": true,
+  "secretsPaths": [
+    "platform/postgres",
+    "platform/s3",
+    "platform/redis",
+    "projects/janktm/service"
+  ]
+}

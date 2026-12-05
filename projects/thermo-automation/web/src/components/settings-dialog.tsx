@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import {
   Button,
-  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -12,7 +12,7 @@ import {
   DialogTitle,
   Input,
   Label,
-} from '@libs/ui-web';
+} from '@libs/web-ui';
 import type {
   DisplayUnit,
   Settings,

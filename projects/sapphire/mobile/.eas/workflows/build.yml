@@ -53,7 +53,7 @@ jobs:
       after_install_node_modules:
         - run: cd ../../../ && NX_DAEMON=false pnpm nx build convex-contracts
 
-  # Notifies every device through sapphire-web, since notifications-service is only on the tailnet.
+  # Notifies every device through sapphire-web, since EAS can't reach notifications-service directly.
   # SAPPHIRE_WEB_API_TOKEN (secret, production environment) is sapphire-web's API_TOKEN. A failed
   # notification doesn't fail the release: the build or update already went out.
   notify_ios_build:

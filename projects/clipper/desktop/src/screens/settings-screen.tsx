@@ -1,7 +1,8 @@
+import { cn } from 'cn';
 import { ArrowLeft, type LucideIcon, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 
-import { Button, cn } from '@libs/ui-web';
+import { Button, } from '@libs/web-ui';
 
 import type { CaptureStatus } from '../lib/commands';
 

@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-} from '@libs/ui-web';
+} from '@libs/web-ui';
 
 import { LevelMeter, useLevels } from '../../components/level-meter';
 import { TrackStateNote } from '../../components/track-list';

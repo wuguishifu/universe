@@ -34,13 +34,12 @@ and its compilations under the time it ended.
   once, and compilations are built on disk. A 6,000-recording test session peaked at ~200MB RSS; disk needs about
   115MB per hour of compiled audio, while that phrase is being encoded.
 - Compilations only go to S3 for now; nothing posts them anywhere.
-- ffmpeg isn't in the image: mount the host's binary into the container and point `FFMPEG_PATH` at it. It must run on
-  the image's Debian (a static build is safest) and include libopus; the stitcher checks both on startup and won't
+- ffmpeg isn't in the image; set `FFMPEG_PATH`. It must include libopus; the stitcher checks on startup and won't
   start otherwise.
 - The HTTP server only serves `/api/health` and `/api/version`.
 
 ## Local development
 
-1. Secrets (see `secretsPaths` in `environment-config.json` and `.env.example`), then `nx setup environment`.
+1. `nx setup environment` writes `.env.local` (see `.env.example`).
 2. ffmpeg on your `PATH` (or set `FFMPEG_PATH`), with libopus.
 3. `pnpm nx serve jankbot-stitcher`, on the same `REDIS_URL` as jankbot-gateway and jankbot-core.

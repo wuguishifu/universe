@@ -1,7 +1,6 @@
+import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
-
-import { cn } from '@libs/ui-web';
 
 import { ProjectDocument } from '../../../prismicio-types';
 import { backgroundClass } from '../../slices/background';

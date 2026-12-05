@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { Button, cn } from '@libs/ui-web';
+import { Button } from '@libs/web-ui';
 import {
   isFinished,
   type Transfer,

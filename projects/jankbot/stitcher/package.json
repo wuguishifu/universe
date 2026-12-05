@@ -5,7 +5,7 @@
   "dependencies": {
     "@projects/jankbot-contracts": "workspace:*",
     "@platform/analytics-client-nest": "workspace:*",
-    "@platform/postgres-db": "workspace:*",
+    "@projects/jankbot-db-schema": "workspace:*",
     "@libs/nest-core": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "@libs/nest-s3": "workspace:*",

@@ -74,14 +74,17 @@ export default [
             {
               sourceTag: 'scope:shared',
               onlyDependOnLibsWithTags: ['scope:shared'],
+              notDependOnLibsWithTags: ['scope:private'],
             },
             {
               sourceTag: 'scope:server',
               onlyDependOnLibsWithTags: ['scope:shared', 'scope:server'],
+              notDependOnLibsWithTags: ['scope:private'],
             },
             {
               sourceTag: 'scope:client',
               onlyDependOnLibsWithTags: ['scope:shared', 'scope:client'],
+              notDependOnLibsWithTags: ['scope:private'],
             },
             {
               sourceTag: 'scope:hybrid',
@@ -90,10 +93,18 @@ export default [
                 'scope:client',
                 'scope:server',
               ],
+              notDependOnLibsWithTags: ['scope:private'],
             },
           ],
         },
       ],
+    },
+  },
+  {
+    files: ['tools/**'],
+    rules: {
+      'no-console': 'off',
+      '@typescript-eslint/no-empty-function': 'off',
     },
   },
 ];

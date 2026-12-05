@@ -20,7 +20,7 @@ RUN NX_DAEMON=false pnpm nx bundle:migrate postgres-utils
 
 FROM mirror.gcr.io/library/node:24-slim
 
-# Runs against the homelab database; without a TTY migrate.mjs skips its confirmation prompt.
+# Runs against UNIVERSE_DB_CONNECTION_STRING; without a TTY migrate.mjs skips its confirmation prompt.
 ARG BUILD_ENV=production
 ENV ENVIRONMENT=${BUILD_ENV}
 

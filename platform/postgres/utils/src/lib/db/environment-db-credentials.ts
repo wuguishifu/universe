@@ -18,7 +18,7 @@ const isLocalHost = (host?: string) =>
   Boolean(host?.includes('localhost') || host?.includes('127.0.0.1'));
 const isLocalDb = isLocalHost(parsed.UNIVERSE_DB_CONNECTION_STRING);
 
-// Set UNIVERSE_DB_SSL=false when connecting to servers that don't support SSL (e.g. via Tailscale)
+// Set UNIVERSE_DB_SSL=false when connecting to servers that don't support SSL
 const useSsl =
   process.env['UNIVERSE_DB_SSL'] !== 'false' &&
   process.env['UNIVERSE_DB_SSL'] !== '0';

@@ -7,14 +7,22 @@ import { UniverseProcessor } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { api, type Doc } from '@platform/convex-contracts';
 import {
+  FfmpegClient,
+  FfmpegFailedError,
+  type FfmpegRequestOrSkip,
+} from '@platform/ffmpeg-client-nest';
+import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
+  createCutS3Key,
   NO_USAGE,
   runOptionsSchema,
+  type Segment,
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
 import { ConvexService } from '../common/convex.service';
+import { cutRequest } from '../pipeline/pipeline-requests';
 
 import { AnalysisError, AnalysisService } from './analysis.service';
 
@@ -48,6 +56,7 @@ export class AnalyzeClipProcessor
     private readonly analysisService: AnalysisService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
+    private readonly ffmpeg: FfmpegClient,
   ) {
     super();
   }
@@ -56,11 +65,16 @@ export class AnalyzeClipProcessor
     this.abortController.abort(new Error('clipper-service is shutting down'));
   }
 
+  /**
+   * In the pipeline (`job.data.pipeline`), the proxy is made by this job's ffmpeg child first, and
+   * what it returns is the ffmpeg request that cuts the moments out, or a skip.
+   */
   override async process(
     job: ClipperQueueJob<'analyze'>,
     token?: string,
-  ): Promise<void> {
-    const { clipJobId, runId } = job.data;
+  ): Promise<FfmpegRequestOrSkip | undefined> {
+    const { clipJobId, runId, pipeline } = job.data;
+    if (pipeline) await this.checkProxy(job);
     const dailySpendLimitUsd =
       this.environmentService.environment.clipperDailySpendLimitUsd;
     const start = await this.convex.mutation(api.clipper.clipJobs.start, {
@@ -69,7 +83,9 @@ export class AnalyzeClipProcessor
     });
     if (start.status === 'skip') {
       this.logger.debug(`Skipping clip job ${clipJobId}: ${start.reason}`);
-      return;
+      return pipeline
+        ? await this.cutFromSaved(clipJobId, runId, start.reason)
+        : undefined;
     }
     if (start.status === 'over_cap') {
       this.reportSpendCap(start.spentUsd, dailySpendLimitUsd);
@@ -150,6 +166,65 @@ export class AnalyzeClipProcessor
       },
     });
     if (runFinished && run) this.reportRunFinished(run);
+
+    if (!pipeline) return undefined;
+    return outcome.status === 'found'
+      ? this.cut(start.clip, runId, outcome.segments)
+      : { skip: true, reason: outcome.reason };
+  }
+
+  /** A proxy that couldn't be made fails the clip job; the pipeline's finalize job records it. */
+  private async checkProxy(job: ClipperQueueJob<'analyze'>) {
+    try {
+      await this.ffmpeg.getResult(job);
+    } catch (error) {
+      if (!(error instanceof FfmpegFailedError)) throw error;
+      throw new UnrecoverableError(`Couldn't make the proxy: ${error.message}`);
+    }
+  }
+
+  /**
+   * For a retry whose clip job was already done (the attempt that did it was lost before it
+   * returned), the cut from the saved outcome.
+   */
+  private async cutFromSaved(
+    clipJobId: string,
+    runId: string,
+    reason: string,
+  ): Promise<FfmpegRequestOrSkip> {
+    const saved = await this.convex.query(api.clipper.pipeline.get, {
+      clipJobId,
+    });
+    if (saved?.state === 'done' && saved.outcome?.status === 'found') {
+      return this.cut(saved.clip, runId, saved.outcome.segments);
+    }
+    return { skip: true, reason };
+  }
+
+  private cut(
+    clip: {
+      sha256: string;
+      durationSec: number;
+      raw?: { bucket: string; key: string };
+    },
+    runId: string,
+    segments: Segment[],
+  ): FfmpegRequestOrSkip {
+    const { raw } = clip;
+    if (!raw) {
+      throw new UnrecoverableError(
+        `Clip ${clip.sha256} has no uploaded original to cut`,
+      );
+    }
+    return cutRequest({
+      raw: { bucket: raw.bucket, key: raw.key },
+      durationSec: clip.durationSec,
+      segments,
+      output: (index) => ({
+        bucket: raw.bucket,
+        key: createCutS3Key(clip.sha256, runId, index),
+      }),
+    });
   }
 
   private async recordFailure(

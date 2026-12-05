@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 
 import { S3Module } from '@libs/nest-s3';
 import { TrackingModule } from '@platform/analytics-client-nest';
+import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
 import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
+import { PipelineModule } from '../modules/pipeline/pipeline.module';
 import { RunsModule } from '../modules/runs/runs.module';
 import { QueueModule } from '../queues/queue.module';
 
@@ -16,6 +18,8 @@ import { AppController } from './app.controller';
   imports: [
     EnvironmentModule,
     QueueModule,
+    // Pipeline flows: the ffmpeg worker's jobs as children of clipper's.
+    FfmpegClientModule.forRoot(),
     TrackingModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (environmentService: EnvironmentService) => ({
@@ -35,6 +39,7 @@ import { AppController } from './app.controller';
     RunsModule,
     ClipsModule,
     AnalysisModule,
+    PipelineModule,
   ],
   controllers: [AppController],
 })

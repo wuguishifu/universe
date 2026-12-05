@@ -1,6 +1,6 @@
 import { CircleDot, CircleOff, Scissors, Settings } from 'lucide-react';
 
-import { Button } from '@libs/ui-web';
+import { Button } from '@libs/web-ui';
 
 import { SourcePicker } from '../components/source-picker';
 import { TrackList } from '../components/track-list';

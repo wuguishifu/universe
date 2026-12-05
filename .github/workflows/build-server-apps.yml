@@ -25,10 +25,14 @@ env:
 jobs:
   plan:
     name: Find affected server apps
+    # Put "no-deploy" in the PR title or merge commit message to skip this merge. The run is then
+    # marked skipped rather than successful, so nx-set-shas keeps the last real deploy as the base
+    # and the next merge picks up these changes too.
+    if: ${{ !contains(github.event.head_commit.message, 'no-deploy') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      apps: ${{ steps.apps.outputs.apps }}
+      apps: ${{ steps.apps.outputs.server }}
       bump-type: ${{ steps.bump.outputs.bump-type }}
     steps:
       - name: Checkout
@@ -66,13 +70,14 @@ jobs:
 
       - name: Find affected server apps
         id: apps
-        uses: ./.github/actions/affected-server-apps
+        uses: ./.github/actions/affected-projects
         with:
+          type: server
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
 
-  # Builds every app without publishing anything. ArgoCD picks up new image versions within a
-  # minute, so nothing is pushed until every app has built; otherwise one app could ship against
+  # Builds every app without publishing anything. New images can be picked up as soon as they're
+  # pushed, so nothing is pushed until every app has built; otherwise one app could ship against
   # a contract change that another app failed to build with.
   build:
     name: Build ${{ matrix.app.project }}

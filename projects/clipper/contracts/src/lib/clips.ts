@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Each clip is sent to Gemini as a small proxy, made by tools/scripts/media (and later the Windows
- * client) to this spec, and keyed by the SHA-256 of the original file. The scripts keep their own
+ * Each clip is sent to Gemini as a small proxy, made by tools/scripts/media (or another client)
+ * to this spec, and keyed by the SHA-256 of the original file. The scripts keep their own
  * copy of these numbers in tools/scripts/media/lib.mjs.
  */
 export const PROXY = {
@@ -29,6 +29,22 @@ export const sha256Schema = z
 /** Where clips' proxies go: one object per original, whoever uploads it. */
 export function createProxyS3Key(sha256: string) {
   return `proxies/${sha256}.mp4`;
+}
+
+/** The original recording, uploaded whole for the pipeline to proxy and cut. */
+export const RAW = {
+  contentType: 'video/mp4',
+  /** The most one presigned PUT can upload. */
+  maxBytes: 5 * 1024 * 1024 * 1024,
+};
+
+export function createRawS3Key(sha256: string) {
+  return `raw/${sha256}.mp4`;
+}
+
+/** A moment cut out of a recording. Per run, so reprocessing with other options keeps the old cuts. */
+export function createCutS3Key(sha256: string, runId: string, index: number) {
+  return `cuts/${sha256}/${runId}/${index}.mp4`;
 }
 
 export const clipInputSchema = z.object({

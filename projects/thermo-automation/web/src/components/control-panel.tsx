@@ -1,7 +1,8 @@
+import { cn } from 'cn';
 import { Flame, Info, Minus, Plus, Snowflake } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
-import { Button, cn, Spinner } from '@libs/ui-web';
+import { Button, Spinner } from '@libs/web-ui';
 import {
   type DeviceSnapshot,
   type DisplayUnit,
@@ -141,7 +142,7 @@ export function ControlPanel({
     : null;
   const mayBeOverridden =
     dirty &&
-    (mode === Mode.Off || mode === Mode.Auto) &&
+    mode !== Mode.EmergencyHeat &&
     device.inWindow &&
     !device.pausedUntil &&
     device.state !== 'unsupported';

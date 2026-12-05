@@ -1,8 +1,7 @@
 import { Content, isFilled } from '@prismicio/client';
+import { cn } from 'cn';
 import Image from 'next/image';
 import { FC } from 'react';
-
-import { cn } from '@libs/ui-web';
 
 import { RichText } from '../../components/text/text';
 import { animation } from '../animation';

@@ -17,8 +17,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 BIN="$ROOT/bin"
 VENV="$BIN/diarizer-venv"
 MODEL_DIR="$BIN/speaker-diarization-community-1"
-# The same commit the mini downloads (PYANNOTE_REVISION in the homelab repo's
-# hosts/mini/services/transcription-worker/service.env), so local diarization matches production's.
+# Pinned model commit; keep it the same as production's PYANNOTE_REVISION so local diarization matches.
 REVISION=3533c8cf8e369892e6b79ff1bf80f7b0286a54ee
 
 if ! command -v uv > /dev/null; then

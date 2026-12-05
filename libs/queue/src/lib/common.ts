@@ -1,4 +1,4 @@
-import { Job, JobsOptions, Queue } from 'bullmq';
+import { FlowJob, Job, JobsOptions, Queue } from 'bullmq';
 import { z } from 'zod';
 
 export const ONE_MINUTE_MS = 60 * 1000;
@@ -53,3 +53,17 @@ export type UniverseJob<C extends QueueConfigMap, T extends keyof C> = Job<
   UniverseJobResult<C, T>,
   C[T]['jobName']
 >;
+
+/** The app's own job that runs once its children finish, typed by its queue config. */
+export type FlowParentJob<C extends QueueConfigMap, K extends keyof C> = {
+  queueConfig: C;
+  queueKey: K;
+  data: UniverseJobData<C, K>;
+  /**
+   * The queue's registered `defaultJobOptions` don't apply to jobs added through a flow, so pass
+   * them here. Set the parent's ID with `addFlow`'s `idempotencyKey`.
+   */
+  opts?: Omit<NonNullable<FlowJob['opts']>, 'jobId'>;
+  /** Defaults to the app's own Bull prefix (from `BullRootModule`). */
+  prefix?: string;
+};

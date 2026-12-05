@@ -49,6 +49,28 @@
         ]
       }
     },
+    "db:seed": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "platform/postgres/utils",
+        "command": "tsx ./src/lib/seed-from-prod.ts"
+      }
+    },
+    "db:backup": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "bash platform/postgres/utils/scripts/backup.sh"
+      }
+    },
+    "db:restore": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "bash platform/postgres/utils/scripts/restore.sh"
+      }
+    },
     "docker": {
       "executor": "nx:run-commands",
       "options": {

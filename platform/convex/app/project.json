@@ -17,11 +17,25 @@
         ]
       }
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"tests/**/*.spec.ts\"",
+        "cwd": "platform/convex/app"
+      }
+    },
     "codegen": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "platform/convex/app",
         "command": "nx convex convex-app -- codegen"
+      }
+    },
+    "auth": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "platform/convex/app",
+        "command": "pnpm dlx @convex-dev/auth"
       }
     },
     "build": {

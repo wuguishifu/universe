@@ -16,24 +16,21 @@ const PING_INTERVAL_MS = 25_000;
 export class LiveController {
   constructor(private readonly liveService: LiveService) {}
 
-  @TsRestHandler({
-    snapshot: thermoRootRouter.snapshot,
-    status: thermoRootRouter.status,
-  })
-  public handler() {
-    return tsRestHandler(
-      { snapshot: thermoRootRouter.snapshot, status: thermoRootRouter.status },
-      {
-        snapshot: async () => ({
-          status: 200,
-          body: await this.liveService.build(),
-        }),
-        status: () =>
-          Promise.resolve({
-            status: 200,
-            body: this.liveService.getStatus(),
-          }),
-      },
+  @TsRestHandler(thermoRootRouter.snapshot)
+  public snapshot() {
+    return tsRestHandler(thermoRootRouter.snapshot, async () => ({
+      status: 200,
+      body: await this.liveService.build(),
+    }));
+  }
+
+  @TsRestHandler(thermoRootRouter.status)
+  public status() {
+    return tsRestHandler(thermoRootRouter.status, () =>
+      Promise.resolve({
+        status: 200,
+        body: this.liveService.getStatus(),
+      }),
     );
   }
 

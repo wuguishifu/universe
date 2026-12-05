@@ -1,0 +1,15 @@
+{
+  "name": "@projects/finance-service",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@projects/finance-contracts": "workspace:*",
+    "@platform/convex-contracts": "workspace:*",
+    "@projects/finance-db-schema": "workspace:*",
+    "@libs/nest-convex-auth": "workspace:*",
+    "@libs/nest-core": "workspace:*",
+    "@libs/nest-universe-db": "workspace:*",
+    "tslib": "^2.3.0",
+    "@platform/webhooks-gateway-client-nest": "workspace:*"
+  }
+}

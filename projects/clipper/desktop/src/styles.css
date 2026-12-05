@@ -1,7 +1,4 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
-
-@source "../../../../libs/ui-web/";
+@import '@libs/web-ui/styles.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 

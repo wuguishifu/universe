@@ -1,0 +1,62 @@
+@import '@libs/web-ui/styles.css';
+
+@source "../../../../../libs/web/auth/";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-rounded, system-ui, sans-serif;
+
+  --color-gold: var(--gold);
+  --color-silver: var(--silver);
+  --color-bronze: var(--bronze);
+}
+
+:root {
+  --radius: 0.75rem;
+  color-scheme: dark;
+
+  /* The logo's navy and cyan are accents. Surfaces are near-neutral
+     charcoal with only a faint lean toward the navy's hue. */
+  --navy: #102e44;
+  --cyan: #b2fcfb;
+
+  --background: #111417;
+  --foreground: #eef1f3;
+  --card: #171b1f;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
+  --primary: var(--cyan);
+  --primary-foreground: var(--navy);
+  --secondary: #1f2429;
+  --secondary-foreground: #e2e6e9;
+  --muted: #1c2125;
+  --muted-foreground: #8f9aa3;
+  /* Hover/focus surface for menus and similar: neutral, not brand. */
+  --accent: #232a30;
+  --accent-foreground: var(--foreground);
+  --destructive: #f08080;
+  --border: #262c32;
+  --input: #2f363d;
+  --ring: var(--cyan);
+
+  --gold: #f6c94c;
+  --silver: #c9d6e0;
+  --bronze: #e0a06a;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply font-sans antialiased;
+  }
+
+  ::selection {
+    @apply bg-primary/30 text-foreground;
+  }
+}

@@ -1,48 +1,88 @@
 # postgres-utils
 
-A library used by developers to manage and interact with Universe DB.
+Developer tooling for the Universe Postgres database: a local container and migrations. Kept apart
+from the schema libs because it needs privileged credentials.
 
-This is explicitly split out from the `postgres-db` lib because it requires the use of sensitive environment variables.
+## Local database
 
-## Setup
+`nx docker postgres-utils` starts Postgres (container `universe-db`) and pgAdmin, and seeds the
+database. The image includes pgvector, which the `insights` schema's migration enables; a server
+without it fails that migration.
 
-1. Make sure you have [Docker](https://docs.docker.com/engine/install/) installed
+```sh
+docker exec -it universe-db psql --username postgres --dbname universe
+```
 
-1. Run `nx docker postgres-utils` to create your docker postgres container and seed the DB ✅
-   - You can verify it worked by connecting to the docker postgres container with the following command:
-     `docker exec -it universe-db psql --username postgres --dbname universe`
+pgAdmin is at http://localhost:5050 (`admin@universe.dev` / `admin`); its preconfigured server needs
+no password.
 
 ## Migrations
 
-When you need to make DB changes, do so by updating the `schema` models in `platform/postgres/db`.
+Each Postgres schema is its own lib, next to the project that owns it (`projects/finance/db-schema`,
+`platform/analytics/db-schema`, `platform/postgres/queue-schema`, ...), so a schema change only marks
+the apps that import it as affected. [`drizzle.config.ts`](drizzle.config.ts) reads them all with
+globs; a new schema lib goes in `<project>/db-schema/src/schema.ts` so they match it. Migrations stay
+in one folder here, since one image applies them all.
 
-Once you're done perform the following steps:
+Change a schema, then:
 
-1. Generate your migration by running `nx migrate:generate postgres-utils`
+1. `nx migrate:generate postgres-utils`
+2. Review the generated SQL.
+3. `nx migrate:run postgres-utils`
 
-1. Check and verify the generated SQL for the migration
+Migrations run against `UNIVERSE_DB_CONNECTION_STRING` from `.env.local`; check it before running.
 
-1. Execute the migration by running `nx migrate:run postgres-utils`
+Every migration must work with the code that's already running, since services and migrations
+ship separately: add columns and tables first, ship the code that uses them, and drop old ones in a
+later migration.
 
-**Important:** Migrations will be executed against the environment that you're pointing to with your `ENVIRONMENT` variable in your `.env` file
+`migrate.ts` takes a Postgres advisory lock, so concurrent runs wait for each other. Without a TTY
+it skips the confirmation prompt. `MIGRATIONS_DIR` overrides where it reads migrations from.
 
-### Deploying migrations
+The `Dockerfile` packages migrations as a runnable image. `nx bundle:migrate postgres-utils` builds
+its contents into `dist/platform/postgres/migrations`.
 
-Production migrations ship as the `universe-db-migrations` image, built from this project's `Dockerfile` by the **Deploy Server App** workflow (`postgres/migrations`). In the homelab, the `universe-db` ArgoCD app runs it as a Job whenever a new image is published (see `manifests/universe-db` in the homelab repo).
+## Seeding from production
 
-Services deploy independently of migrations, so **every migration must work with the code that's already running**. Add columns and tables first, ship the code that uses them, and drop old ones in a later migration.
+`nx db:seed postgres-utils` replaces your local database with a copy of production's, then runs
+this branch's migrations on top. The copy includes drizzle's migrations table, so only the
+migrations production hasn't run yet are applied, which also tries them on real data.
 
-`migrate.ts` takes a Postgres advisory lock, so concurrent runs (a Job plus a manual `nx migrate:run`) wait for each other instead of racing. Without a TTY it skips the confirmation prompt. `MIGRATIONS_DIR` overrides where it looks for migrations.
+```sh
+nx db:seed postgres-utils
+nx db:seed postgres-utils --args="--email you@example.com --yes"
+```
 
-To build the image's contents locally, run `nx bundle:migrate postgres-utils` (output in `dist/platform/postgres/migrations`).
+- **Target:** `UNIVERSE_DB_CONNECTION_STRING` from `.env.local`. The seed refuses any host but
+  localhost, and drops the database before restoring into it.
+- **Source:** `SEED_SOURCE_DB_CONNECTION_STRING` if set, otherwise `UNIVERSE_DB_CONNECTION_STRING`
+  from the `prod` Infisical environment (log in with `nx auth environment`).
+- **Users:** `finance.items.user_id` holds Convex user ids, so production's items are handed to one
+  user on the Convex deployment `platform/convex/app/.env.local` points at: the one given by
+  `--email` or `--user`, or the only user there. Every other table is copied as-is.
+- `pg_dump` and `pg_restore` run in Docker, in the `postgres` image matching the local server's
+  major version, which must be at least production's and have its extensions (pgvector).
 
-## pgAdmin
+The copy is all of production's data, including bank transactions and Discord messages. The dump
+sits in `tmp/postgres-seed` only while the seed runs. Some things still don't work against the
+copy: Plaid access tokens are encrypted with production's key, so refreshing finance items fails,
+and insights images point at objects only production's bucket has.
 
-Running `nx docker postgres-utils` will also spin up a [pgAdmin](https://www.pgadmin.org/) you can play around with.
+## Backup and restore
 
-To access pgAdmin, first navigate to [http://localhost:5050](http://localhost:5050). Then, log in with the following credentials:
+[`scripts/backup.sh`](scripts/backup.sh) dumps a whole server (roles with their password hashes,
+then every database) and [`scripts/restore.sh`](scripts/restore.sh) loads that into a fresh server.
+Together they move data to a server you can't upgrade in place, such as a different major version
+or an image with extra extensions (pgvector). They connect with the standard libpq variables
+(`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`) as a superuser, and need only Docker: the
+client tools run in the `postgres` image matching each server's major version.
 
-- username: `admin@universe.dev`
-- password: `admin`
+```sh
+# stop the services that write to it first
+PGHOST=<old host> PGUSER=<user> PGPASSWORD=<password> nx db:backup postgres-utils -- tmp/postgres-backups/before-upgrade
+PGHOST=<new host> PGUSER=<user> PGPASSWORD=<password> nx db:restore postgres-utils -- tmp/postgres-backups/before-upgrade
+```
 
-The pre-configured server uses trust auth, so no password is needed to connect.
+Restore refuses a server where any of the backed-up databases already has tables, and finishes by
+comparing every table's row count with the backup's. The backup holds password hashes; `tmp/` is
+gitignored.

@@ -1,8 +1,8 @@
+import { cn } from 'cn';
 import { useEffect, useId, useState } from 'react';
 
 import {
   Button,
-  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -12,7 +12,7 @@ import {
   Input,
   Label,
   Switch,
-} from '@libs/ui-web';
+} from '@libs/web-ui';
 import {
   type Automation,
   type AutomationInput,

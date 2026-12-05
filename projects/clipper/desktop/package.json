@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@libs/ui-web": "workspace:*",
+    "@libs/web-ui": "workspace:*",
     "@projects/clipper-contracts": "workspace:*"
   }
 }

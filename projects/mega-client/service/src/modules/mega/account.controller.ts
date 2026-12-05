@@ -13,13 +13,17 @@ export class AccountController {
     private readonly liveService: LiveService,
   ) {}
 
-  @TsRestHandler(megaRootRouter.account)
-  public handler() {
-    return tsRestHandler(megaRootRouter.account, {
-      login: ({ body }) =>
-        this.liveService.afterChange(() => this.accountService.login(body)),
-      logout: () =>
-        this.liveService.afterChange(() => this.accountService.logout()),
-    });
+  @TsRestHandler(megaRootRouter.account.login)
+  public login() {
+    return tsRestHandler(megaRootRouter.account.login, ({ body }) =>
+      this.liveService.afterChange(() => this.accountService.login(body)),
+    );
+  }
+
+  @TsRestHandler(megaRootRouter.account.logout)
+  public logout() {
+    return tsRestHandler(megaRootRouter.account.logout, () =>
+      this.liveService.afterChange(() => this.accountService.logout()),
+    );
   }
 }

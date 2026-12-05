@@ -1,12 +1,12 @@
 # mega-client-service
 
-Downloads MEGA links to the server it runs on. A wrapper around
+Downloads MEGA links to the machine it runs on. A wrapper around
 [MEGAcmd](https://github.com/meganz/MEGAcmd) that serves the SPA ([mega-client-web](../web)) and
 pushes live transfer updates to it.
 
 > [!WARNING]
-> There's no login of its own: anyone who can reach it can queue downloads to the disk and log the
-> server in or out of MEGA. Keep it on the LAN / tailnet.
+> It has no authentication: anyone who can reach it can queue downloads and log it in or out of
+> MEGA. Don't expose it publicly.
 
 ## How it works
 
