@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { S3Service } from '@libs/nest-s3';
-import { FlowClient } from '@libs/queue';
+import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { api, type Doc } from '@platform/convex-contracts';
 import { FfmpegClient } from '@platform/ffmpeg-client-nest';
+import { ffmpegRequestOrSkipSchema } from '@platform/ffmpeg-contracts';
 import {
   CLIPPER_JOB_OPTIONS,
   CLIPPER_PRIORITY,
@@ -38,12 +39,12 @@ export type Processed = {
 };
 
 /**
- * Sends recordings through the pipeline, as one flow per clip:
+ * Sends recordings through the pipeline, as one flow per clip whose jobs run in turn:
  *
- *   finalize (clipper)                 saves the outcome to the clip; always runs
- *   └─ ffmpeg: cut                     runs the request analyze returns
- *      └─ analyze (clipper)            Gemini; returns the cut's request, or a skip
- *         └─ ffmpeg: proxy             the original → the proxy Gemini sees
+ *   1. ffmpeg: proxy        the original → the proxy Gemini sees
+ *   2. analyze (clipper)    Gemini; returns the cut's request, or a skip
+ *   3. ffmpeg: cut          runs the request analyze returns
+ *   4. finalize (clipper)   saves the outcome to the clip; always runs
  */
 @Injectable()
 export class PipelineService {
@@ -93,39 +94,39 @@ export class PipelineService {
 
     const { clipJobId, runId } = added;
     if (added.queue) {
-      const analyze = CLIPPER_QUEUE_CONFIG.analyze;
       // Every job's ID is the clip job's, so adding the flow again (a retried request) is a no-op;
       // the two ffmpeg jobs share a queue, so they get their own.
-      await this.flows.addFlow({
+      await this.flows.addPipe({
         idempotencyKey: clipJobId,
-        parent: {
-          queueConfig: CLIPPER_QUEUE_CONFIG,
-          queueKey: 'finalize',
-          data: { clipJobId },
-          opts: CLIPPER_JOB_OPTIONS.finalize,
-        },
-        children: [
-          this.ffmpeg.deferredChild(
+        steps: [
+          // Create the clip proxy for analysis
+          this.ffmpeg.step(proxyJob, {
+            jobId: `${clipJobId}-proxy`,
+            onFailure: 'run-parent',
+          }),
+          // Analyze with Gemini
+          jobStep(
+            CLIPPER_QUEUE_CONFIG,
+            'analyze',
+            { clipJobId, runId, pipeline: true },
             {
-              name: analyze.jobName,
-              queueName: analyze.queueName,
-              data: analyze.jobSchema.parse({
-                clipJobId,
-                runId,
-                pipeline: true,
-              }),
-              opts: {
-                ...CLIPPER_JOB_OPTIONS.analyze,
-                priority: CLIPPER_PRIORITY.auto,
-              },
-              children: [
-                this.ffmpeg.child(proxyJob, {
-                  jobId: `${clipJobId}-proxy`,
-                  onFailure: 'run-parent',
-                }),
-              ],
+              ...CLIPPER_JOB_OPTIONS.analyze,
+              priority: CLIPPER_PRIORITY.auto,
+              // With `pipeline` set it always returns the cut's request, or a skip.
+              returns: ffmpegRequestOrSkipSchema,
             },
-            { jobId: `${clipJobId}-cut`, onFailure: 'run-parent' },
+          ),
+          // Trim the clip according to Gemini's output
+          this.ffmpeg.deferredStep({
+            jobId: `${clipJobId}-cut`,
+            onFailure: 'run-parent',
+          }),
+          // Update the record in convex
+          pipeEnd(
+            CLIPPER_QUEUE_CONFIG,
+            'finalize',
+            { clipJobId },
+            CLIPPER_JOB_OPTIONS.finalize,
           ),
         ],
       });

@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import type { QueueConfig } from '../common';
 
+import type { PipeStep } from './flow-pipe';
+
 /** A queue whose jobs run as flow children: its parents read their results, so it has a schema. */
 export type FlowQueueConfig = QueueConfig & { resultsSchema: z.ZodType };
 
@@ -63,6 +65,14 @@ export type FlowService<Q extends FlowQueueConfig> = {
     options?: FlowChildOptions,
   ): FlowJobNode;
   /**
+   * Builds the job as a step of `FlowClient.addPipe`. It reads nothing from the step before it,
+   * which only has to finish first (or fail, with `onFailure: 'run-parent'`).
+   */
+  step(
+    request: z.infer<Q['jobSchema']>,
+    options?: Omit<FlowChildOptions, 'children'>,
+  ): PipeStep<unknown, z.infer<Q['resultsSchema']>>;
+  /**
    * Reads this service's child's result from inside the parent's processor. Only direct children
    * are read: a child that needs its own children's results passes on what its parent needs.
    *
@@ -104,7 +114,7 @@ export function defineFlowService<Q extends FlowQueueConfig>({
 }): FlowService<Q> {
   const childKeyPrefix = `${prefix}:${queue.queueName}:`;
 
-  return {
+  const service: FlowService<Q> = {
     prefix,
     queueName: queue.queueName,
     childKeyPrefix,
@@ -125,12 +135,17 @@ export function defineFlowService<Q extends FlowQueueConfig>({
         opts: {
           ...defaultJobOptions,
           ...jobOptions,
-          ...(onFailure === 'fail-parent'
-            ? { failParentOnFailure: true }
-            : { ignoreDependencyOnFailure: true }),
+          ...failureOptions(onFailure),
         },
       };
       return children?.length ? { ...node, children } : node;
+    },
+
+    step(request, options) {
+      return {
+        build: (before) =>
+          service.child(request, { ...options, children: before && [before] }),
+      };
     },
 
     async getResult(parentJob) {
@@ -164,6 +179,16 @@ export function defineFlowService<Q extends FlowQueueConfig>({
       );
     },
   };
+  return service;
+}
+
+/** BullMQ's options for `FlowChildOptions.onFailure`. */
+export function failureOptions(
+  onFailure: NonNullable<FlowChildOptions['onFailure']>,
+): Pick<JobsOptions, 'failParentOnFailure' | 'ignoreDependencyOnFailure'> {
+  return onFailure === 'fail-parent'
+    ? { failParentOnFailure: true }
+    : { ignoreDependencyOnFailure: true };
 }
 
 export function parseOrThrow<S extends z.ZodType>(
