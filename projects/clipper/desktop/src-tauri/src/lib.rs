@@ -135,17 +135,29 @@ fn clip_name(source: &CaptureSource) -> String {
     }
 }
 
+/// Clears `AppState::saving` when dropped, so a save that panics doesn't leave it set and every
+/// later save ignored.
+struct SavingGuard<'a>(&'a Mutex<bool>);
+
+impl Drop for SavingGuard<'_> {
+    fn drop(&mut self) {
+        // Even if a panic while it was held poisoned it.
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    }
+}
+
 fn save_clip_in_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        {
-            let mut saving = state.saving.lock().unwrap();
+        let guard = {
+            let mut saving = state.saving.lock().unwrap_or_else(|e| e.into_inner());
             if *saving {
                 return;
             }
             *saving = true;
-        }
+            SavingGuard(&state.saving)
+        };
         let name = format!(
             "{} {}.mp4",
             clip_name(&state.recorder.status().source),
@@ -153,7 +165,7 @@ fn save_clip_in_background(app: &AppHandle) {
         );
         let path = state.clips_dir.join(name);
         let result = state.recorder.save_clip(&path);
-        *state.saving.lock().unwrap() = false;
+        drop(guard);
 
         let event = match result {
             Ok(()) => {
@@ -266,4 +278,20 @@ pub fn run() {
             app.state::<AppState>().recorder.stop();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clears_the_saving_flag_when_a_save_panics() {
+        let saving = Mutex::new(true);
+        let result = std::panic::catch_unwind(|| {
+            let _guard = SavingGuard(&saving);
+            panic!("save failed");
+        });
+        assert!(result.is_err());
+        assert!(!*saving.lock().unwrap_or_else(|e| e.into_inner()));
+    }
 }

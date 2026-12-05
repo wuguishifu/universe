@@ -542,6 +542,20 @@ fn ffmpeg_args(
     args
 }
 
+/// The tracks for recording the display instead of a window that closed: Desktop (which has every
+/// app in it) and the window's microphone track, if it had one. Matches what the app records for
+/// the display (`tracks_for` in src-tauri/src/settings.rs).
+fn display_tracks(window_tracks: &[AudioSource]) -> Vec<AudioSource> {
+    std::iter::once(AudioSource::Desktop)
+        .chain(
+            window_tracks
+                .iter()
+                .filter(|t| matches!(t, AudioSource::Microphone { .. }))
+                .cloned(),
+        )
+        .collect()
+}
+
 fn supervise(shared: &Arc<Shared>) {
     let mut attempt = 0u32;
     while !shared.stop.load(Ordering::Relaxed) {
@@ -576,6 +590,7 @@ fn supervise(shared: &Arc<Shared>) {
                     window.title
                 ));
                 state.source = CaptureSource::Display;
+                state.tracks = display_tracks(&state.tracks);
                 continue;
             }
             state.last_error = Some(e);
@@ -753,6 +768,27 @@ mod tests {
             serde_json::to_string(&CaptureSource::Display).unwrap(),
             r#"{"kind":"display"}"#
         );
+    }
+
+    #[test]
+    fn falls_back_to_the_displays_tracks() {
+        let mic = AudioSource::Microphone {
+            device: Some("mic".into()),
+        };
+        let window_tracks = [
+            AudioSource::App {
+                pid: 1,
+                name: "Game".into(),
+            },
+            AudioSource::discord(),
+            mic.clone(),
+        ];
+        assert_eq!(
+            display_tracks(&window_tracks),
+            vec![AudioSource::Desktop, mic]
+        );
+        // Without a microphone, just Desktop: the display always has it.
+        assert_eq!(display_tracks(&[]), vec![AudioSource::Desktop]);
     }
 
     #[test]
