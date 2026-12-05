@@ -213,6 +213,103 @@ export function foldCase(name: string): string {
   return name.normalize('NFC').toLowerCase();
 }
 
+// MARK: requests from a child
+
+/**
+ * A job whose request is its one child's result, for work whose shape is only known once another
+ * job has run, e.g. cuts at the timestamps a model picked. The child returns an
+ * `FfmpegRequestOrSkip`.
+ */
+export const ffmpegDeferredRequestSchema = z.strictObject({
+  requestFrom: z.literal('child'),
+});
+export type FfmpegDeferredRequest = z.infer<typeof ffmpegDeferredRequestSchema>;
+
+/** What a deferred job's child returns instead of a request when there's nothing to do. */
+export const ffmpegSkipSchema = z.strictObject({
+  skip: z.literal(true),
+  /** Shown in the job's log and passed on in its result. */
+  reason: z.string().optional(),
+});
+export type FfmpegSkip = z.infer<typeof ffmpegSkipSchema>;
+
+/**
+ * `a`, or `b` when `isB` says the value is meant to be one. A value that's neither gets the
+ * issues for what it was meant to be, where `z.union` would only say "Invalid input".
+ */
+function either<A extends z.ZodType, B extends z.ZodType>(
+  a: A,
+  b: B,
+  isB: (value: object) => boolean,
+) {
+  return z.unknown().transform((value, ctx): z.output<A> | z.output<B> => {
+    const isObject = typeof value === 'object' && value !== null;
+    const parsed = (isObject && isB(value) ? b : a).safeParse(value);
+    if (parsed.success) return parsed.data;
+    for (const { message, path } of parsed.error.issues) {
+      ctx.addIssue({ code: 'custom', message, path });
+    }
+    return z.NEVER;
+  });
+}
+
+/** What the child of a deferred job returns: the request to run, or a skip. */
+export const ffmpegRequestOrSkipSchema = either(
+  ffmpegRequestSchema,
+  ffmpegSkipSchema,
+  (value) => 'skip' in value,
+);
+export type FfmpegRequestOrSkip = FfmpegRequest | FfmpegSkip;
+
+/** A job on the queue: a request, or one deferred to its child. */
+export const ffmpegRequestOrDeferredSchema = either(
+  ffmpegRequestSchema,
+  ffmpegDeferredRequestSchema,
+  (value) => 'requestFrom' in value,
+);
+export type FfmpegRequestOrDeferred = FfmpegRequest | FfmpegDeferredRequest;
+
+export function isDeferredRequest(
+  job: FfmpegRequestOrDeferred,
+): job is FfmpegDeferredRequest {
+  return 'requestFrom' in job;
+}
+
+/**
+ * What a deferred job runs, from its children's results (`job.getChildrenValues()`) and the
+ * failures it was set to ignore (`job.getIgnoredChildrenFailures()`).
+ *
+ * @throws if the job doesn't have exactly one child, the child failed, or its result is neither a
+ * request nor a skip. Retrying won't change any of these.
+ */
+export function requestFromChild(
+  values: Record<string, unknown>,
+  failures: Record<string, string>,
+): FfmpegRequestOrSkip {
+  const children = [...Object.keys(values), ...Object.keys(failures)];
+  const [child] = children;
+  if (child === undefined) {
+    throw new Error('The request comes from a child job, but there is none');
+  }
+  if (children.length > 1) {
+    throw new Error(
+      `The request comes from a child job, but there are ${children.length}: ${children.join(', ')}`,
+    );
+  }
+  if (child in failures) {
+    throw new Error(
+      `Child ${child}, which supplies the request, failed: ${failures[child]}`,
+    );
+  }
+  const parsed = ffmpegRequestOrSkipSchema.safeParse(values[child]);
+  if (!parsed.success) {
+    throw new Error(
+      `Child ${child} returned an invalid request:\n${z.prettifyError(parsed.error)}`,
+    );
+  }
+  return parsed.data;
+}
+
 // MARK: result
 
 export const ffmpegStreamSchema = z.object({
@@ -247,7 +344,10 @@ export const ffmpegOutputResultSchema = z.object({
 export type FfmpegOutputResult = z.infer<typeof ffmpegOutputResultSchema>;
 
 export const ffmpegResultSchema = z.object({
+  /** Empty when the job was skipped. */
   outputs: z.record(z.string(), ffmpegOutputResultSchema),
+  /** Set when a deferred job's child returned a skip, so nothing ran. */
+  skipped: z.object({ reason: z.string().optional() }).optional(),
   analytics: z.object({
     waitTimeMs: z.number(),
     downloadMs: z.number(),

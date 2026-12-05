@@ -4,7 +4,15 @@ import { z } from 'zod';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { ffmpegRequestSchema, parseArg, substituteArg } from './job.ts';
+import {
+  ffmpegRequestOrDeferredSchema,
+  ffmpegRequestOrSkipSchema,
+  ffmpegRequestSchema,
+  isDeferredRequest,
+  parseArg,
+  requestFromChild,
+  substituteArg,
+} from './job.ts';
 
 describe('parseArg', () => {
   it('finds placeholders with or without spaces inside the braces', () => {
@@ -271,5 +279,88 @@ describe('ffmpegRequestSchema', () => {
     const request: z.infer<typeof ffmpegRequestSchema> =
       ffmpegRequestSchema.parse(trim);
     assert.equal(request.inputs['clip']?.key, 'proxies/abc.mp4');
+  });
+});
+
+describe('ffmpegRequestOrDeferredSchema', () => {
+  it('accepts a request or a deferral', () => {
+    assert.deepEqual(ffmpegRequestOrDeferredSchema.parse(trim), trim);
+    const deferred = ffmpegRequestOrDeferredSchema.parse({
+      requestFrom: 'child',
+    });
+    assert.ok(isDeferredRequest(deferred));
+    assert.ok(!isDeferredRequest(ffmpegRequestOrDeferredSchema.parse(trim)));
+  });
+
+  it("reports a broken request's own issues rather than the union's", () => {
+    const result = ffmpegRequestOrDeferredSchema.safeParse({
+      inputs: {},
+      steps: [],
+    });
+    assert.ok(!result.success);
+    assert.deepEqual(
+      result.error.issues.map((issue) => issue.path.join('.')),
+      ['outputs', 'steps'],
+    );
+  });
+
+  it('rejects a deferral with a request in it', () => {
+    assert.ok(
+      !ffmpegRequestOrDeferredSchema.safeParse({
+        requestFrom: 'child',
+        ...trim,
+      }).success,
+    );
+  });
+});
+
+describe('ffmpegRequestOrSkipSchema', () => {
+  it('accepts a request or a skip', () => {
+    assert.deepEqual(ffmpegRequestOrSkipSchema.parse(trim), trim);
+    assert.deepEqual(ffmpegRequestOrSkipSchema.parse({ skip: true }), {
+      skip: true,
+    });
+    assert.ok(!ffmpegRequestOrSkipSchema.safeParse({ skip: false }).success);
+  });
+});
+
+describe('requestFromChild', () => {
+  const child = 'app:analyze-queue:abc';
+
+  it("returns the child's request or skip", () => {
+    assert.deepEqual(requestFromChild({ [child]: trim }, {}), trim);
+    assert.deepEqual(
+      requestFromChild(
+        { [child]: { skip: true, reason: 'nothing found' } },
+        {},
+      ),
+      { skip: true, reason: 'nothing found' },
+    );
+  });
+
+  it('throws when the child failed', () => {
+    assert.throws(
+      () => requestFromChild({}, { [child]: 'Gemini blocked it' }),
+      /Child app:analyze-queue:abc, which supplies the request, failed: Gemini blocked it/,
+    );
+  });
+
+  it('throws without exactly one child', () => {
+    assert.throws(() => requestFromChild({}, {}), /there is none/);
+    assert.throws(
+      () => requestFromChild({ [child]: trim, 'app:other:abc': trim }, {}),
+      /there are 2/,
+    );
+  });
+
+  it('throws for an invalid request, with its issues', () => {
+    assert.throws(
+      () => requestFromChild({ [child]: { ...trim, outputs: {} } }, {}),
+      /returned an invalid request:[\s\S]*at least one output/,
+    );
+    assert.throws(
+      () => requestFromChild({ [child]: null }, {}),
+      /invalid request/,
+    );
   });
 });

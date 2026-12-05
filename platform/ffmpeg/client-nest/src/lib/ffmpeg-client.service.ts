@@ -13,11 +13,15 @@ import {
 import {
   FFMPEG_QUEUE_CONFIG,
   FFMPEG_QUEUE_PREFIX,
-  type FfmpegJobData,
   type FfmpegJobResult,
+  type FfmpegRequest,
 } from '@platform/ffmpeg-contracts';
 
-export type FfmpegRequest = FfmpegJobData<'run'>;
+export type {
+  FfmpegRequest,
+  FfmpegRequestOrSkip,
+  FfmpegSkip,
+} from '@platform/ffmpeg-contracts';
 export type FfmpegResult = FfmpegJobResult<'run'>;
 
 /** Options for the ffmpeg job itself (see `FlowChildOptions`). */
@@ -98,7 +102,53 @@ export class FfmpegClient {
   }
 
   /**
-   * Reads the ffmpeg result from inside the parent's processor.
+   * Builds an ffmpeg job that runs whatever `producer` returns: an `FfmpegRequestOrSkip`. For work
+   * whose shape is only known once another job has run, e.g. cuts at the timestamps a model
+   * picked. `producer` becomes the ffmpeg job's only child.
+   *
+   * If `producer` fails, the ffmpeg job fails too, with its error, and `options.onFailure` decides
+   * what happens to the ffmpeg job's parent. `producer`'s own failure options are replaced so its
+   * error reaches the ffmpeg job.
+   *
+   * @example
+   * await flows.addFlow({
+   *   idempotencyKey: clipId,
+   *   parent: { queueConfig: MY_QUEUE_CONFIG, queueKey: 'publish', data: { clipId } },
+   *   children: [
+   *     ffmpeg.deferredChild(
+   *       { name: 'analyze', queueName: 'analyze-queue', data: { clipId } },
+   *       { onFailure: 'run-parent' },
+   *     ),
+   *   ],
+   * });
+   */
+  public deferredChild(
+    producer: FlowJobNode,
+    options?: Omit<FfmpegJobOptions, 'children'>,
+  ): FlowJobNode {
+    const {
+      failParentOnFailure: _fail,
+      continueParentOnFailure: _continue,
+      removeDependencyOnFailure: _remove,
+      ...producerOpts
+    } = producer.opts ?? {};
+    return ffmpeg.child(
+      { requestFrom: 'child' },
+      {
+        ...options,
+        children: [
+          {
+            ...producer,
+            opts: { ...producerOpts, ignoreDependencyOnFailure: true },
+          },
+        ],
+      },
+    );
+  }
+
+  /**
+   * Reads the ffmpeg result from inside the parent's processor. A deferred job whose producer
+   * returned a skip has no outputs and `skipped` set.
    *
    * @throws FfmpegFailedError if the job failed (only with `onFailure: 'run-parent'`).
    */
