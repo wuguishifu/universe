@@ -8,13 +8,16 @@ import { stat } from 'fs/promises';
 import { UniverseProcessor } from '@libs/queue';
 import {
   FFMPEG_QUEUE_CONFIG,
-  ffmpegRequestSchema,
+  ffmpegRequestOrDeferredSchema,
+  isDeferredRequest,
   parseArg,
+  requestFromChild,
   substituteArg,
   type FfmpegJob,
   type FfmpegJobResult,
   type FfmpegOutputResult,
   type FfmpegRequest,
+  type FfmpegRequestOrSkip,
 } from '@platform/ffmpeg-contracts';
 
 import { EnvironmentService } from '../../config/environment';
@@ -56,14 +59,32 @@ export class FfmpegProcessor
     job: FfmpegJob<'run'>,
   ): Promise<FfmpegJobResult<'run'>> {
     const startedAt = Date.now();
-    // Jobs are checked when they're added too, but anything can write to Redis.
-    const parsed = ffmpegRequestSchema.safeParse(job.data);
-    if (!parsed.success) {
-      throw new UnrecoverableError(
-        `Invalid ffmpeg request:\n${z.prettifyError(parsed.error)}`,
-      );
+    const log = (line: string) =>
+      job.log(line).catch((error: unknown) => {
+        this.logger.warn(
+          `Job ${job.id}: couldn't write its log: ${String(error)}`,
+        );
+      });
+
+    const resolved = await this.resolveRequest(job);
+    if ('skip' in resolved) {
+      const reason = resolved.reason;
+      await log(`skipped: ${reason ?? 'no reason given'}`);
+      this.logger.log(`Job ${job.id}: skipped${reason ? ` (${reason})` : ''}`);
+      return {
+        outputs: {},
+        skipped: { reason },
+        analytics: {
+          waitTimeMs: (job.processedOn ?? startedAt) - job.timestamp,
+          downloadMs: 0,
+          stepsMs: [],
+          probeMs: 0,
+          uploadMs: 0,
+          totalMs: Date.now() - startedAt,
+        },
+      };
     }
-    const request = parsed.data;
+    const request = resolved;
     const { ffmpegDefaultTimeoutMs, ffmpegMaxTimeoutMs } =
       this.environmentService.environment;
     const timeoutMs = request.timeoutMs ?? ffmpegDefaultTimeoutMs;
@@ -80,13 +101,6 @@ export class FfmpegProcessor
         );
       });
     });
-    const log = (line: string) =>
-      job.log(line).catch((error: unknown) => {
-        this.logger.warn(
-          `Job ${job.id}: couldn't write its log: ${String(error)}`,
-        );
-      });
-
     const workDir = await this.workDirs.create();
     try {
       let paths: LocalPaths;
@@ -235,6 +249,35 @@ export class FfmpegProcessor
       };
     } finally {
       await this.workDirs.remove(workDir);
+    }
+  }
+
+  /**
+   * The request to run: the job's own, or for a deferred job, what its one child returned. Every
+   * problem with it is unrecoverable; only reading the child's result from Redis is retried.
+   */
+  private async resolveRequest(
+    job: FfmpegJob<'run'>,
+  ): Promise<FfmpegRequestOrSkip> {
+    // Jobs are checked when they're added too, but anything can write to Redis.
+    const parsed = ffmpegRequestOrDeferredSchema.safeParse(job.data);
+    if (!parsed.success) {
+      throw new UnrecoverableError(
+        `Invalid ffmpeg request:\n${z.prettifyError(parsed.error)}`,
+      );
+    }
+    if (!isDeferredRequest(parsed.data)) return parsed.data;
+
+    const [values, failures] = await Promise.all([
+      job.getChildrenValues(),
+      job.getIgnoredChildrenFailures(),
+    ]);
+    try {
+      return requestFromChild(values ?? {}, failures ?? {});
+    } catch (error) {
+      throw new UnrecoverableError(
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 

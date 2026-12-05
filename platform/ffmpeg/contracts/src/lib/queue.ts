@@ -7,7 +7,7 @@ import {
   type QueueConfig,
 } from '@libs/queue';
 
-import { ffmpegRequestSchema, ffmpegResultSchema } from './job';
+import { ffmpegRequestOrDeferredSchema, ffmpegResultSchema } from './job';
 
 export const FFMPEG_QUEUE_PREFIX = 'ffmpeg-worker-queue';
 
@@ -15,7 +15,8 @@ export const FFMPEG_QUEUE_CONFIG = {
   run: {
     queueName: 'ffmpeg-queue',
     jobName: 'run',
-    jobSchema: ffmpegRequestSchema,
+    // A request, or `{ requestFrom: 'child' }` to run what the job's one child returns.
+    jobSchema: ffmpegRequestOrDeferredSchema,
     resultsSchema: ffmpegResultSchema,
   },
 } satisfies Record<string, QueueConfig>;

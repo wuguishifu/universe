@@ -68,8 +68,56 @@ override async process(job: MyQueueJob<'publish'>) {
 - Jobs are checked when they're added. Any other `{{ }}`, an undeclared name, an input no step reads, or an output no step writes is an error.
 
 Every step gets `-hide_banner -nostdin -y` first; the rest of the args are yours. Steps only pass
-files to each other: anything that needs one step's output to decide the next one's args belongs in
-your code, as two jobs.
+files to each other: when the args depend on what another job finds, have that job write the
+request (see [Requests from another job](#requests-from-another-job)).
+
+### Requests from another job
+
+Sometimes the command can't be known when the flow is added, e.g. cuts at the timestamps a model
+picks. `deferredChild` adds an ffmpeg job with a job of yours (the producer) as its child, and
+runs whatever the producer returns. The whole pipeline is still one flow, with one idempotency key.
+
+```ts
+await this.flows.addFlow({
+  idempotencyKey: clipId,
+  parent: { queueConfig: MY_QUEUE_CONFIG, queueKey: 'publish', data: { clipId } },
+  children: [
+    this.ffmpeg.deferredChild(
+      { name: 'analyze', queueName: MY_QUEUE_CONFIG.analyze.queueName, data: { clipId } },
+      { onFailure: 'run-parent' },
+    ),
+  ],
+});
+```
+
+The producer returns an `FfmpegRequestOrSkip` (give its queue
+`resultsSchema: ffmpegRequestOrSkipSchema` from `@platform/ffmpeg-contracts`):
+
+```ts
+override async process(job: MyQueueJob<'analyze'>): Promise<FfmpegRequestOrSkip> {
+  const moments = await this.findMoments(job.data.clipId);
+  if (moments.length === 0) return { skip: true, reason: 'nothing found' };
+  return {
+    inputs: { raw: { type: 's3', bucket, key: `raw/${job.data.clipId}.mkv` } },
+    outputs: Object.fromEntries(
+      moments.map((_, i) => [`cut${i}`, { type: 's3', bucket, key: `cuts/${job.data.clipId}/${i}.mp4` }]),
+    ),
+    steps: moments.map((m, i) => ({
+      args: ['-ss', String(m.startSec), '-to', String(m.endSec), '-i', '{{ in:raw }}', `{{ out:cut${i} }}`],
+    })),
+  };
+}
+```
+
+- The worker checks the request when the job runs, not when the flow is added, and fails the job
+  right away if it's invalid. To fail the producer instead, check it with `ffmpegRequestSchema`
+  before returning it.
+- A skip completes the ffmpeg job without running anything: `getResult` gives no outputs and
+  `skipped: { reason }`, and the parent runs as usual.
+- If the producer fails, the ffmpeg job fails with the producer's error, and the ffmpeg job's
+  `onFailure` decides what happens to its parent. The producer's own failure options are replaced.
+- The parent only reads the ffmpeg result. Anything else the producer finds, it saves somewhere
+  the parent can read it.
 
 ### Progress and logs
 
