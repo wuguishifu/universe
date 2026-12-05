@@ -9,6 +9,7 @@ import {
   parseOrThrow,
   type FlowChildOptions,
   type FlowParentJob,
+  type PipeStep,
   type QueueConfigMap,
 } from '@libs/queue';
 import {
@@ -22,6 +23,7 @@ import {
   type DecodedEmbeddingResult,
   type EmbeddingRole,
   type EmbeddingsJobData,
+  type EmbeddingsJobResult,
 } from '@platform/embeddings-contracts';
 
 export type EmbeddingRequest = EmbeddingsJobData<'text'>;
@@ -156,6 +158,20 @@ export class EmbeddingsClient {
     }: EmbeddingJobOptions & EmbeddingRoleOption = {},
   ): FlowJobNode {
     return flowsByRole[role].child(request, options);
+  }
+
+  /**
+   * Builds the embedding job as a step of `FlowClient.addPipe`. The next step reads the encoded
+   * result: read it there with `getResult`, which decodes it.
+   */
+  public step(
+    request: EmbeddingRequest,
+    {
+      role = 'text',
+      ...options
+    }: Omit<EmbeddingJobOptions, 'children'> & EmbeddingRoleOption = {},
+  ): PipeStep<unknown, EmbeddingsJobResult<'text'>> {
+    return flowsByRole[role].step(request, options);
   }
 
   /**

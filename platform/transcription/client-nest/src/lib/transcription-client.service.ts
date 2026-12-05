@@ -8,6 +8,7 @@ import {
   FlowClient,
   type FlowChildOptions,
   type FlowParentJob,
+  type PipeStep,
   type QueueConfigMap,
 } from '@libs/queue';
 import {
@@ -99,6 +100,14 @@ export class TranscriptionClient {
     options?: TranscriptionJobOptions,
   ): FlowJobNode {
     return transcription.child(request, options);
+  }
+
+  /** Builds the transcription job as a step of `FlowClient.addPipe`. */
+  public step(
+    request: TranscriptionRequest,
+    options?: Omit<TranscriptionJobOptions, 'children'>,
+  ): PipeStep<unknown, TranscriptionResult> {
+    return transcription.step(request, options);
   }
 
   /**

@@ -22,6 +22,13 @@
         "command": "pnpm madge . --circular --extensions js,ts,tsx --warning --exclude \"(^|/)convex/_generated(/|$)\"",
         "cwd": "projects/clipper/service"
       }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "projects/clipper/service"
+      }
     }
   }
 }

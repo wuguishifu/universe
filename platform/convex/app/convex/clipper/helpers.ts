@@ -1,7 +1,14 @@
-import { type Doc } from '../_generated/dataModel';
+import { type Infer } from 'convex/values';
+
+import { type Doc, type Id } from '../_generated/dataModel';
 import { type MutationCtx } from '../_generated/server';
 
-import { type ClipJobState, type RunCounts } from './validators';
+import {
+  type clipInput,
+  type ClipJobState,
+  type PipelineStage,
+  type RunCounts,
+} from './validators';
 
 export const EMPTY_COUNTS: RunCounts = {
   queued: 0,
@@ -71,4 +78,90 @@ export async function dailySpend(
     .withIndex('by_day', (q) => q.eq('day', day))
     .unique();
   return row?.spendUsd ?? 0;
+}
+
+/** Saves a clip by its hash, or updates it: the latest submission knows best where it is now. */
+export async function upsertClip(
+  ctx: MutationCtx,
+  clip: Infer<typeof clipInput> & Partial<Pick<Doc<'clipperClips'>, 'raw'>>,
+): Promise<Id<'clipperClips'>> {
+  const existing = await ctx.db
+    .query('clipperClips')
+    .withIndex('by_sha256', (q) => q.eq('sha256', clip.sha256))
+    .unique();
+  if (!existing) return await ctx.db.insert('clipperClips', clip);
+  await ctx.db.patch('clipperClips', existing._id, clip);
+  return existing._id;
+}
+
+/**
+ * The clip's job in the run: a new one, queued, or the one it already has (each clip is analyzed
+ * once per run). Doesn't touch the run's counts: add up the new ones and patch the run once.
+ */
+export async function addClipToRun(
+  ctx: MutationCtx,
+  run: Doc<'clipperRuns'>,
+  clipId: Id<'clipperClips'>,
+  sha256: string,
+): Promise<{ job: Doc<'clipperClipJobs'>; isNew: boolean }> {
+  const existing = await ctx.db
+    .query('clipperClipJobs')
+    .withIndex('by_run_clip', (q) =>
+      q.eq('runId', run._id).eq('clipId', clipId),
+    )
+    .unique();
+  if (existing) return { job: existing, isNew: false };
+  const fields = {
+    runId: run._id,
+    clipId,
+    sha256,
+    state: 'queued' as const,
+    attempts: 0,
+    usage: { input: 0, audioInput: 0, output: 0, thinking: 0 },
+    costUsd: 0,
+  };
+  const id = await ctx.db.insert('clipperClipJobs', fields);
+  return {
+    job: { ...fields, _id: id, _creationTime: Date.now() },
+    isNew: true,
+  };
+}
+
+/** Counts `added` new clip jobs as queued, and makes the run 'running' again. */
+export async function queueInRun(
+  ctx: MutationCtx,
+  run: Doc<'clipperRuns'>,
+  added: number,
+) {
+  if (added === 0) return;
+  await ctx.db.patch('clipperRuns', run._id, {
+    counts: { ...run.counts, queued: run.counts.queued + added },
+    status: 'running',
+    finishedAt: undefined,
+  });
+}
+
+export const FINAL_STAGES: ReadonlySet<PipelineStage> = new Set([
+  'ready',
+  'nothing_found',
+  'failed',
+  'cancelled',
+]);
+
+/**
+ * Moves a clip's pipeline on to `stage`, if it's going through with this clip job (it may have
+ * been sent through again since) and hasn't already ended.
+ */
+export async function setPipelineStage(
+  ctx: MutationCtx,
+  job: Pick<Doc<'clipperClipJobs'>, '_id' | 'clipId'>,
+  stage: PipelineStage,
+) {
+  const clip = await ctx.db.get('clipperClips', job.clipId);
+  const pipeline = clip?.pipeline;
+  if (!clip || !pipeline || pipeline.clipJobId !== job._id) return;
+  if (pipeline.stage === stage || FINAL_STAGES.has(pipeline.stage)) return;
+  await ctx.db.patch('clipperClips', clip._id, {
+    pipeline: { ...pipeline, stage, updatedAt: Date.now() },
+  });
 }

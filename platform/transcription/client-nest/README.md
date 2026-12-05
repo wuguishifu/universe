@@ -71,10 +71,11 @@ flow, job options come from whoever adds the job.
 
 ### Custom flows
 
-For a parent with other children too, or a transcription of another service's output, build the
-transcription job with `child()` and add the flow with `FlowClient` (from `@libs/queue`, provided by
-`TranscriptionClientModule`). A parent can have at most one transcription child. `idempotencyKey`
-becomes the ID of every job in the flow.
+To transcribe another service's output, add a pipe with `FlowClient` (from `@libs/queue`, provided
+by `TranscriptionClientModule`) and build the transcription job with `step()`, as in the
+[ffmpeg client](../../ffmpeg/client-nest/README.md#custom-flows). For a parent with other children
+too, build it with `child()` and use `addFlow`. A parent can have at most one transcription child.
+`idempotencyKey` becomes the ID of every job in the flow.
 
 ```ts
 await this.flows.addFlow({

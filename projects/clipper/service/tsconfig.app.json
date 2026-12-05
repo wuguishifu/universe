@@ -18,17 +18,13 @@
     "ignoreDeprecations": "6.0"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["eslint.config.js", "eslint.config.cjs", "eslint.config.mjs"],
+  "exclude": [
+    "eslint.config.js",
+    "eslint.config.cjs",
+    "eslint.config.mjs",
+    "src/**/*.spec.ts"
+  ],
   "references": [
-    {
-      "path": "../contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
-    },
     {
       "path": "../../../libs/queue/tsconfig.lib.json"
     },
@@ -37,6 +33,21 @@
     },
     {
       "path": "../../../libs/nest/core/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../contracts/tsconfig.lib.json"
     }
   ]
 }

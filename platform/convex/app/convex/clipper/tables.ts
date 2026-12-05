@@ -4,9 +4,11 @@ import { v } from 'convex/values';
 import {
   clipJobState,
   outcome,
+  pipeline,
   runCounts,
   runOptions,
   runSource,
+  s3Object,
   tokenUsage,
 } from './validators';
 
@@ -25,6 +27,10 @@ export const clipperTables = {
     recordedAt: v.optional(v.string()),
     fileId: v.optional(v.string()),
     fileGuid: v.optional(v.string()),
+    /** The original, when it was uploaded for the pipeline. */
+    raw: v.optional(s3Object),
+    /** Its latest time through the pipeline: the stage it's at, and its cuts once it's done. */
+    pipeline: v.optional(pipeline),
   }).index('by_sha256', ['sha256']),
 
   /** A batch of clips analyzed with the same options. */
@@ -47,7 +53,7 @@ export const clipperTables = {
     /** Every Gemini call the run made, including attempts that failed. */
     spendUsd: v.number(),
     finishedAt: v.optional(v.number()),
-  }),
+  }).index('by_source', ['source']),
 
   /** One clip analyzed in one run. */
   clipperClipJobs: defineTable({

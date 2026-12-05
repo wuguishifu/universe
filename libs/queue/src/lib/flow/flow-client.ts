@@ -1,27 +1,31 @@
 import { BullModule, getFlowProducerToken } from '@nestjs/bullmq';
 import { DynamicModule, Module } from '@nestjs/common';
 import type { FlowJob, FlowJobNode, FlowProducer, JobNode } from 'bullmq';
+import type { z } from 'zod';
 
-import type { QueueConfigMap, UniverseJobData } from '../common';
+import type {
+  FlowParentJob,
+  QueueConfigMap,
+  UniverseJobData,
+  UniverseJobResult,
+} from '../common';
 
-import { parseOrThrow } from './flow-service';
+import {
+  type AnyPipeStep,
+  type CheckedPipe,
+  nestPipe,
+  type PipeEnd,
+  type PipeLastOut,
+  type PipeStep,
+} from './flow-pipe';
+import {
+  failureOptions,
+  type FlowChildOptions,
+  parseOrThrow,
+} from './flow-service';
 import { withIdempotencyKey } from './flow-tree';
 
 export const UNIVERSE_FLOW_PRODUCER = 'universe-flow-producer';
-
-/** The app's own job that runs once its children finish, typed by its queue config. */
-export type FlowParentJob<C extends QueueConfigMap, K extends keyof C> = {
-  queueConfig: C;
-  queueKey: K;
-  data: UniverseJobData<C, K>;
-  /**
-   * The queue's registered `defaultJobOptions` don't apply to jobs added through a flow, so pass
-   * them here. Set the parent's ID with `addFlow`'s `idempotencyKey`.
-   */
-  opts?: Omit<NonNullable<FlowJob['opts']>, 'jobId'>;
-  /** Defaults to the app's own Bull prefix (from `BullRootModule`). */
-  prefix?: string;
-};
 
 /**
  * Adds flows of the app's own jobs with other services' jobs (from their clients) as children.
@@ -51,6 +55,44 @@ export class FlowClient {
     flow: FlowSpec<C, K>,
   ): Promise<AddedFlow> {
     return toAddedFlow(await this.flowProducer.add(this.toFlowJob(flow)));
+  }
+
+  /**
+   * Adds a flow whose jobs run one after another, in the order given: each step's job is the next
+   * one's only child, and the last step's job is `end`'s child. Each step has to read what the step
+   * before it returns, which is checked at compile time. Build steps with services' clients'
+   * `step` methods and `jobStep`, and the end with `pipeEnd`. Use `addFlow` for a job with more
+   * than one child.
+   *
+   * @example
+   * await flows.addPipe({
+   *   idempotencyKey: clipId,
+   *   steps: [
+   *     ffmpeg.step(extractAudio),
+   *     transcription.step({ source: { type: 's3', bucket, key: audioKey } }),
+   *     pipeEnd(MY_QUEUE_CONFIG, 'publish', { clipId }),
+   *   ],
+   * });
+   */
+  public async addPipe<
+    const Steps extends readonly [AnyPipeStep, ...AnyPipeStep[]],
+    C extends QueueConfigMap,
+    K extends keyof C,
+  >({
+    idempotencyKey,
+    steps,
+  }: {
+    /** As in `addFlow`. Give each step in a queue another's in its own `jobId`. */
+    idempotencyKey?: string;
+    steps: readonly [...Steps, PipeEnd<never, C, K>] &
+      readonly [...CheckedPipe<Steps>, PipeEnd<PipeLastOut<Steps>, C, K>];
+  }): Promise<AddedFlow> {
+    const { node, end } = nestPipe<PipeEnd<never, C, K>>(steps);
+    return await this.addFlow({
+      idempotencyKey,
+      parent: end.parent,
+      children: [node],
+    });
   }
 
   /**
@@ -112,6 +154,57 @@ export class FlowClient {
       this.flowProducer.opts.prefix ?? 'bull',
     );
   }
+}
+
+/**
+ * A step of `FlowClient.addPipe` that runs one of the app's own jobs, typed by its queue config. It
+ * reads nothing from the step before it, and returns the queue's result.
+ *
+ * `returns` narrows that result to what the job returns in this pipe, for a queue whose result
+ * depends on its data (e.g. `undefined` outside a pipe). It's checked against the queue's result,
+ * but what the job really returns is up to its processor.
+ */
+export function jobStep<
+  C extends QueueConfigMap,
+  K extends keyof C,
+  R extends z.ZodType<UniverseJobResult<C, K>> = never,
+>(
+  queueConfig: C,
+  queueKey: K,
+  data: UniverseJobData<C, K>,
+  {
+    returns: _returns,
+    onFailure = 'fail-parent',
+    ...jobOptions
+  }: Omit<FlowChildOptions, 'children'> & { returns?: R } = {},
+): PipeStep<
+  unknown,
+  [R] extends [never] ? UniverseJobResult<C, K> : z.output<R>
+> {
+  const config = queueConfig[queueKey];
+  if (!config) {
+    throw new Error(`Unknown queue key: ${String(queueKey)}`);
+  }
+  const node = {
+    name: config.jobName,
+    queueName: config.queueName,
+    data: parseOrThrow(config.jobSchema, data, `${config.queueName} job`),
+    opts: { ...jobOptions, ...failureOptions(onFailure) },
+  };
+  return {
+    build: (before): FlowJobNode =>
+      before ? { ...node, children: [before] } : node,
+  };
+}
+
+/** The end of `FlowClient.addPipe`: the app's own job, which runs once every step has. */
+export function pipeEnd<C extends QueueConfigMap, K extends keyof C>(
+  queueConfig: C,
+  queueKey: K,
+  data: UniverseJobData<C, K>,
+  opts?: FlowParentJob<C, K>['opts'],
+): PipeEnd<unknown, C, K> {
+  return { parent: { queueConfig, queueKey, data, opts } };
 }
 
 /** One flow for `FlowClient.addFlow` or `addFlows`. */

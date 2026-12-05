@@ -8,6 +8,7 @@ import {
   FlowClient,
   type FlowChildOptions,
   type FlowParentJob,
+  type PipeStep,
   type QueueConfigMap,
 } from '@libs/queue';
 import {
@@ -15,6 +16,7 @@ import {
   FFMPEG_QUEUE_PREFIX,
   type FfmpegJobResult,
   type FfmpegRequest,
+  type FfmpegRequestOrSkip,
 } from '@platform/ffmpeg-contracts';
 
 export type {
@@ -144,6 +146,33 @@ export class FfmpegClient {
         ],
       },
     );
+  }
+
+  /** Builds the ffmpeg job as a step of `FlowClient.addPipe`. */
+  public step(
+    request: FfmpegRequest,
+    options?: Omit<FfmpegJobOptions, 'children'>,
+  ): PipeStep<unknown, FfmpegResult> {
+    return ffmpeg.step(request, options);
+  }
+
+  /**
+   * Builds a step of `FlowClient.addPipe` that runs whatever the step before it returns (see
+   * `deferredChild`), so it can't go first.
+   */
+  public deferredStep(
+    options?: Omit<FfmpegJobOptions, 'children'>,
+  ): PipeStep<FfmpegRequestOrSkip, FfmpegResult> {
+    return {
+      build: (producer) => {
+        if (!producer) {
+          throw new Error(
+            'A deferred ffmpeg step needs a step before it to return its request',
+          );
+        }
+        return this.deferredChild(producer, options);
+      },
+    };
   }
 
   /**
