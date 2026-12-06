@@ -104,7 +104,8 @@ pub fn start(app: AppHandle) {
 #[derive(Default)]
 struct Session {
     token: Option<String>,
-    /// Why the last refresh failed, when there was no earlier token to hand over instead.
+    /// Why the last refresh failed. The earlier token is handed over again meanwhile, but it may
+    /// have expired, so an `unauthenticated` from Convex then means this, not a sign-out.
     error: Option<String>,
 }
 
@@ -191,9 +192,7 @@ fn fetch_token(app: AppHandle, sent: Sent) -> convex::AuthTokenFetcher {
                 Err(message) => {
                     tracing::warn!(message, "couldn't refresh the session for Convex");
                     let mut sent = lock(&sent);
-                    if sent.token.is_none() {
-                        sent.error = Some(message);
-                    }
+                    sent.error = Some(message);
                     sent.token.clone()
                 }
             };
