@@ -11,7 +11,15 @@ import { dropOldFieldsPatch } from './legacy';
  */
 export const dropOldClipFields = migrations.define({
   table: 'clipperClips',
-  migrateOne: (_ctx, clip) => dropOldFieldsPatch(clip),
+  migrateOne: (_ctx, clip) => {
+    try {
+      return dropOldFieldsPatch(clip);
+    } catch (error) {
+      // Stops the migration at this clip, to look at by hand.
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Clip ${clip._id}: ${message}`);
+    }
+  },
 });
 
 /** Unsets clip jobs' copy of their clip's SHA-256, which nothing reads. */

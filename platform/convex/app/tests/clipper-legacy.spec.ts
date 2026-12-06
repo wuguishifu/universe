@@ -51,6 +51,26 @@ describe('dropOldFieldsPatch', () => {
     assert.deepEqual(patch.legacy, { sha256: SHA256, fileGuid: 'guid' });
   });
 
+  it("refuses to drop Medal IDs it can't keep", () => {
+    const clip = oldClip({ sha256: undefined, proxy: PROXY });
+    assert.throws(() => dropOldFieldsPatch(clip), /Medal IDs/);
+  });
+
+  it("refuses to drop half a proxy's place it can't keep", () => {
+    const clip = oldClip({ key: undefined, legacy: { sha256: SHA256 } });
+    assert.throws(() => dropOldFieldsPatch(clip), /bucket and key/);
+  });
+
+  it('drops Medal IDs that legacy already has', () => {
+    const clip = oldClip({
+      sha256: undefined,
+      legacy: { sha256: SHA256, fileId: 'medal-file' },
+      proxy: PROXY,
+    });
+    const { sha256: _sha256, ...unset } = UNSET;
+    assert.deepEqual(dropOldFieldsPatch(clip), unset);
+  });
+
   it('does nothing to a clip with no old fields, so it can run again', () => {
     const clip = oldClip({
       ...UNSET,

@@ -21,11 +21,24 @@ type OldFieldsPatch = Partial<Pick<Clip, 'legacy' | 'proxy'>> & {
  * What an old-shape clip needs patched to drop its old fields: `legacy` and `proxy` copied from
  * them first, where it doesn't have these yet (a deployment the copy never ran on), then each old
  * field it has unset. Nothing for a clip that has none, so it's safe to run again.
+ *
+ * @throws for a clip with old fields that can't be kept (Medal IDs with no `sha256` for `legacy`,
+ * or half of `bucket`/`key` with no `proxy`), rather than lose them. The old schema required
+ * `sha256`, `bucket` and `key`, so there shouldn't be any.
  */
 export function dropOldFieldsPatch(clip: ClipFields): OldFieldsPatch {
   const present = OLD_FIELDS.filter((field) => clip[field] !== undefined);
   if (present.length === 0) return {};
   const { sha256, bucket, key, fileId, fileGuid } = clip;
+  const keepsLegacy = clip.legacy !== undefined || sha256 !== undefined;
+  if (!keepsLegacy && (fileId !== undefined || fileGuid !== undefined)) {
+    throw new Error('A clip has Medal IDs but no sha256 to keep them with');
+  }
+  const keepsProxy =
+    clip.proxy !== undefined || (bucket !== undefined && key !== undefined);
+  if (!keepsProxy && (bucket !== undefined || key !== undefined)) {
+    throw new Error('A clip has only one of bucket and key, and no proxy');
+  }
   return {
     ...(clip.legacy === undefined &&
       sha256 !== undefined && {
