@@ -83,9 +83,10 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 - If ffmpeg exits, it's started again after 2s. Clips only come from the current run. Changing
   the source or tracks starts the buffer over.
 
-To try the recorder without the app:
+To try the recorder without the app, from `projects/clipper/desktop` (the Cargo workspace):
 
 ```bash
+cd projects/clipper/desktop
 cargo run -p clipper-capture --example record -- --list                       # windows, audio apps
 cargo run -p clipper-capture --example record -- 15 clip.mp4                  # the display
 cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT --no-desktop --discord --mic

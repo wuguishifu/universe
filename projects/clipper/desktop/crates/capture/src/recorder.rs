@@ -85,7 +85,6 @@ impl Drop for RunDir {
 
 struct Run {
     dir: Arc<RunDir>,
-    started: Instant,
     /// This run's levels and track states. Each run has its own, read through the current run,
     /// so a run that's stopping can't show its values against the next run's tracks.
     levels: Levels,
@@ -191,6 +190,18 @@ fn pick_segments(finished: &[Segment], window: Duration, partial_bytes: u64) -> 
     names
 }
 
+/// How much a clip saved now would hold: the finished segments `pick_segments` would join, up to
+/// `window`. (The segment being written isn't counted; it adds at most one segment's length.)
+fn buffered_duration(finished: &[Segment], window: Duration) -> Duration {
+    let picked = pick_segments(finished, window, 0);
+    let seconds: f64 = finished
+        .iter()
+        .filter(|s| picked.contains(&s.name))
+        .map(|s| s.end - s.start)
+        .sum();
+    Duration::from_secs_f64(seconds.max(0.0)).min(window)
+}
+
 impl Recorder {
     /// Starts recording `source` with an audio track per entry in `tracks`.
     pub fn start(config: RecorderConfig, source: CaptureSource, tracks: Vec<AudioSource>) -> Self {
@@ -215,24 +226,30 @@ impl Recorder {
     }
 
     pub fn status(&self) -> RecorderStatus {
-        let state = self.shared.state.lock().unwrap();
-        RecorderStatus {
-            recording: state.run.is_some(),
-            source: state.source.clone(),
-            tracks: state.tracks.clone(),
-            buffered_seconds: state.run.as_ref().map_or(0.0, |run| {
-                run.started
-                    .elapsed()
-                    .min(self.shared.config.window)
-                    .as_secs_f64()
-            }),
-            last_error: state.last_error.clone(),
-            track_states: state
-                .run
-                .as_ref()
-                .map(|run| run.track_states.lock().unwrap().clone())
-                .unwrap_or_default(),
+        let (mut status, run_dir) = {
+            let state = self.shared.state.lock().unwrap();
+            let status = RecorderStatus {
+                recording: state.run.is_some(),
+                source: state.source.clone(),
+                tracks: state.tracks.clone(),
+                buffered_seconds: 0.0,
+                last_error: state.last_error.clone(),
+                track_states: state
+                    .run
+                    .as_ref()
+                    .map(|run| run.track_states.lock().unwrap().clone())
+                    .unwrap_or_default(),
+            };
+            (status, state.run.as_ref().map(|run| run.dir.clone()))
+        };
+        // From what's actually recorded, read outside the lock: a window that stops sending
+        // frames stops adding segments, so this stops growing too.
+        if let Some(run_dir) = run_dir {
+            status.buffered_seconds =
+                buffered_duration(&read_segments(run_dir.path()), self.shared.config.window)
+                    .as_secs_f64();
         }
+        status
     }
 
     /// Records `source` with `tracks` from now on. If either changed, what was buffered is
@@ -317,6 +334,9 @@ impl Recorder {
             "saved clip"
         );
         if !output.status.success() || !out.exists() {
+            // ffmpeg may have written part of it (e.g. before the disk filled up). A broken file
+            // left behind would look like a clip, and take the name of the next save.
+            let _ = fs::remove_file(out);
             return Err(format!(
                 "ffmpeg couldn't save the clip: {}",
                 String::from_utf8_lossy(&output.stderr).trim()
@@ -623,7 +643,11 @@ fn supervise(shared: &Arc<Shared>) {
             }
             state.last_error = Some(e);
             drop(state);
-            thread::sleep(Duration::from_secs(2));
+            // Waits before trying again, but not if asked for something else meanwhile.
+            let until = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < until && !shared.interrupted() {
+                thread::sleep(Duration::from_millis(50));
+            }
         }
     }
 }
@@ -690,7 +714,6 @@ fn run_once(
         if state.source == *source && state.tracks == tracks {
             state.run = Some(Run {
                 dir: run_dir.clone(),
-                started: Instant::now(),
                 levels,
                 track_states,
                 tracks: tracks.to_vec(),
@@ -831,6 +854,18 @@ mod tests {
         assert!(path.exists());
         drop(saving);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn reports_how_much_is_actually_recorded() {
+        // 2s segments: 3 recorded so far is 6s, however long the run has been going.
+        assert_eq!(
+            buffered_duration(&segments(3), WINDOW),
+            Duration::from_secs(6)
+        );
+        assert_eq!(buffered_duration(&[], WINDOW), Duration::ZERO);
+        // Never more than the window.
+        assert_eq!(buffered_duration(&segments(100), WINDOW), WINDOW);
     }
 
     #[test]
