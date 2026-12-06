@@ -248,13 +248,14 @@ impl Account {
 
     /// Ends the session with Convex too, if it can, so the refresh token stops working.
     pub async fn sign_out(&self) {
-        let token = self
-            .session
-            .lock()
-            .await
-            .jwt
-            .as_ref()
-            .map(|jwt| jwt.token.clone());
+        // A current JWT, refreshed if needed: after a restart there's only the refresh token.
+        let token = match self.token().await {
+            Ok(token) => token,
+            Err(error) => {
+                tracing::warn!(%error, "couldn't refresh the session to end it");
+                None
+            }
+        };
         if let (Some(convex), Some(token)) = (&self.convex, token) {
             let ended: Result<Value, _> =
                 convex.action("auth:signOut", json!({}), Some(&token)).await;
