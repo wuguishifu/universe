@@ -92,4 +92,26 @@ describe('newShape', () => {
       },
     );
   });
+
+  it("keeps a Medal ID a resubmission leaves out, as upsertClip's patch does", () => {
+    // Saved with both IDs; resubmitted (as upsertClip builds it) without fileGuid.
+    const existing = oldClip({ fileGuid: 'medal-guid' });
+    const resubmission = {
+      sha256: SHA256,
+      bucket: 'clipper',
+      key: 'proxies/new.mp4',
+      fileId: 'medal-file',
+    };
+    const { legacy, proxy } = newShape({
+      ...legacyFields(existing),
+      ...resubmission,
+    });
+    assert.deepEqual(legacy, {
+      sha256: SHA256,
+      fileId: 'medal-file',
+      fileGuid: 'medal-guid',
+    });
+    // What the resubmission does give wins.
+    assert.deepEqual(proxy, { bucket: 'clipper', key: 'proxies/new.mp4' });
+  });
 });

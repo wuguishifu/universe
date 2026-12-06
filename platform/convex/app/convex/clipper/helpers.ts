@@ -3,7 +3,7 @@ import { type Infer } from 'convex/values';
 import { type Doc, type Id } from '../_generated/dataModel';
 import { type MutationCtx } from '../_generated/server';
 
-import { newShape } from './legacy';
+import { legacyFields, newShape } from './legacy';
 import {
   type clipInput,
   type ClipJobState,
@@ -89,13 +89,19 @@ export async function upsertClip(
   ctx: MutationCtx,
   clip: Infer<typeof clipInput> & Partial<Pick<Doc<'clipperClips'>, 'raw'>>,
 ): Promise<Id<'clipperClips'>> {
-  const fields = { ...clip, ...newShape(clip) };
   const existing = await ctx.db
     .query('clipperClips')
     .withIndex('by_sha256', (q) => q.eq('sha256', clip.sha256))
     .unique();
-  if (!existing) return await ctx.db.insert('clipperClips', fields);
-  await ctx.db.patch('clipperClips', existing._id, fields);
+  if (!existing) {
+    return await ctx.db.insert('clipperClips', { ...clip, ...newShape(clip) });
+  }
+  // A field the resubmission leaves out (a Medal ID, say) keeps its value at the top level, as
+  // patch leaves it alone, so `legacy` is built from both too: the two shapes stay in step.
+  await ctx.db.patch('clipperClips', existing._id, {
+    ...clip,
+    ...newShape({ ...legacyFields(existing), ...clip }),
+  });
   return existing._id;
 }
 
