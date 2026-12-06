@@ -367,7 +367,7 @@ pub fn run() {
                     work_dir,
                     window: BUFFER,
                     framerate: 60,
-                    video_bitrate: "30M".into(),
+                    video_bitrate: 30_000_000,
                 },
                 // Nothing until the UI picks a window.
                 None,

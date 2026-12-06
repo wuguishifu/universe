@@ -40,19 +40,38 @@ pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
 
-## How capture works now (MVP)
+## How capture works
 
-`Recorder` (crates/capture/src/recorder.rs) runs ffmpeg from PATH (or `CLIPPER_FFMPEG`):
+`Recorder` (crates/capture/src/recorder.rs) captures and encodes inside Clipper, and keeps the last
+2 minutes of every stream in memory, encoded (`ReplayBuffer`: about 225 MB a minute of 4K video at
+30 Mbps, 1.4 MB per audio track). Nothing is written to disk until a clip is saved.
 
-- **Video:** the window picked in the app (`gfxcapture`, Windows.Graphics.Capture, by HWND).
-  Nothing is recorded until one is. D3D11 frames go straight into `h264_mf`, the GPU's Media
-  Foundation encoder, and never reach the CPU (about 7% of one core at 4K60). That's the NVIDIA MFT here; `h264_nvenc` needs driver 610+ with ffmpeg 9.
-- **Windows only send frames when they change.** `fps` fills the gaps between frames, but
-  segments are only cut on video keyframes, so a window that sends none (minimized, a static app,
-  or after some display mode changes) would leave audio piling up in one segment. A run that
-  finishes no segment for 10s starts over instead, and says why. Games redraw every frame, so
-  they're fine. A closed window stops recording until another is picked. Switching windows starts
-  the buffer over.
+- **Video:** the window picked in the app. Nothing is recorded until one is; a closed window stops
+  recording until another is picked, and switching windows starts the buffer over.
+  - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
+    don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks
+    another, to compare).
+  - **Capture** (`video/capture.rs`): Windows.Graphics.Capture with a free-threaded frame pool
+    that follows the window's size. The newest frame is kept and an event set, and the video
+    thread waits on that or a high-resolution timer. `MinUpdateInterval` is half a frame: at a
+    whole frame, a window drawing at exactly 60 fps loses every other frame to jitter.
+  - **Pacing** (`video/pacer.rs`): each frame keeps its capture time (variable frame rate, up to
+    60 fps), so motion keeps the game's own timing. Windows only send frames when they change:
+    with no frame for 1.5 intervals the last one repeats every interval, or while the window is
+    minimized a stand-in (black, for now) goes out instead, so the video never stops and the
+    buffer keeps what came before. Not minimized but silent for 10s means capture broke (a
+    display mode change), and it starts again without dropping the buffer. A window that just
+    isn't changing looks the same, so each restart in a row waits twice as long (up to about 5
+    minutes) until the window draws again.
+  - **Conversion** (`video/convert.rs`): the GPU's video processor turns each frame into NV12 at
+    the run's size (the window's client area when it started, rounded down to even), cropping off
+    the title bar and borders, and letterboxing a window resized since. Colour is BT.709, studio
+    range.
+  - **Encoding** (`video/encode.rs`, `video/h264.rs`): the Media Foundation hardware H.264
+    encoder on the same GPU (NVIDIA's, AMD's or Intel's), fed textures without copying them off
+    the GPU (about 0.4ms of the video thread's time a frame). High profile, 30 Mbps constant
+    bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering) and a keyframe
+    forced every second of capture time, so a clip starts at most a second early.
 - **Audio tracks** (crates/capture/src/audio.rs), one WASAPI capture each, set in Settings →
   Audio. Any of them can be switched off; with none, there's no audio.
   - **Game**: the window's process, and its children.
@@ -68,28 +87,32 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   track's level, and why it's silent: muted for "Discord isn't running", a warning badge for a
   microphone that isn't connected.
 
-  They're interleaved into one raw PCM stream on ffmpeg's stdin (2 channels per track), so they
-  can't drift apart, and ffmpeg splits it back into a titled AAC track each. A source that's
-  quiet, or fails to start, is silence. The audio clock starts when ffmpeg starts reading stdin,
-  after it's opened the video source, so audio and video start together (measured within a frame).
+  The tracks are interleaved into one stream on the wall clock, so they can't drift apart, and
+  handed to an `AudioSink`: `AacSink` (`audio_encode.rs`) encodes each with Windows' AAC encoder
+  (AAC-LC, 48 kHz stereo, 192 kbps) into its own buffer. Audio is stamped on the same clock as
+  video, by sample count from when capture started; WASAPI's own timestamps agree with that to
+  within about 5ms, and a flash-and-beep test measures audio and video within a frame.
 
-- ffmpeg writes 2s MPEG-TS segments to `%LOCALAPPDATA%\com.wuguishifu.clipper\buffer`. Old ones are
-  deleted. **Alt+F9** (or the button) joins the newest segments covering 2 minutes (or since
-  recording started) into `Videos\Clipper\<window title or "Clipper"> <date> <time>.mp4` and
-  beeps.
+- **Alt+F9** (or the button) saves the last 2 minutes (or since recording started) into
+  `Videos\Clipper\<window title or "Clipper"> <date> <time>.mp4` and beeps. Clipper writes the
+  buffers out as an MP4 (`mux.rs`: header first, the tracks interleaved a second at a time, each
+  frame at its own time on a 90 kHz clock, each audio track titled and lined up with the video by
+  an edit list) in `%LOCALAPPDATA%\com.wuguishifu.clipper\buffer`, then ffmpeg (from PATH, or
+  `CLIPPER_FFMPEG`) adds the Mix.
 - **Saved clips** have the video and every track copied as they are, plus, when there's at least
   one audio track, a **Mix** first (the default track, as most players only play the first). A
   recording with no audio tracks saves video only. With a Desktop track, Mix is Desktop +
   Microphone (apps are already in Desktop); without one, it's every track. It's measured with
-  EBU R128 and turned toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks. Tracks are named in MP4 by both `name` and `handler_name`.
+  EBU R128 and turned toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks. Tracks are
+  named in MP4 by both `name` and `handler_name`. ffmpeg runs in a Windows job object that ends
+  it when Clipper ends, even if Clipper crashes.
 - **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\com.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
   that (`apply_settings`), once the saved settings have loaded.
-- ffmpeg is in a Windows job object that ends it when Clipper ends, even if Clipper crashes.
-- If ffmpeg exits, or its video stops (above), it's started again after 2s. Clips only come from
-  the current run. Changing the window or tracks starts the buffer over.
+- If anything fails (the encoder, the device, audio), recording starts over after 2s with empty
+  buffers, and the home screen says why. Changing the window or tracks starts the buffers over.
 
 `crates/contracts` has clipper-service's request and response types, generated at compile time
 (typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),
@@ -159,53 +182,19 @@ cargo run -p clipper-capture --example record -- --list                       # 
 cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT              # + desktop audio
 cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT --no-desktop --discord --mic
 cargo run -p clipper-capture --example record -- --meter-inputs                # which inputs are live
-```
-
-### In-process capture (not used by the recorder yet)
-
-`crates/capture/src/video` captures and encodes a window inside Clipper instead of through ffmpeg,
-and audio is encoded alongside it:
-
-- **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
-  don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks another,
-  to compare).
-- **Capture** (`video/capture.rs`): Windows.Graphics.Capture with a free-threaded frame pool that
-  follows the window's size. The newest frame is kept and an event set, and the video thread waits
-  on that or a high-resolution timer. `MinUpdateInterval` is half a frame: at a whole frame, a
-  window drawing at exactly 60 fps loses every other frame to jitter.
-- **Pacing** (`video/pacer.rs`): each frame keeps its capture time (variable frame rate), and frames
-  under ¾ of an interval apart are dropped. With no frame for 1.5 intervals, the last one repeats
-  every interval, or while the window is minimized, a card goes out instead, so the stream never
-  stops. Not minimized but silent for 10s means capture broke (a display mode change), and it
-  starts again. A window that just isn't changing looks the same, so each restart in a row waits
-  twice as long (up to about 5 minutes) until the window draws again.
-- **Conversion** (`video/convert.rs`): the GPU's video processor turns each frame into NV12 at the
-  run's size (the window's client area when it started, rounded down to even), cropping off the
-  title bar and borders, and letterboxing a window resized since. Colour is BT.709, studio range.
-  The minimized card is a black frame for now.
-- **Encoding** (`video/encode.rs`, `video/h264.rs`): the Media Foundation hardware H.264 encoder on
-  the same GPU (NVIDIA's, AMD's or Intel's), fed textures without copying them off the GPU. High
-  profile, constant bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering)
-  and a keyframe forced every second of capture time.
-- **Audio** (`audio_encode.rs`): the same per-source capture as the recorder's (see `audio.rs`),
-  handed to an `AudioSink` instead of ffmpeg's stdin. `AacSink` encodes each source with Windows'
-  AAC encoder (AAC-LC, 48 kHz stereo, 192 kbps) into its own `ReplayBuffer`. Audio is stamped on
-  the same clock as video, by sample count from when capture started; WASAPI's own timestamps
-  agree with that to within about 5ms.
-- **MP4** (`mux.rs`): written by Clipper, header first, the tracks interleaved a second at a time.
-  Each frame keeps its own time on a 90 kHz clock; each audio track is titled with its source and
-  has an edit list for where it starts relative to the video. The first audio track plays by
-  default and the others are alternatives to it.
-
-```bash
 cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   # frames in vs. sent
 cargo run --release -p clipper-capture --example record-video -- 10 --window VALORANT out.mp4 --desktop --mic
 ```
 
+`capture-frames` reports what Windows.Graphics.Capture delivers and what the pacer would send,
+without encoding; `record-video` runs the video and audio pipeline without the recorder around it
+and prints how long conversion and encoding take.
+
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- The recorder using the in-process capture above (each stream kept in a `ReplayBuffer` of
-  encoded packets on one clock) instead of ffmpeg.
+- A "window not in focus" card while the window is minimized (it's black for now), and the home
+  screen showing when the window isn't sending video.
+- The Mix made in Clipper rather than by ffmpeg, so ffmpeg isn't needed at all.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.

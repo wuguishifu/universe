@@ -155,7 +155,7 @@ fn main() {
             work_dir: std::env::temp_dir().join("clipper-example"),
             window: Duration::from_secs(120),
             framerate: 60,
-            video_bitrate: "30M".into(),
+            video_bitrate: 30_000_000,
         },
         Some(source),
         tracks,

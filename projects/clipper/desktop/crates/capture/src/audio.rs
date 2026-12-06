@@ -1,15 +1,13 @@
 //! Audio: one WASAPI capture per source (everything the speakers play, one app's audio, or the
 //! microphone), handed on together as one continuous stream of interleaved raw PCM, two
-//! channels per source, to an [`AudioSink`]. Sharing one stream keeps the tracks in step with
-//! each other: piped to ffmpeg ([`Pipe`]), which splits it back into a track per source, or
-//! encoded in-process (see [`crate::audio_encode`]).
+//! channels per source, to an [`AudioSink`] (encoded: see [`crate::audio_encode`]). Sharing one
+//! stream keeps the tracks in step with each other.
 //!
 //! A source that isn't there (an app that isn't running, a microphone that's unplugged) is
 //! silence until it is: each source keeps trying, and starts capturing when it can, without the
 //! stream (or the recording) starting over.
 
 use std::collections::VecDeque;
-use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -23,7 +21,7 @@ use crate::{Timestamp, process};
 pub const SAMPLE_RATE: u32 = 48_000;
 /// Per source.
 pub const CHANNELS: u16 = 2;
-/// One source's frame: 32-bit float samples, as ffmpeg's `f32le`.
+/// One source's frame: 32-bit float samples, little-endian.
 pub const BYTES_PER_FRAME: usize = 4 * CHANNELS as usize;
 
 /// How far behind the clock the stream is written, so every source has delivered its audio
@@ -162,23 +160,12 @@ fn interleave(queues: &[Queue], n: usize, out: &mut Vec<u8>) -> Vec<f32> {
 
 /// Where captured audio goes.
 pub trait AudioSink: Send {
-    /// Called once, before any audio, with the size of one frame of every source together (in
-    /// bytes). Returns how many frames of silence it took in place of the first audio: the
-    /// audio's clock starts that far in.
-    fn begin(&mut self, _stride: usize) -> Result<usize, String> {
-        Ok(0)
-    }
-
     /// Takes the next stretch of audio: whole frames, every source's interleaved (see
     /// [`capture`]), the first captured at `pts`.
     fn write(&mut self, pts: Timestamp, interleaved: &[u8]) -> Result<(), String>;
 }
 
 impl<S: AudioSink + ?Sized> AudioSink for &mut S {
-    fn begin(&mut self, stride: usize) -> Result<usize, String> {
-        (**self).begin(stride)
-    }
-
     fn write(&mut self, pts: Timestamp, interleaved: &[u8]) -> Result<(), String> {
         (**self).write(pts, interleaved)
     }
@@ -190,25 +177,6 @@ pub struct Discard;
 impl AudioSink for Discard {
     fn write(&mut self, _pts: Timestamp, _interleaved: &[u8]) -> Result<(), String> {
         Ok(())
-    }
-}
-
-/// Audio written to a pipe (ffmpeg's stdin), as raw `f32le`.
-pub struct Pipe<W>(pub W);
-
-impl<W: Write + Send> AudioSink for Pipe<W> {
-    /// The audio's first sample is its time zero, as the video's first frame is the video's.
-    /// ffmpeg opens the video source first (Windows.Graphics.Capture takes ~300ms) and only then
-    /// reads stdin, so stamping audio from when it was written would make it late by that much.
-    /// Instead, silence fills the pipe until a write blocks: that's ffmpeg starting to read,
-    /// which is when the clock starts.
-    fn begin(&mut self, stride: usize) -> Result<usize, String> {
-        prime(&mut self.0, stride)
-    }
-
-    fn write(&mut self, _pts: Timestamp, interleaved: &[u8]) -> Result<(), String> {
-        self.0.write_all(interleaved).map_err(|e| e.to_string())?;
-        self.0.flush().map_err(|e| e.to_string())
     }
 }
 
@@ -268,28 +236,19 @@ pub fn capture(
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
 
-    let stride = BYTES_PER_FRAME * sources.len();
     let result = (|| {
-        let primed = out.begin(stride)?;
+        // The stream starts now: what the sources captured before is dropped, so each sample
+        // lands at the time it was captured.
+        for queue in &queues {
+            queue.lock().unwrap().clear();
+        }
         let start = Instant::now();
         // The same moment on the capture clock, which video is stamped on too.
         let clock = Timestamp::now();
-        let primed_for = Duration::from_secs_f64(primed as f64 / f64::from(SAMPLE_RATE));
-        // The silence stands in for the first `primed_for` after that; what's captured in that
-        // time is dropped, so everything after lands at the time it was captured.
-        let mut dropped_early_audio = false;
-        let mut written = primed;
+        let mut written = 0;
         let mut buf = Vec::new();
         let mut held: Vec<(f32, Instant)> = vec![(0.0, start); sources.len()];
         while !stop.load(Ordering::Relaxed) {
-            // Checked before sleeping: with nothing primed, the audio from `start` on is kept,
-            // as its stamps say, not what comes after the first sleep.
-            if !dropped_early_audio && start.elapsed() >= primed_for {
-                for queue in &queues {
-                    queue.lock().unwrap().clear();
-                }
-                dropped_early_audio = true;
-            }
             thread::sleep(POLL);
             let target = frames(start.elapsed().saturating_sub(LATENCY));
             if target <= written {
@@ -314,32 +273,6 @@ pub fn capture(
         let _ = thread.join();
     }
     result
-}
-
-/// Writes silence until a write blocks for a moment, meaning the pipe was full until its reader
-/// started reading. Returns how many frames were written. Stops after a few pipe buffers' worth
-/// if nothing blocks (the reader was already reading).
-fn prime(out: &mut impl Write, stride: usize) -> Result<usize, String> {
-    // Windows pipes buffer 64KB; this is well past that.
-    const MAX_BYTES: usize = 256 * 1024;
-    const BLOCKED: Duration = Duration::from_millis(20);
-    let chunk_frames = (4096 / stride).max(1);
-    let chunk = vec![0u8; chunk_frames * stride];
-    let mut frames = 0;
-    while frames * stride < MAX_BYTES {
-        let started = Instant::now();
-        out.write_all(&chunk).map_err(|e| e.to_string())?;
-        out.flush().map_err(|e| e.to_string())?;
-        frames += chunk_frames;
-        if started.elapsed() >= BLOCKED {
-            tracing::debug!(
-                waited_ms = started.elapsed().as_millis() as u64,
-                "audio clock started"
-            );
-            break;
-        }
-    }
-    Ok(frames)
 }
 
 fn wasapi_err(what: &'static str) -> impl Fn(wasapi::WasapiError) -> String {
