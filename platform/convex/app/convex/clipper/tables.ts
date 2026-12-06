@@ -19,8 +19,8 @@ export const clipperTables = {
    */
   clipperClips: defineTable({
     /**
-     * Old shape, no longer read or written (copied into `legacy` and `proxy` by
-     * clipper/migrations:copyToNewShape), until they're dropped.
+     * Old shape, no longer read or written: unset by clipper/migrations:dropOldClipFields (which
+     * copies them into `legacy` and `proxy` first), then dropped.
      */
     sha256: v.optional(v.string()),
     bucket: v.optional(v.string()),
@@ -65,7 +65,6 @@ export const clipperTables = {
     /** Its latest time through the pipeline: the stage it's at, and its cuts once it's done. */
     pipeline: v.optional(pipeline),
   })
-    .index('by_sha256', ['sha256'])
     .index('by_user', ['userId'])
     .index('by_user_checksum', ['userId', 'checksumCrc64nvme']),
 
@@ -95,7 +94,7 @@ export const clipperTables = {
   clipperClipJobs: defineTable({
     runId: v.id('clipperRuns'),
     clipId: v.id('clipperClips'),
-    /** Old shape, no longer written: a copy of the clip's SHA-256, until it's dropped. */
+    /** Old shape, no longer written: unset by clipper/migrations:dropClipJobSha256, then dropped. */
     sha256: v.optional(v.string()),
     state: clipJobState,
     /** Attempts started, including the current one. */
