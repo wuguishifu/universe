@@ -176,7 +176,8 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
   under ¾ of an interval apart are dropped. With no frame for 1.5 intervals, the last one repeats
   every interval, or while the window is minimized, a card goes out instead, so the stream never
   stops. Not minimized but silent for 10s means capture broke (a display mode change), and it
-  starts again.
+  starts again. A window that just isn't changing looks the same, so each restart in a row waits
+  twice as long (up to about 5 minutes) until the window draws again.
 
 ```bash
 cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   # frames in vs. sent

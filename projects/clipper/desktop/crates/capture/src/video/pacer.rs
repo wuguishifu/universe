@@ -16,6 +16,10 @@ use crate::Timestamp;
 /// A window that isn't minimized but sends nothing for this long has probably stopped being
 /// captured (a display mode change can do that), and its capture is started again.
 pub const STALL: Duration = Duration::from_secs(10);
+/// A window showing something that doesn't change sends nothing either, and a restart only gets
+/// the one frame a new capture always starts with. So each restart in a row waits twice as long
+/// as the last, up to this, until the window sends frames again.
+pub const MAX_STALL: Duration = Duration::from_secs(320);
 
 /// What's sent in place of a frame that didn't come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +43,11 @@ pub struct Pacer {
     /// When the window last wasn't expected to send frames: the start, a capture restart, or
     /// while minimized. A stall is only counted from then.
     watched_since: Timestamp,
+    /// How long without frames counts as a stall: [`STALL`], doubled by each restart in a row.
+    stall_after: Duration,
+    /// Frames since the last restart. A new capture always sends one, so it takes two to show
+    /// the window is drawing again.
+    frames_since_restart: u32,
 }
 
 impl Pacer {
@@ -51,6 +60,8 @@ impl Pacer {
             // As after a frame: half an interval of slack.
             next_fill: Timestamp(now.0 + interval * 3 / 2),
             watched_since: now,
+            stall_after: STALL,
+            frames_since_restart: 0,
         }
     }
 
@@ -64,6 +75,10 @@ impl Pacer {
     /// keeps a game drawing at 144 Hz near the highest frame rate, while a window drawing at it,
     /// a millisecond or two early or late, keeps every frame.
     pub fn frame(&mut self, pts: Timestamp) -> Option<Timestamp> {
+        self.frames_since_restart = self.frames_since_restart.saturating_add(1);
+        if self.frames_since_restart >= 2 {
+            self.stall_after = STALL;
+        }
         let at = match self.last {
             Some((last, false)) if pts.0 - last.0 < self.interval * 3 / 4 => return None,
             // A fill was sent at its deadline, and this frame, captured around then, arrived
@@ -105,7 +120,8 @@ impl Pacer {
     }
 
     /// Whether the window seems to have stopped being captured: not minimized, yet nothing for
-    /// [`STALL`] since the last frame, the last restart, or it being minimized.
+    /// [`STALL`] (or longer, after restarts in a row: see [`MAX_STALL`]) since the last frame, the
+    /// last restart, or it being minimized.
     pub fn stalled(&mut self, now: Timestamp, minimized: bool) -> bool {
         if minimized {
             self.watched_since = now;
@@ -114,12 +130,15 @@ impl Pacer {
         let since = self
             .last_frame
             .map_or(self.watched_since, |f| f.max(self.watched_since));
-        now.since(since) >= STALL
+        now.since(since) >= self.stall_after
     }
 
-    /// The capture was started again at `now`: a stall is counted from here.
+    /// The capture was started again at `now` after a stall: the next is counted from here, and
+    /// takes twice as long unless the window sends frames again first.
     pub fn restarted(&mut self, now: Timestamp) {
         self.watched_since = now;
+        self.stall_after = (self.stall_after * 2).min(MAX_STALL);
+        self.frames_since_restart = 0;
     }
 }
 
@@ -216,10 +235,28 @@ mod tests {
 
         // And from a restart.
         p.restarted(ms(70_000));
-        assert!(!p.stalled(ms(70_000 + stall - 1), false));
+        assert!(!p.stalled(ms(70_000 + 2 * stall - 1), false));
 
         // Before any frame, from the start.
         let mut p = pacer();
         assert!(p.stalled(ms(stall), false));
+    }
+
+    #[test]
+    fn backs_off_restarting_a_window_that_just_doesnt_change() {
+        let mut p = pacer();
+        let stall = STALL.as_millis() as i64;
+        let mut now = 0;
+        // A static window: each restart gets the one frame a new capture sends, then nothing.
+        for wait in [1, 2, 4, 8, 16, 32, 32] {
+            assert!(!p.stalled(ms(now + wait * stall - 1), false), "{wait}");
+            assert!(p.stalled(ms(now + wait * stall), false), "{wait}");
+            now += wait * stall;
+            p.restarted(ms(now));
+            p.frame(ms(now));
+        }
+        // The window draws again: back to the usual wait.
+        p.frame(ms(now + 25));
+        assert!(p.stalled(ms(now + 25 + stall), false));
     }
 }
