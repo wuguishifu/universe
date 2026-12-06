@@ -100,8 +100,19 @@ pub fn start(app: AppHandle) {
     });
 }
 
-/// The token last handed to Convex, shared with `fetch_token`.
-type Sent = Arc<Mutex<Option<String>>>;
+/// What `fetch_token` last handed Convex, shared with it.
+#[derive(Default)]
+struct Session {
+    token: Option<String>,
+    /// Why the last refresh failed, when there was no earlier token to hand over instead.
+    error: Option<String>,
+}
+
+type Sent = Arc<Mutex<Session>>;
+
+fn lock(sent: &Sent) -> std::sync::MutexGuard<'_, Session> {
+    sent.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// One client and subscription, until something ends it. The client reconnects on its own, and
 /// asks `fetch_token` for the session each time. `failures` starts over once results arrive.
@@ -134,7 +145,15 @@ async fn follow(
                     return Err("Convex stopped sending your clips".into());
                 };
                 *failures = 0;
-                state.set(app, read(result));
+                let results = match (read(result), lock(&sent).error.clone()) {
+                    // Convex has no session because refreshing it failed, not because of a
+                    // sign-out (say, the app started offline).
+                    (Results::SignedOut, Some(error)) => Results::Unavailable {
+                        message: format!("Couldn't refresh your session: {error}"),
+                    },
+                    (results, _) => results,
+                };
+                state.set(app, results);
             }
             // Signed in or out: hand Convex the new session.
             () = state.wake.notified() => {
@@ -144,7 +163,7 @@ async fn follow(
             // A refresh that failed (the network) changes nothing.
             _ = token_check.tick() => {
                 if let Ok(token) = app.state::<Account>().token().await
-                    && token != *sent.lock().unwrap_or_else(|e| e.into_inner())
+                    && (token != lock(&sent).token || lock(&sent).error.is_some())
                 {
                     client.set_auth_callback(Some(fetch_token(app.clone(), sent.clone()))).await;
                 }
@@ -163,12 +182,19 @@ fn fetch_token(app: AppHandle, sent: Sent) -> convex::AuthTokenFetcher {
         Box::pin(async move {
             let token = match app.state::<Account>().token().await {
                 Ok(token) => {
-                    *sent.lock().unwrap_or_else(|e| e.into_inner()) = token.clone();
+                    *lock(&sent) = Session {
+                        token: token.clone(),
+                        error: None,
+                    };
                     token
                 }
                 Err(message) => {
                     tracing::warn!(message, "couldn't refresh the session for Convex");
-                    sent.lock().unwrap_or_else(|e| e.into_inner()).clone()
+                    let mut sent = lock(&sent);
+                    if sent.token.is_none() {
+                        sent.error = Some(message);
+                    }
+                    sent.token.clone()
                 }
             };
             Ok(token.map_or(AuthenticationToken::None, AuthenticationToken::User))
