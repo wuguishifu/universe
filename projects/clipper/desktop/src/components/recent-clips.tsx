@@ -7,8 +7,13 @@ import {
   type Clip,
   type ClipList,
   type ClipState,
+  type ClipStatus,
   commands,
+  type Cut,
   onClipsChanged,
+  onResultsChanged,
+  type PipelineStage,
+  type Results,
 } from '../lib/commands';
 
 const STATE_LABEL: Record<ClipState, string> = {
@@ -19,13 +24,34 @@ const STATE_LABEL: Record<ClipState, string> = {
   failed: "Couldn't upload",
 };
 
-/** The clips saved on this PC, most recent first, and how their uploads are going. */
+const STAGE_LABEL: Record<PipelineStage, string> = {
+  proxying: 'Preparing',
+  analyzing: 'Finding moments',
+  cutting: 'Cutting',
+  ready: 'Ready',
+  nothing_found: 'Nothing found',
+  failed: 'Processing failed',
+  cancelled: 'Cancelled',
+};
+
+/** Why the results can't be shown, if they can't. */
+const RESULTS_NOTE: Partial<Record<Results['state'], string>> = {
+  signedOut: 'Sign in to see what Clipper found in your clips.',
+  noAccess:
+    "This account isn't invited to Clipper, so its results can't be shown.",
+};
+
+/**
+ * The clips saved on this PC, most recent first: how their uploads are going and, once sent,
+ * what clipper-service found in them, live.
+ */
 export function RecentClips() {
   const [list, setList] = useState<ClipList>();
+  const [results, setResults] = useState<Results>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    const refresh = () =>
+    const refreshClips = () =>
       commands.listClips().then(
         (next) => {
           setList(next);
@@ -33,12 +59,26 @@ export function RecentClips() {
         },
         (e: unknown) => setError(String(e)),
       );
-    void refresh();
-    return onClipsChanged(() => void refresh());
+    const refreshResults = () => commands.getResults().then(setResults);
+    void refreshClips();
+    void refreshResults();
+    const stopClips = onClipsChanged(() => void refreshClips());
+    const stopResults = onResultsChanged(() => void refreshResults());
+    return () => {
+      stopClips();
+      stopResults();
+    };
   }, []);
 
   if (error) return <p className="text-critical text-sm">{error}</p>;
   if (!list || list.clips.length === 0) return null;
+
+  const live = results?.state === 'live' ? results.clips : undefined;
+  const anySent = list.clips.some((clip) => clip.state === 'sent');
+  const note =
+    results?.state === 'unavailable'
+      ? `Couldn't get your clips' results: ${results.message}`
+      : results && RESULTS_NOTE[results.state];
 
   return (
     <section className="flex flex-col gap-2">
@@ -49,11 +89,15 @@ export function RecentClips() {
           CLIPPER_SERVICE_URL).
         </p>
       )}
+      {anySent && note && (
+        <p className="text-muted-foreground text-sm break-words">{note}</p>
+      )}
       <ul className="bg-card divide-y rounded-lg border">
         {list.clips.map((clip) => (
           <ClipRow
             key={clip.id}
             clip={clip}
+            status={clip.clipId ? live?.[clip.clipId] : undefined}
             canUpload={list.uploadsConfigured}
           />
         ))}
@@ -62,12 +106,26 @@ export function RecentClips() {
   );
 }
 
-function ClipRow({ clip, canUpload }: { clip: Clip; canUpload: boolean }) {
+function ClipRow({
+  clip,
+  status,
+  canUpload,
+}: {
+  clip: Clip;
+  /** What clipper-service has made of it, once it's been sent. */
+  status: ClipStatus | undefined;
+  canUpload: boolean;
+}) {
   const name = clip.path.split(/[\\/]/).pop() ?? clip.path;
   const progress =
     clip.sizeBytes && clip.state === 'uploading'
       ? Math.min(100, (clip.uploadedBytes / clip.sizeBytes) * 100)
       : undefined;
+  const pipeline = clip.state === 'sent' ? status?.pipeline : undefined;
+  const badge = pipeline
+    ? STAGE_LABEL[pipeline.stage]
+    : STATE_LABEL[clip.state];
+  const failed = clip.state === 'failed' || pipeline?.stage === 'failed';
 
   return (
     <li className="flex flex-col gap-2 p-3 text-sm">
@@ -84,11 +142,11 @@ function ClipRow({ clip, canUpload }: { clip: Clip; canUpload: boolean }) {
           </span>
         </div>
         <Badge
-          variant={clip.state === 'failed' ? 'destructive' : 'secondary'}
+          variant={failed ? 'destructive' : 'secondary'}
           className="shrink-0"
-          title={clip.clipId ? `Clip ${clip.clipId}` : undefined}
+          title={clipTitle(clip, status)}
         >
-          {STATE_LABEL[clip.state]}
+          {badge}
         </Badge>
         {(clip.state === 'saved' || clip.state === 'failed') && (
           <Button
@@ -116,8 +174,57 @@ function ClipRow({ clip, canUpload }: { clip: Clip; canUpload: boolean }) {
           {clip.error}
         </p>
       )}
+      {pipeline?.stage === 'failed' && (
+        <p className="text-critical break-words">
+          {pipeline.failedAt
+            ? `Failed while ${STAGE_LABEL[pipeline.failedAt].toLowerCase()}`
+            : 'Failed'}
+          {pipeline.error ? `: ${pipeline.error}` : ''}
+        </p>
+      )}
+      {pipeline && pipeline.cuts.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {pipeline.cuts.map((cut) => (
+            <Moment key={cut.index} cut={cut} />
+          ))}
+        </ul>
+      )}
     </li>
   );
+}
+
+/** A moment found in the clip, and where its cut is (it isn't downloadable yet). */
+function Moment({ cut }: { cut: Cut }) {
+  return (
+    <li className="bg-muted/50 flex flex-col gap-0.5 rounded-md px-2.5 py-1.5">
+      <div className="flex items-center gap-2">
+        <span className="text-muted-foreground shrink-0 font-mono text-xs">
+          {formatDuration(cut.startSec)}–{formatDuration(cut.endSec)}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{cut.title}</span>
+        <Badge variant="outline" className="shrink-0 capitalize">
+          {cut.category}
+        </Badge>
+        <span className="text-muted-foreground shrink-0 text-xs">
+          {Math.round(cut.confidence * 100)}%
+        </span>
+      </div>
+      <span
+        className="text-muted-foreground truncate font-mono text-xs"
+        title={`${cut.bucket}/${cut.key}`}
+      >
+        {cut.key}
+      </span>
+    </li>
+  );
+}
+
+function clipTitle(clip: Clip, status: ClipStatus | undefined) {
+  if (!clip.clipId) return undefined;
+  const checksum = status?.checksumCrc64nvme;
+  return checksum
+    ? `Clip ${clip.clipId} · CRC64-NVME ${checksum}`
+    : `Clip ${clip.clipId}`;
 }
 
 function formatSavedAt(savedAt: string) {

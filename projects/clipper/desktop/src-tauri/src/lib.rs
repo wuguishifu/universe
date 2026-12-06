@@ -1,5 +1,6 @@
 mod account;
 mod clips;
+mod results;
 mod settings;
 
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use clipper_capture::{
     list_input_devices, list_windows,
 };
 use clips::{ClipList, Clips};
+use results::{Results, ResultsState};
 use serde::Serialize;
 use settings::{Settings, tracks_for};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
@@ -117,10 +119,11 @@ async fn account_status(account: tauri::State<'_, Account>) -> Result<AccountSta
     Ok(account.status().await)
 }
 
-/// Tells the upload queue once a step signs in, so clips waiting for that go now.
-fn signed_in(clips: &Clips, result: Result<StepResult, String>) -> Result<StepResult, String> {
+/// Tells the upload queue and the results once a step signs in, so they use the session now.
+fn signed_in(app: &AppHandle, result: Result<StepResult, String>) -> Result<StepResult, String> {
     if let Ok(StepResult::SignedIn) = result {
-        clips.retry_now();
+        app.state::<Clips>().retry_now();
+        app.state::<ResultsState>().session_changed();
     }
     result
 }
@@ -128,34 +131,31 @@ fn signed_in(clips: &Clips, result: Result<StepResult, String>) -> Result<StepRe
 #[tauri::command]
 async fn sign_in(
     account: tauri::State<'_, Account>,
-    clips: tauri::State<'_, Clips>,
+    app: AppHandle,
     email: String,
     password: String,
 ) -> Result<StepResult, String> {
-    signed_in(&clips, account.sign_in(email.trim(), &password).await)
+    signed_in(&app, account.sign_in(email.trim(), &password).await)
 }
 
 #[tauri::command]
 async fn sign_up(
     account: tauri::State<'_, Account>,
-    clips: tauri::State<'_, Clips>,
+    app: AppHandle,
     email: String,
     password: String,
 ) -> Result<StepResult, String> {
-    signed_in(&clips, account.sign_up(email.trim(), &password).await)
+    signed_in(&app, account.sign_up(email.trim(), &password).await)
 }
 
 #[tauri::command]
 async fn verify_email(
     account: tauri::State<'_, Account>,
-    clips: tauri::State<'_, Clips>,
+    app: AppHandle,
     email: String,
     code: String,
 ) -> Result<StepResult, String> {
-    signed_in(
-        &clips,
-        account.verify_email(email.trim(), code.trim()).await,
-    )
+    signed_in(&app, account.verify_email(email.trim(), code.trim()).await)
 }
 
 #[tauri::command]
@@ -169,7 +169,7 @@ async fn request_password_reset(
 #[tauri::command]
 async fn reset_password(
     account: tauri::State<'_, Account>,
-    clips: tauri::State<'_, Clips>,
+    app: AppHandle,
     email: String,
     code: String,
     new_password: String,
@@ -177,13 +177,23 @@ async fn reset_password(
     let result = account
         .reset_password(email.trim(), code.trim(), &new_password)
         .await;
-    signed_in(&clips, result)
+    signed_in(&app, result)
 }
 
 #[tauri::command]
-async fn sign_out(account: tauri::State<'_, Account>) -> Result<(), String> {
+async fn sign_out(
+    account: tauri::State<'_, Account>,
+    results: tauri::State<'_, ResultsState>,
+) -> Result<(), String> {
     account.sign_out().await;
+    results.session_changed();
     Ok(())
+}
+
+/// What clipper-service has made of the clips sent, kept up to date by Convex.
+#[tauri::command]
+fn get_results(results: tauri::State<ResultsState>) -> Results {
+    results.latest()
 }
 
 /// The most recent clips and their uploads.
@@ -312,6 +322,9 @@ fn save_clip_in_background(app: &AppHandle) {
 }
 
 pub fn run() {
+    // The Convex client's websocket uses rustls without picking a crypto provider, so pick the one
+    // reqwest already brings in, before anything connects.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -369,6 +382,8 @@ pub fn run() {
                 &paths.app_local_data_dir()?.join("clips.sqlite3"),
             )?);
             clips::start_worker(app.handle().clone());
+            app.manage(ResultsState::new());
+            results::start(app.handle().clone());
             app.manage(AppState {
                 recorder,
                 clips_dir,
@@ -392,6 +407,7 @@ pub fn run() {
             save_clip,
             list_clips,
             upload_clip,
+            get_results,
             account_status,
             sign_in,
             sign_up,

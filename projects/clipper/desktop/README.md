@@ -2,7 +2,8 @@
 
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
-clips to [clipper-service](../service/README.md), which finds the moments worth posting.
+clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
+shows what it found as it happens.
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -15,7 +16,7 @@ desktop/
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file
   src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings, account,
-                       the clip queue
+                       the clip queue, results
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
   crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
@@ -130,6 +131,20 @@ service can't be reached, or doesn't take the session, it tries again after 30 s
 to 15 minutes. A clip the service says no to (too long, say), or whose file is gone, shows as
 Couldn't upload, with why, and **Try again**.
 
+## Results
+
+Once a clip's sent, its row follows it through the pipeline live: preparing, finding moments,
+cutting, then ready (or nothing found, or failed, with the stage it failed at and why). A ready
+clip lists its moments: when, the title, the category and how sure Gemini was, with each cut's S3
+key (cuts can't be downloaded from the app yet). The badge's tooltip has the clip's ID and
+CRC64-NVME.
+
+src-tauri/src/results.rs subscribes to `clipper/mine:recent` with the Rust `convex` client, as the
+signed-in user: the user's 50 latest clips, pushed whenever one changes, so nothing polls. The
+client asks Account for the session's token when it connects (and reconnects), and gets the new one
+when Account refreshes it, or on a sign-in or sign-out. The UI matches the clips to the local ones
+by clip ID. Signed out, or without a `clipper` grant, the list says so.
+
 To upload a file without the app or an account, with clipper-service's API token:
 
 ```bash
@@ -149,8 +164,7 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
 
 ## Not built yet
 
-- Following a sent clip's results live (`clipper/mine:recent` in Convex): its stage, the moments
-  found, and their cuts.
+- Watching or downloading a cut (clipper-service would sign a download URL for it).
 - In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
   which would also record windows that stop drawing.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
