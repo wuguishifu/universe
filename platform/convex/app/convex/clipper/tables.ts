@@ -14,17 +14,17 @@ import {
 
 export const clipperTables = {
   /**
-   * A clip. Its proxy is what gets analyzed. It's moving from being identified by its original's
-   * SHA-256 to its `_id`: until every reader has moved, the old top-level `sha256`, `bucket`,
-   * `key`, `fileId` and `fileGuid` are written alongside `legacy` and `proxy` (see legacy.ts).
+   * A clip, identified by its `_id`: a recording whose original is uploaded, proxied, analyzed and
+   * cut. Clips from before then have no original or checksum, only `legacy` and `proxy`.
    */
   clipperClips: defineTable({
-    /** Old shape: the original's SHA-256, now also in `legacy`. */
+    /**
+     * Old shape, no longer read or written (copied into `legacy` and `proxy` by
+     * clipper/migrations:copyToNewShape), until they're dropped.
+     */
     sha256: v.optional(v.string()),
-    /** Old shape: where the proxy is, now also in `proxy`. */
     bucket: v.optional(v.string()),
     key: v.optional(v.string()),
-    /** Old shape: Medal's IDs, now also in `legacy`. */
     fileId: v.optional(v.string()),
     fileGuid: v.optional(v.string()),
 
@@ -34,9 +34,12 @@ export const clipperTables = {
     game: v.optional(v.string()),
     /** The recording time, in the recording PC's local time (no offset). */
     recordedAt: v.optional(v.string()),
-    /** Who uploaded it. None for clips from clipper's own scripts. */
+    /** Who uploaded it. None for clips from clipper's own API token. */
     userId: v.optional(v.id('users')),
-    /** The original's CRC64-NVME, base64 (S3's x-amz-checksum-crc64nvme); its content key. */
+    /**
+     * The original's CRC64-NVME, base64 (S3's x-amz-checksum-crc64nvme). With `sizeBytes`, how an
+     * owner's upload of the same file finds its clip. Every clip made since has one.
+     */
     checksumCrc64nvme: v.optional(v.string()),
     /** The original's size. */
     sizeBytes: v.optional(v.number()),
@@ -88,7 +91,7 @@ export const clipperTables = {
   clipperClipJobs: defineTable({
     runId: v.id('clipperRuns'),
     clipId: v.id('clipperClips'),
-    /** Old shape: a copy of the clip's SHA-256, written but never read. */
+    /** Old shape, no longer written: a copy of the clip's SHA-256, until it's dropped. */
     sha256: v.optional(v.string()),
     state: clipJobState,
     /** Attempts started, including the current one. */

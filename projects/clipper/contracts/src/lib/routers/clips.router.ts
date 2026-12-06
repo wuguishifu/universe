@@ -1,64 +1,36 @@
 import { z } from 'zod';
 
-import { MAX_CLIPS_PER_REQUEST, PROXY, RAW, sha256Schema } from '../clips';
 import { c } from '../contract';
 import {
   clipStatusSchema,
+  createClipSchema,
   pipelineStageSchema,
-  processClipSchema,
 } from '../pipeline';
 
 const errorSchema = z.object({ message: z.string() });
+const clipParams = z.object({ clipId: z.string().min(1) });
 
+/**
+ * The pipeline: create a clip and upload its original, then process it, then follow it with get
+ * until its stage is final.
+ */
 export const clipsRouter = c.router(
   {
-    uploadUrls: {
+    create: {
       method: 'POST',
-      path: '/upload-urls',
+      path: '',
       description:
-        "Presigned PUT URLs for clips' proxies. Proxies that are already uploaded get none.",
-      body: z.object({
-        clips: z
-          .object({
-            sha256: sha256Schema,
-            /** The proxy's size. The URL only accepts exactly this many bytes. */
-            sizeBytes: z.number().int().positive().max(PROXY.maxBytes),
-          })
-          .array()
-          .min(1)
-          .max(MAX_CLIPS_PER_REQUEST),
-      }),
+        "A clip for a recording, with a presigned PUT URL for its original. The same file again finds the clip it made; there's no URL once its original is uploaded. Safe to retry, and to call again for a fresh URL.",
+      body: createClipSchema,
       responses: {
         200: z.object({
-          bucket: z.string(),
-          /** Upload with PUT, Content-Type PROXY.contentType and Content-Length sizeBytes. */
-          uploads: z
-            .object({
-              sha256: z.string(),
-              key: z.string(),
-              /** Missing when the proxy is already uploaded. */
-              uploadUrl: z.string().optional(),
-            })
-            .array(),
-          expiresInSec: z.number(),
-        }),
-      },
-    },
-    rawUploadUrl: {
-      method: 'POST',
-      path: '/raw-upload-url',
-      description:
-        "A presigned PUT URL for a recording's original, for the pipeline. None if it's already uploaded.",
-      body: z.object({
-        sha256: sha256Schema,
-        /** The original's size. The URL only accepts exactly this many bytes. */
-        sizeBytes: z.number().int().positive().max(RAW.maxBytes),
-      }),
-      responses: {
-        200: z.object({
+          clipId: z.string(),
           bucket: z.string(),
           key: z.string(),
-          /** Upload with PUT, Content-Type RAW.contentType and Content-Length sizeBytes. */
+          /**
+           * PUT the original here, with Content-Type RAW.contentType and Content-Length sizeBytes.
+           * Missing when it's already uploaded.
+           */
           uploadUrl: z.string().optional(),
           expiresInSec: z.number(),
         }),
@@ -66,10 +38,11 @@ export const clipsRouter = c.router(
     },
     process: {
       method: 'POST',
-      path: '/process',
+      path: '/:clipId/process',
       description:
-        "Send an uploaded recording through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; a clip that's been through with the current options isn't sent again.",
-      body: processClipSchema,
+        "Send a clip whose original is uploaded through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; a clip that's been through with the current options isn't sent again.",
+      pathParams: clipParams,
+      body: c.noBody(),
       responses: {
         202: z.object({
           clipJobId: z.string(),
@@ -78,14 +51,18 @@ export const clipsRouter = c.router(
           /** Whether this request started it, rather than finding it already going or done. */
           queued: z.boolean(),
         }),
+        404: errorSchema,
+        /** Its original isn't uploaded. */
         409: errorSchema,
+        /** It's too long to proxy. */
+        422: errorSchema,
       },
     },
     get: {
       method: 'GET',
-      path: '/:sha256',
+      path: '/:clipId',
       description: 'A clip, with where it is in the pipeline and its cuts.',
-      pathParams: z.object({ sha256: sha256Schema }),
+      pathParams: clipParams,
       responses: {
         200: clipStatusSchema,
         404: errorSchema,

@@ -8,13 +8,12 @@ import {
   addClipToRun,
   EMPTY_COUNTS,
   FINAL_STAGES,
+  findOrCreateClip,
   moveClipJob,
   queueInRun,
-  upsertClip,
 } from './helpers';
-import { legacyFields } from './legacy';
 import {
-  clipInput,
+  clipFields,
   cutFile,
   type pipeline as pipelineValidator,
   type PipelineStage,
@@ -23,34 +22,59 @@ import {
 } from './validators';
 
 /**
- * Sends a recording through the pipeline: saves the clip with its original, and gives it a clip
- * job in the 'auto' run with these options and prompt version (made if there isn't one, so
- * changing either starts a new run). Says whether to queue the pipeline's flow: only while the
- * clip job is still queued, so a clip that's been through with these options isn't sent again,
- * while a retried request (the flow may not have been added) queues it again, which is a no-op
- * for a flow already in Redis.
+ * A clip for a recording about to be uploaded: the owner's clip with the same original (checksum
+ * and size), or a new one. No owner is clipper's own API token.
+ */
+export const createClip = mutation({
+  args: {
+    secret: clipperSecret,
+    userId: v.optional(v.id('users')),
+    clip: clipFields,
+  },
+  handler: async (ctx, { secret, userId, clip }) => {
+    assertClipperSecret(secret);
+    return await findOrCreateClip(ctx, {
+      ...clip,
+      ...(userId !== undefined && { userId }),
+    });
+  },
+});
+
+/**
+ * Sends an uploaded recording through the pipeline: saves where its original and proxy are, and
+ * gives it a clip job in the 'auto' run with these options and prompt version (made if there
+ * isn't one, so changing either starts a new run). Says whether to queue the pipeline's flow:
+ * only while the clip job is still queued, so a clip that's been through with these options isn't
+ * sent again, while a retried request (the flow may not have been added) queues it again, which
+ * is a no-op for a flow already in Redis.
  */
 export const add = mutation({
   args: {
     secret: clipperSecret,
-    clip: clipInput,
+    clipId: v.string(),
     raw: s3Object,
+    proxy: v.object({ bucket: v.string(), key: v.string() }),
     options: runOptions,
     promptVersion: v.number(),
   },
-  handler: async (ctx, { secret, clip, raw, options, promptVersion }) => {
+  handler: async (
+    ctx,
+    { secret, clipId: rawClipId, raw, proxy, options, promptVersion },
+  ) => {
     assertClipperSecret(secret);
+    const clipId = ctx.db.normalizeId('clipperClips', rawClipId);
+    const clip = clipId && (await ctx.db.get('clipperClips', clipId));
+    if (!clip) throw new ConvexError({ code: 'not_found' as const });
     const { run, created } = await autoRun(ctx, options, promptVersion);
-    const clipId = await upsertClip(ctx, { ...clip, raw });
-    const { job, isNew } = await addClipToRun(ctx, run, clipId, clip.sha256);
+    await ctx.db.patch('clipperClips', clip._id, { raw, proxy });
+    const { job, isNew } = await addClipToRun(ctx, run, clip._id);
     await queueInRun(ctx, run, isNew ? 1 : 0);
 
-    const saved = await ctx.db.get('clipperClips', clipId);
-    let stage = saved?.pipeline?.stage;
-    if (saved?.pipeline?.clipJobId !== job._id) {
+    let stage = clip.pipeline?.stage;
+    if (clip.pipeline?.clipJobId !== job._id) {
       // New, or sent through again with other options: it starts over.
       stage = job.state === 'queued' ? 'proxying' : stageOf(job);
-      await ctx.db.patch('clipperClips', clipId, {
+      await ctx.db.patch('clipperClips', clip._id, {
         pipeline: {
           clipJobId: job._id,
           runId: run._id,
@@ -163,7 +187,7 @@ export const get = query({
       state: job.state,
       outcome: job.outcome,
       clip: {
-        sha256: legacyFields(clip).sha256,
+        clipId: clip._id,
         durationSec: clip.durationSec,
         raw: clip.raw,
       },
@@ -171,15 +195,13 @@ export const get = query({
   },
 });
 
-/** A clip by the hash of its original, with its pipeline. */
+/** A clip, with its pipeline. */
 export const getClip = query({
-  args: { secret: clipperSecret, sha256: v.string() },
-  handler: async (ctx, { secret, sha256 }) => {
+  args: { secret: clipperSecret, clipId: v.string() },
+  handler: async (ctx, { secret, clipId: rawClipId }) => {
     assertClipperSecret(secret);
-    return await ctx.db
-      .query('clipperClips')
-      .withIndex('by_sha256', (q) => q.eq('sha256', sha256))
-      .unique();
+    const clipId = ctx.db.normalizeId('clipperClips', rawClipId);
+    return clipId ? await ctx.db.get('clipperClips', clipId) : null;
   },
 });
 

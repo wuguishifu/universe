@@ -3,9 +3,8 @@ import { type Infer } from 'convex/values';
 import { type Doc, type Id } from '../_generated/dataModel';
 import { type MutationCtx } from '../_generated/server';
 
-import { legacyFields, newShape } from './legacy';
 import {
-  type clipInput,
+  type clipFields,
   type ClipJobState,
   type PipelineStage,
   type RunCounts,
@@ -81,28 +80,40 @@ export async function dailySpend(
   return row?.spendUsd ?? 0;
 }
 
+/** How many clips with one checksum are looked through for the same size; more is a bug. */
+const SAME_CHECKSUM_LIMIT = 10;
+
 /**
- * Saves a clip by its hash, or updates it: the latest submission knows best where it is now.
- * Writes the new `legacy` and `proxy` alongside the old fields (see legacy.ts).
+ * The owner's clip with this original (the same checksum and size), or a new one. Uploading the
+ * same file again finds it, so a retried request doesn't make another; the latest request knows
+ * best about the rest (where the original is now, its name).
  */
-export async function upsertClip(
+export async function findOrCreateClip(
   ctx: MutationCtx,
-  clip: Infer<typeof clipInput> & Partial<Pick<Doc<'clipperClips'>, 'raw'>>,
-): Promise<Id<'clipperClips'>> {
-  const existing = await ctx.db
+  fields: Infer<typeof clipFields> & { userId?: Id<'users'> },
+): Promise<{ clipId: Id<'clipperClips'>; created: boolean }> {
+  const sameChecksum = await ctx.db
     .query('clipperClips')
-    .withIndex('by_sha256', (q) => q.eq('sha256', clip.sha256))
-    .unique();
+    .withIndex('by_user_checksum', (q) =>
+      q
+        .eq('userId', fields.userId)
+        .eq('checksumCrc64nvme', fields.checksumCrc64nvme),
+    )
+    .take(SAME_CHECKSUM_LIMIT);
+  const existing = sameChecksum.find((c) => c.sizeBytes === fields.sizeBytes);
   if (!existing) {
-    return await ctx.db.insert('clipperClips', { ...clip, ...newShape(clip) });
+    return {
+      clipId: await ctx.db.insert('clipperClips', fields),
+      created: true,
+    };
   }
-  // A field the resubmission leaves out (a Medal ID, say) keeps its value at the top level, as
-  // patch leaves it alone, so `legacy` is built from both too: the two shapes stay in step.
   await ctx.db.patch('clipperClips', existing._id, {
-    ...clip,
-    ...newShape({ ...legacyFields(existing), ...clip }),
+    durationSec: fields.durationSec,
+    originalPath: fields.originalPath,
+    game: fields.game,
+    recordedAt: fields.recordedAt,
   });
-  return existing._id;
+  return { clipId: existing._id, created: false };
 }
 
 /**
@@ -113,7 +124,6 @@ export async function addClipToRun(
   ctx: MutationCtx,
   run: Doc<'clipperRuns'>,
   clipId: Id<'clipperClips'>,
-  sha256: string,
 ): Promise<{ job: Doc<'clipperClipJobs'>; isNew: boolean }> {
   const existing = await ctx.db
     .query('clipperClipJobs')
@@ -125,7 +135,6 @@ export async function addClipToRun(
   const fields = {
     runId: run._id,
     clipId,
-    sha256,
     state: 'queued' as const,
     attempts: 0,
     usage: { input: 0, audioInput: 0, output: 0, thinking: 0 },

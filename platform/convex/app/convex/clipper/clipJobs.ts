@@ -17,7 +17,6 @@ import {
   setPipelineStage,
   utcDay,
 } from './helpers';
-import { legacyFields } from './legacy';
 import { clipJobState, outcome, tokenUsage } from './validators';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -53,6 +52,10 @@ export const start = mutation({
     if (!run || !clip) {
       return { status: 'skip' as const, reason: 'run or clip is gone' };
     }
+    const { proxy } = clip;
+    if (!proxy) {
+      return { status: 'skip' as const, reason: 'clip has no proxy' };
+    }
     if (run.status === 'cancelled') {
       await moveClipJob(ctx, job, 'cancelled', { finishedAt: Date.now() });
       return { status: 'skip' as const, reason: 'run was cancelled' };
@@ -79,7 +82,6 @@ export const start = mutation({
       await ctx.db.patch('clipperClipJobs', job._id, started);
     }
     await setPipelineStage(ctx, job, 'analyzing');
-    const { sha256, bucket, key } = legacyFields(clip);
     return {
       status: 'proceed' as const,
       clipJobId: job._id,
@@ -88,9 +90,10 @@ export const start = mutation({
       options: run.options,
       promptVersion: run.promptVersion,
       clip: {
-        sha256,
-        bucket,
-        key,
+        clipId: clip._id,
+        /** Where the proxy is. */
+        bucket: proxy.bucket,
+        key: proxy.key,
         durationSec: clip.durationSec,
         game: clip.game,
         /** For the pipeline, which cuts the moments out of it. */
@@ -250,13 +253,11 @@ export const listByRun = query({
 
 /** Every run's result for one clip, newest first, to compare options on it. */
 export const listByClip = query({
-  args: { secret: clipperSecret, sha256: v.string() },
-  handler: async (ctx, { secret, sha256 }) => {
+  args: { secret: clipperSecret, clipId: v.string() },
+  handler: async (ctx, { secret, clipId: rawClipId }) => {
     assertClipperSecret(secret);
-    const clip = await ctx.db
-      .query('clipperClips')
-      .withIndex('by_sha256', (q) => q.eq('sha256', sha256))
-      .unique();
+    const clipId = ctx.db.normalizeId('clipperClips', rawClipId);
+    const clip = clipId && (await ctx.db.get('clipperClips', clipId));
     if (!clip) return null;
     const jobs = await ctx.db
       .query('clipperClipJobs')

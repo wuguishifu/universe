@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { sha256Schema } from './clips';
+import { crc64nvmeSchema, RAW } from './clips';
 import { CLIP_CATEGORIES } from './outcome';
 
 /**
@@ -25,10 +25,15 @@ export type PipelineStage = z.infer<typeof pipelineStageSchema>;
  */
 export const MAX_PIPELINE_CLIP_DURATION_SEC = 10 * 60;
 
-/** A recording whose original is uploaded (POST /api/clips/raw-upload-url), to send through. */
-export const processClipSchema = z.object({
-  /** Of the original file: the clip's identity, and where its upload went. */
-  sha256: sha256Schema,
+/**
+ * A recording to upload and send through the pipeline (POST /api/clips). The same file again (the
+ * same checksum and size) finds the clip it made.
+ */
+export const createClipSchema = z.object({
+  /** The original's CRC64-NVME. */
+  checksumCrc64nvme: crc64nvmeSchema,
+  /** The original's size. The upload URL only accepts exactly this many bytes. */
+  sizeBytes: z.number().int().positive().max(RAW.maxBytes),
   durationSec: z.number().positive().max(MAX_PIPELINE_CLIP_DURATION_SEC),
   /** Where the original is on the machine that recorded it. */
   originalPath: z.string().min(1).max(1024),
@@ -37,7 +42,7 @@ export const processClipSchema = z.object({
   /** When, in the recording PC's local time (no offset), e.g. "2026-01-04T20:36:37.101". */
   recordedAt: z.string().max(64).optional(),
 });
-export type ProcessClip = z.infer<typeof processClipSchema>;
+export type CreateClip = z.infer<typeof createClipSchema>;
 
 /** One moment, cut out of the original. */
 export const cutSchema = z.object({
@@ -56,9 +61,11 @@ export const cutSchema = z.object({
 });
 export type Cut = z.infer<typeof cutSchema>;
 
-/** A clip as GET /api/clips/:sha256 returns it. */
+/** A clip as GET /api/clips/:clipId returns it. */
 export const clipStatusSchema = z.object({
-  sha256: z.string(),
+  clipId: z.string(),
+  /** Missing for clips from before originals were uploaded. */
+  checksumCrc64nvme: z.string().optional(),
   durationSec: z.number(),
   game: z.string().optional(),
   recordedAt: z.string().optional(),

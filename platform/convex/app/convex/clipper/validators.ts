@@ -4,16 +4,15 @@ import { v, type Infer } from 'convex/values';
 // against before they get here. Kept separate so the Convex bundle doesn't pull in the contracts'
 // Node dependencies; clipper-service passing contract types to these functions keeps them in step.
 
-export const clipInput = v.object({
-  sha256: v.string(),
-  bucket: v.string(),
-  key: v.string(),
+/** A clip's original and what's known about it, as a new clip is made with. */
+export const clipFields = v.object({
+  /** The original's CRC64-NVME, base64 (S3's x-amz-checksum-crc64nvme). */
+  checksumCrc64nvme: v.string(),
+  sizeBytes: v.number(),
   durationSec: v.number(),
   originalPath: v.string(),
   game: v.optional(v.string()),
   recordedAt: v.optional(v.string()),
-  fileId: v.optional(v.string()),
-  fileGuid: v.optional(v.string()),
 });
 
 /** RunOptions after defaults are applied. */

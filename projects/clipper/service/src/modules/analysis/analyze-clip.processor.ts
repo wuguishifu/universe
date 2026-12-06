@@ -203,7 +203,7 @@ export class AnalyzeClipProcessor
 
   private cut(
     clip: {
-      sha256: string;
+      clipId: string;
       durationSec: number;
       raw?: { bucket: string; key: string };
     },
@@ -213,7 +213,7 @@ export class AnalyzeClipProcessor
     const { raw } = clip;
     if (!raw) {
       throw new UnrecoverableError(
-        `Clip ${clip.sha256} has no uploaded original to cut`,
+        `Clip ${clip.clipId} has no uploaded original to cut`,
       );
     }
     return cutRequest({
@@ -222,7 +222,7 @@ export class AnalyzeClipProcessor
       segments,
       output: (index) => ({
         bucket: raw.bucket,
-        key: createCutS3Key(clip.sha256, runId, index),
+        key: createCutS3Key(clip.clipId, runId, index),
       }),
     });
   }

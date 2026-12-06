@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Each clip is sent to Gemini as a small proxy, made by tools/scripts/media (or another client)
- * to this spec, and keyed by the SHA-256 of the original file. The scripts keep their own
- * copy of these numbers in tools/scripts/media/lib.mjs.
+ * Each clip is sent to Gemini as a small proxy, which clipper-service has the ffmpeg worker make
+ * from the original to this spec.
  */
 export const PROXY = {
   /** The proxy's frame rate, so the most `fps` a run can ask for. */
@@ -19,16 +18,20 @@ export const PROXY = {
 /** Long enough for any clip whose proxy fits PROXY.maxBytes at a watchable bitrate. */
 export const MAX_CLIP_DURATION_SEC = 15 * 60;
 
-/** Per request, for adding clips to a run or asking for upload URLs. */
+/** Clips per page when rerunning a run's clips. */
 export const MAX_CLIPS_PER_REQUEST = 500;
 
-export const sha256Schema = z
+/**
+ * A CRC64-NVME, base64 of its 8 bytes: the value of S3's x-amz-checksum-crc64nvme header. With a
+ * size, how an upload of the same file finds its clip.
+ */
+export const crc64nvmeSchema = z
   .string()
-  .regex(/^[0-9a-f]{64}$/, 'Expected a lowercase hex SHA-256');
+  .regex(/^[A-Za-z0-9+/]{11}=$/, 'Expected a base64 CRC64-NVME');
 
-/** Where clips' proxies go: one object per original, whoever uploads it. */
-export function createProxyS3Key(sha256: string) {
-  return `proxies/${sha256}.mp4`;
+/** A clip's proxy, made by the pipeline. */
+export function createProxyS3Key(clipId: string) {
+  return `proxies/${clipId}.mp4`;
 }
 
 /** The original recording, uploaded whole for the pipeline to proxy and cut. */
@@ -38,30 +41,11 @@ export const RAW = {
   maxBytes: 5 * 1024 * 1024 * 1024,
 };
 
-export function createRawS3Key(sha256: string) {
-  return `raw/${sha256}.mp4`;
+export function createRawS3Key(clipId: string) {
+  return `raw/${clipId}.mp4`;
 }
 
 /** A moment cut out of a recording. Per run, so reprocessing with other options keeps the old cuts. */
-export function createCutS3Key(sha256: string, runId: string, index: number) {
-  return `cuts/${sha256}/${runId}/${index}.mp4`;
+export function createCutS3Key(clipId: string, runId: string, index: number) {
+  return `cuts/${clipId}/${runId}/${index}.mp4`;
 }
-
-export const clipInputSchema = z.object({
-  /** Of the original file, not the proxy: a clip's identity, whatever copy of it was uploaded. */
-  sha256: sha256Schema,
-  /** Where the proxy is. */
-  bucket: z.string().min(1),
-  key: z.string().min(1),
-  durationSec: z.number().positive().max(MAX_CLIP_DURATION_SEC),
-  /** Where the original was on the machine that made the proxy, so it can be found to trim. */
-  originalPath: z.string().min(1).max(1024),
-  /** Medal's name for the game, e.g. its folder name ("Valorant") or "CallofDutyBlackOps3". */
-  game: z.string().min(1).max(200).optional(),
-  /** When Medal recorded it, in the recording PC's local time (no offset), e.g. "2026-01-04T20:36:37.101". */
-  recordedAt: z.string().max(64).optional(),
-  /** Medal's IDs for the clip, when the client knows them. */
-  fileId: z.string().min(1).max(200).optional(),
-  fileGuid: z.string().min(1).max(200).optional(),
-});
-export type ClipInput = z.infer<typeof clipInputSchema>;
