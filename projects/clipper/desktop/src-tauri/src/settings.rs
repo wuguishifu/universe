@@ -18,6 +18,20 @@ pub const STORE_KEY: &str = "persist:settings";
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub audio: AudioSettings,
+    pub uploads: UploadSettings,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UploadSettings {
+    /// Queues each clip to upload as it's saved. Off, clips upload when asked.
+    pub automatic: bool,
+}
+
+impl Default for UploadSettings {
+    fn default() -> Self {
+        Self { automatic: true }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

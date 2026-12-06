@@ -1,0 +1,333 @@
+//! One clip's upload: create it in clipper-service (which dedupes on checksum and size), PUT
+//! whichever parts it doesn't have yet straight to storage, and complete it. Stopping anywhere is
+//! fine: the next try asks the service which parts it has and goes on. Processing it is up to the
+//! caller (`Service::process`).
+
+use std::future::Future;
+use std::io::SeekFrom;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use clipper_contracts::{CreateClip, ProcessedClip, SignParts, SignPartsPartsItem};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::task::JoinSet;
+
+use crate::checksum::crc64nvme;
+use crate::service::{Service, ServiceError};
+
+/// Parts read, signed and PUT together, so at most this many parts' bytes are in memory.
+const PARTS_AT_ONCE: usize = 3;
+const PUT_ATTEMPTS: u32 = 4;
+
+/// A fresh session token for clipper-service; None when signed out.
+pub trait TokenSource: Sync {
+    fn token(&self) -> impl Future<Output = Result<Option<String>, String>> + Send;
+}
+
+/// A saved clip, as the desktop app knows it.
+#[derive(Debug, Clone)]
+pub struct Clip {
+    pub path: PathBuf,
+    pub checksum_crc64nvme: String,
+    pub size_bytes: u64,
+    pub duration_sec: f64,
+    pub game: Option<String>,
+    /// Local time with no offset, like `2026-12-05T21:04:11`.
+    pub recorded_at: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum UploadError {
+    SignedOut,
+    /// Worth trying again later: the network, the service, or a session it didn't take.
+    Retry(String),
+    /// Trying again won't help: the clip's file, or the service said no to it.
+    Failed(String),
+}
+
+impl std::fmt::Display for UploadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignedOut => f.write_str("Sign in to upload clips"),
+            Self::Retry(message) | Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<ServiceError> for UploadError {
+    fn from(error: ServiceError) -> Self {
+        match error {
+            ServiceError::Unreachable(_) | ServiceError::Unauthorized { .. } => {
+                Self::Retry(error.to_string())
+            }
+            ServiceError::Rejected { .. } => Self::Failed(error.to_string()),
+        }
+    }
+}
+
+/// Uploads `clip`, if the service doesn't have it already. Its clip ID. `on_progress` gets the bytes the service has, after each part.
+/// `on_created` gets the clip's ID as soon as there is one.
+pub async fn upload(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip: &Clip,
+    on_created: impl Fn(&str) + Sync,
+    on_progress: impl Fn(u64) + Sync,
+) -> Result<String, UploadError> {
+    let create = create_clip(clip)?;
+    // A complete that finds the parts don't add up discards the upload; the next create starts a
+    // new one, so that's tried once more before giving up.
+    for attempt in 0..2 {
+        let created = service.create(&token(tokens).await?, &create).await?;
+        on_created(&created.clip_id);
+        if !created.uploaded {
+            match upload_parts(service, tokens, clip, &created.clip_id, &on_progress).await {
+                Err(UploadError::Failed(message)) if message == MISMATCH && attempt == 0 => {
+                    continue;
+                }
+                result => result?,
+            }
+        }
+        on_progress(clip.size_bytes);
+        return Ok(created.clip_id);
+    }
+    Err(UploadError::Failed(MISMATCH.into()))
+}
+
+/// Sends an uploaded clip to be analyzed and cut. Asking again for one that's already been sent
+/// says where it is rather than starting over.
+pub async fn process(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip_id: &str,
+) -> Result<ProcessedClip, UploadError> {
+    Ok(service.process(&token(tokens).await?, clip_id).await?)
+}
+
+const MISMATCH: &str =
+    "The uploaded clip didn't match the file. Has it changed since it was saved?";
+
+/// CreateClip's limits (MAX_PIPELINE_CLIP_DURATION_SEC and RAW.maxBytes in projects/clipper/contracts),
+/// which typify doesn't check for numbers.
+const MAX_DURATION_SEC: f64 = 600.0;
+const MAX_SIZE_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+
+fn create_clip(clip: &Clip) -> Result<CreateClip, UploadError> {
+    let invalid = |error: String| UploadError::Failed(format!("Can't upload this clip: {error}"));
+    if clip.duration_sec > MAX_DURATION_SEC {
+        return Err(invalid("it's longer than 10 minutes".into()));
+    }
+    if clip.size_bytes > MAX_SIZE_BYTES {
+        return Err(invalid("it's bigger than 5 GB".into()));
+    }
+    if clip.size_bytes == 0 || clip.duration_sec <= 0.0 {
+        return Err(invalid("it's empty".into()));
+    }
+    let json = serde_json::json!({
+        "checksumCrc64nvme": clip.checksum_crc64nvme,
+        "sizeBytes": clip.size_bytes,
+        "durationSec": clip.duration_sec,
+        "originalPath": clip.path.to_string_lossy(),
+        "game": clip.game,
+        "recordedAt": clip.recorded_at,
+    });
+    // Goes through serde so the contract's limits (size, duration, checksum shape) are checked.
+    serde_json::from_value(json).map_err(|error| invalid(error.to_string()))
+}
+
+async fn token(tokens: &impl TokenSource) -> Result<String, UploadError> {
+    match tokens.token().await {
+        Ok(Some(token)) => Ok(token),
+        Ok(None) => Err(UploadError::SignedOut),
+        Err(message) => Err(UploadError::Retry(message)),
+    }
+}
+
+async fn upload_parts(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip: &Clip,
+    clip_id: &str,
+    on_progress: &(impl Fn(u64) + Sync),
+) -> Result<(), UploadError> {
+    // complete says which parts are missing if any went astray, so go round again for those.
+    for _ in 0..3 {
+        let have = service.parts(&token(tokens).await?, clip_id).await?;
+        if have.uploaded {
+            return Ok(());
+        }
+        let part_bytes = u64::try_from(have.part_bytes).unwrap_or(0).max(1);
+        let part_count = u32::try_from(have.part_count).unwrap_or(0);
+        let layout = Layout {
+            size: clip.size_bytes,
+            part_bytes,
+        };
+        let done: Vec<u32> = have
+            .parts
+            .iter()
+            .filter_map(|part| {
+                let number = u32::try_from(part.part_number).ok()?;
+                (u64::try_from(part.size_bytes).ok()? == layout.len(number)).then_some(number)
+            })
+            .collect();
+        let mut sent: u64 = done.iter().map(|&number| layout.len(number)).sum();
+        on_progress(sent);
+
+        let missing: Vec<u32> = (1..=part_count)
+            .filter(|number| !done.contains(number))
+            .collect();
+        for batch in missing.chunks(PARTS_AT_ONCE) {
+            sent += put_parts(service, tokens, clip, clip_id, layout, batch).await?;
+            on_progress(sent);
+        }
+
+        match service.complete(&token(tokens).await?, clip_id).await {
+            Ok(_) => return Ok(()),
+            Err(ServiceError::Rejected { status: 409, body }) if !body.missing_parts.is_empty() => {
+                tracing::warn!(clip_id, missing = ?body.missing_parts, "completing found parts missing");
+            }
+            Err(ServiceError::Rejected { status: 422, .. }) => {
+                return Err(UploadError::Failed(MISMATCH.into()));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(UploadError::Retry(
+        "Some parts of the clip didn't make it to storage".into(),
+    ))
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Layout {
+    size: u64,
+    part_bytes: u64,
+}
+
+impl Layout {
+    fn offset(self, number: u32) -> u64 {
+        u64::from(number - 1) * self.part_bytes
+    }
+
+    fn len(self, number: u32) -> u64 {
+        self.part_bytes
+            .min(self.size.saturating_sub(self.offset(number)))
+    }
+}
+
+/// Reads, signs and PUTs `numbers` together. The bytes they add up to.
+async fn put_parts(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip: &Clip,
+    clip_id: &str,
+    layout: Layout,
+    numbers: &[u32],
+) -> Result<u64, UploadError> {
+    let mut file = tokio::fs::File::open(&clip.path)
+        .await
+        .map_err(|error| UploadError::Failed(format!("Couldn't open the clip: {error}")))?;
+    let mut parts = Vec::with_capacity(numbers.len());
+    for &number in numbers {
+        let mut bytes = vec![0; layout.len(number) as usize];
+        file.seek(SeekFrom::Start(layout.offset(number)))
+            .await
+            .and(file.read_exact(&mut bytes).await)
+            .map_err(|error| UploadError::Failed(format!("Couldn't read the clip: {error}")))?;
+        let checksum = crc64nvme(&bytes);
+        parts.push((number, checksum, bytes));
+    }
+
+    for attempt in 1..=PUT_ATTEMPTS {
+        // Signed fresh each round, since a URL from an earlier round may have run out.
+        let sign = SignParts {
+            parts: parts
+                .iter()
+                .map(|(number, checksum, _)| {
+                    Ok(SignPartsPartsItem {
+                        part_number: std::num::NonZeroU64::new(u64::from(*number)).ok_or(())?,
+                        checksum_crc64nvme: checksum.parse().map_err(|_| ())?,
+                    })
+                })
+                .collect::<Result<Vec<_>, ()>>()
+                .map_err(|()| UploadError::Failed("Couldn't describe the clip's parts".into()))?,
+        };
+        let signed = service
+            .sign_parts(&token(tokens).await?, clip_id, &sign)
+            .await?;
+
+        let mut puts = JoinSet::new();
+        for signed in signed.parts {
+            let Some((_, _, bytes)) = parts
+                .iter()
+                .find(|(number, _, _)| i64::from(*number) == signed.part_number)
+            else {
+                continue;
+            };
+            let service = service.clone();
+            let bytes = bytes.clone();
+            let part_number = signed.part_number;
+            puts.spawn(async move {
+                (
+                    part_number,
+                    service.put_part(&signed.url, &signed.headers, bytes).await,
+                )
+            });
+        }
+        let mut failed = None;
+        while let Some(joined) = puts.join_next().await {
+            let (part_number, result) = joined
+                .map_err(|error| UploadError::Retry(format!("A part's upload stopped: {error}")))?;
+            match result {
+                Ok(()) => parts.retain(|(number, _, _)| i64::from(*number) != part_number),
+                Err(error) => {
+                    tracing::warn!(clip_id, part_number, attempt, %error, "part upload failed");
+                    failed = Some(error);
+                }
+            }
+        }
+        match failed {
+            None => return Ok(numbers.iter().map(|&number| layout.len(number)).sum()),
+            Some(error) if attempt == PUT_ATTEMPTS => {
+                return Err(UploadError::Retry(error.to_string()));
+            }
+            Some(_) => tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await,
+        }
+    }
+    unreachable!("the last attempt returns")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lays_out_parts_like_the_service() {
+        let layout = Layout {
+            size: 40,
+            part_bytes: 16,
+        };
+        assert_eq!((layout.offset(1), layout.len(1)), (0, 16));
+        assert_eq!((layout.offset(3), layout.len(3)), (32, 8));
+    }
+
+    #[test]
+    fn checks_a_clip_against_the_contract() {
+        let clip = Clip {
+            path: "clip.mp4".into(),
+            checksum_crc64nvme: "L2HCKdvbAQA=".into(),
+            size_bytes: 13,
+            duration_sec: 12.5,
+            game: Some("Valorant".into()),
+            recorded_at: Some("2026-12-05T21:04:11".into()),
+        };
+        assert!(create_clip(&clip).is_ok());
+        let too_long = Clip {
+            duration_sec: 601.0,
+            ..clip
+        };
+        assert!(matches!(
+            create_clip(&too_long),
+            Err(UploadError::Failed(_))
+        ));
+    }
+}

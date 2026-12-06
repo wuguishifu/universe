@@ -1,4 +1,5 @@
 mod account;
+mod clips;
 mod settings;
 
 use std::path::PathBuf;
@@ -10,6 +11,7 @@ use clipper_capture::{
     AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo,
     list_input_devices, list_windows,
 };
+use clips::{ClipList, Clips};
 use serde::Serialize;
 use settings::{Settings, tracks_for};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
@@ -115,31 +117,45 @@ async fn account_status(account: tauri::State<'_, Account>) -> Result<AccountSta
     Ok(account.status().await)
 }
 
+/// Tells the upload queue once a step signs in, so clips waiting for that go now.
+fn signed_in(clips: &Clips, result: Result<StepResult, String>) -> Result<StepResult, String> {
+    if let Ok(StepResult::SignedIn) = result {
+        clips.retry_now();
+    }
+    result
+}
+
 #[tauri::command]
 async fn sign_in(
     account: tauri::State<'_, Account>,
+    clips: tauri::State<'_, Clips>,
     email: String,
     password: String,
 ) -> Result<StepResult, String> {
-    account.sign_in(email.trim(), &password).await
+    signed_in(&clips, account.sign_in(email.trim(), &password).await)
 }
 
 #[tauri::command]
 async fn sign_up(
     account: tauri::State<'_, Account>,
+    clips: tauri::State<'_, Clips>,
     email: String,
     password: String,
 ) -> Result<StepResult, String> {
-    account.sign_up(email.trim(), &password).await
+    signed_in(&clips, account.sign_up(email.trim(), &password).await)
 }
 
 #[tauri::command]
 async fn verify_email(
     account: tauri::State<'_, Account>,
+    clips: tauri::State<'_, Clips>,
     email: String,
     code: String,
 ) -> Result<StepResult, String> {
-    account.verify_email(email.trim(), code.trim()).await
+    signed_in(
+        &clips,
+        account.verify_email(email.trim(), code.trim()).await,
+    )
 }
 
 #[tauri::command]
@@ -153,19 +169,33 @@ async fn request_password_reset(
 #[tauri::command]
 async fn reset_password(
     account: tauri::State<'_, Account>,
+    clips: tauri::State<'_, Clips>,
     email: String,
     code: String,
     new_password: String,
 ) -> Result<StepResult, String> {
-    account
+    let result = account
         .reset_password(email.trim(), code.trim(), &new_password)
-        .await
+        .await;
+    signed_in(&clips, result)
 }
 
 #[tauri::command]
 async fn sign_out(account: tauri::State<'_, Account>) -> Result<(), String> {
     account.sign_out().await;
     Ok(())
+}
+
+/// The most recent clips and their uploads.
+#[tauri::command]
+fn list_clips(clips: tauri::State<Clips>) -> Result<ClipList, String> {
+    clips.list()
+}
+
+/// Queues a clip to upload: one that wasn't, or whose upload failed.
+#[tauri::command]
+fn upload_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
+    clips.upload(&app, id)
 }
 
 #[tauri::command]
@@ -235,9 +265,10 @@ fn save_clip_in_background(app: &AppHandle) {
             *saving = true;
             SavingGuard(&state.saving)
         };
+        let source = state.recorder.status().source;
         let stem = format!(
             "{} {}",
-            clip_name(&state.recorder.status().source),
+            clip_name(&source),
             chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
         );
         let path = unused_path(&state.clips_dir, &stem);
@@ -248,6 +279,14 @@ fn save_clip_in_background(app: &AppHandle) {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "saved clip");
                 beep(true);
+                let game = match &source {
+                    CaptureSource::Window(window) if !window.title.trim().is_empty() => {
+                        Some(window.title.trim())
+                    }
+                    _ => None,
+                };
+                let automatic = state.settings.lock().unwrap().uploads.automatic;
+                app.state::<Clips>().add(&app, &path, game, automatic);
                 (
                     "clip-saved",
                     ClipEvent {
@@ -326,6 +365,10 @@ pub fn run() {
                 tracks_for(&CaptureSource::Display, &settings),
             );
             app.manage(Account::new());
+            app.manage(Clips::open(
+                &paths.app_local_data_dir()?.join("clips.sqlite3"),
+            )?);
+            clips::start_worker(app.handle().clone());
             app.manage(AppState {
                 recorder,
                 clips_dir,
@@ -347,6 +390,8 @@ pub fn run() {
             get_levels,
             list_microphones,
             save_clip,
+            list_clips,
+            upload_clip,
             account_status,
             sign_in,
             sign_up,

@@ -17,12 +17,15 @@ tauri-build = { version = "2", features = [] }
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clipper-capture.workspace = true
+clipper-uploader.workspace = true
 reqwest = { version = "0.13", features = ["json"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde.workspace = true
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-store = "2"
+tokio = { version = "1", features = ["sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 windows = { version = "0.62", features = [

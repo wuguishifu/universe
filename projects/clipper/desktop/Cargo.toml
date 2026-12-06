@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["src-tauri", "crates/capture", "crates/contracts"]
+members = ["src-tauri", "crates/capture", "crates/contracts", "crates/uploader"]
 
 [workspace.package]
 edition = "2024"
@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 clipper-capture = { path = "crates/capture" }
 clipper-contracts = { path = "crates/contracts" }
+clipper-uploader = { path = "crates/uploader" }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

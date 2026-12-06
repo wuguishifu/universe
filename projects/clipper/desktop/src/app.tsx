@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import {
-  type CaptureStatus,
-  type ClipEvent,
-  commands,
-  onClip,
-} from './lib/commands';
+import { type CaptureStatus, commands, onClip } from './lib/commands';
 import { HomeScreen } from './screens/home-screen';
 import { SettingsScreen } from './screens/settings-screen';
 
@@ -15,7 +10,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const [status, setStatus] = useState<CaptureStatus>();
   const [error, setError] = useState<string>();
-  const [clips, setClips] = useState<ClipEvent[]>([]);
+  const [saveError, setSaveError] = useState<string>();
 
   useEffect(() => {
     const poll = () =>
@@ -28,7 +23,8 @@ export function App() {
       );
     poll();
     const timer = setInterval(poll, 1000);
-    const stop = onClip((event) => setClips((c) => [event, ...c].slice(0, 20)));
+    // Saved clips show up in the clip list; a save that failed only here.
+    const stop = onClip((event) => setSaveError(event.error ?? undefined));
     return () => {
       clearInterval(timer);
       stop();
@@ -41,7 +37,7 @@ export function App() {
     <HomeScreen
       status={status}
       error={error}
-      clips={clips}
+      saveError={saveError}
       onOpenSettings={() => setScreen('settings')}
     />
   );

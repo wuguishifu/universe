@@ -1,9 +1,8 @@
 # clipper-desktop
 
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
-source goes on its own track, plus one mixed, loudness-normalized track. You can sign in, for
-sending clips to [clipper-service](../service/README.md) to find the moment worth posting; the
-sending isn't built yet.
+source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
+clips to [clipper-service](../service/README.md), which finds the moments worth posting.
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -15,9 +14,11 @@ desktop/
     lib/commands.ts    typed wrappers for the Rust commands
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file
-  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings, account
+  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings, account,
+                       the clip queue
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
+  crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
   Cargo.toml           the Cargo workspace
 ```
 
@@ -26,7 +27,9 @@ desktop/
 Needs Rust (stable, `x86_64-pc-windows-msvc`) and WebView2, which Windows 11 includes. Signing
 in needs `CLIPPER_CONVEX_URL` when it's built: `nx setup environment` writes the dev deployment's
 into `.env.local`, which src-tauri/build.rs reads (or set it in the environment, e.g. for a release
-build). Setting it when Clipper runs overrides it.
+build). Setting it when Clipper runs overrides it. Uploads go to `CLIPPER_SERVICE_URL`, read the
+same way (from the environment when it's built or run), or in a debug build to clipper-service
+running locally on :3008.
 
 ```bash
 pnpm nx dev clipper-desktop       # tauri dev: Vite on :4212 plus the app, reloading on changes
@@ -104,6 +107,37 @@ token. The JWT stays in memory and is refreshed a minute before it expires; the 
 `com.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
+## Uploading clips
+
+Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
+`%LOCALAPPDATA%\com.wuguishifu.clipper`), and the home screen lists the recent ones with how their
+upload is going. With **Upload clips automatically** on (Settings → Account; on by default), each
+is queued as it's saved; otherwise its **Upload** button queues it. A worker (src-tauri/src/clips)
+uploads one at a time, oldest first, as the signed-in user:
+
+1. The first time, it reads the file's CRC64-NVME (S3's `x-amz-checksum-crc64nvme`), size, and
+   duration (from the MP4's `mvhd`, so no ffprobe), and keeps them in the queue.
+2. `POST /api/clips` creates the clip, or finds it if the same file was sent before (by checksum
+   and size), and starts or picks up its multipart upload.
+3. `GET /api/clips/:clipId/parts` says which 16 MiB parts the service has. The rest are read three
+   at a time, signed (`POST …/parts`, with each part's CRC64-NVME) and PUT straight to storage,
+   each retried with backoff. `POST …/complete` checks them against the whole file's checksum.
+4. `POST …/process` sends it to be analyzed and cut. The clip shows as Sent.
+
+Stopping partway (closing the app, losing the network) loses at most the parts in flight: the next
+try starts from what the service has. While signed out the queue waits for a sign-in; when the
+service can't be reached, or doesn't take the session, it tries again after 30 s, then longer, up
+to 15 minutes. A clip the service says no to (too long, say), or whose file is gone, shows as
+Couldn't upload, with why, and **Try again**.
+
+To upload a file without the app or an account, with clipper-service's API token:
+
+```bash
+CLIPPER_API_TOKEN=... cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
+```
+
+`--process` also sends it to be analyzed, which spends Gemini credit.
+
 To try the recorder without the app, from `projects/clipper/desktop` (the Cargo workspace):
 
 ```bash
@@ -115,8 +149,8 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
 
 ## Not built yet
 
-- Sending clips to clipper-service: a resumable upload of each clip, and following its results
-  live (clipper-service and Convex have what it needs).
+- Following a sent clip's results live (`clipper/mine:recent` in Convex): its stage, the moments
+  found, and their cuts.
 - In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
   which would also record windows that stop drawing.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
