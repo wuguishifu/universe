@@ -41,6 +41,51 @@ export const createClip = mutation({
 });
 
 /**
+ * Records the multipart upload clipper-service started for a clip's original, unless one already
+ * is (two requests at once): returns the one to use, so the loser aborts its own.
+ */
+export const startUpload = mutation({
+  args: {
+    secret: clipperSecret,
+    clipId: v.id('clipperClips'),
+    uploadId: v.string(),
+  },
+  handler: async (ctx, { secret, clipId, uploadId }) => {
+    assertClipperSecret(secret);
+    const clip = await ctx.db.get('clipperClips', clipId);
+    if (!clip) throw new ConvexError({ code: 'not_found' as const });
+    if (clip.upload) return { uploadId: clip.upload.uploadId };
+    await ctx.db.patch('clipperClips', clipId, {
+      upload: { uploadId, startedAt: Date.now() },
+    });
+    return { uploadId };
+  },
+});
+
+/**
+ * Ends a clip's multipart upload, if it's still this one: completed (with where the original now
+ * is), or aborted.
+ */
+export const endUpload = mutation({
+  args: {
+    secret: clipperSecret,
+    clipId: v.id('clipperClips'),
+    uploadId: v.string(),
+    raw: v.optional(s3Object),
+  },
+  handler: async (ctx, { secret, clipId, uploadId, raw }) => {
+    assertClipperSecret(secret);
+    const clip = await ctx.db.get('clipperClips', clipId);
+    if (!clip) throw new ConvexError({ code: 'not_found' as const });
+    if (clip.upload?.uploadId !== uploadId) return;
+    await ctx.db.patch('clipperClips', clipId, {
+      upload: undefined,
+      ...(raw && { raw }),
+    });
+  },
+});
+
+/**
  * Sends an uploaded recording through the pipeline: saves where its original and proxy are, and
  * gives it a clip job in the 'auto' run with these options and prompt version (made if there
  * isn't one, so changing either starts a new run). Says whether to queue the pipeline's flow:

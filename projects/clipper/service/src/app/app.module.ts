@@ -1,10 +1,15 @@
 import { Module } from '@nestjs/common';
 
+import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { S3Module } from '@libs/nest-s3';
 import { TrackingModule } from '@platform/analytics-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
-import { EnvironmentModule, EnvironmentService } from '../config/environment';
+import {
+  EnvironmentModule,
+  EnvironmentService,
+  PUBLIC_S3_STORE,
+} from '../config/environment';
 import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
@@ -34,6 +39,21 @@ import { AppController } from './app.controller';
     S3Module.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => env.environment.s3,
+    }),
+    S3Module.forRootAsync({
+      name: PUBLIC_S3_STORE,
+      inject: [EnvironmentService],
+      useFactory: ({
+        environment: { s3, s3PublicEndpoint },
+      }: EnvironmentService) => s3 && { ...s3, endpoint: s3PublicEndpoint },
+    }),
+    ConvexAuthModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: ({ environment }: EnvironmentService) => ({
+        convexUrl: environment.convexUrl,
+        convexSiteUrl: environment.convexSiteUrl,
+        app: 'clipper',
+      }),
     }),
     CommonModule,
     RunsModule,

@@ -39,6 +39,7 @@ import type * as clipper_clipJobs from "../clipper/clipJobs.js";
 import type * as clipper_helpers from "../clipper/helpers.js";
 import type * as clipper_legacy from "../clipper/legacy.js";
 import type * as clipper_migrations from "../clipper/migrations.js";
+import type * as clipper_mine from "../clipper/mine.js";
 import type * as clipper_pipeline from "../clipper/pipeline.js";
 import type * as clipper_runs from "../clipper/runs.js";
 import type * as clipper_tables from "../clipper/tables.js";
@@ -107,6 +108,7 @@ declare const fullApi: ApiFromModules<{
   "clipper/helpers": typeof clipper_helpers;
   "clipper/legacy": typeof clipper_legacy;
   "clipper/migrations": typeof clipper_migrations;
+  "clipper/mine": typeof clipper_mine;
   "clipper/pipeline": typeof clipper_pipeline;
   "clipper/runs": typeof clipper_runs;
   "clipper/tables": typeof clipper_tables;

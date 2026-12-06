@@ -8,6 +8,7 @@ import { type Infer, v } from 'convex/values';
  */
 export const appValidator = v.union(
   v.literal('admin'),
+  v.literal('clipper'),
   v.literal('finance'),
   v.literal('janktm'),
 );
@@ -16,6 +17,7 @@ export type App = Infer<typeof appValidator>;
 
 export const APP_LABELS: Record<App, string> = {
   admin: 'Admin',
+  clipper: 'Clipper',
   finance: 'Finance',
   janktm: 'Jank™',
 };

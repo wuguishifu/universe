@@ -56,8 +56,12 @@ export const clipperTables = {
         fileGuid: v.optional(v.string()),
       }),
     ),
-    /** The original, when it was uploaded for the pipeline. */
+    /** The original, once its upload is complete. */
     raw: v.optional(s3Object),
+    /** The original's multipart upload, while it's going: S3's ID for it. */
+    upload: v.optional(
+      v.object({ uploadId: v.string(), startedAt: v.number() }),
+    ),
     /** Its latest time through the pipeline: the stage it's at, and its cuts once it's done. */
     pipeline: v.optional(pipeline),
   })

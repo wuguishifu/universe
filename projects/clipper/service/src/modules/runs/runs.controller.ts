@@ -10,7 +10,7 @@ import { RunsService } from './runs.service';
 const notFound = (runId: string) =>
   ({ status: 404, body: { message: `No run ${runId}` } }) as const;
 
-@UseGuards(TokenAuthGuard('apiToken'))
+@UseGuards(TokenAuthGuard)
 @Controller()
 export class RunsController {
   constructor(private readonly runsService: RunsService) {}

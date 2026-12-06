@@ -1077,6 +1077,9 @@ importers:
 
   projects/clipper/service:
     dependencies:
+      '@libs/nest-convex-auth':
+        specifier: workspace:*
+        version: link:../../../libs/nest/convex-auth
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core

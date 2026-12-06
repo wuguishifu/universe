@@ -34,12 +34,26 @@ export function createProxyS3Key(clipId: string) {
   return `proxies/${clipId}.mp4`;
 }
 
-/** The original recording, uploaded whole for the pipeline to proxy and cut. */
+/**
+ * The original recording, uploaded for the pipeline to proxy and cut: always as a multipart upload,
+ * in parts of `partBytes` (the last one shorter), so an upload that's cut off resumes where it was.
+ */
 export const RAW = {
   contentType: 'video/mp4',
-  /** The most one presigned PUT can upload. */
   maxBytes: 5 * 1024 * 1024 * 1024,
+  /** Every part but the last. S3 wants at least 5 MiB. */
+  partBytes: 16 * 1024 * 1024,
 };
+
+/** How many parts an original of `sizeBytes` is uploaded in. */
+export function rawPartCount(sizeBytes: number): number {
+  return Math.max(1, Math.ceil(sizeBytes / RAW.partBytes));
+}
+
+/** The size of part `partNumber` (1-based) of an original of `sizeBytes`. */
+export function rawPartBytes(sizeBytes: number, partNumber: number): number {
+  return Math.min(RAW.partBytes, sizeBytes - (partNumber - 1) * RAW.partBytes);
+}
 
 export function createRawS3Key(clipId: string) {
   return `raw/${clipId}.mp4`;
