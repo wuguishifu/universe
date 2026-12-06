@@ -15,6 +15,7 @@ import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
   createCutS3Key,
+  createCutThumbnailS3Key,
   NO_USAGE,
   runOptionsSchema,
   type Segment,
@@ -221,8 +222,14 @@ export class AnalyzeClipProcessor
       durationSec: clip.durationSec,
       segments,
       output: (index) => ({
-        bucket: raw.bucket,
-        key: createCutS3Key(clip.clipId, runId, index),
+        video: {
+          bucket: raw.bucket,
+          key: createCutS3Key(clip.clipId, runId, index),
+        },
+        thumbnail: {
+          bucket: raw.bucket,
+          key: createCutThumbnailS3Key(clip.clipId, runId, index),
+        },
       }),
     });
   }

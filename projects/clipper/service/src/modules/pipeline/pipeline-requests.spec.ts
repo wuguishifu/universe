@@ -15,6 +15,7 @@ import {
   cutRequest,
   PRESETS,
   proxyRequest,
+  thumbnailOutputName,
 } from './pipeline-requests.ts';
 
 const raw = { bucket: 'clipper', key: 'raw/abc.mp4' };
@@ -93,14 +94,35 @@ describe('cutRequest', () => {
       { startSec: 0.2, endSec: 10 },
       { startSec: 100, endSec: 119.8 },
     ],
-    output: (i) => ({ bucket: 'clipper', key: `cuts/abc/run/${i}.mp4` }),
+    output: (i) => ({
+      video: { bucket: 'clipper', key: `cuts/abc/run/${i}.mp4` },
+      thumbnail: { bucket: 'clipper', key: `cuts/abc/run/${i}.jpg` },
+    }),
   });
 
-  it('is a valid request with a step and an output per segment', () => {
+  it('is a valid request with a step, a cut and a thumbnail per segment', () => {
     assert.ok(ffmpegRequestSchema.safeParse(request).success);
-    assert.deepEqual(Object.keys(request.outputs), ['cut0', 'cut1']);
+    assert.deepEqual(Object.keys(request.outputs), [
+      'cut0',
+      'thumbnail0',
+      'cut1',
+      'thumbnail1',
+    ]);
     assert.equal(request.steps.length, 2);
     assert.equal(request.outputs['cut1']?.key, 'cuts/abc/run/1.mp4');
+    assert.equal(request.outputs['thumbnail1']?.key, 'cuts/abc/run/1.jpg');
+    assert.equal(request.outputs['thumbnail1']?.contentType, 'image/jpeg');
+  });
+
+  it("takes the thumbnail from the middle of the moment, counted from the cut's start", () => {
+    // Segment 1 is 100-119.8s, cut from 99.5s: its middle, 109.9s, is 10.4s in.
+    const args = stepArgs(request, 1);
+    const thumbnailArgs = args.slice(
+      args.indexOf(`{{ out:${cutOutputName(1)} }}`) + 1,
+    );
+    assert.equal(argAfter(thumbnailArgs, '-ss'), '10.400');
+    assert.equal(argAfter(thumbnailArgs, '-frames:v'), '1');
+    assert.equal(thumbnailArgs.at(-1), `{{ out:${thumbnailOutputName(1)} }}`);
   });
 
   it('pads each moment, within the clip', () => {
@@ -119,7 +141,12 @@ describe('cutRequest', () => {
   it('needs a segment', () => {
     assert.throws(
       () =>
-        cutRequest({ raw, durationSec: 120, segments: [], output: () => raw }),
+        cutRequest({
+          raw,
+          durationSec: 120,
+          segments: [],
+          output: () => ({ video: raw, thumbnail: raw }),
+        }),
       /No segments/,
     );
   });
@@ -128,6 +155,7 @@ describe('cutRequest', () => {
 describe('cut output names', () => {
   it('round-trip', () => {
     assert.equal(cutIndex(cutOutputName(2)), 2);
+    assert.equal(cutIndex(thumbnailOutputName(2)), undefined);
     assert.equal(cutIndex('proxy'), undefined);
   });
 });

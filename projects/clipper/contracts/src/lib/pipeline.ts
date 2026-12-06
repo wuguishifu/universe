@@ -127,6 +127,8 @@ export type ErrorBody = z.infer<typeof errorSchema>;
 
 /** One moment, cut out of the original. */
 export const cutSchema = z.object({
+  /** The cut's own ID, which its share page (`/clips/<cutId>`) goes by. */
+  cutId: z.string(),
   /** The segment's place in the clip job's outcome. */
   index: z.number().int(),
   /** Of the moment in the original; the cut has a little padding either side. */
@@ -139,6 +141,8 @@ export const cutSchema = z.object({
   key: z.string(),
   sizeBytes: z.number(),
   durationSec: z.number().optional(),
+  width: z.number().int().optional(),
+  height: z.number().int().optional(),
 });
 export type Cut = z.infer<typeof cutSchema>;
 

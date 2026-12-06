@@ -120,6 +120,8 @@ export type PipelineStage =
 
 /** Mirrors `Cut` in the clipper contracts: a moment found, and where its cut is in S3. */
 export type Cut = {
+  /** Its share page is `/clips/<cutId>` on the clips site. */
+  cutId: string;
   index: number;
   startSec: number;
   endSec: number;
@@ -130,6 +132,8 @@ export type Cut = {
   key: string;
   sizeBytes: number;
   durationSec?: number;
+  width?: number;
+  height?: number;
 };
 
 /** Mirrors `ClipStatus` in the clipper contracts: a sent clip as clipper-service has it. */

@@ -22,7 +22,7 @@ client (e.g. clipper-desktop)
      1. ffmpeg-worker: proxy    original ─► proxies/<clipId>.mp4
      2. analyze (clipper)       as for a run; returns the cut's request, or a skip
      3. ffmpeg-worker: cut      runs the request analyze returns
-     4. finalize (clipper)      saves the outcome to the clip; always runs
+     4. finalize (clipper)      saves the cuts (clipperCuts) and the clip's stage; always runs
 
   4. GET /api/clips/:clipId, or subscribe to clipper/mine:recent (convex), for the stage and cuts
 ```
@@ -49,7 +49,13 @@ client (e.g. clipper-desktop)
 - The proxy hears only the original's first audio track, since recorders put a mix of every source
   there. Cuts are re-encoded so they start exactly where they should, at the original's resolution
   with every audio track, into `cuts/<clipId>/<runId>/<n>.mp4`, with half a second either side.
-  `PRESETS` in [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
+  The same ffmpeg command writes a thumbnail, the frame in the middle of the moment, to
+  `cuts/<clipId>/<runId>/<n>.jpg`. `PRESETS` in
+  [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
+- Each cut is a `clipperCuts` row in Convex, whose `_id` is the cut's ID (`cutId`) and its share
+  page's. It starts private, or public if the owner's `clipperSettings` say so. When a clip goes
+  through again and ends `ready` or `nothing_found`, its earlier cuts are marked superseded rather
+  than deleted, so links to them keep working; a clip's status lists only its latest cuts.
 - Every job in the flow has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
   retrying `process` doesn't queue it twice. A clip that's been through with the current options
   isn't sent again; changing `PIPELINE_OPTIONS` ([pipeline.service.ts](src/modules/pipeline/pipeline.service.ts))

@@ -8,7 +8,7 @@ import {
   CallerParam,
   TokenOrUserGuard,
 } from '../../auth/token-or-user.guard';
-import { PipelineService, toClipStatus } from '../pipeline/pipeline.service';
+import { PipelineService } from '../pipeline/pipeline.service';
 
 import { ClipsService } from './clips.service';
 
@@ -143,8 +143,9 @@ export class ClipsController {
   public get(@CallerParam() caller: Caller) {
     return tsRestHandler(router.get, async ({ params: { clipId } }) => {
       const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      return { status: 200, body: toClipStatus(clip) };
+      const status = clip && (await this.clipsService.status(clip));
+      if (!status) return notFound(clipId);
+      return { status: 200, body: status };
     });
   }
 }

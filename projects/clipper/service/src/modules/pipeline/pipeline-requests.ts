@@ -29,6 +29,12 @@ export const PRESETS = {
     quality: 65,
     audioKbps: 192,
   },
+  thumbnail: {
+    /** Wide enough for Discord's large preview; never upscaled. */
+    maxWidth: 1280,
+    /** JPEG quality, 2 (best) to 31. */
+    quality: 3,
+  },
 } as const;
 
 /**
@@ -87,9 +93,10 @@ export function proxyRequest({
 }
 
 /**
- * Cuts each segment out of the original, a step and an output (`cutOutputName(i)`) each. Video is
- * re-encoded so a cut starts exactly where it should rather than on a keyframe; every audio track
- * is kept, in order, so the mix stays first.
+ * Cuts each segment out of the original, a step and two outputs (`cutOutputName(i)` and
+ * `thumbnailOutputName(i)`) each. Video is re-encoded so a cut starts exactly where it should
+ * rather than on a keyframe; every audio track is kept, in order, so the mix stays first. The
+ * thumbnail is the frame in the middle of the moment (the padding aside), from the same decode.
  */
 export function cutRequest({
   raw,
@@ -100,16 +107,25 @@ export function cutRequest({
   raw: S3Location;
   durationSec: number;
   segments: Pick<Segment, 'startSec' | 'endSec'>[];
-  output: (index: number) => S3Location;
+  output: (index: number) => { video: S3Location; thumbnail: S3Location };
 }): FfmpegRequest {
   if (segments.length === 0) throw new Error('No segments to cut');
-  const { cut: preset } = PRESETS;
+  const { cut: preset, thumbnail } = PRESETS;
   const outputs: FfmpegRequest['outputs'] = {};
   const steps: FfmpegRequest['steps'] = segments.map((segment, index) => {
     const startSec = Math.max(0, segment.startSec - preset.padSec);
     const endSec = Math.min(durationSec, segment.endSec + preset.padSec);
-    const name = cutOutputName(index);
-    outputs[name] = { type: 's3', ...output(index), contentType: 'video/mp4' };
+    // Output seeking counts from the cut's start, which is the input's after `-ss`.
+    const thumbnailSec = (segment.startSec + segment.endSec) / 2 - startSec;
+    const files = output(index);
+    const cutName = cutOutputName(index);
+    const thumbnailName = thumbnailOutputName(index);
+    outputs[cutName] = { type: 's3', ...files.video, contentType: 'video/mp4' };
+    outputs[thumbnailName] = {
+      type: 's3',
+      ...files.thumbnail,
+      contentType: 'image/jpeg',
+    };
     return {
       // prettier-ignore
       args: [
@@ -120,7 +136,12 @@ export function cutRequest({
         '-c:v', 'h264_videotoolbox', '-q:v', String(preset.quality), '-profile:v', 'high',
         '-c:a', 'aac', '-b:a', `${preset.audioKbps}k`,
         '-movflags', '+faststart',
-        `{{ out:${name} }}`,
+        `{{ out:${cutName} }}`,
+        '-map', '0:v:0',
+        '-ss', Math.max(0, thumbnailSec).toFixed(3), '-frames:v', '1',
+        '-vf', `scale='min(${thumbnail.maxWidth},iw)':-2`,
+        '-q:v', String(thumbnail.quality),
+        `{{ out:${thumbnailName} }}`,
       ],
       expectedDurationMs: (endSec - startSec) * 1000,
     };
@@ -130,6 +151,10 @@ export function cutRequest({
 
 export function cutOutputName(index: number): string {
   return `cut${index}`;
+}
+
+export function thumbnailOutputName(index: number): string {
+  return `thumbnail${index}`;
 }
 
 /** The segment a cut output is of, or undefined for any other name. */
