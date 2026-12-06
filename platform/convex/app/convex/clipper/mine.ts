@@ -43,10 +43,16 @@ export const recent = clipperQuery({
       .query('clipperClips')
       .withIndex('by_user', (q) => q.eq('userId', ctx.viewer.userId))
       .order('desc')
-      .take(Math.max(1, Math.min(limit ?? MAX_RECENT, MAX_RECENT)));
+      .take(recentCount(limit));
     return clips.map(toClipStatus);
   },
 });
+
+/** `limit` as a whole number from 1 to MAX_RECENT; MAX_RECENT if it's missing or not finite. */
+function recentCount(limit: number | undefined): number {
+  if (limit === undefined || !Number.isFinite(limit)) return MAX_RECENT;
+  return Math.max(1, Math.min(Math.floor(limit), MAX_RECENT));
+}
 
 function toClipStatus(clip: Doc<'clipperClips'>) {
   const { pipeline } = clip;
