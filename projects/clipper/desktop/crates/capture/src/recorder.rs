@@ -709,6 +709,9 @@ impl VideoRun {
                 *self.state.lock().unwrap() = VideoState::NoFrames;
                 last = None;
                 self.recover(shared, &audio_done)?;
+                // A new capture: stalls are counted from now, and its first frame doesn't show
+                // the window drawing.
+                pacer.restarted(Timestamp::now());
             }
         }
         Ok(())
