@@ -1,15 +1,53 @@
-import { CircleDot, CircleOff, Scissors, Settings } from 'lucide-react';
+import {
+  CircleDot,
+  CircleOff,
+  EyeOff,
+  Pause,
+  Scissors,
+  Settings,
+  Video,
+} from 'lucide-react';
 
 import { Button } from '@libs/web-ui';
 
 import { RecentClips } from '../components/recent-clips';
 import { SourcePicker } from '../components/source-picker';
 import { TrackList } from '../components/track-list';
-import { type CaptureStatus, commands } from '../lib/commands';
+import { type CaptureStatus, type VideoState, commands } from '../lib/commands';
 
 function formatSeconds(seconds: number) {
   const s = Math.floor(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** What a clip saved now would show of the window. */
+function VideoStateNote({ state }: { state: VideoState }) {
+  switch (state) {
+    case 'live':
+      return (
+        <>
+          <Video className="text-good size-4 shrink-0" aria-hidden />
+          Live
+        </>
+      );
+    case 'notInFocus':
+      return (
+        <>
+          <EyeOff className="text-warning size-4 shrink-0" aria-hidden />
+          Window minimized: clips show “Window not in focus” until it’s back
+        </>
+      );
+    case 'noFrames':
+      return (
+        <>
+          <Pause
+            className="text-muted-foreground size-4 shrink-0"
+            aria-hidden
+          />
+          No new frames from the window: clips show its last one
+        </>
+      );
+  }
 }
 
 export function HomeScreen({
@@ -65,6 +103,14 @@ export function HomeScreen({
                 )}
                 {status.recording ? 'Recording' : 'Not recording'}
               </dd>
+              {status.videoState && (
+                <>
+                  <dt className="text-muted-foreground">Video</dt>
+                  <dd className="flex items-center gap-2">
+                    <VideoStateNote state={status.videoState} />
+                  </dd>
+                </>
+              )}
               <dt className="text-muted-foreground">Clip length</dt>
               <dd>
                 {formatSeconds(status.bufferedSeconds)} of{' '}

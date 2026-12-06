@@ -95,6 +95,10 @@ struct Chunk {
 
 /// Writes `video` and `audio` as an MP4 file.
 pub fn write_mp4(out: &mut impl Write, video: &VideoTrack, audio: &[AudioTrack]) -> io::Result<()> {
+    let video = &VideoTrack {
+        frames: since_parameter_change(video.frames),
+        ..*video
+    };
     let first = video
         .frames
         .first()
@@ -172,6 +176,27 @@ fn to_timescale(ticks: i64, timescale: u32) -> i64 {
     } else {
         (scaled - tps / 2) / tps
     }) as i64
+}
+
+/// The frames from where the encoder's parameter sets last changed. A track keeps one set, in
+/// its header, and the frames before a change can't be decoded with the new one. They only change
+/// when the video was started again on a new encoder (after the GPU was reset), so the clip
+/// starts there.
+fn since_parameter_change(frames: &[Packet]) -> &[Packet] {
+    let mut start = 0;
+    let mut current = None;
+    for (i, frame) in frames.iter().enumerate().filter(|(_, f)| f.keyframe) {
+        // The parameter sets come first, so there's no need to look through the whole picture.
+        let head = &frame.data[..frame.data.len().min(1024)];
+        let Some(sets) = h264::parameter_sets(head) else {
+            continue;
+        };
+        if current.as_ref().is_some_and(|c| *c != sets) {
+            start = i;
+        }
+        current = Some(sets);
+    }
+    &frames[start..]
 }
 
 fn video_samples(video: &VideoTrack) -> Vec<Sample> {
@@ -819,6 +844,25 @@ mod tests {
 
         let stss = find(stbl, &[b"stss"]).unwrap();
         assert_eq!(&stss[4..16], &[0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 61]);
+    }
+
+    #[test]
+    fn starts_where_the_encoder_changed() {
+        // Restarted on a new encoder a second in (the GPU was reset), with another SPS.
+        let mut frames = clip();
+        let mut data = frames[60].data.to_vec();
+        data[13] = 0x29; // level 4.1, not 4.0
+        frames[60].data = Arc::from(data);
+        assert_eq!(since_parameter_change(&frames).len(), 60);
+        let file = write(&frames, &[]);
+        let stsz = find(stbl(tracks(&file)[0]), &[b"stsz"]).unwrap();
+        assert_eq!(u32_at(stsz, 8), 60);
+        // The header has the new SPS.
+        let avcc = file.windows(4).position(|w| w == b"avcC").unwrap();
+        assert_eq!(file[avcc + 4 + 3], 0x29);
+
+        // The same parameter sets throughout: the whole clip.
+        assert_eq!(since_parameter_change(&clip()).len(), 120);
     }
 
     #[test]

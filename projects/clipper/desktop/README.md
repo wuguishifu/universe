@@ -58,11 +58,13 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   - **Pacing** (`video/pacer.rs`): each frame keeps its capture time (variable frame rate, up to
     60 fps), so motion keeps the game's own timing. Windows only send frames when they change:
     with no frame for 1.5 intervals the last one repeats every interval, or while the window is
-    minimized a stand-in (black, for now) goes out instead, so the video never stops and the
-    buffer keeps what came before. Not minimized but silent for 10s means capture broke (a
-    display mode change), and it starts again without dropping the buffer. A window that just
-    isn't changing looks the same, so each restart in a row waits twice as long (up to about 5
-    minutes) until the window draws again.
+    minimized a "Window not in focus" card goes out instead (`video/card.rs`: drawn once a run
+    with Direct2D at the video's size), so the video never stops and the buffer keeps what came
+    before. Not minimized but silent for 10s means capture broke (a display mode change), and it
+    starts again without dropping the buffer. A window that just isn't changing looks the same,
+    so each restart in a row waits twice as long (up to about 5 minutes) until the window draws
+    again. The home screen shows which of these the video is: live, the card, or (after 3s
+    without a new frame) the last frame repeated.
   - **Conversion** (`video/convert.rs`): the GPU's video processor turns each frame into NV12 at
     the run's size (the window's client area when it started, rounded down to even), cropping off
     the title bar and borders, and letterboxing a window resized since. Colour is BT.709, studio
@@ -72,6 +74,10 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
     the GPU (about 0.4ms of the video thread's time a frame). High profile, 30 Mbps constant
     bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering) and a keyframe
     forced every second of capture time, so a clip starts at most a second early.
+  - **GPU resets** (a driver update or crash): everything on the old device is gone, so the video
+    starts again on a new one (device, capture, converter and encoder; tried for 10s), keeping the
+    buffer. A new encoder can write different parameter sets (SPS/PPS), and an MP4 track has only
+    one, so a clip saved across the change starts where it happened.
 - **Audio tracks** (crates/capture/src/audio.rs), one WASAPI capture each, set in Settings →
   Audio. Any of them can be switched off; with none, there's no audio.
   - **Game**: the window's process, and its children.
@@ -111,8 +117,8 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
   that (`apply_settings`), once the saved settings have loaded.
-- If anything fails (the encoder, the device, audio), recording starts over after 2s with empty
-  buffers, and the home screen says why. Changing the window or tracks starts the buffers over.
+- If anything else fails (the encoder, audio, or a GPU that doesn't come back), recording starts
+  over after 2s with empty buffers, and the home screen says why. Changing the window or tracks starts the buffers over.
 
 `crates/contracts` has clipper-service's request and response types, generated at compile time
 (typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),
@@ -193,8 +199,6 @@ and prints how long conversion and encoding take.
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- A "window not in focus" card while the window is minimized (it's black for now), and the home
-  screen showing when the window isn't sending video.
 - The Mix made in Clipper rather than by ffmpeg, so ffmpeg isn't needed at all.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.

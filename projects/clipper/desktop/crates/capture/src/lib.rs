@@ -23,4 +23,5 @@ pub use audio::{
 pub use buffer::{Packet, ReplayBuffer};
 pub use recorder::{Recorder, RecorderConfig, RecorderStatus};
 pub use time::Timestamp;
+pub use video::pacer::VideoState;
 pub use window_list::{WindowInfo, client_area, list_windows, window_exists, window_minimized};

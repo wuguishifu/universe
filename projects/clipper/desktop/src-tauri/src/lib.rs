@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use account::{Account, AccountStatus, StepResult};
 use clipper_capture::{
-    AudioSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo, list_input_devices,
-    list_windows,
+    AudioSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState, WindowInfo,
+    list_input_devices, list_windows,
 };
 use clips::{ClipList, Clips};
 use results::{Results, ResultsState};
@@ -45,6 +45,8 @@ struct Status {
     /// Each track's state, in the order of `tracks`.
     track_states: Vec<TrackState>,
     buffered_seconds: f64,
+    /// What the video shows; `None` when not recording.
+    video_state: Option<VideoState>,
     last_error: Option<String>,
     clips_dir: String,
     shortcut: &'static str,
@@ -69,6 +71,7 @@ fn get_status(state: tauri::State<AppState>) -> Status {
         tracks: recorder.tracks,
         track_states: recorder.track_states,
         buffered_seconds: recorder.buffered_seconds,
+        video_state: recorder.video_state,
         last_error: recorder.last_error,
         clips_dir: state.clips_dir.display().to_string(),
         shortcut: SAVE_SHORTCUT.2,

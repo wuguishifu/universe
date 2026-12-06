@@ -9,8 +9,10 @@
 //!
 //! Nothing is recorded until a window is picked, or after it closes. A window that's minimized
 //! or stops drawing doesn't stop the recording: the video carries on (the last frame repeated,
-//! or a stand-in while minimized), so the buffer keeps everything before and after. Changing the
-//! window or tracks starts over with empty buffers; so does an error, after a pause.
+//! or a "not in focus" card while minimized), so the buffer keeps everything before and after. The
+//! same goes for a capture that stops (it's started again) and a GPU that's reset (the video is
+//! started again on a new device). Changing the window or tracks starts over with empty buffers;
+//! so does an error, after a pause.
 
 use std::fs;
 use std::io::BufWriter;
@@ -33,8 +35,9 @@ use crate::time::Timestamp;
 use crate::video::capture::WindowCapture;
 use crate::video::convert::{Converter, output_size};
 use crate::video::encode::{EncodedFrame, EncoderConfig, MfEncoder, VideoEncoder};
-use crate::video::pacer::{Fill, Pacer};
+use crate::video::pacer::{Fill, Pacer, VideoState};
 use crate::window_list::{WindowInfo, client_area, window_exists, window_minimized};
+use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 /// Audio is kept this much longer than video, so it still covers the start of a clip that begins
 /// at a keyframe up to a second before the window.
@@ -44,6 +47,10 @@ const RETRY_AFTER: Duration = Duration::from_secs(2);
 /// The most capture time between keyframes: a clip starts at most this much before the time
 /// asked for.
 const KEYFRAME_INTERVAL: Duration = Duration::from_secs(1);
+/// After the GPU is reset, how many times the video is started again, this long apart, before
+/// the run gives up.
+const RECOVER_TRIES: u32 = 10;
+const RECOVER_AFTER: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 pub struct RecorderConfig {
@@ -72,6 +79,9 @@ pub struct RecorderStatus {
     /// Each track's state, in the order of `tracks`: whether it's captured, and if not, why
     /// (Discord isn't running, the microphone isn't connected). Empty when not recording.
     pub track_states: Vec<TrackState>,
+    /// What the video shows: the window, the "not in focus" card while it's minimized, or its
+    /// last frame while it sends nothing new. `None` when not recording.
+    pub video_state: Option<VideoState>,
 }
 
 /// What a run has recorded, and how to write it out. Saves hold on to the buffers, so a run
@@ -88,6 +98,7 @@ struct Run {
     levels: Levels,
     track_states: TrackStates,
     tracks: Vec<AudioSource>,
+    video_state: Arc<Mutex<VideoState>>,
 }
 
 #[derive(Default)]
@@ -213,6 +224,10 @@ impl Recorder {
                 .as_ref()
                 .map(|run| run.track_states.lock().unwrap().clone())
                 .unwrap_or_default(),
+            video_state: state
+                .run
+                .as_ref()
+                .map(|run| *run.video_state.lock().unwrap()),
         }
     }
 
@@ -570,15 +585,14 @@ fn run_once(
         .unwrap_or(input);
     let size = output_size(area.0, area.1);
     let converter = Converter::new(&gpu, size, input)?;
-    let encoder = MfEncoder::new(
-        &gpu,
-        EncoderConfig {
-            size,
-            fps,
-            bitrate: config.video_bitrate,
-            keyframe_interval: KEYFRAME_INTERVAL,
-        },
-    )?;
+    let encoder_config = EncoderConfig {
+        size,
+        fps,
+        bitrate: config.video_bitrate,
+        keyframe_interval: KEYFRAME_INTERVAL,
+    };
+    let encoder = MfEncoder::new(&gpu, encoder_config.clone())?;
+    let video_state = Arc::new(Mutex::new(VideoState::Live));
 
     let video = Arc::new(Mutex::new(ReplayBuffer::new(config.window)));
     let audio_buffers = Arc::new(Mutex::new(
@@ -628,6 +642,7 @@ fn run_once(
                 levels,
                 track_states,
                 tracks: tracks.to_vec(),
+                video_state: video_state.clone(),
             });
             state.last_error = None;
         }
@@ -637,10 +652,12 @@ fn run_once(
         gpu,
         window: window.hwnd,
         fps,
+        encoder_config,
         capture,
         converter,
         encoder,
         buffer: video,
+        state: video_state,
     };
     let audio_done = || audio.as_ref().is_some_and(|a| a.is_finished());
     let video_result = recording.record(shared, audio_done);
@@ -666,10 +683,12 @@ struct VideoRun {
     gpu: d3d::Gpu,
     window: u64,
     fps: u32,
+    encoder_config: EncoderConfig,
     capture: WindowCapture,
     converter: Converter,
     encoder: MfEncoder,
     buffer: Arc<Mutex<ReplayBuffer>>,
+    state: Arc<Mutex<VideoState>>,
 }
 
 impl VideoRun {
@@ -677,47 +696,118 @@ impl VideoRun {
     /// something fails.
     fn record(&mut self, shared: &Shared, audio_done: impl Fn() -> bool) -> Result<(), String> {
         let mut pacer = Pacer::new(self.fps, Timestamp::now());
+        // The last frame converted, to repeat.
         let mut last = None;
         while !shared.interrupted() && !audio_done() {
-            if self.capture.closed() {
-                return Err("the window was closed".into());
-            }
-            self.capture.wait(Some(pacer.deadline()))?;
-            if let Some(frame) = self.capture.take_frame()?
-                && let Some(at) = pacer.frame(frame.pts)
-            {
-                let texture = self.converter.convert(&frame.texture, frame.area)?;
-                keep(self.encoder.encode(&texture, at)?, &self.buffer);
-                last = Some(texture);
-            }
-            let now = Timestamp::now();
-            let minimized = window_minimized(self.window);
-            if let Some((fill, at)) = pacer.fill(now, minimized) {
-                let texture = match (fill, &last) {
-                    (Fill::Repeat, Some(texture)) => texture.clone(),
-                    // A stand-in until the "not in focus" card is drawn.
-                    _ => self.converter.blank(),
-                };
-                keep(self.encoder.encode(&texture, at)?, &self.buffer);
-            }
-            if pacer.stalled(now, minimized) {
-                // Capture can stop for good (a display mode change can do that): start it again,
-                // keeping the buffer and the encoder.
-                tracing::warn!(
-                    window = self.window,
-                    "no frames for a while; capturing again"
-                );
-                // If it can't start yet, keep the old capture (and the buffer) and try again after
-                // the next, longer wait.
-                match WindowCapture::start(&self.gpu, self.window, self.fps) {
-                    Ok(capture) => self.capture = capture,
-                    Err(e) => {
-                        tracing::warn!(window = self.window, "couldn't capture again yet: {e}")
-                    }
+            if let Err(e) = self.step(&mut pacer, &mut last) {
+                if !self.device_lost() {
+                    return Err(e);
                 }
-                pacer.restarted(now);
+                // The GPU was reset (a driver update or crash, or a GPU switched off): everything
+                // on it is gone, but the buffer isn't. Start the video again on a new device.
+                tracing::warn!(window = self.window, error = %e, "the GPU was reset");
+                *self.state.lock().unwrap() = VideoState::NoFrames;
+                last = None;
+                self.recover(shared, &audio_done)?;
+                // A new capture: stalls are counted from now, and its first frame doesn't show
+                // the window drawing.
+                pacer.restarted(Timestamp::now());
             }
         }
+        Ok(())
+    }
+
+    /// Waits for a frame or the next deadline, and encodes what's due.
+    fn step(
+        &mut self,
+        pacer: &mut Pacer,
+        last: &mut Option<ID3D11Texture2D>,
+    ) -> Result<(), String> {
+        if self.capture.closed() {
+            return Err("the window was closed".into());
+        }
+        self.capture.wait(Some(pacer.deadline()))?;
+        if let Some(frame) = self.capture.take_frame()?
+            && let Some(at) = pacer.frame(frame.pts)
+        {
+            let texture = self.converter.convert(&frame.texture, frame.area)?;
+            keep(self.encoder.encode(&texture, at)?, &self.buffer);
+            *last = Some(texture);
+        }
+        let now = Timestamp::now();
+        let minimized = window_minimized(self.window);
+        if let Some((fill, at)) = pacer.fill(now, minimized) {
+            let texture = match (fill, &*last) {
+                (Fill::Repeat, Some(texture)) => Some(texture.clone()),
+                // Nothing to repeat on this device yet: the GPU was reset, and the new capture's
+                // first frame is on its way. The frame before the reset lasts until then.
+                (Fill::Repeat, None) => None,
+                (Fill::Card, _) => Some(self.converter.card()),
+            };
+            if let Some(texture) = texture {
+                keep(self.encoder.encode(&texture, at)?, &self.buffer);
+            }
+        }
+        *self.state.lock().unwrap() = pacer.state(now, minimized);
+        if pacer.stalled(now, minimized) {
+            // Capture can stop for good (a display mode change can do that): start it again,
+            // keeping the buffer and the encoder.
+            tracing::warn!(
+                window = self.window,
+                "no frames for a while; capturing again"
+            );
+            // If it can't start yet, keep the old capture (and the buffer) and try again after
+            // the next, longer wait.
+            match WindowCapture::start(&self.gpu, self.window, self.fps) {
+                Ok(capture) => self.capture = capture,
+                Err(e) => tracing::warn!(window = self.window, "couldn't capture again yet: {e}"),
+            }
+            pacer.restarted(now);
+        }
+        Ok(())
+    }
+
+    /// Whether the device was lost: nothing made on it works anymore.
+    fn device_lost(&self) -> bool {
+        unsafe { self.gpu.device.GetDeviceRemovedReason() }.is_err()
+    }
+
+    /// Starts the video again on a new device, after the old one was lost. A GPU being reset can
+    /// take a few seconds to come back, so this tries for a while before giving up.
+    fn recover(&mut self, shared: &Shared, audio_done: &impl Fn() -> bool) -> Result<(), String> {
+        let mut tries = 0;
+        loop {
+            match self.restart_video() {
+                Ok(()) => {
+                    tracing::info!(adapter = self.gpu.adapter, "video started again");
+                    return Ok(());
+                }
+                Err(e) if tries + 1 >= RECOVER_TRIES => {
+                    return Err(format!(
+                        "couldn't start the video again after the GPU was reset: {e}"
+                    ));
+                }
+                Err(e) => tracing::warn!(error = %e, "couldn't start the video again yet"),
+            }
+            tries += 1;
+            let until = Instant::now() + RECOVER_AFTER;
+            while Instant::now() < until {
+                if shared.interrupted() || audio_done() {
+                    return Ok(());
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+
+    /// A new device, capture, converter and encoder, the same size and settings as before: the
+    /// new encoder's first frame is a keyframe, so the buffer carries on from where it was.
+    fn restart_video(&mut self) -> Result<(), String> {
+        let gpu = d3d::device_for_window(self.window)?;
+        let capture = WindowCapture::start(&gpu, self.window, self.fps)?;
+        let converter = Converter::new(&gpu, self.converter.size(), capture.size())?;
+        let encoder = MfEncoder::new(&gpu, self.encoder_config.clone())?;
+        (self.gpu, self.capture, self.converter, self.encoder) = (gpu, capture, converter, encoder);
         Ok(())
     }
 }
