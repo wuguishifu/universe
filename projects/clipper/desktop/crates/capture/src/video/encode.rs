@@ -320,43 +320,48 @@ impl MfEncoder {
     }
 
     fn take_output(&mut self, out: &mut Vec<EncodedFrame>) -> Result<(), String> {
-        let sample = if self.provides_samples {
-            None
-        } else {
-            let sample = unsafe { MFCreateSample() }.map_err(win("MFCreateSample"))?;
-            let buffer = unsafe { MFCreateMemoryBuffer(self.output_buffer_size) }
-                .map_err(win("MFCreateMemoryBuffer"))?;
-            unsafe { sample.AddBuffer(&buffer) }.map_err(win("AddBuffer"))?;
-            Some(sample)
-        };
-        let mut buffers = [MFT_OUTPUT_DATA_BUFFER {
-            dwStreamID: 0,
-            pSample: ManuallyDrop::new(sample),
-            dwStatus: 0,
-            pEvents: ManuallyDrop::new(None),
-        }];
-        let mut status = 0;
-        let result = unsafe { self.transform.ProcessOutput(0, &mut buffers, &mut status) };
-        let [buffer] = buffers;
-        let sample = ManuallyDrop::into_inner(buffer.pSample);
-        drop(ManuallyDrop::into_inner(buffer.pEvents));
-        match result {
-            // The encoder settled its output format (e.g. its exact stride): take it as offered.
-            Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
-                let offered = unsafe { self.transform.GetOutputAvailableType(0, 0) }
-                    .map_err(win("the encoder's new output type"))?;
-                unsafe { self.transform.SetOutputType(0, &offered, 0) }
-                    .map_err(win("couldn't take the encoder's new output type"))?;
-                return Ok(());
+        // A format change is followed by asking again: the event that said there's a frame was
+        // used up by the first try, and the encoder won't send it again.
+        for _ in 0..4 {
+            let sample = if self.provides_samples {
+                None
+            } else {
+                let sample = unsafe { MFCreateSample() }.map_err(win("MFCreateSample"))?;
+                let buffer = unsafe { MFCreateMemoryBuffer(self.output_buffer_size) }
+                    .map_err(win("MFCreateMemoryBuffer"))?;
+                unsafe { sample.AddBuffer(&buffer) }.map_err(win("AddBuffer"))?;
+                Some(sample)
+            };
+            let mut buffers = [MFT_OUTPUT_DATA_BUFFER {
+                dwStreamID: 0,
+                pSample: ManuallyDrop::new(sample),
+                dwStatus: 0,
+                pEvents: ManuallyDrop::new(None),
+            }];
+            let mut status = 0;
+            let result = unsafe { self.transform.ProcessOutput(0, &mut buffers, &mut status) };
+            let [buffer] = buffers;
+            let sample = ManuallyDrop::into_inner(buffer.pSample);
+            drop(ManuallyDrop::into_inner(buffer.pEvents));
+            match result {
+                // The encoder settled its output format (e.g. its exact stride): take it as
+                // offered, then ask for the frame again.
+                Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
+                    let offered = unsafe { self.transform.GetOutputAvailableType(0, 0) }
+                        .map_err(win("the encoder's new output type"))?;
+                    unsafe { self.transform.SetOutputType(0, &offered, 0) }
+                        .map_err(win("couldn't take the encoder's new output type"))?;
+                    continue;
+                }
+                Err(e) => return Err(format!("couldn't get an encoded frame: {e}")),
+                Ok(()) => {}
             }
-            Err(e) => return Err(format!("couldn't get an encoded frame: {e}")),
-            Ok(()) => {}
-        }
-        let Some(sample) = sample else {
+            if let Some(sample) = sample {
+                out.push(self.read_sample(&sample)?);
+            }
             return Ok(());
-        };
-        out.push(self.read_sample(&sample)?);
-        Ok(())
+        }
+        Err("the encoder kept changing its output format".into())
     }
 
     fn read_sample(&self, sample: &IMFSample) -> Result<EncodedFrame, String> {
