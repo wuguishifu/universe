@@ -9,7 +9,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, WS_EX_TOOLWINDOW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -26,13 +27,18 @@ pub struct WindowInfo {
     pub pid: u32,
 }
 
-fn hwnd(value: u64) -> HWND {
+pub(crate) fn hwnd(value: u64) -> HWND {
     HWND(value as usize as *mut _)
 }
 
 /// Whether the window still exists.
 pub fn window_exists(handle: u64) -> bool {
     unsafe { IsWindow(Some(hwnd(handle))).as_bool() }
+}
+
+/// Whether the window is minimized: Windows.Graphics.Capture sends it no frames then.
+pub fn window_minimized(handle: u64) -> bool {
+    unsafe { IsIconic(hwnd(handle)).as_bool() }
 }
 
 pub(crate) fn exe_name(pid: u32) -> String {
