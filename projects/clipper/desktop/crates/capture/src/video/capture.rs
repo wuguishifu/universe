@@ -14,7 +14,7 @@ use windows::Graphics::Capture::{
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, RECT, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::System::Threading::{
     CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateEventW, CreateWaitableTimerExW, INFINITE,
@@ -26,7 +26,8 @@ use windows::core::{IInspectable, Interface};
 
 use crate::Timestamp;
 use crate::d3d::{Gpu, win};
-use crate::window_list::hwnd;
+use crate::video::convert::crop;
+use crate::window_list::{client_area, hwnd};
 
 const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 /// One frame held as the newest while the window draws the next.
@@ -40,6 +41,9 @@ pub struct Frame {
     pub pts: Timestamp,
     /// The window's size in this frame.
     pub content: (u32, u32),
+    /// The part of `texture` to encode: the window's client area, without its title bar and
+    /// borders (see [`crate::video::convert::crop`]).
+    pub area: RECT,
     _frame: Direct3D11CaptureFrame,
 }
 
@@ -85,6 +89,7 @@ impl Device {
 }
 
 pub struct WindowCapture {
+    window: u64,
     shared: Arc<Shared>,
     timer: Handle,
     pool: Direct3D11CaptureFramePool,
@@ -192,6 +197,7 @@ impl WindowCapture {
             .map_err(win("couldn't start capturing"))?;
 
         Ok(Self {
+            window,
             shared,
             timer: Handle(timer),
             pool,
@@ -221,10 +227,12 @@ impl WindowCapture {
         let content = frame
             .ContentSize()
             .map_err(win("couldn't read a frame's size"))?;
+        let content = (content.Width.max(0) as u32, content.Height.max(0) as u32);
         Ok(Some(Frame {
             texture,
             pts,
-            content: (content.Width.max(0) as u32, content.Height.max(0) as u32),
+            content,
+            area: crop(client_area(self.window), content),
             _frame: frame,
         }))
     }

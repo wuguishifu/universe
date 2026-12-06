@@ -163,7 +163,7 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
 
 ### In-process video (not used by the recorder yet)
 
-`crates/capture/src/video` captures a window inside Clipper instead of through ffmpeg:
+`crates/capture/src/video` captures and encodes a window inside Clipper instead of through ffmpeg:
 
 - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
   don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks another,
@@ -178,15 +178,26 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
   stops. Not minimized but silent for 10s means capture broke (a display mode change), and it
   starts again. A window that just isn't changing looks the same, so each restart in a row waits
   twice as long (up to about 5 minutes) until the window draws again.
+- **Conversion** (`video/convert.rs`): the GPU's video processor turns each frame into NV12 at the
+  run's size (the window's client area when it started, rounded down to even), cropping off the
+  title bar and borders, and letterboxing a window resized since. Colour is BT.709, studio range.
+  The minimized card is a black frame for now.
+- **Encoding** (`video/encode.rs`, `video/h264.rs`): the Media Foundation hardware H.264 encoder on
+  the same GPU (NVIDIA's, AMD's or Intel's), fed textures without copying them off the GPU. High
+  profile, constant bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering)
+  and a keyframe forced every second of capture time.
+- **MP4** (`mux.rs`): written by Clipper, header first, each frame at its own time on a 90 kHz
+  clock. Video only so far.
 
 ```bash
 cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   # frames in vs. sent
+cargo run --release -p clipper-capture --example record-video -- 10 --window VALORANT out.mp4
 ```
 
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- In-process encoding and buffering (each stream kept in a `ReplayBuffer` of encoded packets on
-  one clock), using the in-process video capture above.
+- In-process audio encoding, and the recorder using the in-process video above (each stream kept
+  in a `ReplayBuffer` of encoded packets on one clock) instead of ffmpeg.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.
