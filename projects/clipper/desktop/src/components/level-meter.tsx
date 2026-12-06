@@ -2,6 +2,7 @@ import { cn } from 'cn';
 import { useEffect, useState } from 'react';
 
 import { commands } from '../lib/commands';
+import { useWindowVisible } from '../lib/use-window-visible';
 
 /** The quietest level a meter shows. */
 const FLOOR_DB = -60;
@@ -9,12 +10,14 @@ const FLOOR_DB = -60;
 /** Each track's recent peak (0 to 1), in the order of the status's tracks, ten times a second. */
 export function useLevels() {
   const [levels, setLevels] = useState<number[]>([]);
+  const visible = useWindowVisible();
   useEffect(() => {
+    if (!visible) return;
     const timer = setInterval(() => {
       commands.getLevels().then(setLevels, () => setLevels([]));
     }, 100);
     return () => clearInterval(timer);
-  }, []);
+  }, [visible]);
   return levels;
 }
 

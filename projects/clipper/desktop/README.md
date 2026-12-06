@@ -15,8 +15,8 @@ desktop/
     lib/commands.ts    typed wrappers for the Rust commands
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file
-  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings, account,
-                       the clip queue, results
+  src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
+                       account, the clip queue, results
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
   crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
@@ -39,6 +39,24 @@ pnpm nx test clipper-desktop      # cargo test --workspace
 pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
+
+## The window and the tray
+
+Clipper runs in the tray (src-tauri/src/tray.rs), so recording, Alt+F9 and uploads carry on with
+no window open. Closing the window leaves it there, with a notification the first time; only the
+tray menu's **Quit Clipper** ends it, after waiting (up to 5s) for a clip that's being written.
+Starting Clipper again while it's running opens the running one's window
+(`tauri-plugin-single-instance`).
+
+- **The icon:** a left click opens the window. It's greyed out while nothing's recording, and its
+  tooltip says what is.
+- **The menu:** what's recording, **Save clip**, **Open clips folder**, **Show Clipper** and
+  **Quit Clipper**.
+- **Closing the window** frees its webview, and the UI loads again when it's opened. With Settings
+  → General → **Keep Clipper's window loaded** on, it's only hidden, so it opens as it was, and
+  the UI stops polling while hidden. Either way it opens at the size and place it was left
+  (`tauri-plugin-window-state`), so tauri.conf.json doesn't make the window itself.
+- **A failed save** shows a notification with why, unless the window's in front.
 
 ## How capture works
 
@@ -201,4 +219,4 @@ and prints how long conversion and encoding take.
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- A tray icon, and game detection.
+- Game detection, starting with Windows, and starting in the tray.

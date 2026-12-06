@@ -19,6 +19,15 @@ pub const STORE_KEY: &str = "persist:settings";
 pub struct Settings {
     pub audio: AudioSettings,
     pub uploads: UploadSettings,
+    pub general: GeneralSettings,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GeneralSettings {
+    /// Closing the window only hides it, so it opens again as it was. Off, closing it frees its
+    /// webview's memory, and it loads again when opened.
+    pub keep_window_loaded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -160,5 +169,8 @@ mod tests {
         // A setting added later, missing from an old file, takes its default.
         let old = from_store(Some(json!({ "audio": { "microphone": true } })));
         assert!(old.audio.microphone && old.audio.game && old.audio.discord);
+        assert!(!old.general.keep_window_loaded);
+        let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
+        assert!(kept.general.keep_window_loaded);
     }
 }
