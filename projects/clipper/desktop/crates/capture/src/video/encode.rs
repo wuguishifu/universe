@@ -97,17 +97,34 @@ fn variant_bool(value: bool) -> VARIANT {
     v
 }
 
+/// The keyframe interval in frames at the highest frame rate, at least 1.
+fn gop_size(config: &EncoderConfig) -> u32 {
+    ((config.keyframe_interval.as_secs_f64() * f64::from(config.fps)) as u32).max(1)
+}
+
 /// Two 32-bit values packed into one attribute, as `MF_MT_FRAME_SIZE` and the like are.
 fn pack(high: u32, low: u32) -> u64 {
     (u64::from(high) << 32) | u64::from(low)
 }
 
+/// Media Foundation needs COM on every thread that calls it, and the encoder can move between
+/// threads, so each call into it makes sure of this thread first. Already initialized (either
+/// way) is fine.
+fn init_com() {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    DONE.with(|done| {
+        if !done.get() {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            done.set(true);
+        }
+    });
+}
+
 fn start_media_foundation() -> Result<(), String> {
     static START: Once = Once::new();
     static mut RESULT: Option<String> = None;
+    init_com();
     START.call_once(|| unsafe {
-        // Media Foundation needs COM. Already initialized (either way) is fine.
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         if let Err(e) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
             RESULT = Some(format!("couldn't start Media Foundation: {e}"));
         }
@@ -249,8 +266,10 @@ impl MfEncoder {
             // Not every encoder takes these; it works without them, just less well.
             let _ = codec.SetValue(&CODECAPI_AVLowLatencyMode, &variant_bool(true));
             let _ = codec.SetValue(&CODECAPI_AVEncMPVDefaultBPictureCount, &variant_u32(0));
-            // A backstop: keyframes are forced by time (see encode), this is in frames.
-            let _ = codec.SetValue(&CODECAPI_AVEncMPVGOPSize, &variant_u32(config.fps * 2));
+            // A backstop for encoders that can't force keyframes (see encode): the interval in
+            // frames at the highest frame rate. Slower stretches (a window drawing below it, with
+            // repeats only after 1.5 frames) stretch it by up to half again.
+            let _ = codec.SetValue(&CODECAPI_AVEncMPVGOPSize, &variant_u32(gop_size(&config)));
         }
 
         let output = video_type(&config, MFVideoFormat_H264)?;
@@ -435,6 +454,7 @@ impl VideoEncoder for MfEncoder {
         texture: &ID3D11Texture2D,
         pts: Timestamp,
     ) -> Result<Vec<EncodedFrame>, String> {
+        init_com();
         let mut out = Vec::new();
         let origin = *self.origin.get_or_insert(pts);
         while self.wants == 0 {
@@ -472,6 +492,7 @@ impl VideoEncoder for MfEncoder {
     }
 
     fn finish(&mut self) -> Result<Vec<EncodedFrame>, String> {
+        init_com();
         let mut out = Vec::new();
         unsafe {
             self.transform
@@ -495,6 +516,19 @@ impl VideoEncoder for MfEncoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn falls_back_to_a_gop_of_the_keyframe_interval() {
+        let config = |fps, ms| EncoderConfig {
+            size: (2, 2),
+            fps,
+            bitrate: 1,
+            keyframe_interval: Duration::from_millis(ms),
+        };
+        assert_eq!(gop_size(&config(60, 1000)), 60);
+        assert_eq!(gop_size(&config(30, 500)), 15);
+        assert_eq!(gop_size(&config(60, 0)), 1);
+    }
 
     #[test]
     fn packs_two_values_into_an_attribute() {
