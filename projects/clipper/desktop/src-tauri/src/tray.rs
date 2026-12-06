@@ -2,6 +2,7 @@
 //! open: closing the window leaves it in the tray, and only the tray's Quit ends it.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -20,6 +21,8 @@ const VISIBILITY_EVENT: &str = "window-visibility";
 const NOTICE_KEY: &str = "tray:noticeShown";
 /// The longest a window title is shown in the tray before it's cut short.
 const TITLE_CHARS: usize = 40;
+/// Set while the main window's being made, so a second click meanwhile doesn't make another.
+static OPENING: AtomicBool = AtomicBool::new(false);
 
 /// The tray menu's items, by ID.
 pub mod item {
@@ -204,11 +207,17 @@ pub fn show_main(app: &AppHandle) {
         tracing::error!("tauri.conf.json has no main window");
         return;
     };
+    if OPENING.swap(true, Ordering::AcqRel) {
+        return;
+    }
     let (app, config) = (app.clone(), config.clone());
     // Making a window from the main thread (a tray click, a menu item) deadlocks on Windows: the
     // webview waits on the event loop that's waiting on it.
     std::thread::spawn(move || {
-        match WebviewWindowBuilder::from_config(&app, &config).and_then(|b| b.build()) {
+        let built = WebviewWindowBuilder::from_config(&app, &config).and_then(|b| b.build());
+        // Once it's built, `get_webview_window` finds it, so the flag isn't needed after this.
+        OPENING.store(false, Ordering::Release);
+        match built {
             Ok(window) => reveal(&window),
             Err(e) => tracing::error!(error = %e, "couldn't open the window"),
         }
