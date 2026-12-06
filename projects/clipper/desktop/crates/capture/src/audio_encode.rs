@@ -23,6 +23,7 @@ use windows::core::GUID;
 
 use crate::audio::{AudioSink, BYTES_PER_FRAME, CHANNELS, SAMPLE_RATE};
 use crate::d3d::win;
+use crate::mix::mix_frames;
 use crate::video::encode::{init_com, start_media_foundation};
 use crate::{Packet, ReplayBuffer, Timestamp};
 
@@ -94,6 +95,7 @@ fn to_pcm16(samples: &[u8], out: &mut Vec<u8>) {
 
 impl AacEncoder {
     pub fn new() -> Result<Self, String> {
+        init_com();
         start_media_foundation()?;
         let transform: IMFTransform =
             unsafe { CoCreateInstance(&AAC_ENCODER, None, CLSCTX_INPROC_SERVER) }
@@ -276,16 +278,23 @@ fn read_packet(sample: &IMFSample) -> Result<Packet, String> {
 }
 
 /// An [`AudioSink`] that encodes each source as its own AAC track, into its own replay buffer
-/// (in the same order as the sources).
+/// (in the same order as the sources), and adds up the ones the mix has into another, raw (see
+/// [`crate::mix`]).
 pub struct AacSink {
     encoders: Vec<AacEncoder>,
     buffers: Arc<Mutex<Vec<ReplayBuffer>>>,
     track: Vec<u8>,
+    /// The sources mixed (indexes), and where the mix goes.
+    mix: Option<(Vec<usize>, Arc<Mutex<ReplayBuffer>>)>,
 }
 
 impl AacSink {
-    /// `buffers` has one replay buffer per source.
-    pub fn new(buffers: Arc<Mutex<Vec<ReplayBuffer>>>) -> Result<Self, String> {
+    /// `buffers` has one replay buffer per source; `mix`, if given, the sources to mix and the
+    /// buffer for the mix.
+    pub fn new(
+        buffers: Arc<Mutex<Vec<ReplayBuffer>>>,
+        mix: Option<(Vec<usize>, Arc<Mutex<ReplayBuffer>>)>,
+    ) -> Result<Self, String> {
         let tracks = buffers.lock().unwrap().len();
         Ok(Self {
             encoders: (0..tracks)
@@ -293,6 +302,7 @@ impl AacSink {
                 .collect::<Result<_, _>>()?,
             buffers,
             track: Vec::new(),
+            mix,
         })
     }
 
@@ -328,6 +338,15 @@ fn deinterleave(interleaved: &[u8], tracks: usize, track: usize, out: &mut Vec<u
 impl AudioSink for AacSink {
     fn write(&mut self, pts: Timestamp, interleaved: &[u8]) -> Result<(), String> {
         let tracks = self.encoders.len();
+        if let Some((mixed, buffer)) = &self.mix {
+            let frames = mix_frames(interleaved, tracks, mixed);
+            buffer.lock().unwrap().push(Packet {
+                pts,
+                // Raw audio: a clip can start anywhere.
+                keyframe: true,
+                data: Arc::from(frames),
+            });
+        }
         for (i, encoder) in self.encoders.iter_mut().enumerate() {
             deinterleave(interleaved, tracks, i, &mut self.track);
             let packets = encoder.encode(pts, &self.track)?;

@@ -182,7 +182,7 @@ fn to_timescale(ticks: i64, timescale: u32) -> i64 {
 /// its header, and the frames before a change can't be decoded with the new one. They only change
 /// when the video was started again on a new encoder (after the GPU was reset), so the clip
 /// starts there.
-fn since_parameter_change(frames: &[Packet]) -> &[Packet] {
+pub fn since_parameter_change(frames: &[Packet]) -> &[Packet] {
     let mut start = 0;
     let mut current = None;
     for (i, frame) in frames.iter().enumerate().filter(|(_, f)| f.keyframe) {

@@ -97,7 +97,7 @@ fn main() {
             .collect::<Vec<_>>(),
     ));
     let stop_audio = Arc::new(AtomicBool::new(false));
-    let mut sink = AacSink::new(audio_buffers.clone()).expect("no AAC encoder");
+    let mut sink = AacSink::new(audio_buffers.clone(), None).expect("no AAC encoder");
     let audio_configs = sink.specific_configs();
     let audio_thread = (!sources.is_empty()).then(|| {
         let (sources, stop) = (sources.clone(), stop_audio.clone());

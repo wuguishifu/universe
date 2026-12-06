@@ -346,9 +346,15 @@ pub fn run() {
         .setup(move |app| {
             let paths = app.path();
             let clips_dir = paths.video_dir()?.join("Clipper");
-            let work_dir = paths.app_local_data_dir()?.join("buffer");
-            // Set CLIPPER_FFMPEG to use a particular build; otherwise ffmpeg on PATH.
-            let ffmpeg = std::env::var_os("CLIPPER_FFMPEG").map_or("ffmpeg".into(), PathBuf::from);
+            // Recording and saving used to go through ffmpeg, in a folder of files that can still
+            // be there.
+            let buffer = paths.app_local_data_dir()?.join("buffer");
+            match std::fs::remove_dir_all(&buffer) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    tracing::warn!(error = %e, path = %buffer.display(), "couldn't remove the old buffer")
+                }
+                _ => {}
+            }
             // Settings were in a file of Rust's own before they moved to the UI's store.
             let legacy = paths.app_config_dir()?.join("settings.json");
             match std::fs::remove_file(&legacy) {
@@ -362,12 +368,10 @@ pub fn run() {
                     .ok()
                     .and_then(|store| store.get(settings::STORE_KEY)),
             );
-            tracing::info!(clips = %clips_dir.display(), buffer = %work_dir.display(), ?settings, "starting Clipper");
+            tracing::info!(clips = %clips_dir.display(), ?settings, "starting Clipper");
 
             let recorder = Recorder::start(
                 RecorderConfig {
-                    ffmpeg,
-                    work_dir,
                     window: BUFFER,
                     framerate: 60,
                     video_bitrate: 30_000_000,

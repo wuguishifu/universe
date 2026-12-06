@@ -95,7 +95,9 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 
   The tracks are interleaved into one stream on the wall clock, so they can't drift apart, and
   handed to an `AudioSink`: `AacSink` (`audio_encode.rs`) encodes each with Windows' AAC encoder
-  (AAC-LC, 48 kHz stereo, 192 kbps) into its own buffer. Audio is stamped on the same clock as
+  (AAC-LC, 48 kHz stereo, 192 kbps) into its own buffer, and adds up the tracks the Mix has
+  (`mix.rs`) into one more, kept raw (about 23 MB a minute), because the Mix's gain depends on the
+  whole clip. Audio is stamped on the same clock as
   video, by sample count from when capture started; WASAPI's own timestamps agree with that to
   within about 5ms, and a flash-and-beep test measures audio and video within a frame.
 
@@ -103,15 +105,15 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   `Videos\Clipper\<window title or "Clipper"> <date> <time>.mp4` and beeps. Clipper writes the
   buffers out as an MP4 (`mux.rs`: header first, the tracks interleaved a second at a time, each
   frame at its own time on a 90 kHz clock, each audio track titled and lined up with the video by
-  an edit list) in `%LOCALAPPDATA%\com.wuguishifu.clipper\buffer`, then ffmpeg (from PATH, or
-  `CLIPPER_FFMPEG`) adds the Mix.
+  an edit list), the Mix first. Two minutes with a Mix takes under a second.
 - **Saved clips** have the video and every track copied as they are, plus, when there's at least
   one audio track, a **Mix** first (the default track, as most players only play the first). A
   recording with no audio tracks saves video only. With a Desktop track, Mix is Desktop +
-  Microphone (apps are already in Desktop); without one, it's every track. It's measured with
-  EBU R128 and turned toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks. Tracks are
-  named in MP4 by both `name` and `handler_name`. ffmpeg runs in a Windows job object that ends
-  it when Clipper ends, even if Clipper crashes.
+  Microphone (apps are already in Desktop); without one, it's every track. It's measured from
+  the clip's first frame (EBU R128 integrated loudness, with the `ebur128` crate) and turned
+  toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks: the gain comes down over 5ms
+  before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
+  `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\com.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
@@ -199,6 +201,4 @@ and prints how long conversion and encoding take.
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- The Mix made in Clipper rather than by ffmpeg, so ffmpeg isn't needed at all.
-- ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.

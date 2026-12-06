@@ -4,8 +4,9 @@
 //! Video: Windows.Graphics.Capture frames, paced ([`crate::video::pacer`]), converted and
 //! H.264-encoded on the GPU ([`crate::video`]). Audio: each source captured ([`crate::audio`]) and
 //! AAC-encoded ([`crate::audio_encode`]). Every stream is kept in its own [`ReplayBuffer`], on the
-//! one capture clock. Saving a clip writes the buffers out as an MP4 ([`crate::mux`]), then has
-//! ffmpeg add a mix of the tracks as the first audio track.
+//! one capture clock, and the tracks the mix has are added up into one more, raw
+//! ([`crate::mix`]). Saving a clip makes the Mix from that and writes everything out as an MP4
+//! ([`crate::mux`]), the Mix first.
 //!
 //! Nothing is recorded until a window is picked, or after it closes. A window that's minimized
 //! or stops drawing doesn't stop the recording: the video carries on (the last frame repeated,
@@ -16,9 +17,8 @@
 
 use std::fs;
 use std::io::BufWriter;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -29,8 +29,8 @@ use crate::audio::{self, AudioSource, Levels, TrackState, TrackStates};
 use crate::audio_encode::AacSink;
 use crate::buffer::{Packet, ReplayBuffer};
 use crate::d3d;
-use crate::mux::{AudioTrack, VideoTrack, write_mp4};
-use crate::process;
+use crate::mix;
+use crate::mux::{self, AudioTrack, VideoTrack, write_mp4};
 use crate::time::Timestamp;
 use crate::video::capture::WindowCapture;
 use crate::video::convert::{Converter, output_size};
@@ -54,10 +54,6 @@ const RECOVER_AFTER: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 pub struct RecorderConfig {
-    /// The ffmpeg executable, for adding the mix when a clip is saved.
-    pub ffmpeg: PathBuf,
-    /// Where a clip is put together while it's saved; cleared on start.
-    pub work_dir: PathBuf,
     /// How far back a clip can go.
     pub window: Duration,
     /// The highest frame rate recorded.
@@ -90,6 +86,8 @@ struct Run {
     video: Arc<Mutex<ReplayBuffer>>,
     /// One per track, in the order of `tracks`.
     audio: Arc<Mutex<Vec<ReplayBuffer>>>,
+    /// The tracks the mix has, added up, raw; `None` without audio tracks.
+    mix: Option<Arc<Mutex<ReplayBuffer>>>,
     /// Each track's AAC configuration, for the MP4.
     audio_configs: Vec<Vec<u8>>,
     size: (u32, u32),
@@ -116,8 +114,6 @@ struct Shared {
     stop: AtomicBool,
     /// Set by set_capture(): the current run ends and the next starts right away.
     restart: AtomicBool,
-    /// Numbers saves, so two at once don't share a file.
-    saves: AtomicU64,
 }
 
 impl Shared {
@@ -129,34 +125,6 @@ impl Shared {
 
 pub struct Recorder {
     shared: Arc<Shared>,
-}
-
-fn no_window(command: &mut Command) -> &mut Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-}
-
-/// Runs ffmpeg with `args` to the end, tied to Clipper so it doesn't outlive it.
-fn run_ffmpeg(ffmpeg: &Path, args: &[String]) -> Result<Output, String> {
-    let child = no_window(&mut Command::new(ffmpeg))
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("couldn't run ffmpeg ({}): {e}", ffmpeg.display()))?;
-    {
-        use std::os::windows::io::AsRawHandle;
-        process::kill_with_clipper(windows::Win32::Foundation::HANDLE(child.as_raw_handle()));
-    }
-    child
-        .wait_with_output()
-        .map_err(|e| format!("ffmpeg failed: {e}"))
 }
 
 /// Why there's nothing to save from `window` yet.
@@ -172,6 +140,7 @@ struct Snapshot {
     video: Vec<Packet>,
     audio: Vec<Vec<Packet>>,
     audio_configs: Vec<Vec<u8>>,
+    mix: Option<Vec<Packet>>,
     size: (u32, u32),
     tracks: Vec<AudioSource>,
 }
@@ -184,7 +153,6 @@ impl Recorder {
         source: Option<WindowInfo>,
         tracks: Vec<AudioSource>,
     ) -> Self {
-        let _ = fs::remove_dir_all(&config.work_dir);
         let shared = Arc::new(Shared {
             config,
             state: Mutex::new(State {
@@ -194,7 +162,6 @@ impl Recorder {
             }),
             stop: AtomicBool::new(false),
             restart: AtomicBool::new(false),
-            saves: AtomicU64::new(0),
         });
         let supervisor = shared.clone();
         thread::Builder::new()
@@ -266,10 +233,16 @@ impl Recorder {
             .iter()
             .map(|b| b.last(self.shared.config.window + AUDIO_EXTRA))
             .collect();
+        let mix = run.mix.as_ref().map(|b| {
+            b.lock()
+                .unwrap()
+                .last(self.shared.config.window + AUDIO_EXTRA)
+        });
         Ok(Snapshot {
             video,
             audio,
             audio_configs: run.audio_configs.clone(),
+            mix,
             size: run.size,
             tracks: run.tracks.clone(),
         })
@@ -282,12 +255,7 @@ impl Recorder {
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let config = &self.shared.config;
-        fs::create_dir_all(&config.work_dir).map_err(|e| e.to_string())?;
-        let n = self.shared.saves.fetch_add(1, Ordering::Relaxed);
-        let tracks_file = config.work_dir.join(format!("clip{n}.mp4"));
-        let result = self.save_from(&snapshot, &tracks_file, out);
-        let _ = fs::remove_file(&tracks_file);
+        let result = self.write_clip(&snapshot, out);
         if result.is_err() {
             // A broken file left behind would look like a clip, and take the name of the next
             // save.
@@ -296,9 +264,43 @@ impl Recorder {
         result
     }
 
-    fn save_from(&self, snapshot: &Snapshot, tracks_file: &Path, out: &Path) -> Result<(), String> {
+    fn write_clip(&self, snapshot: &Snapshot, out: &Path) -> Result<(), String> {
+        // Where the clip starts: its first frame, as the MP4 writer picks it.
+        let start = mux::since_parameter_change(&snapshot.video)
+            .first()
+            .map(|f| f.pts)
+            .ok_or("there's no video to save")?;
+        let mixing = Instant::now();
+        let mix = snapshot
+            .mix
+            .as_ref()
+            .map(|chunks| mix::make(chunks, start))
+            .transpose()
+            .map_err(|e| format!("couldn't make the mix: {e}"))?;
+        let mixed_in = mixing.elapsed();
+
         let writing = Instant::now();
-        let mut file = BufWriter::new(fs::File::create(tracks_file).map_err(|e| e.to_string())?);
+        let audio: Vec<AudioTrack> = mix
+            .iter()
+            .map(|mix| AudioTrack {
+                title: "Mix",
+                config: &mix.config,
+                packets: &mix.packets,
+            })
+            .chain(
+                snapshot
+                    .tracks
+                    .iter()
+                    .zip(&snapshot.audio_configs)
+                    .zip(&snapshot.audio)
+                    .map(|((source, config), packets)| AudioTrack {
+                        title: source.title(),
+                        config,
+                        packets,
+                    }),
+            )
+            .collect();
+        let mut file = BufWriter::new(fs::File::create(out).map_err(|e| e.to_string())?);
         write_mp4(
             &mut file,
             &VideoTrack {
@@ -306,54 +308,17 @@ impl Recorder {
                 frames: &snapshot.video,
                 last_duration: Duration::from_secs(1) / self.shared.config.framerate.max(1),
             },
-            &snapshot
-                .tracks
-                .iter()
-                .zip(&snapshot.audio_configs)
-                .zip(&snapshot.audio)
-                .map(|((source, config), packets)| AudioTrack {
-                    title: source.title(),
-                    config,
-                    packets,
-                })
-                .collect::<Vec<_>>(),
+            &audio,
         )
         .and_then(|()| file.into_inner().map_err(|e| e.into_error()).map(drop))
         .map_err(|e| format!("couldn't write the clip: {e}"))?;
-        let written_in = writing.elapsed();
-
-        let ffmpeg = &self.shared.config.ffmpeg;
-        let Some(measure) = measure_args(tracks_file, &snapshot.tracks) else {
-            // Nothing to mix: the tracks are the clip.
-            fs::copy(tracks_file, out).map_err(|e| format!("couldn't save the clip: {e}"))?;
-            return Ok(());
-        };
-        // How loud the mix is, to set its gain. Audio only, so it's quick.
-        let measuring = Instant::now();
-        let loudness = run_ffmpeg(ffmpeg, &measure)
-            .ok()
-            .and_then(|output| integrated_loudness(&String::from_utf8_lossy(&output.stderr)));
-        let gain_db = mix_gain_db(loudness);
-        let measured_in = measuring.elapsed();
-
-        let mixing = Instant::now();
-        let mut args = save_args(tracks_file, &snapshot.tracks, gain_db);
-        args.push(out.display().to_string());
-        let output = run_ffmpeg(ffmpeg, &args)?;
         tracing::debug!(
-            ?loudness,
-            gain_db,
-            write_ms = written_in.as_millis() as u64,
-            measure_ms = measured_in.as_millis() as u64,
-            mix_ms = mixing.elapsed().as_millis() as u64,
+            loudness = ?mix.as_ref().and_then(|m| m.loudness),
+            gain_db = mix.as_ref().map(|m| m.gain_db),
+            mix_ms = mixed_in.as_millis() as u64,
+            write_ms = writing.elapsed().as_millis() as u64,
             "saved clip"
         );
-        if !output.status.success() || !out.exists() {
-            return Err(format!(
-                "ffmpeg couldn't save the clip: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
         Ok(())
     }
 
@@ -377,123 +342,6 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         self.stop();
     }
-}
-
-/// How loud a clip's mix is made: -16 LUFS, as for most streaming and social sites.
-const MIX_TARGET_LUFS: f64 = -16.0;
-/// The most a mix is turned up. Quiet clips stay quiet rather than having their noise floor
-/// turned up to full loudness, and silent ones stay silent.
-const MIX_MAX_GAIN_DB: f64 = 12.0;
-
-/// The filter that adds up the tracks [`audio::mixed_tracks`] says to mix, or `None` if none do.
-fn mix_filter(tracks: &[AudioSource]) -> Option<String> {
-    let mixed = audio::mixed_tracks(tracks);
-    if mixed.is_empty() {
-        return None;
-    }
-    let inputs: String = mixed.iter().map(|i| format!("[0:a:{i}]")).collect();
-    Some(format!("{inputs}amix=inputs={}:normalize=0", mixed.len()))
-}
-
-/// The arguments that measure the mix's integrated loudness (EBU R128), printed to stderr; `None`
-/// if there's nothing to mix.
-///
-/// `-vn` drops the video as it's read: without it ffmpeg still processes it, which takes 4.5s
-/// for two minutes of 4K rather than 0.2s.
-fn measure_args(input: &Path, tracks: &[AudioSource]) -> Option<Vec<String>> {
-    let mix = mix_filter(tracks)?;
-    let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-nostats", "-vn", "-i"]
-        .map(String::from)
-        .into();
-    args.extend([
-        input.display().to_string(),
-        "-filter_complex".into(),
-        format!("{mix},ebur128=framelog=quiet"),
-        "-f".into(),
-        "null".into(),
-        "-".into(),
-    ]);
-    Some(args)
-}
-
-/// The integrated loudness from ebur128's summary (`I: -23.4 LUFS`).
-fn integrated_loudness(log: &str) -> Option<f64> {
-    log.lines().rev().find_map(|line| {
-        line.trim()
-            .strip_prefix("I:")?
-            .trim()
-            .strip_suffix("LUFS")?
-            .trim()
-            .parse()
-            .ok()
-    })
-}
-
-/// The gain that brings a mix measured at `loudness` to the target, at most
-/// [`MIX_MAX_GAIN_DB`]. Unmeasured, it's left as it is.
-fn mix_gain_db(loudness: Option<f64>) -> f64 {
-    loudness.map_or(0.0, |l| (MIX_TARGET_LUFS - l).min(MIX_MAX_GAIN_DB))
-}
-
-/// The arguments (before the output path) that add the mix to `input`, the clip as written from
-/// the buffers.
-///
-/// Video and the tracks are copied as they are. The mix comes first, as the default track, as
-/// most players (and sites) only play the first: [`mix_filter`]'s tracks added together, turned
-/// up or down by `gain_db` and limited to -1 dBFS peaks. That's encoded, which is quick for a
-/// couple of minutes of audio.
-fn save_args(input: &Path, tracks: &[AudioSource], gain_db: f64) -> Vec<String> {
-    let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"]
-        .map(String::from)
-        .into();
-    args.push(input.display().to_string());
-    if let Some(mix) = mix_filter(tracks) {
-        args.extend([
-            "-filter_complex".into(),
-            // The limiter's lookahead is compensated for, so the mix stays in step with the
-            // video; level=0 stops it turning everything up to the limit.
-            format!("{mix},volume={gain_db:.2}dB,alimiter=limit=0.891:level=0:latency=1[mix]"),
-        ]);
-        args.extend(
-            [
-                "-map",
-                "0:v",
-                "-map",
-                "[mix]",
-                "-map",
-                "0:a",
-                "-c",
-                "copy",
-                "-c:a:0",
-                "aac",
-                "-b:a:0",
-                "192k",
-                "-disposition:a:0",
-                "default",
-            ]
-            .map(String::from),
-        );
-    } else {
-        args.extend(["-map", "0", "-c", "copy"].map(String::from));
-    }
-    let titles = mix_filter(tracks)
-        .map(|_| "Mix")
-        .into_iter()
-        .chain(tracks.iter().map(AudioSource::title));
-    for (i, title) in titles.enumerate() {
-        // MP4 keeps a track's title as its name; editors and players (VLC, Premiere) show the
-        // handler name instead, so it's both.
-        for tag in ["title", "handler_name"] {
-            args.push(format!("-metadata:s:a:{i}"));
-            args.push(format!("{tag}={title}"));
-        }
-        if i > 0 {
-            args.push(format!("-disposition:a:{i}"));
-            args.push("0".into());
-        }
-    }
-    args.extend(["-movflags", "+faststart"].map(String::from));
-    args
 }
 
 fn supervise(shared: &Arc<Shared>) {
@@ -601,7 +449,13 @@ fn run_once(
             .map(|_| ReplayBuffer::new(config.window + AUDIO_EXTRA))
             .collect::<Vec<_>>(),
     ));
-    let mut sink = AacSink::new(audio_buffers.clone())?;
+    let mixed = audio::mixed_tracks(tracks);
+    let mix = (!mixed.is_empty())
+        .then(|| Arc::new(Mutex::new(ReplayBuffer::new(config.window + AUDIO_EXTRA))));
+    let mut sink = AacSink::new(
+        audio_buffers.clone(),
+        mix.clone().map(|buffer| (mixed, buffer)),
+    )?;
     let audio_configs = sink.specific_configs();
     let (levels, track_states) = (Levels::default(), TrackStates::default());
     let audio_stop = Arc::new(AtomicBool::new(false));
@@ -637,6 +491,7 @@ fn run_once(
             state.run = Some(Run {
                 video: video.clone(),
                 audio: audio_buffers,
+                mix,
                 audio_configs,
                 size,
                 levels,
@@ -809,82 +664,5 @@ impl VideoRun {
         let encoder = MfEncoder::new(&gpu, self.encoder_config.clone())?;
         (self.gpu, self.capture, self.converter, self.encoder) = (gpu, capture, converter, encoder);
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(tracks: &[AudioSource], gain_db: f64) -> String {
-        save_args(Path::new("clip0.mp4"), tracks, gain_db).join(" ")
-    }
-
-    #[test]
-    fn copies_the_clip_as_it_is_without_tracks_to_mix() {
-        let save = args(&[], 0.0);
-        assert!(save.contains("-i clip0.mp4 -map 0 -c copy"), "{save}");
-        assert!(measure_args(Path::new("clip0.mp4"), &[]).is_none());
-    }
-
-    #[test]
-    fn mixes_the_app_and_mic_when_theres_no_desktop() {
-        let tracks = [
-            AudioSource::App {
-                pid: 1,
-                name: "VALORANT".into(),
-            },
-            AudioSource::Microphone { device: None },
-        ];
-        let save = args(&tracks, 0.0);
-        assert!(save.contains("[0:a:0][0:a:1]amix=inputs=2"), "{save}");
-        assert!(save.contains("-metadata:s:a:1 title=VALORANT"), "{save}");
-        let measure = measure_args(Path::new("clip0.mp4"), &tracks)
-            .unwrap()
-            .join(" ");
-        assert!(measure.contains("-vn -i clip0.mp4"), "{measure}");
-        assert!(
-            measure.contains("amix=inputs=2:normalize=0,ebur128"),
-            "{measure}"
-        );
-    }
-
-    #[test]
-    fn mixes_desktop_and_mic_but_not_apps() {
-        let tracks = [
-            AudioSource::Desktop,
-            AudioSource::App {
-                pid: 1,
-                name: "VALORANT".into(),
-            },
-            AudioSource::Microphone { device: None },
-        ];
-        let save = args(&tracks, 3.5);
-        assert!(save.contains("[0:a:0][0:a:2]amix=inputs=2"), "{save}");
-        assert!(save.contains("volume=3.50dB"), "{save}");
-        assert!(save.contains("-map [mix] -map 0:a"), "{save}");
-        // The mix is a:0; the tracks follow it, titled.
-        assert!(save.contains("-metadata:s:a:0 title=Mix"), "{save}");
-        assert!(save.contains("-metadata:s:a:0 handler_name=Mix"), "{save}");
-        assert!(save.contains("-metadata:s:a:1 title=Desktop"), "{save}");
-        assert!(save.contains("-metadata:s:a:2 title=VALORANT"), "{save}");
-        assert!(save.contains("-metadata:s:a:3 title=Microphone"), "{save}");
-        assert!(save.contains("-disposition:a:3 0"), "{save}");
-    }
-
-    #[test]
-    fn reads_integrated_loudness_from_the_summary() {
-        let log = "[Parsed_ebur128_1 @ 0] Summary:\n\n  Integrated loudness:\n    I:         -23.4 LUFS\n    Threshold: -33.6 LUFS\n";
-        assert_eq!(integrated_loudness(log), Some(-23.4));
-        assert_eq!(integrated_loudness("nothing here"), None);
-    }
-
-    #[test]
-    fn turns_quiet_mixes_up_only_so_far() {
-        assert_eq!(mix_gain_db(Some(-23.0)), 7.0);
-        assert_eq!(mix_gain_db(Some(-10.0)), -6.0);
-        // Silence measures -70 LUFS; it isn't turned up to full loudness.
-        assert_eq!(mix_gain_db(Some(-70.0)), MIX_MAX_GAIN_DB);
-        assert_eq!(mix_gain_db(None), 0.0);
     }
 }
