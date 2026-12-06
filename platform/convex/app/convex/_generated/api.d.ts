@@ -37,6 +37,8 @@ import type * as auth from "../auth.js";
 import type * as clipper_auth from "../clipper/auth.js";
 import type * as clipper_clipJobs from "../clipper/clipJobs.js";
 import type * as clipper_helpers from "../clipper/helpers.js";
+import type * as clipper_legacy from "../clipper/legacy.js";
+import type * as clipper_migrations from "../clipper/migrations.js";
 import type * as clipper_pipeline from "../clipper/pipeline.js";
 import type * as clipper_runs from "../clipper/runs.js";
 import type * as clipper_tables from "../clipper/tables.js";
@@ -51,6 +53,7 @@ import type * as game_scoring from "../game/scoring.js";
 import type * as game_tables from "../game/tables.js";
 import type * as game_validators from "../game/validators.js";
 import type * as http from "../http.js";
+import type * as migrations from "../migrations.js";
 import type * as notifications_auth from "../notifications/auth.js";
 import type * as notifications_channels from "../notifications/channels.js";
 import type * as notifications_devices from "../notifications/devices.js";
@@ -102,6 +105,8 @@ declare const fullApi: ApiFromModules<{
   "clipper/auth": typeof clipper_auth;
   "clipper/clipJobs": typeof clipper_clipJobs;
   "clipper/helpers": typeof clipper_helpers;
+  "clipper/legacy": typeof clipper_legacy;
+  "clipper/migrations": typeof clipper_migrations;
   "clipper/pipeline": typeof clipper_pipeline;
   "clipper/runs": typeof clipper_runs;
   "clipper/tables": typeof clipper_tables;
@@ -116,6 +121,7 @@ declare const fullApi: ApiFromModules<{
   "game/tables": typeof game_tables;
   "game/validators": typeof game_validators;
   http: typeof http;
+  migrations: typeof migrations;
   "notifications/auth": typeof notifications_auth;
   "notifications/channels": typeof notifications_channels;
   "notifications/devices": typeof notifications_devices;
@@ -160,4 +166,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
+  migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
 };

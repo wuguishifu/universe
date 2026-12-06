@@ -3,6 +3,7 @@ import { type Infer } from 'convex/values';
 import { type Doc, type Id } from '../_generated/dataModel';
 import { type MutationCtx } from '../_generated/server';
 
+import { newShape } from './legacy';
 import {
   type clipInput,
   type ClipJobState,
@@ -80,17 +81,21 @@ export async function dailySpend(
   return row?.spendUsd ?? 0;
 }
 
-/** Saves a clip by its hash, or updates it: the latest submission knows best where it is now. */
+/**
+ * Saves a clip by its hash, or updates it: the latest submission knows best where it is now.
+ * Writes the new `legacy` and `proxy` alongside the old fields (see legacy.ts).
+ */
 export async function upsertClip(
   ctx: MutationCtx,
   clip: Infer<typeof clipInput> & Partial<Pick<Doc<'clipperClips'>, 'raw'>>,
 ): Promise<Id<'clipperClips'>> {
+  const fields = { ...clip, ...newShape(clip) };
   const existing = await ctx.db
     .query('clipperClips')
     .withIndex('by_sha256', (q) => q.eq('sha256', clip.sha256))
     .unique();
-  if (!existing) return await ctx.db.insert('clipperClips', clip);
-  await ctx.db.patch('clipperClips', existing._id, clip);
+  if (!existing) return await ctx.db.insert('clipperClips', fields);
+  await ctx.db.patch('clipperClips', existing._id, fields);
   return existing._id;
 }
 

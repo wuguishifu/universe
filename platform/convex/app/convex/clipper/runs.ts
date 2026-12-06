@@ -13,6 +13,7 @@ import {
   queueInRun,
   upsertClip,
 } from './helpers';
+import { legacyFields } from './legacy';
 import { clipInput, runOptions, runSource } from './validators';
 
 /** Cancelled clip jobs per transaction; a bigger run's cancel continues in scheduled ones. */
@@ -162,15 +163,11 @@ export const clips = query({
         if (!clip) return [];
         return [
           {
-            sha256: clip.sha256,
-            bucket: clip.bucket,
-            key: clip.key,
+            ...legacyFields(clip),
             durationSec: clip.durationSec,
             originalPath: clip.originalPath,
             game: clip.game,
             recordedAt: clip.recordedAt,
-            fileId: clip.fileId,
-            fileGuid: clip.fileGuid,
           },
         ];
       }),

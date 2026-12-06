@@ -21,6 +21,7 @@ import {
 
 import { EnvironmentService } from '../../config/environment';
 import { PROMPT_VERSION } from '../analysis/prompt';
+import { clipSha256 } from '../clips/clip-sha256';
 import { ConvexService } from '../common/convex.service';
 
 import { proxyRequest } from './pipeline-requests';
@@ -148,7 +149,7 @@ export class PipelineService {
 function toClipStatus(clip: Doc<'clipperClips'>): ClipStatus {
   const { pipeline } = clip;
   return {
-    sha256: clip.sha256,
+    sha256: clipSha256(clip),
     durationSec: clip.durationSec,
     game: clip.game,
     recordedAt: clip.recordedAt,
