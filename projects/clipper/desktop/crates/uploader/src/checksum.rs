@@ -37,7 +37,7 @@ fn encode(sum: u64) -> String {
 mod tests {
     use super::*;
 
-    /// The values the AWS SDK's CRC64-NVME (what janktm's uploads use) gives.
+    /// The values the AWS SDK's CRC64-NVME gives, which is what S3 checks parts against.
     #[test]
     fn matches_s3() {
         assert_eq!(crc64nvme(b""), "AAAAAAAAAAA=");

@@ -28,10 +28,14 @@ async fn main() -> Result<(), String> {
     let url = std::env::var("CLIPPER_SERVICE_URL").unwrap_or("http://localhost:3008".into());
     let token = ApiToken(std::env::var("CLIPPER_API_TOKEN").map_err(|_| "set CLIPPER_API_TOKEN")?);
 
-    let (checksum_crc64nvme, size_bytes) =
-        checksum::crc64nvme_file(&path).await.map_err(|error| error.to_string())?;
+    let (checksum_crc64nvme, size_bytes) = checksum::crc64nvme_file(&path)
+        .await
+        .map_err(|error| error.to_string())?;
     let duration_sec = mp4::duration_sec(&path).ok_or("not an MP4 with a duration")?;
-    println!("{} · {size_bytes} bytes · {duration_sec:.2} s · {checksum_crc64nvme}", path.display());
+    println!(
+        "{} · {size_bytes} bytes · {duration_sec:.2} s · {checksum_crc64nvme}",
+        path.display()
+    );
 
     let service = Service::new(&url);
     let clip = Clip {

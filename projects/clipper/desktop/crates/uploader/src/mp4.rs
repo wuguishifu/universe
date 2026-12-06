@@ -52,13 +52,15 @@ fn find_box(file: &mut File, start: u64, end: u64, kind: &[u8; 4]) -> Option<(u6
             }
             size => (u64::from(size), 8),
         };
-        if size < header_len || at + size > end {
+        // checked_add: a corrupt 64-bit size near u64::MAX would otherwise wrap past `end`.
+        let box_end = at.checked_add(size)?;
+        if size < header_len || box_end > end {
             return None;
         }
         if &header[4..8] == kind {
-            return Some((at + header_len, at + size));
+            return Some((at + header_len, box_end));
         }
-        at += size;
+        at = box_end;
     }
     None
 }
@@ -98,6 +100,22 @@ mod tests {
         let duration = duration_sec(&path);
         let _ = std::fs::remove_file(&path);
         assert_eq!(duration, Some(120.5));
+    }
+
+    #[test]
+    fn says_nothing_for_a_box_size_that_would_overflow() {
+        // A 64-bit size (size32 = 1) of u64::MAX, after 8 bytes of ftyp.
+        let mut file = mp4_box(b"ftyp", &[]);
+        file.extend_from_slice(&1u32.to_be_bytes());
+        file.extend_from_slice(b"mdat");
+        file.extend_from_slice(&u64::MAX.to_be_bytes());
+        file.extend_from_slice(&[0; 16]);
+
+        let path = std::env::temp_dir().join(format!("clipper-mp4-big-{}.mp4", std::process::id()));
+        std::fs::write(&path, file).unwrap();
+        let duration = duration_sec(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(duration, None);
     }
 
     #[test]
