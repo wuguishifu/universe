@@ -234,3 +234,14 @@ export function onResultsChanged(handler: () => void) {
   const unlisten = listen('results-changed', handler);
   return () => void unlisten.then((stop) => stop());
 }
+
+/**
+ * Calls `handler` when Rust hides or shows the window (closing it hides it when the window's kept
+ * loaded). A hidden window's page still runs, and still reads as visible to the page itself.
+ */
+export function onWindowVisibility(handler: (visible: boolean) => void) {
+  const unlisten = listen<boolean>('window-visibility', (e) =>
+    handler(e.payload),
+  );
+  return () => void unlisten.then((stop) => stop());
+}

@@ -21,6 +21,13 @@ export type SettingsState = {
     /** Queues each clip to upload to clipper-service as it's saved. Off, clips upload when asked. */
     automatic: boolean;
   };
+  general: {
+    /**
+     * Closing the window only hides it, so it opens again as it was. Off, closing it frees the
+     * webview's memory, and the UI loads again when it's opened.
+     */
+    keepWindowLoaded: boolean;
+  };
 };
 
 const initialState: SettingsState = {
@@ -32,6 +39,7 @@ const initialState: SettingsState = {
     microphoneDeviceName: null,
   },
   uploads: { automatic: true },
+  general: { keepWindowLoaded: false },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -57,8 +65,15 @@ export const settingsSlice = createSlice({
     setUploadAutomatically(state, action: PayloadAction<boolean>) {
       state.uploads.automatic = action.payload;
     },
+    setKeepWindowLoaded(state, action: PayloadAction<boolean>) {
+      state.general.keepWindowLoaded = action.payload;
+    },
   },
 });
 
-export const { setAudioTrack, setMicrophoneDevice, setUploadAutomatically } =
-  settingsSlice.actions;
+export const {
+  setAudioTrack,
+  setMicrophoneDevice,
+  setUploadAutomatically,
+  setKeepWindowLoaded,
+} = settingsSlice.actions;

@@ -2,6 +2,7 @@ mod account;
 mod clips;
 mod results;
 mod settings;
+mod tray;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -16,14 +17,19 @@ use clips::{ClipList, Clips};
 use results::{Results, ResultsState};
 use serde::Serialize;
 use settings::{Settings, tracks_for};
-use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri::menu::MenuEvent;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_store::StoreExt;
+use tauri_plugin_window_state::StateFlags;
+use tray::{Tray, TrayStatus};
 
 /// How far back a clip can go.
 const BUFFER: Duration = Duration::from_secs(120);
 /// Saves a clip from anywhere, including from inside a game.
 const SAVE_SHORTCUT: (Modifiers, Code, &str) = (Modifiers::ALT, Code::F9, "Alt+F9");
+/// How long Quit waits for a clip that's being written, so it isn't left half-written.
+const QUIT_WAIT: Duration = Duration::from_secs(5);
 
 struct AppState {
     recorder: Recorder,
@@ -306,6 +312,10 @@ fn save_clip_in_background(app: &AppHandle) {
             Err(e) => {
                 tracing::error!(error = %e, "couldn't save clip");
                 beep(false);
+                // The window says why, but only to someone looking at it.
+                if !tray::main_focused(&app) {
+                    tray::notify(&app, "Couldn't save the clip", &e);
+                }
                 (
                     "clip-failed",
                     ClipEvent {
@@ -316,6 +326,55 @@ fn save_clip_in_background(app: &AppHandle) {
             }
         };
         let _ = app.emit(event.0, event.1);
+    });
+}
+
+/// Keeps the tray in step with the recorder.
+fn follow_recorder(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            let status = app.state::<AppState>().recorder.status();
+            let title = status.source.as_ref().map(|window| window.title.as_str());
+            app.state::<Tray>().show(TrayStatus::new(
+                status.recording,
+                title,
+                status.source.is_some(),
+            ));
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+fn on_tray_menu(app: &AppHandle, event: MenuEvent) {
+    match event.id().as_ref() {
+        tray::item::SAVE => save_clip_in_background(app),
+        tray::item::FOLDER => {
+            let dir = &app.state::<AppState>().clips_dir;
+            let opened = std::fs::create_dir_all(dir)
+                .and_then(|()| std::process::Command::new("explorer").arg(dir).spawn());
+            if let Err(e) = opened {
+                tracing::error!(error = %e, path = %dir.display(), "couldn't open the clips folder");
+            }
+        }
+        tray::item::SHOW => tray::show_main(app),
+        tray::item::QUIT => quit(app),
+        _ => {}
+    }
+}
+
+/// Ends Clipper, once a clip that's being written is (or `QUIT_WAIT` has passed).
+fn quit(app: &AppHandle) {
+    let app = app.clone();
+    // Off the main thread, which a save's notification or event may need.
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let deadline = std::time::Instant::now() + QUIT_WAIT;
+        while *state.saving.lock().unwrap_or_else(|e| e.into_inner())
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        app.exit(0);
     });
 }
 
@@ -333,7 +392,18 @@ pub fn run() {
     let shortcut = Shortcut::new(Some(SAVE_SHORTCUT.0), SAVE_SHORTCUT.1);
 
     let app = tauri::Builder::default()
+        // First, so a second launch hands over before setting anything else up.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app)
+        }))
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            // Not its visibility: the window's shown when it's opened, wherever it was left.
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, pressed, event| {
@@ -398,7 +468,25 @@ pub fn run() {
             if let Err(e) = app.global_shortcut().register(shortcut) {
                 tracing::error!(error = %e, shortcut = SAVE_SHORTCUT.2, "couldn't register the save shortcut");
             }
+
+            app.manage(Tray::create(app.handle(), SAVE_SHORTCUT.2, on_tray_menu)?);
+            follow_recorder(app.handle().clone());
+            // tauri.conf.json doesn't make the window (`create: false`), so it's made the same way
+            // whether it's the first time or it was closed.
+            tray::show_main(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let keep_loaded = window
+                    .state::<AppState>()
+                    .settings
+                    .lock()
+                    .unwrap()
+                    .general
+                    .keep_window_loaded;
+                tray::on_close_requested(window, api, keep_loaded, SAVE_SHORTCUT.2);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
@@ -422,10 +510,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Clipper");
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            app.state::<AppState>().recorder.stop();
-        }
+    app.run(|app, event| match event {
+        // The last window closing leaves Clipper in the tray. Only Quit (`exit`, with a code)
+        // ends it.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        RunEvent::Exit => app.state::<AppState>().recorder.stop(),
+        _ => {}
     });
 }
 
