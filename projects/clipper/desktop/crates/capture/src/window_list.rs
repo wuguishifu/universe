@@ -10,6 +10,9 @@ use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClientRect, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
@@ -47,10 +50,20 @@ pub fn window_minimized(handle: u64) -> bool {
 /// Where the window's client area (what it draws, without its title bar and borders) is in a
 /// Windows.Graphics.Capture frame of it, which shows the window's visible frame.
 ///
-/// In physical pixels, which needs a process that's per-monitor DPI aware (the app is): in one
-/// that isn't, Windows scales the client area's position and size but not the frame's.
+/// In physical pixels, as the frame is: the calling thread is made per-monitor DPI aware while
+/// it's worked out, as otherwise Windows scales the client area's position and size (but not the
+/// frame's) for a process that isn't.
 pub fn client_area(handle: u64) -> Option<RECT> {
-    let window = hwnd(handle);
+    let previous =
+        unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let area = physical_client_area(hwnd(handle));
+    if !previous.is_invalid() {
+        unsafe { SetThreadDpiAwarenessContext(previous) };
+    }
+    area
+}
+
+fn physical_client_area(window: HWND) -> Option<RECT> {
     let mut frame = RECT::default();
     unsafe {
         DwmGetWindowAttribute(

@@ -1,11 +1,9 @@
 //! Clipper's capture engine, kept apart from the Tauri app so it can be tested and benchmarked
 //! without a UI.
 //!
-//! For now, [`Recorder`] has ffmpeg capture and encode a window and write short segments to disk,
-//! with an audio track per source from [`audio`] piped in. [`video`] captures and encodes windows
-//! in-process, [`audio_encode`] encodes audio, and [`mux`] writes MP4s, none used by the recorder
-//! yet; each stream is to be kept in its own [`ReplayBuffer`] of encoded packets on one shared
-//! clock.
+//! [`Recorder`] keeps the last few minutes of one window's video ([`video`]) and an audio track
+//! per source ([`audio`], [`audio_encode`]) in memory, encoded, each stream in its own
+//! [`ReplayBuffer`] on one shared clock, and writes clips from them as MP4s ([`mux`]).
 
 pub mod audio;
 pub mod audio_encode;

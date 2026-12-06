@@ -26,13 +26,8 @@ use clipper_capture::video::pacer::{Fill, Pacer};
 use clipper_capture::{
     Packet, ReplayBuffer, Timestamp, client_area, d3d, list_windows, window_minimized,
 };
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
 
 fn main() {
-    // Physical pixels, as the app has, so the window's client area is found right.
-    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let seconds: u64 = args.first().and_then(|s| s.parse().ok()).unwrap_or(10);
     let (mut title, mut out, mut keep) = (None, None, None);
