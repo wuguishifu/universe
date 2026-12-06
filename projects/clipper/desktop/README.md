@@ -161,10 +161,32 @@ cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT -
 cargo run -p clipper-capture --example record -- --meter-inputs                # which inputs are live
 ```
 
+### In-process video (not used by the recorder yet)
+
+`crates/capture/src/video` captures a window inside Clipper instead of through ffmpeg:
+
+- **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
+  don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks another,
+  to compare).
+- **Capture** (`video/capture.rs`): Windows.Graphics.Capture with a free-threaded frame pool that
+  follows the window's size. The newest frame is kept and an event set, and the video thread waits
+  on that or a high-resolution timer. `MinUpdateInterval` is half a frame: at a whole frame, a
+  window drawing at exactly 60 fps loses every other frame to jitter.
+- **Pacing** (`video/pacer.rs`): each frame keeps its capture time (variable frame rate), and frames
+  under ¾ of an interval apart are dropped. With no frame for 1.5 intervals, the last one repeats
+  every interval, or while the window is minimized, a card goes out instead, so the stream never
+  stops. Not minimized but silent for 10s means capture broke (a display mode change), and it
+  starts again. A window that just isn't changing looks the same, so each restart in a row waits
+  twice as long (up to about 5 minutes) until the window draws again.
+
+```bash
+cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   # frames in vs. sent
+```
+
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
-  which would also record windows that stop drawing.
+- In-process encoding and buffering (each stream kept in a `ReplayBuffer` of encoded packets on
+  one clock), using the in-process video capture above.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.
