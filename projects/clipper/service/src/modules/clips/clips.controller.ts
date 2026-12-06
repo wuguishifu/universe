@@ -8,6 +8,9 @@ import { PipelineService } from '../pipeline/pipeline.service';
 
 import { ClipsService } from './clips.service';
 
+const notFound = (clipId: string) =>
+  ({ status: 404, body: { message: `No clip ${clipId}` } }) as const;
+
 @UseGuards(TokenAuthGuard('apiToken'))
 @Controller()
 export class ClipsController {
@@ -16,53 +19,46 @@ export class ClipsController {
     private readonly pipelineService: PipelineService,
   ) {}
 
-  @TsRestHandler(clipperRootRouter.clips.uploadUrls)
-  public uploadUrls() {
-    return tsRestHandler(
-      clipperRootRouter.clips.uploadUrls,
-      async ({ body }) => ({
-        status: 200,
-        body: await this.clipsService.uploadUrls(body.clips),
-      }),
-    );
-  }
-
-  @TsRestHandler(clipperRootRouter.clips.rawUploadUrl)
-  public rawUploadUrl() {
-    return tsRestHandler(
-      clipperRootRouter.clips.rawUploadUrl,
-      async ({ body }) => ({
-        status: 200,
-        body: await this.clipsService.rawUploadUrl(body),
-      }),
-    );
+  @TsRestHandler(clipperRootRouter.clips.create)
+  public create() {
+    return tsRestHandler(clipperRootRouter.clips.create, async ({ body }) => ({
+      status: 200,
+      body: await this.clipsService.create(body),
+    }));
   }
 
   @TsRestHandler(clipperRootRouter.clips.process)
   public process() {
-    return tsRestHandler(clipperRootRouter.clips.process, async ({ body }) => {
-      const result = await this.pipelineService.process(body);
-      if (result === 'not_uploaded') {
-        return {
-          status: 409,
-          body: {
-            message: `Clip ${body.sha256}'s original isn't uploaded; get a URL from raw-upload-url`,
-          },
-        };
-      }
-      return { status: 202, body: result };
-    });
+    return tsRestHandler(
+      clipperRootRouter.clips.process,
+      async ({ params: { clipId } }) => {
+        const result = await this.pipelineService.process(clipId);
+        switch (result.status) {
+          case 'not_found':
+            return notFound(clipId);
+          case 'not_uploaded':
+            return {
+              status: 409,
+              body: {
+                message: `Clip ${clipId}'s original isn't uploaded; PUT it to the URL from creating the clip`,
+              },
+            };
+          case 'too_long':
+            return { status: 422, body: { message: result.message } };
+          case 'processing':
+            return { status: 202, body: result.processed };
+        }
+      },
+    );
   }
 
   @TsRestHandler(clipperRootRouter.clips.get)
   public get() {
     return tsRestHandler(
       clipperRootRouter.clips.get,
-      async ({ params: { sha256 } }) => {
-        const clip = await this.pipelineService.get(sha256);
-        if (!clip) {
-          return { status: 404, body: { message: `No clip ${sha256}` } };
-        }
+      async ({ params: { clipId } }) => {
+        const clip = await this.pipelineService.get(clipId);
+        if (!clip) return notFound(clipId);
         return { status: 200, body: clip };
       },
     );

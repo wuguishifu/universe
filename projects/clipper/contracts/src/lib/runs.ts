@@ -43,7 +43,7 @@ export const clipJobSchema = z.object({
   costUsd: z.number(),
   latencyMs: z.number().optional(),
   clip: z.object({
-    sha256: z.string(),
+    clipId: z.string(),
     durationSec: z.number(),
     originalPath: z.string(),
     game: z.string().optional(),

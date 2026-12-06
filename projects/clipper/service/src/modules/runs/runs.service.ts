@@ -1,12 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type FunctionReturnType } from 'convex/server';
+import { type FunctionArgs, type FunctionReturnType } from 'convex/server';
 
 import { TrackingService } from '@platform/analytics-client-nest';
 import { api } from '@platform/convex-contracts';
 import {
   CLIPPER_PRIORITY,
   CLIPPER_QUEUE_CONFIG,
-  type ClipInput,
   type ClipJob,
   type ClipJobState,
   type ClipperQueue,
@@ -18,7 +17,6 @@ import {
 } from '@projects/clipper-contracts';
 
 import { PROMPT_VERSION } from '../analysis/prompt';
-import { clipSha256 } from '../clips/clip-sha256';
 import { ConvexService, convexErrorCode } from '../common/convex.service';
 
 type Queued = { queued: number; alreadyInRun: number };
@@ -32,39 +30,10 @@ export class RunsService {
     private readonly queue: ClipperQueue<'analyze'>,
   ) {}
 
-  async create({
-    options,
-    source,
-    label,
-    clips,
-  }: {
-    options?: RunOptions;
-    source: RunSource;
-    label?: string;
-    clips: ClipInput[];
-  }): Promise<Queued & { runId: string }> {
-    const runId = await this.createRun({ options, source, label });
-    let queued;
-    try {
-      queued = await this.addClips(runId, clips);
-    } catch (error) {
-      // The caller never hears of this run, so retrying makes another. Cancel this one rather than
-      // leave clip jobs queued in Convex that never made it into the queue.
-      await this.convex
-        .mutation(api.clipper.runs.cancel, { runId })
-        .catch(() => undefined);
-      throw error;
-    }
-    if (queued === 'not_found' || queued === 'cancelled') {
-      throw new Error(`Run ${runId} was ${queued} as it was created`);
-    }
-    return { runId, ...queued };
-  }
-
   /** Clips already in the run are skipped, so a retried request does no harm. */
-  async addClips(
+  private async addClips(
     runId: string,
-    clips: ClipInput[],
+    clipIds: FunctionArgs<typeof api.clipper.runs.addClips>['clipIds'],
   ): Promise<Queued | 'not_found' | 'cancelled'> {
     let added: {
       clipJobIds: string[];
@@ -74,7 +43,7 @@ export class RunsService {
     try {
       added = await this.convex.mutation(api.clipper.runs.addClips, {
         runId,
-        clips,
+        clipIds,
       });
     } catch (error) {
       const code = convexErrorCode(error);
@@ -108,8 +77,8 @@ export class RunsService {
     const total: Queued = { queued: 0, alreadyInRun: 0 };
     let cursor: string | null = null;
     for (;;) {
-      const page: FunctionReturnType<typeof api.clipper.runs.clips> =
-        await this.convex.query(api.clipper.runs.clips, {
+      const page: FunctionReturnType<typeof api.clipper.runs.clipIds> =
+        await this.convex.query(api.clipper.runs.clipIds, {
           runId: run._id,
           paginationOpts: { numItems: MAX_CLIPS_PER_REQUEST, cursor },
         });
@@ -174,7 +143,7 @@ export class RunsService {
             costUsd: job.costUsd,
             latencyMs: job.latencyMs,
             clip: {
-              sha256: clipSha256(clip),
+              clipId: clip._id,
               durationSec: clip.durationSec,
               originalPath: clip.originalPath,
               game: clip.game,

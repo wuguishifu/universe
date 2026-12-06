@@ -14,14 +14,12 @@ import {
   createProxyS3Key,
   createRawS3Key,
   type PipelineStage,
-  type ProcessClip,
   type RunOptionsInput,
   runOptionsSchema,
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
 import { PROMPT_VERSION } from '../analysis/prompt';
-import { clipSha256 } from '../clips/clip-sha256';
 import { ConvexService } from '../common/convex.service';
 
 import { proxyRequest } from './pipeline-requests';
@@ -38,6 +36,12 @@ export type Processed = {
   stage: PipelineStage;
   queued: boolean;
 };
+
+export type ProcessResult =
+  | { status: 'processing'; processed: Processed }
+  | { status: 'not_found' }
+  | { status: 'not_uploaded' }
+  | { status: 'too_long'; message: string };
 
 /**
  * Sends recordings through the pipeline, as one flow per clip whose jobs run in turn:
@@ -60,23 +64,32 @@ export class PipelineService {
     private readonly environmentService: EnvironmentService,
   ) {}
 
-  async process(clip: ProcessClip): Promise<Processed | 'not_uploaded'> {
-    const bucket = this.environmentService.environment.clipperS3Bucket;
-    const raw = { bucket, key: createRawS3Key(clip.sha256) };
-    const proxy = { bucket, key: createProxyS3Key(clip.sha256) };
-    const head = await this.s3.headObject(raw);
-    if (!head) return 'not_uploaded';
-    // Throws for a clip too long to proxy, before anything's saved.
-    const proxyJob = proxyRequest({
-      raw,
-      proxy,
-      durationSec: clip.durationSec,
+  async process(clipId: string): Promise<ProcessResult> {
+    const clip = await this.convex.query(api.clipper.pipeline.getClip, {
+      clipId,
     });
+    if (!clip) return { status: 'not_found' };
+    const bucket = this.environmentService.environment.clipperS3Bucket;
+    const raw = { bucket, key: createRawS3Key(clip._id) };
+    const proxy = { bucket, key: createProxyS3Key(clip._id) };
+    const head = await this.s3.headObject(raw);
+    if (!head) return { status: 'not_uploaded' };
+    // Checked before anything's saved.
+    let proxyJob: ReturnType<typeof proxyRequest>;
+    try {
+      proxyJob = proxyRequest({ raw, proxy, durationSec: clip.durationSec });
+    } catch (error) {
+      return {
+        status: 'too_long',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
 
     const options = runOptionsSchema.parse(PIPELINE_OPTIONS);
     const added = await this.convex.mutation(api.clipper.pipeline.add, {
-      clip: { ...clip, ...proxy },
+      clipId: clip._id,
       raw: { ...raw, sizeBytes: head.sizeBytes },
+      proxy,
       options,
       promptVersion: PROMPT_VERSION,
     });
@@ -132,15 +145,18 @@ export class PipelineService {
         ],
       });
       this.logger.log(
-        `Clip ${clip.sha256.slice(0, 12)} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
+        `Clip ${clip._id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
       );
     }
-    return { clipJobId, runId, stage: added.stage, queued: added.queue };
+    return {
+      status: 'processing',
+      processed: { clipJobId, runId, stage: added.stage, queued: added.queue },
+    };
   }
 
-  async get(sha256: string): Promise<ClipStatus | null> {
+  async get(clipId: string): Promise<ClipStatus | null> {
     const clip = await this.convex.query(api.clipper.pipeline.getClip, {
-      sha256,
+      clipId,
     });
     return clip ? toClipStatus(clip) : null;
   }
@@ -149,7 +165,8 @@ export class PipelineService {
 function toClipStatus(clip: Doc<'clipperClips'>): ClipStatus {
   const { pipeline } = clip;
   return {
-    sha256: clipSha256(clip),
+    clipId: clip._id,
+    checksumCrc64nvme: clip.checksumCrc64nvme,
     durationSec: clip.durationSec,
     game: clip.game,
     recordedAt: clip.recordedAt,

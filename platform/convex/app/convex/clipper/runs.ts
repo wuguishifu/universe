@@ -11,10 +11,8 @@ import {
   EMPTY_COUNTS,
   moveClipJob,
   queueInRun,
-  upsertClip,
 } from './helpers';
-import { legacyFields } from './legacy';
-import { clipInput, runOptions, runSource } from './validators';
+import { runOptions, runSource } from './validators';
 
 /** Cancelled clip jobs per transaction; a bigger run's cancel continues in scheduled ones. */
 const CANCEL_BATCH = 500;
@@ -40,7 +38,7 @@ export const create = mutation({
 });
 
 /**
- * Adds clips to a run, saving or updating each clip by its hash. Returns the clip jobs to queue:
+ * Adds existing clips to a run (rerunning another run's clips). Returns the clip jobs to queue:
  * the new ones, and ones already in the run that are still queued (so a retried request queues
  * whatever the first try didn't get to; queueing one twice is a no-op).
  */
@@ -48,9 +46,9 @@ export const addClips = mutation({
   args: {
     secret: clipperSecret,
     runId: v.string(),
-    clips: v.array(clipInput),
+    clipIds: v.array(v.id('clipperClips')),
   },
-  handler: async (ctx, { secret, runId: rawRunId, clips }) => {
+  handler: async (ctx, { secret, runId: rawRunId, clipIds }) => {
     assertClipperSecret(secret);
     const runId = ctx.db.normalizeId('clipperRuns', rawRunId);
     const run = runId && (await ctx.db.get('clipperRuns', runId));
@@ -62,9 +60,9 @@ export const addClips = mutation({
     const toQueue: Id<'clipperClipJobs'>[] = [];
     let added = 0;
     let alreadyInRun = 0;
-    for (const clip of clips) {
-      const clipId = await upsertClip(ctx, clip);
-      const { job, isNew } = await addClipToRun(ctx, run, clipId, clip.sha256);
+    for (const clipId of clipIds) {
+      if (!(await ctx.db.get('clipperClips', clipId))) continue;
+      const { job, isNew } = await addClipToRun(ctx, run, clipId);
       if (isNew) {
         added++;
       } else {
@@ -141,8 +139,8 @@ export const list = query({
   },
 });
 
-/** A page of a run's clips, as they'd be submitted (for rerunning them). */
-export const clips = query({
+/** A page of a run's clips' IDs, for rerunning them. */
+export const clipIds = query({
   args: {
     secret: clipperSecret,
     runId: v.id('clipperRuns'),
@@ -154,23 +152,6 @@ export const clips = query({
       .query('clipperClipJobs')
       .withIndex('by_run_clip', (q) => q.eq('runId', runId))
       .paginate(paginationOpts);
-    const clips = await Promise.all(
-      page.page.map((job) => ctx.db.get('clipperClips', job.clipId)),
-    );
-    return {
-      ...page,
-      page: clips.flatMap((clip) => {
-        if (!clip) return [];
-        return [
-          {
-            ...legacyFields(clip),
-            durationSec: clip.durationSec,
-            originalPath: clip.originalPath,
-            game: clip.game,
-            recordedAt: clip.recordedAt,
-          },
-        ];
-      }),
-    };
+    return { ...page, page: page.page.map((job) => job.clipId) };
   },
 });

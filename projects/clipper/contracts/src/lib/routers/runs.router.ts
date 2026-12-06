@@ -1,12 +1,10 @@
 import { z } from 'zod';
 
-import { clipInputSchema, MAX_CLIPS_PER_REQUEST } from '../clips';
 import { c } from '../contract';
-import { runOptionsSchema, runSourceSchema } from '../options';
+import { runOptionsSchema } from '../options';
 import { clipJobSchema, clipJobStateSchema, runSchema } from '../runs';
 
 const errorSchema = z.object({ message: z.string() });
-const clipsSchema = clipInputSchema.array().min(1).max(MAX_CLIPS_PER_REQUEST);
 const runParams = z.object({ runId: z.string().min(1) });
 const queuedSchema = z.object({
   /** Clip jobs added to the queue by this request. */
@@ -16,41 +14,11 @@ const queuedSchema = z.object({
 });
 
 /**
- * Runs are written here and read from Convex (api.clipper.runs, api.clipper.clipJobs), which the
- * client can subscribe to for progress and results. get and clipJobs are the same reads for
- * scripts, which don't have the Convex secret.
+ * Runs are made by the pipeline (its 'auto' runs) and by rerunning a run's clips with other
+ * options, and read here or from Convex (api.clipper.runs, api.clipper.clipJobs).
  */
 export const runsRouter = c.router(
   {
-    create: {
-      method: 'POST',
-      path: '',
-      description:
-        'Start a run: analyze these clips with these options. Add more with addClips.',
-      body: z.object({
-        options: runOptionsSchema.optional(),
-        source: runSourceSchema.default('manual'),
-        /** Shown in the client, e.g. "audio only, last 45s". */
-        label: z.string().trim().min(1).max(200).optional(),
-        clips: clipsSchema,
-      }),
-      responses: {
-        201: queuedSchema.extend({ runId: z.string() }),
-      },
-    },
-    addClips: {
-      method: 'POST',
-      path: '/:runId/clips',
-      description:
-        "Add clips to a run. Clips already in it are skipped, so it's safe to retry.",
-      pathParams: runParams,
-      body: z.object({ clips: clipsSchema }),
-      responses: {
-        200: queuedSchema,
-        404: errorSchema,
-        409: errorSchema,
-      },
-    },
     rerun: {
       method: 'POST',
       path: '/:runId/rerun',
