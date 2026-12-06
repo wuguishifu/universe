@@ -11,16 +11,14 @@ import {
   SelectValue,
 } from '@libs/web-ui';
 
-import { type CaptureSource, commands, type WindowInfo } from '../lib/commands';
-
-const DISPLAY = 'display';
+import { commands, type WindowInfo } from '../lib/commands';
 
 function label(window: WindowInfo) {
   return window.exe ? `${window.title} (${window.exe})` : window.title;
 }
 
-/** Picks what's recorded: the main display or one window. */
-export function SourcePicker({ source }: { source: CaptureSource }) {
+/** Picks the window that's recorded. Nothing is, until one's picked. */
+export function SourcePicker({ source }: { source: WindowInfo | null }) {
   const [windows, setWindows] = useState<WindowInfo[]>([]);
 
   const refresh = useCallback(() => {
@@ -30,26 +28,27 @@ export function SourcePicker({ source }: { source: CaptureSource }) {
 
   // Keep the recorded window listed even after it's gone from the list (closed, or cloaked).
   const options =
-    source.kind === 'window' && !windows.some((w) => w.hwnd === source.hwnd)
+    source && !windows.some((w) => w.hwnd === source.hwnd)
       ? [source, ...windows]
       : windows;
 
   const choose = (value: string) => {
     const window = options.find((w) => String(w.hwnd) === value);
-    void commands.setSource(
-      window ? { kind: 'window', ...window } : { kind: 'display' },
-    );
+    if (window) void commands.setSource(window);
   };
 
   return (
     <div className="flex items-center gap-2">
-      <Select onValueChange={choose}>
+      {/* Controlled, so it empties when the recorded window closes. */}
+      <Select
+        value={source ? String(source.hwnd) : ''}
+        onValueChange={choose}
+      >
         <SelectTrigger className="w-full" onFocus={refresh} size="default">
-          <SelectValue placeholder="Entire display" />
+          <SelectValue placeholder="Pick a window to record" />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            <SelectItem value={DISPLAY}>Entire display</SelectItem>
             {options.map((w) => (
               <SelectItem key={w.hwnd} value={String(w.hwnd)}>
                 {label(w)}

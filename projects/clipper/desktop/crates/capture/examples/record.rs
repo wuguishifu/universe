@@ -2,7 +2,7 @@
 //!
 //! cargo run -p clipper-capture --example record -- <seconds> <out.mp4> [options]
 //!
-//!   --window <title>   record the first window whose title contains <title> (else the display)
+//!   --window <title>   record the first window whose title contains <title> (required)
 //!   --app <name|pid>   add a track for an app playing audio (repeatable)
 //!   --program <name> <exe>...
 //!                      add a track for whichever process runs one of <exe>, whenever it's
@@ -21,8 +21,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use clipper_capture::{
-    AudioSource, CaptureSource, Levels, Recorder, RecorderConfig, TrackState, TrackStates, audio,
-    list_audio_apps, list_input_devices, list_windows,
+    AudioSource, Levels, Recorder, RecorderConfig, TrackState, TrackStates, audio, list_audio_apps,
+    list_input_devices, list_windows,
 };
 
 fn db(peak: f32) -> f32 {
@@ -92,14 +92,14 @@ fn main() {
 
     let seconds: u64 = args.first().and_then(|s| s.parse().ok()).unwrap_or(10);
     let out = args.get(1).cloned().unwrap_or_else(|| "clip.mp4".into());
-    let mut source = CaptureSource::Display;
+    let mut source = None;
     let mut tracks = vec![AudioSource::Desktop];
     let mut rest = args.iter().skip(2).peekable();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--window" => {
                 let title = rest.next().expect("--window needs a title");
-                source = CaptureSource::Window(
+                source = Some(
                     list_windows()
                         .into_iter()
                         .find(|w| w.title.contains(title.as_str()))
@@ -146,6 +146,7 @@ fn main() {
             other => panic!("unknown option {other:?}"),
         }
     }
+    let source = source.expect("--window is required; see --list for the windows");
     println!("recording {source:?} with {tracks:?}");
 
     let recorder = Recorder::start(
@@ -156,7 +157,7 @@ fn main() {
             framerate: 60,
             video_bitrate: "30M".into(),
         },
-        source,
+        Some(source),
         tracks,
     );
     // Each track's peak once a second, in dBFS, and why it's silent if it is: a quick check
