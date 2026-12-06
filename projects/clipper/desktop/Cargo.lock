@@ -429,6 +429,7 @@ dependencies = [
 name = "clipper-capture"
 version = "0.0.1"
 dependencies = [
+ "clipper-uploader",
  "serde",
  "serde_json",
  "tracing",

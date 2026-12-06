@@ -1,16 +1,19 @@
 //! The top-level windows a user might want to record, for picking one by hand.
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
-    WS_EX_TOOLWINDOW,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClientRect, GetWindow, GetWindowLongPtrW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -39,6 +42,38 @@ pub fn window_exists(handle: u64) -> bool {
 /// Whether the window is minimized: Windows.Graphics.Capture sends it no frames then.
 pub fn window_minimized(handle: u64) -> bool {
     unsafe { IsIconic(hwnd(handle)).as_bool() }
+}
+
+/// Where the window's client area (what it draws, without its title bar and borders) is in a
+/// Windows.Graphics.Capture frame of it, which shows the window's visible frame.
+///
+/// In physical pixels, which needs a process that's per-monitor DPI aware (the app is): in one
+/// that isn't, Windows scales the client area's position and size but not the frame's.
+pub fn client_area(handle: u64) -> Option<RECT> {
+    let window = hwnd(handle);
+    let mut frame = RECT::default();
+    unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut frame).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()?;
+    let mut client = RECT::default();
+    unsafe { GetClientRect(window, &mut client) }.ok()?;
+    let mut origin = POINT::default();
+    if !unsafe { ClientToScreen(window, &mut origin) }.as_bool() {
+        return None;
+    }
+    let (left, top) = (origin.x - frame.left, origin.y - frame.top);
+    Some(RECT {
+        left,
+        top,
+        right: left + client.right,
+        bottom: top + client.bottom,
+    })
 }
 
 pub(crate) fn exe_name(pid: u32) -> String {
