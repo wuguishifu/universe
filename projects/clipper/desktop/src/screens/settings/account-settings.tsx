@@ -3,16 +3,19 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useState,
 } from 'react';
 
-import { Badge, Button, Input, Label, Spinner } from '@libs/web-ui';
+import { Badge, Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
 
 import {
   type AccountStatus,
   commands,
   type StepResult,
 } from '../../lib/commands';
+import { selectSettings, useAppDispatch, useAppSelector } from '../../store';
+import { setUploadAutomatically } from '../../store/settings';
 
 type Step =
   | { kind: 'signIn' }
@@ -87,7 +90,33 @@ export function AccountSettings() {
           <SignedIn status={status} onSignedOut={refresh} onRetry={refresh} />
         )}
       </div>
+      <UploadAutomatically />
     </section>
+  );
+}
+
+function UploadAutomatically() {
+  const id = useId();
+  const dispatch = useAppDispatch();
+  const { uploads } = useAppSelector(selectSettings);
+  return (
+    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          Upload clips automatically
+        </label>
+        <p className="text-muted-foreground text-sm">
+          Each clip uploads as it's saved, once you're signed in. Off, clips
+          upload when you choose to.
+        </p>
+      </div>
+      <Switch
+        id={id}
+        className="mt-0.5"
+        checked={uploads.automatic}
+        onCheckedChange={(on) => dispatch(setUploadAutomatically(on))}
+      />
+    </div>
   );
 }
 

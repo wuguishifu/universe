@@ -17,6 +17,10 @@ export type SettingsState = {
     /** Its name, to show while it's unplugged (and so isn't listed). */
     microphoneDeviceName: string | null;
   };
+  uploads: {
+    /** Queues each clip to upload to clipper-service as it's saved. Off, clips upload when asked. */
+    automatic: boolean;
+  };
 };
 
 const initialState: SettingsState = {
@@ -27,6 +31,7 @@ const initialState: SettingsState = {
     microphoneDevice: null,
     microphoneDeviceName: null,
   },
+  uploads: { automatic: true },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -49,7 +54,11 @@ export const settingsSlice = createSlice({
       state.audio.microphoneDevice = action.payload?.id ?? null;
       state.audio.microphoneDeviceName = action.payload?.name ?? null;
     },
+    setUploadAutomatically(state, action: PayloadAction<boolean>) {
+      state.uploads.automatic = action.payload;
+    },
   },
 });
 
-export const { setAudioTrack, setMicrophoneDevice } = settingsSlice.actions;
+export const { setAudioTrack, setMicrophoneDevice, setUploadAutomatically } =
+  settingsSlice.actions;

@@ -1,0 +1,258 @@
+//! The clips saved on this PC and their uploads to clipper-service. A worker uploads one at a time,
+//! oldest first, and waits while signed out or while the service can't be reached. The queue is
+//! in SQLite (`store`), so uploads carry on after a restart, from the parts the service has.
+
+mod store;
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use clipper_uploader::service::Service;
+use clipper_uploader::upload::{self, TokenSource, UploadError};
+use clipper_uploader::{checksum, mp4};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::Notify;
+
+use crate::account::Account;
+use store::Store;
+pub use store::{Clip, ClipState};
+
+/// Sent with no payload whenever a clip is added or its upload moves on.
+pub const CHANGED_EVENT: &str = "clips-changed";
+/// The clips the UI lists.
+const RECENT: u32 = 50;
+
+/// Where to upload: `CLIPPER_SERVICE_URL` when Clipper runs, else when it was built, else (in a
+/// debug build) a service running locally.
+fn service_url() -> Option<String> {
+    std::env::var("CLIPPER_SERVICE_URL")
+        .ok()
+        .or_else(|| option_env!("CLIPPER_SERVICE_URL").map(str::to_owned))
+        .or_else(|| cfg!(debug_assertions).then(|| "http://localhost:3008".to_owned()))
+        .filter(|url| !url.is_empty())
+}
+
+/// What the UI lists. Mirrored by `ClipList` in src/lib/commands.ts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipList {
+    /// False when the build doesn't know where to upload.
+    pub uploads_configured: bool,
+    pub clips: Vec<Clip>,
+}
+
+pub struct Clips {
+    store: Mutex<Store>,
+    service: Option<Service>,
+    /// Woken when there may be something new to upload: a clip queued, or a sign-in.
+    wake: Notify,
+}
+
+impl Clips {
+    pub fn open(db: &Path) -> Result<Self, String> {
+        let store =
+            Store::open(db).map_err(|error| format!("Couldn't open {}: {error}", db.display()))?;
+        let url = service_url();
+        tracing::info!(service = ?url, db = %db.display(), "clips");
+        Ok(Self {
+            store: Mutex::new(store),
+            service: url.as_deref().map(Service::new),
+            wake: Notify::new(),
+        })
+    }
+
+    pub fn list(&self) -> Result<ClipList, String> {
+        Ok(ClipList {
+            uploads_configured: self.service.is_some(),
+            clips: self.with(|store| store.recent(RECENT))?,
+        })
+    }
+
+    /// A clip that's just been saved, queued to upload if `upload` is on.
+    pub fn add(&self, app: &AppHandle, path: &Path, game: Option<&str>, upload: bool) {
+        let saved_at = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        let path = path.display().to_string();
+        match self.with(|store| store.add(&path, &saved_at, game, upload)) {
+            Ok(_) => {
+                self.changed(app);
+                self.wake.notify_one();
+            }
+            Err(error) => tracing::error!(%error, "couldn't add the clip to the queue"),
+        }
+    }
+
+    /// Queues a clip that wasn't uploaded, or whose upload failed.
+    pub fn upload(&self, app: &AppHandle, id: i64) -> Result<(), String> {
+        if self.with(|store| store.queue(id))? {
+            self.changed(app);
+            self.wake.notify_one();
+        }
+        Ok(())
+    }
+
+    /// Something worth trying the queue again for, like signing in.
+    pub fn retry_now(&self) {
+        self.wake.notify_one();
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&Store) -> rusqlite::Result<T>) -> Result<T, String> {
+        let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        f(&store).map_err(|error| format!("Couldn't read the clip queue: {error}"))
+    }
+
+    /// Updates a clip, logging rather than failing if the database won't take it.
+    fn update(&self, f: impl FnOnce(&Store) -> rusqlite::Result<()>) {
+        if let Err(error) = self.with(f) {
+            tracing::error!(%error, "couldn't update the clip queue");
+        }
+    }
+
+    fn changed(&self, app: &AppHandle) {
+        let _ = app.emit(CHANGED_EVENT, ());
+    }
+}
+
+impl TokenSource for Account {
+    fn token(&self) -> impl std::future::Future<Output = Result<Option<String>, String>> + Send {
+        Account::token(self)
+    }
+}
+
+/// Uploads queued clips for as long as the app runs.
+pub fn start_worker(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let clips = app.state::<Clips>();
+        let Some(service) = clips.service.clone() else {
+            tracing::warn!("no CLIPPER_SERVICE_URL, so clips aren't uploaded");
+            return;
+        };
+        let mut failures = 0u32;
+        loop {
+            let next = match clips.with(|store| store.next_to_upload()) {
+                Ok(next) => next,
+                Err(error) => {
+                    tracing::error!(%error, "couldn't read the clip queue");
+                    None
+                }
+            };
+            let Some(clip) = next else {
+                clips.wake.notified().await;
+                continue;
+            };
+            match upload_clip(&app, &clips, &service, clip).await {
+                Next::Go => failures = 0,
+                Next::WaitForSignIn => wait(&clips.wake, Duration::from_secs(300)).await,
+                Next::Backoff => {
+                    failures += 1;
+                    // 30 s, 1 min, 2 min… up to 15 min, or sooner if woken.
+                    let secs = 15u64 << failures.min(6);
+                    wait(&clips.wake, Duration::from_secs(secs.min(900))).await;
+                }
+            }
+        }
+    });
+}
+
+async fn wait(wake: &Notify, at_most: Duration) {
+    let _ = tokio::time::timeout(at_most, wake.notified()).await;
+}
+
+enum Next {
+    Go,
+    WaitForSignIn,
+    Backoff,
+}
+
+async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Clip) -> Next {
+    let id = clip.id;
+    let fail = |message: &str| {
+        tracing::warn!(id, message, "clip upload failed");
+        clips.update(|store| store.set_state(id, ClipState::Failed, Some(message)));
+        clips.changed(app);
+        Next::Go
+    };
+
+    let path = PathBuf::from(&clip.path);
+    let (checksum, size_bytes, duration_sec) =
+        match (clip.checksum_crc64nvme, clip.size_bytes, clip.duration_sec) {
+            (Some(checksum), Some(size), Some(duration)) => (checksum, size, duration),
+            _ => match describe_file(&path).await {
+                Ok((checksum, size, duration)) => {
+                    clips.update(|store| store.set_file(id, &checksum, size, duration));
+                    (checksum, size, duration)
+                }
+                Err(message) => return fail(&message),
+            },
+        };
+
+    clips.update(|store| store.set_state(id, ClipState::Uploading, None));
+    clips.changed(app);
+    let upload = upload::Clip {
+        path,
+        checksum_crc64nvme: checksum,
+        size_bytes,
+        duration_sec,
+        game: clip.game,
+        recorded_at: Some(clip.saved_at),
+    };
+    let account = app.state::<Account>();
+    let uploaded = upload::upload(
+        service,
+        account.inner(),
+        &upload,
+        |clip_id| {
+            clips.update(|store| store.set_clip_id(id, clip_id));
+            clips.changed(app);
+        },
+        |bytes| {
+            clips.update(|store| store.set_uploaded_bytes(id, bytes));
+            clips.changed(app);
+        },
+    )
+    .await;
+    let result = match uploaded {
+        Ok(clip_id) => upload::process(service, account.inner(), &clip_id)
+            .await
+            .map(|processed| (clip_id, processed)),
+        Err(error) => Err(error),
+    };
+
+    let (state, error, next) = match result {
+        Ok((clip_id, processed)) => {
+            tracing::info!(id, clip_id, stage = ?processed.stage, "clip sent");
+            (ClipState::Sent, None, Next::Go)
+        }
+        Err(error @ UploadError::SignedOut) => (
+            ClipState::Queued,
+            Some(error.to_string()),
+            Next::WaitForSignIn,
+        ),
+        Err(UploadError::Retry(message)) => {
+            tracing::warn!(id, message, "clip upload will be tried again");
+            (ClipState::Queued, Some(message), Next::Backoff)
+        }
+        Err(UploadError::Failed(message)) => return fail(&message),
+    };
+    clips.update(|store| store.set_state(id, state, error.as_deref()));
+    clips.changed(app);
+    next
+}
+
+/// A saved clip's checksum, size and duration.
+async fn describe_file(path: &Path) -> Result<(String, u64, f64), String> {
+    if !path.exists() {
+        return Err("The clip's file isn't there anymore".into());
+    }
+    let (checksum, size) = checksum::crc64nvme_file(path)
+        .await
+        .map_err(|error| format!("Couldn't read the clip: {error}"))?;
+    let owned = path.to_owned();
+    let duration = tauri::async_runtime::spawn_blocking(move || mp4::duration_sec(&owned))
+        .await
+        .ok()
+        .flatten()
+        .ok_or("Couldn't tell how long the clip is. Is it an MP4?")?;
+    Ok((checksum, size, duration))
+}

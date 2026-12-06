@@ -63,6 +63,43 @@ export type ClipEvent = {
   error: string | null;
 };
 
+/** Mirrors `ClipState` in src-tauri/src/clips/store.rs. */
+export type ClipState =
+  /** Saved, and not uploading unless asked (uploading automatically was off). */
+  | 'saved'
+  /** Waiting its turn, or for the server or a sign-in (`error` says which). */
+  | 'queued'
+  | 'uploading'
+  /** Uploaded and sent to be processed. */
+  | 'sent'
+  /** Won't upload as it is; `error` says why. */
+  | 'failed';
+
+/** Mirrors `Clip` in src-tauri/src/clips/store.rs: a saved clip and its upload. */
+export type Clip = {
+  id: number;
+  path: string;
+  /** Local time with no offset, like `2026-12-05T21:04:11`. */
+  savedAt: string;
+  game: string | null;
+  state: ClipState;
+  error: string | null;
+  /** Known once its upload starts. */
+  sizeBytes: number | null;
+  durationSec: number | null;
+  uploadedBytes: number;
+  /** Its ID in clipper-service, once it's been created there. */
+  clipId: string | null;
+};
+
+/** Mirrors `ClipList` in src-tauri/src/clips/mod.rs. */
+export type ClipList = {
+  /** False when the build doesn't know where to upload (no CLIPPER_SERVICE_URL). */
+  uploadsConfigured: boolean;
+  /** The most recent first. */
+  clips: Clip[];
+};
+
 /** Mirrors `AccountStatus` in src-tauri/src/account/mod.rs. */
 export type AccountStatus =
   /** Built without a Convex URL, so there's nothing to sign in to. */
@@ -93,6 +130,9 @@ export const commands = {
   listMicrophones: () => invoke<InputDevice[]>('list_microphones'),
   /** Starts saving; the result arrives as a clip event. */
   saveClip: () => invoke<void>('save_clip'),
+  listClips: () => invoke<ClipList>('list_clips'),
+  /** Queues a clip to upload: one that wasn't, or whose upload failed. */
+  uploadClip: (id: number) => invoke<void>('upload_clip', { id }),
 
   accountStatus: () => invoke<AccountStatus>('account_status'),
   signIn: (email: string, password: string) =>
@@ -116,4 +156,10 @@ export function onClip(handler: (event: ClipEvent) => void) {
     listen<ClipEvent>('clip-failed', (e) => handler(e.payload)),
   ];
   return () => unlisten.forEach((p) => p.then((stop) => stop()));
+}
+
+/** Calls `handler` whenever a clip is added or its upload moves on. */
+export function onClipsChanged(handler: () => void) {
+  const unlisten = listen('clips-changed', handler);
+  return () => void unlisten.then((stop) => stop());
 }

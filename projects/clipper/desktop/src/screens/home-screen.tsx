@@ -2,9 +2,10 @@ import { CircleDot, CircleOff, Scissors, Settings } from 'lucide-react';
 
 import { Button } from '@libs/web-ui';
 
+import { RecentClips } from '../components/recent-clips';
 import { SourcePicker } from '../components/source-picker';
 import { TrackList } from '../components/track-list';
-import { type CaptureStatus, type ClipEvent, commands } from '../lib/commands';
+import { type CaptureStatus, commands } from '../lib/commands';
 
 function formatSeconds(seconds: number) {
   const s = Math.floor(seconds);
@@ -14,12 +15,13 @@ function formatSeconds(seconds: number) {
 export function HomeScreen({
   status,
   error,
-  clips,
+  saveError,
   onOpenSettings,
 }: {
   status: CaptureStatus | undefined;
   error: string | undefined;
-  clips: ClipEvent[];
+  /** Why the last save failed, until one succeeds. */
+  saveError: string | undefined;
   onOpenSettings: () => void;
 }) {
   return (
@@ -89,6 +91,11 @@ export function HomeScreen({
                 game
               </span>
             </div>
+            {saveError && (
+              <p className="text-critical text-sm break-words">
+                Couldn't save the clip: {saveError}
+              </p>
+            )}
           </>
         )}
       </section>
@@ -99,23 +106,7 @@ export function HomeScreen({
         </section>
       )}
 
-      {clips.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium">Clips this session</h2>
-          <ul className="flex flex-col gap-1 text-sm">
-            {clips.map((clip, i) => (
-              <li
-                key={i}
-                className={
-                  clip.error ? 'text-critical break-words' : 'break-all'
-                }
-              >
-                {clip.path ?? clip.error}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <RecentClips />
     </main>
   );
 }
