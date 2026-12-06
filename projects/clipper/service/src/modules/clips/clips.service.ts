@@ -4,6 +4,7 @@ import { InjectS3, S3ChecksumMismatchError, S3Service } from '@libs/nest-s3';
 import { api, type Doc } from '@platform/convex-contracts';
 import {
   type CreateClip,
+  type ClipStatus,
   type CreatedClip,
   createRawS3Key,
   RAW,
@@ -47,6 +48,13 @@ export class ClipsService {
     if (!clip) return null;
     if (caller.userId && clip.userId !== caller.userId) return null;
     return clip;
+  }
+
+  /** The clip as its owner sees it, with its pipeline's cuts; null if it's gone since. */
+  async status(clip: Clip): Promise<ClipStatus | null> {
+    return await this.convex.query(api.clipper.pipeline.getClipStatus, {
+      clipId: clip._id,
+    });
   }
 
   /**

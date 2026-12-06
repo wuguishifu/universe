@@ -101,6 +101,9 @@ export const s3Object = v.object({
   sizeBytes: v.number(),
 });
 
+/** An object in S3, by where it is. */
+export const s3Location = v.object({ bucket: v.string(), key: v.string() });
+
 /** A cut file, as clipper-service's finalize job reports it. */
 export const cutFile = v.object({
   /** The segment's place in the clip job's outcome. */
@@ -109,17 +112,32 @@ export const cutFile = v.object({
   key: v.string(),
   sizeBytes: v.number(),
   durationSec: v.optional(v.number()),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+  /**
+   * Missing from a cut made before cuts had thumbnails; it points where one would be, as cuts
+   * whose files are uploaded separately do.
+   */
+  thumbnail: v.optional(s3Location),
 });
 
-/** A cut file with its segment, so the clip has everything to show it. */
+/** A cut file with its segment, as clips listed `pipeline.cuts` before cuts got their own table. */
 export const cut = v.object({
-  ...cutFile.fields,
+  index: v.number(),
+  bucket: v.string(),
+  key: v.string(),
+  sizeBytes: v.number(),
+  durationSec: v.optional(v.number()),
   startSec: v.number(),
   endSec: v.number(),
   title: v.string(),
   category: segment.fields.category,
   confidence: v.number(),
 });
+
+/** Who can open a cut's share page and play it: only its owner, or anyone with the link. */
+export const cutVisibility = v.union(v.literal('private'), v.literal('public'));
+export type CutVisibility = Infer<typeof cutVisibility>;
 
 export const pipeline = v.object({
   /** The clip job (in an 'auto' run) it went through with. */
@@ -130,7 +148,51 @@ export const pipeline = v.object({
   error: v.optional(v.string()),
   /** The stage it failed in. */
   failedAt: v.optional(pipelineStage),
-  /** When stage is 'ready'. */
-  cuts: v.array(cut),
+  /**
+   * Never written: cuts are in clipperCuts, and the moveCutsToTable migration (migrations.ts)
+   * moves any still here. Dropped once it has run everywhere.
+   */
+  cuts: v.optional(v.array(cut)),
   updatedAt: v.number(),
+});
+
+/** A cut as its owner's clip lists it: cutSchema in the clipper contracts. */
+export const listedCut = v.object({
+  cutId: v.string(),
+  index: v.number(),
+  startSec: v.number(),
+  endSec: v.number(),
+  title: v.string(),
+  category: segment.fields.category,
+  confidence: v.number(),
+  bucket: v.string(),
+  key: v.string(),
+  sizeBytes: v.number(),
+  durationSec: v.optional(v.number()),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+});
+
+/**
+ * A clip as its owner sees it: clipStatusSchema in the clipper contracts (what GET
+ * /api/clips/:clipId returns), so the desktop app reads both with one type.
+ */
+export const clipStatus = v.object({
+  clipId: v.string(),
+  checksumCrc64nvme: v.optional(v.string()),
+  durationSec: v.number(),
+  game: v.optional(v.string()),
+  recordedAt: v.optional(v.string()),
+  pipeline: v.optional(
+    v.object({
+      stage: pipelineStage,
+      clipJobId: v.string(),
+      runId: v.string(),
+      error: v.optional(v.string()),
+      failedAt: v.optional(pipelineStage),
+      cuts: v.array(listedCut),
+      /** ISO 8601. */
+      updatedAt: v.string(),
+    }),
+  ),
 });

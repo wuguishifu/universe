@@ -258,7 +258,7 @@ mod tests {
             "pipeline": {
                 "stage": "ready", "clipJobId": "j1", "runId": "r1",
                 "cuts": [{
-                    "index": 0.0, "startSec": 1.0, "endSec": 9.5, "title": "Ace",
+                    "cutId": "c1", "index": 0.0, "startSec": 1.0, "endSec": 9.5, "title": "Ace",
                     "category": "clutch", "confidence": 0.9,
                     "bucket": "clipper", "key": "cuts/k17abc/r1/0.mp4", "sizeBytes": 1024.0
                 }],

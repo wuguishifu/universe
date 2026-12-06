@@ -282,6 +282,9 @@
     "Cut": {
       "type": "object",
       "properties": {
+        "cutId": {
+          "type": "string"
+        },
         "index": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -321,9 +324,20 @@
         },
         "durationSec": {
           "type": "number"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         }
       },
       "required": [
+        "cutId",
         "index",
         "startSec",
         "endSec",

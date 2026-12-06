@@ -10,7 +10,6 @@ import {
   CLIPPER_JOB_OPTIONS,
   CLIPPER_PRIORITY,
   CLIPPER_QUEUE_CONFIG,
-  type ClipStatus,
   createProxyS3Key,
   createRawS3Key,
   type PipelineStage,
@@ -151,24 +150,4 @@ export class PipelineService {
       processed: { clipJobId, runId, stage: added.stage, queued: added.queue },
     };
   }
-}
-
-export function toClipStatus(clip: Doc<'clipperClips'>): ClipStatus {
-  const { pipeline } = clip;
-  return {
-    clipId: clip._id,
-    checksumCrc64nvme: clip.checksumCrc64nvme,
-    durationSec: clip.durationSec,
-    game: clip.game,
-    recordedAt: clip.recordedAt,
-    pipeline: pipeline && {
-      stage: pipeline.stage,
-      clipJobId: pipeline.clipJobId,
-      runId: pipeline.runId,
-      error: pipeline.error,
-      failedAt: pipeline.failedAt,
-      cuts: pipeline.cuts,
-      updatedAt: new Date(pipeline.updatedAt).toISOString(),
-    },
-  };
 }

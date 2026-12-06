@@ -4,6 +4,13 @@ import { type Doc } from '../_generated/dataModel';
 import { mutation, type MutationCtx, query } from '../_generated/server';
 
 import { assertClipperSecret, clipperSecret } from './auth';
+import { cutRow } from './cutRows';
+import {
+  insertCuts,
+  newCutVisibility,
+  supersedeOtherCuts,
+  toClipStatus,
+} from './cuts';
 import {
   addClipToRun,
   EMPTY_COUNTS,
@@ -14,6 +21,7 @@ import {
 } from './helpers';
 import {
   clipFields,
+  clipStatus,
   cutFile,
   type pipeline as pipelineValidator,
   type PipelineStage,
@@ -124,7 +132,6 @@ export const add = mutation({
           clipJobId: job._id,
           runId: run._id,
           stage,
-          cuts: [],
           updatedAt: Date.now(),
         },
       });
@@ -143,6 +150,9 @@ export const add = mutation({
  * Ends a clip's time through the pipeline, from its finalize job: with its cuts, with nothing to
  * cut (nothing found, or the run was cancelled), or failed. A clip job left unfinished (its proxy
  * failed, or its worker was lost) fails with it. Safe to retry.
+ *
+ * Its cuts start as the owner's clipperSettings say. Once it's ready or found nothing, it
+ * supersedes the cuts of the clip's earlier clip jobs; a failed or cancelled one leaves them.
  */
 export const finish = mutation({
   args: {
@@ -171,27 +181,36 @@ export const finish = mutation({
 
     let finished: Pick<
       Infer<typeof pipelineValidator>,
-      'stage' | 'error' | 'failedAt' | 'cuts'
+      'stage' | 'error' | 'failedAt'
     >;
     if (result.kind === 'cut') {
       const segments =
         job.outcome?.status === 'found' ? job.outcome.segments : [];
-      const cuts = result.cuts.flatMap((file) => {
+      const visibility = await newCutVisibility(ctx, clip.userId);
+      const rows = result.cuts.flatMap((file) => {
         const segment = segments[file.index];
         if (!segment) return [];
-        const { reasoning: _reasoning, ...rest } = segment;
-        return [{ ...rest, ...file }];
+        return [
+          cutRow({
+            clip,
+            job,
+            index: file.index,
+            segment,
+            visibility,
+            made: { file },
+          }),
+        ];
       });
-      finished = { stage: 'ready', cuts };
+      await insertCuts(ctx, job._id, rows);
+      finished = { stage: 'ready' };
     } else if (result.kind === 'skipped') {
       const stage = stageOf(job);
       finished = FINAL_STAGES.has(stage)
-        ? { stage, cuts: [], error: stage === 'failed' ? job.error : undefined }
+        ? { stage, error: stage === 'failed' ? job.error : undefined }
         : {
             stage: 'failed',
             failedAt: pipeline.stage,
             error: `Nothing was cut, but the clip job is ${job.state}`,
-            cuts: [],
           };
     } else {
       if (job.state === 'queued' || job.state === 'processing') {
@@ -205,12 +224,15 @@ export const finish = mutation({
         failedAt: pipeline.stage,
         // The clip job's own error says it better than the ffmpeg job that relayed it.
         error: job.state === 'failed' && job.error ? job.error : result.error,
-        cuts: [],
       };
     }
+    if (finished.stage === 'ready' || finished.stage === 'nothing_found') {
+      await supersedeOtherCuts(ctx, clip._id, job._id);
+    }
 
+    const { cuts: _cuts, ...rest } = pipeline;
     await ctx.db.patch('clipperClips', clip._id, {
-      pipeline: { ...pipeline, ...finished, updatedAt: Date.now() },
+      pipeline: { ...rest, ...finished, updatedAt: Date.now() },
     });
     return { stage: finished.stage, superseded: false };
   },
@@ -247,6 +269,18 @@ export const getClip = query({
     assertClipperSecret(secret);
     const clipId = ctx.db.normalizeId('clipperClips', rawClipId);
     return clipId ? await ctx.db.get('clipperClips', clipId) : null;
+  },
+});
+
+/** A clip as its owner sees it, with its pipeline's cuts: what GET /api/clips/:clipId returns. */
+export const getClipStatus = query({
+  args: { secret: clipperSecret, clipId: v.string() },
+  returns: v.union(clipStatus, v.null()),
+  handler: async (ctx, { secret, clipId: rawClipId }) => {
+    assertClipperSecret(secret);
+    const clipId = ctx.db.normalizeId('clipperClips', rawClipId);
+    const clip = clipId && (await ctx.db.get('clipperClips', clipId));
+    return clip ? await toClipStatus(ctx, clip) : null;
   },
 });
 

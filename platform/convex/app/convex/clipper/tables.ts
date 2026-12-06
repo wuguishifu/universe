@@ -3,12 +3,15 @@ import { v } from 'convex/values';
 
 import {
   clipJobState,
+  cutVisibility,
   outcome,
   pipeline,
   runCounts,
   runOptions,
   runSource,
+  s3Location,
   s3Object,
+  segment,
   tokenUsage,
 } from './validators';
 
@@ -57,6 +60,61 @@ export const clipperTables = {
   })
     .index('by_user', ['userId'])
     .index('by_user_checksum', ['userId', 'checksumCrc64nvme']),
+
+  /**
+   * A moment cut out of a clip: one per segment of the clip job that found it. A clip's current
+   * cuts are its latest finished clip job's; a newer one supersedes them, but they stay, so links
+   * to them keep working.
+   */
+  clipperCuts: defineTable({
+    clipId: v.id('clipperClips'),
+    clipJobId: v.id('clipperClipJobs'),
+    runId: v.id('clipperRuns'),
+    /** The segment's place in the clip job's outcome. */
+    index: v.number(),
+    /** The clip's, copied so a user's cuts list from one index. */
+    userId: v.optional(v.id('users')),
+    game: v.optional(v.string()),
+    recordedAt: v.optional(v.string()),
+    /** Of the moment in the original; the cut has a little padding either side. */
+    startSec: v.number(),
+    endSec: v.number(),
+    title: v.string(),
+    category: segment.fields.category,
+    confidence: v.number(),
+    video: s3Location,
+    thumbnail: s3Location,
+    /**
+     * Of the video, from probing it once it's made. Missing for cuts made from old runs' results,
+     * whose files are uploaded separately.
+     */
+    sizeBytes: v.optional(v.number()),
+    durationSec: v.optional(v.number()),
+    width: v.optional(v.number()),
+    height: v.optional(v.number()),
+    visibility: cutVisibility,
+    /**
+     * Goes up whenever visibility changes. Share links carry it (`?v=`), so a link copied after a
+     * change is one Discord hasn't cached a preview of.
+     */
+    visibilityVersion: v.number(),
+    /** When a newer clip job's cuts replaced these. */
+    supersededAt: v.optional(v.number()),
+  })
+    .index('by_clip_job_index', ['clipJobId', 'index'])
+    .index('by_clip', ['clipId'])
+    .index('by_user_current_recorded', [
+      'userId',
+      'supersededAt',
+      'recordedAt',
+    ]),
+
+  /** A user's clipper settings. A user without a row has the defaults (DEFAULT_CLIPPER_SETTINGS). */
+  clipperSettings: defineTable({
+    userId: v.id('users'),
+    /** What their new cuts start as. */
+    defaultCutVisibility: cutVisibility,
+  }).index('by_user', ['userId']),
 
   /** A batch of clips analyzed with the same options. */
   clipperRuns: defineTable({

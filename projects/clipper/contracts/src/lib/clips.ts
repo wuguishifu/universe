@@ -63,3 +63,12 @@ export function createRawS3Key(clipId: string) {
 export function createCutS3Key(clipId: string, runId: string, index: number) {
   return `cuts/${clipId}/${runId}/${index}.mp4`;
 }
+
+/** A cut's thumbnail, next to the cut. */
+export function createCutThumbnailS3Key(
+  clipId: string,
+  runId: string,
+  index: number,
+) {
+  return `cuts/${clipId}/${runId}/${index}.jpg`;
+}

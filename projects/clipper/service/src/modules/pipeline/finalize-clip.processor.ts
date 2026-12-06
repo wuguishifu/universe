@@ -12,7 +12,7 @@ import {
 
 import { ConvexService } from '../common/convex.service';
 
-import { cutIndex } from './pipeline-requests';
+import { cutIndex, thumbnailOutputName } from './pipeline-requests';
 
 /**
  * The pipeline's last job. Its cut child is set to let it run whatever happened, so the clip's
@@ -42,7 +42,11 @@ export class FinalizeClipProcessor extends WorkerHost {
             cuts: Object.entries(cut.outputs).flatMap(([name, output]) => {
               const index = cutIndex(name);
               if (index === undefined) return [];
+              const thumbnail = cut.outputs[thumbnailOutputName(index)];
               const durationMs = output.probe?.durationMs;
+              const video = output.probe?.streams.find(
+                (stream) => stream.type === 'video',
+              );
               return [
                 {
                   index,
@@ -51,6 +55,14 @@ export class FinalizeClipProcessor extends WorkerHost {
                   sizeBytes: output.sizeBytes,
                   ...(durationMs !== undefined && {
                     durationSec: durationMs / 1000,
+                  }),
+                  ...(video?.width !== undefined && { width: video.width }),
+                  ...(video?.height !== undefined && {
+                    height: video.height,
+                  }),
+                  // A cut requested before cuts had thumbnails has none.
+                  ...(thumbnail && {
+                    thumbnail: { bucket: thumbnail.bucket, key: thumbnail.key },
                   }),
                 },
               ];
