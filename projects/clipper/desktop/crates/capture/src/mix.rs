@@ -93,17 +93,38 @@ pub fn limit(samples: &mut [f32], ceiling: f32) {
     }
     // ...averaged over the last LOOKAHEAD frames, so it ramps down rather than jumping. Every
     // frame in the average that a peak's frame is in has a minimum at or under the peak's gain,
-    // so the peak still gets at least the gain it needs.
+    // so the peak still gets at least the gain it needs. That goes for the frames before the
+    // start too: they count as needing the lowest gain of the frames their LOOKAHEAD reaches, so
+    // a peak in the first few milliseconds still gets turned down enough.
+    let mut before = Vec::with_capacity(LOOKAHEAD);
+    let mut lowest = 1f32;
+    for &g in needed.iter().take(LOOKAHEAD - 1) {
+        lowest = lowest.min(g);
+        before.push(lowest);
+    }
     let release = (-1.0 / (RELEASE_SECONDS * f64::from(SAMPLE_RATE))).exp() as f32;
-    let mut sum = 0f32;
+    // The frame k frames before frame 0's (k from 1). One reaching past the end of a clip shorter
+    // than LOOKAHEAD gets the whole clip's lowest.
+    let lead = |k: usize| {
+        before
+            .get(LOOKAHEAD - 1 - k)
+            .or(before.last())
+            .copied()
+            .unwrap_or(1.0)
+    };
+    // In f64, so millions of additions and subtractions don't drift.
+    let mut sum: f64 = (1..LOOKAHEAD).map(|k| f64::from(lead(k))).sum();
     let mut gain = 1f32;
     for i in 0..frames {
-        sum += ahead[i];
+        // In: this frame. Out: the frame LOOKAHEAD before it, which before the start is one of
+        // those counted above (none leaves at the first frame, as the sum began one short).
+        sum += f64::from(ahead[i]);
         if i >= LOOKAHEAD {
-            sum -= ahead[i - LOOKAHEAD];
+            sum -= f64::from(ahead[i - LOOKAHEAD]);
+        } else if i > 0 {
+            sum -= f64::from(lead(LOOKAHEAD - i));
         }
-        // Frames before the start count as needing no change.
-        let smoothed = (sum + (LOOKAHEAD.saturating_sub(i + 1)) as f32) / LOOKAHEAD as f32;
+        let smoothed = (sum / LOOKAHEAD as f64) as f32;
         // Down as quickly as the ramp goes, back up slowly.
         gain = smoothed.min(1.0 - (1.0 - gain) * release);
         for s in &mut samples[i * channels..(i + 1) * channels] {
@@ -248,6 +269,16 @@ mod tests {
             .zip(expected)
             .fold(0f32, |m, (s, e)| m.max((s - e).abs()));
         assert!(peak_after < 1e-3, "{peak_after}");
+    }
+
+    #[test]
+    fn limits_a_peak_at_the_very_start() {
+        let mut samples = tone(0.1, 0.25);
+        samples[0] = 1.0;
+        samples[1] = -1.0;
+        limit(&mut samples, CEILING);
+        assert!(samples[0] <= CEILING, "{}", samples[0]);
+        assert!(samples[1] >= -CEILING, "{}", samples[1]);
     }
 
     #[test]
