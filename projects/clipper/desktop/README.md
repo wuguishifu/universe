@@ -2,8 +2,7 @@
 
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Sending clips to
-[clipper-service](../service/README.md), to find the moment worth posting, is planned but not
-built yet (see "Talking to clipper-service" below).
+[clipper-service](../service/README.md), to find the moment worth posting, isn't built yet.
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -92,31 +91,11 @@ cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT -
 cargo run -p clipper-capture --example record -- --meter-inputs                # which inputs are live
 ```
 
-## How capture will work
+## Not built yet
 
-```plaintext
-Windows.Graphics.Capture ─► GPU encoder (NVENC/AMF/QSV) ─► ReplayBuffer (video)
-WASAPI process loopback  ─► AAC/Opus per source         ─► ReplayBuffer per source
-                                   │
-             all stamped with one QPC clock (Timestamp, 100ns ticks)
-                                   │
-hotkey ─► ReplayBuffer::last(2 min) from each ─► ffmpeg sidecar:
-          -map video + each source (titled), amix ─► loudnorm as the last track
-```
-
-- **Audio is captured in Rust.** ffmpeg can't capture one app's audio on Windows. Process
-  loopback (`ActivateAudioInterfaceAsync` with `AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS`, Windows 10
-  2004 or later) can, and an ordinary loopback on the output device gives the whole desktop.
-- **Buffers hold encoded packets**, not raw frames, and drop whole GOPs, so a clip always starts
-  on a keyframe. Keep the GOP short (1-2s) so clips start close to when they should.
-- **Everything shares one clock.** WASAPI and WGC both report QPC times; lining the tracks up
-  when a clip is saved depends on it.
-- **ffmpeg and ffprobe ship as sidecars** (`bundle.externalBin` in tauri.conf.json, named
-  `ffmpeg-x86_64-pc-windows-msvc.exe` in `src-tauri/binaries/`). They aren't added yet: Tauri
-  refuses to build when a listed sidecar is missing. Builds with libx264 are GPL.
-
-## Talking to clipper-service
-
-Not built yet: clips are only saved locally. The plan is for Rust to sign in with Convex Auth,
-upload each saved clip's original to clipper-service's pipeline (a resumable multipart upload),
-and follow its progress through a Convex subscription.
+- Sending clips to clipper-service: signing in, a resumable upload of each clip, and following
+  its results live.
+- In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
+  which would also record windows that stop drawing.
+- ffmpeg and ffprobe bundled with the app, instead of found on PATH.
+- A tray icon, and game detection.

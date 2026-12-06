@@ -86,6 +86,10 @@ impl Drop for RunDir {
 struct Run {
     dir: Arc<RunDir>,
     started: Instant,
+    /// This run's levels and track states. Each run has its own, read through the current run,
+    /// so a run that's stopping can't show its values against the next run's tracks.
+    levels: Levels,
+    track_states: TrackStates,
     /// The tracks this run's segments hold, in order.
     tracks: Vec<AudioSource>,
 }
@@ -106,10 +110,6 @@ struct Shared {
     stop: AtomicBool,
     /// Set by set_capture(): the current run ends and the next starts right away.
     restart: AtomicBool,
-    /// Each track's recent peak this run, in track order; empty when not recording.
-    levels: Levels,
-    /// Each track's state this run, in track order; empty when not recording.
-    track_states: TrackStates,
 }
 
 impl Shared {
@@ -205,8 +205,6 @@ impl Recorder {
             child: Mutex::default(),
             stop: AtomicBool::new(false),
             restart: AtomicBool::new(false),
-            levels: Levels::default(),
-            track_states: TrackStates::default(),
         });
         let supervisor = shared.clone();
         thread::Builder::new()
@@ -229,7 +227,11 @@ impl Recorder {
                     .as_secs_f64()
             }),
             last_error: state.last_error.clone(),
-            track_states: self.shared.track_states.lock().unwrap().clone(),
+            track_states: state
+                .run
+                .as_ref()
+                .map(|run| run.track_states.lock().unwrap().clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -326,7 +328,12 @@ impl Recorder {
     /// Each track's recent peak, in the order of [`RecorderStatus::tracks`]: a sample magnitude
     /// from 0 to 1. Empty when not recording.
     pub fn levels(&self) -> Vec<f32> {
-        self.shared.levels.lock().unwrap().clone()
+        let state = self.shared.state.lock().unwrap();
+        state
+            .run
+            .as_ref()
+            .map(|run| run.levels.lock().unwrap().clone())
+            .unwrap_or_default()
     }
 
     pub fn stop(&self) {
@@ -596,8 +603,6 @@ fn supervise(shared: &Arc<Shared>) {
             _ => run_once(shared, &dir, &source, &tracks),
         };
         shared.state.lock().unwrap().run = None;
-        shared.levels.lock().unwrap().clear();
-        shared.track_states.lock().unwrap().clear();
         // Deletes the folder, unless a save is still reading it: then that save does, when done.
         drop(dir);
 
@@ -650,13 +655,14 @@ fn run_once(
     tracing::info!(dir = %dir.display(), ?source, ?tracks, "recording");
 
     let audio_stop = Arc::new(AtomicBool::new(false));
+    let (levels, track_states) = (Levels::default(), TrackStates::default());
     // With no tracks, ffmpeg isn't given stdin as an input, so there's nothing to write.
     let audio = if tracks.is_empty() {
         drop(stdin);
         None
     } else {
         let (stop, tracks) = (audio_stop.clone(), tracks.to_vec());
-        let (levels, states) = (shared.levels.clone(), shared.track_states.clone());
+        let (levels, states) = (levels.clone(), track_states.clone());
         Some(
             thread::Builder::new()
                 .name("audio".into())
@@ -675,6 +681,8 @@ fn run_once(
             state.run = Some(Run {
                 dir: run_dir.clone(),
                 started: Instant::now(),
+                levels,
+                track_states,
                 tracks: tracks.to_vec(),
             });
         }
