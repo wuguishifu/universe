@@ -1,17 +1,19 @@
 import { cn } from 'cn';
-import { ArrowLeft, type LucideIcon, Volume2 } from 'lucide-react';
+import { ArrowLeft, type LucideIcon, UserRound, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, } from '@libs/web-ui';
 
 import type { CaptureStatus } from '../lib/commands';
 
+import { AccountSettings } from './settings/account-settings';
 import { AudioSettings } from './settings/audio-settings';
 
-type Page = 'audio';
+type Page = 'audio' | 'account';
 
 const pages: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: 'audio', label: 'Audio', icon: Volume2 },
+  { id: 'account', label: 'Account', icon: UserRound },
 ];
 
 /** Settings: a page per area, picked from the sidebar. */
@@ -64,6 +66,7 @@ export function SettingsScreen({
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
           {page === 'audio' && <AudioSettings status={status} />}
+          {page === 'account' && <AccountSettings />}
         </div>
       </main>
     </div>

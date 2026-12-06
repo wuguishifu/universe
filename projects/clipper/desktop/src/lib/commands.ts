@@ -63,6 +63,22 @@ export type ClipEvent = {
   error: string | null;
 };
 
+/** Mirrors `AccountStatus` in src-tauri/src/account/mod.rs. */
+export type AccountStatus =
+  /** Built without a Convex URL, so there's nothing to sign in to. */
+  | { state: 'unconfigured' }
+  | { state: 'signedOut' }
+  /** `hasAccess`: whether the account has a `clipper` grant. */
+  | { state: 'signedIn'; email: string; hasAccess: boolean }
+  /** Signed in, but the server couldn't be reached to say more. */
+  | { state: 'unreachable'; message: string };
+
+/**
+ * Mirrors `StepResult` in src-tauri/src/account/mod.rs. `codeSent`: a code was emailed, to verify
+ * the address or to reset the password. A step that fails rejects with a message to show.
+ */
+export type StepResult = 'signedIn' | 'codeSent';
+
 /** Typed wrappers for the Rust commands registered in src-tauri/src/lib.rs. */
 export const commands = {
   getStatus: () => invoke<CaptureStatus>('get_status'),
@@ -77,6 +93,20 @@ export const commands = {
   listMicrophones: () => invoke<InputDevice[]>('list_microphones'),
   /** Starts saving; the result arrives as a clip event. */
   saveClip: () => invoke<void>('save_clip'),
+
+  accountStatus: () => invoke<AccountStatus>('account_status'),
+  signIn: (email: string, password: string) =>
+    invoke<StepResult>('sign_in', { email, password }),
+  /** Says why first if the email can't sign up (not invited, or already has an account). */
+  signUp: (email: string, password: string) =>
+    invoke<StepResult>('sign_up', { email, password }),
+  verifyEmail: (email: string, code: string) =>
+    invoke<StepResult>('verify_email', { email, code }),
+  requestPasswordReset: (email: string) =>
+    invoke<StepResult>('request_password_reset', { email }),
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    invoke<StepResult>('reset_password', { email, code, newPassword }),
+  signOut: () => invoke<void>('sign_out'),
 };
 
 /** Calls `handler` for every clip saved or failed, from the button or the shortcut. */

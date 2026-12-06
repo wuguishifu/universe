@@ -1,9 +1,11 @@
+mod account;
 mod settings;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use account::{Account, AccountStatus, StepResult};
 use clipper_capture::{
     AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo,
     list_input_devices, list_windows,
@@ -106,6 +108,64 @@ fn list_microphones() -> Result<Vec<InputDevice>, String> {
 #[tauri::command]
 fn get_levels(state: tauri::State<AppState>) -> Vec<f32> {
     state.recorder.levels()
+}
+
+#[tauri::command]
+async fn account_status(account: tauri::State<'_, Account>) -> Result<AccountStatus, String> {
+    Ok(account.status().await)
+}
+
+#[tauri::command]
+async fn sign_in(
+    account: tauri::State<'_, Account>,
+    email: String,
+    password: String,
+) -> Result<StepResult, String> {
+    account.sign_in(email.trim(), &password).await
+}
+
+#[tauri::command]
+async fn sign_up(
+    account: tauri::State<'_, Account>,
+    email: String,
+    password: String,
+) -> Result<StepResult, String> {
+    account.sign_up(email.trim(), &password).await
+}
+
+#[tauri::command]
+async fn verify_email(
+    account: tauri::State<'_, Account>,
+    email: String,
+    code: String,
+) -> Result<StepResult, String> {
+    account.verify_email(email.trim(), code.trim()).await
+}
+
+#[tauri::command]
+async fn request_password_reset(
+    account: tauri::State<'_, Account>,
+    email: String,
+) -> Result<StepResult, String> {
+    account.request_password_reset(email.trim()).await
+}
+
+#[tauri::command]
+async fn reset_password(
+    account: tauri::State<'_, Account>,
+    email: String,
+    code: String,
+    new_password: String,
+) -> Result<StepResult, String> {
+    account
+        .reset_password(email.trim(), code.trim(), &new_password)
+        .await
+}
+
+#[tauri::command]
+async fn sign_out(account: tauri::State<'_, Account>) -> Result<(), String> {
+    account.sign_out().await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -265,6 +325,7 @@ pub fn run() {
                 CaptureSource::Display,
                 tracks_for(&CaptureSource::Display, &settings),
             );
+            app.manage(Account::new());
             app.manage(AppState {
                 recorder,
                 clips_dir,
@@ -285,7 +346,14 @@ pub fn run() {
             apply_settings,
             get_levels,
             list_microphones,
-            save_clip
+            save_clip,
+            account_status,
+            sign_in,
+            sign_up,
+            verify_email,
+            request_password_reset,
+            reset_password,
+            sign_out
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clipper");
