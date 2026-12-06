@@ -43,7 +43,7 @@ fn meter_inputs() {
             std::thread::spawn(move || {
                 audio::capture(
                     &[track],
-                    std::io::sink(),
+                    audio::Pipe(std::io::sink()),
                     stop,
                     levels,
                     TrackStates::default(),

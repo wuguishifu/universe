@@ -760,7 +760,7 @@ fn run_once(
         let (levels, states) = (levels.clone(), track_states.clone());
         match thread::Builder::new()
             .name("audio".into())
-            .spawn(move || audio::capture(&tracks, stdin, stop, levels, states))
+            .spawn(move || audio::capture(&tracks, audio::Pipe(stdin), stop, levels, states))
         {
             Ok(audio) => Some(audio),
             Err(e) => return Err(end(child, format!("couldn't start audio capture: {e}"))),

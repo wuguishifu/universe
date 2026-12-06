@@ -1,19 +1,24 @@
-//! Records a window in-process, video only, into the in-memory replay buffer, and writes the last
-//! of it as an MP4:
+//! Records a window in-process into in-memory replay buffers, and writes the last of it as an
+//! MP4:
 //!
 //! cargo run -p clipper-capture --example record-video -- <seconds> --window <title> <out.mp4>
-//!     [--fps 60] [--bitrate 30] [--keep <seconds>]
+//!     [--desktop] [--mic] [--fps 60] [--bitrate 30] [--keep <seconds>]
 //!
-//! `--bitrate` is in Mbps; `--keep` is how much the buffer holds (all of it by default). While
+//! `--desktop` and `--mic` add an audio track of everything the speakers play and of the default
+//! microphone. `--bitrate` is in Mbps; `--keep` is how much the buffers hold (all of it by
+//! default). While
 //! minimized, a black frame stands in for the "not in focus" card for now. Set CLIPPER_ADAPTER to
 //! part of a GPU's name to record on that GPU instead of the monitor's.
 
 use std::fs::File;
 use std::io::BufWriter;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use clipper_capture::mux::{VideoTrack, write_mp4};
+use clipper_capture::audio::{self, AudioSource, Levels, TrackStates};
+use clipper_capture::audio_encode::AacSink;
+use clipper_capture::mux::{AudioTrack, VideoTrack, write_mp4};
 use clipper_capture::video::capture::WindowCapture;
 use clipper_capture::video::convert::{Converter, output_size};
 use clipper_capture::video::encode::{EncodedFrame, EncoderConfig, MfEncoder, VideoEncoder};
@@ -32,6 +37,7 @@ fn main() {
     let seconds: u64 = args.first().and_then(|s| s.parse().ok()).unwrap_or(10);
     let (mut title, mut out, mut keep) = (None, None, None);
     let (mut fps, mut mbps) = (60, 30);
+    let mut sources = Vec::new();
     let mut rest = args.iter().skip(1);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -44,6 +50,8 @@ fn main() {
                     .expect("--bitrate <n>")
             }
             "--keep" => keep = rest.next().and_then(|s| s.parse().ok()),
+            "--desktop" => sources.push(AudioSource::Desktop),
+            "--mic" => sources.push(AudioSource::Microphone { device: None }),
             path if out.is_none() && !path.starts_with("--") => out = Some(path.to_owned()),
             other => panic!("unknown option {other:?}"),
         }
@@ -83,7 +91,33 @@ fn main() {
         encoder.name()
     );
 
-    let mut buffer = ReplayBuffer::new(Duration::from_secs(keep.unwrap_or(seconds + 10)));
+    let window_length = Duration::from_secs(keep.unwrap_or(seconds + 10));
+    let mut buffer = ReplayBuffer::new(window_length);
+
+    // Audio, on its own thread, into a buffer per source.
+    let audio_buffers = Arc::new(Mutex::new(
+        sources
+            .iter()
+            .map(|_| ReplayBuffer::new(window_length))
+            .collect::<Vec<_>>(),
+    ));
+    let stop_audio = Arc::new(AtomicBool::new(false));
+    let mut sink = AacSink::new(audio_buffers.clone()).expect("no AAC encoder");
+    let audio_configs = sink.specific_configs();
+    let audio_thread = (!sources.is_empty()).then(|| {
+        let (sources, stop) = (sources.clone(), stop_audio.clone());
+        std::thread::spawn(move || {
+            audio::capture(
+                &sources,
+                &mut sink,
+                stop,
+                Levels::default(),
+                TrackStates::default(),
+            )
+            .and_then(|()| sink.finish())
+            .expect("audio failed");
+        })
+    });
     let keep_frames = |frames: Vec<EncodedFrame>, buffer: &mut ReplayBuffer| {
         for f in frames {
             buffer.push(Packet {
@@ -149,6 +183,12 @@ fn main() {
     }
     let rest = encoder.finish().expect("couldn't finish encoding");
     keep_frames(rest, &mut buffer);
+    stop_audio.store(true, Ordering::Relaxed);
+    if let Some(thread) = audio_thread {
+        thread.join().expect("audio failed");
+    }
+    let audio_buffers = audio_buffers.lock().unwrap();
+    let audio_packets: Vec<_> = audio_buffers.iter().map(|b| b.last(b.window())).collect();
 
     let clip = buffer.last(buffer.window());
     let bytes: usize = clip.iter().map(|p| p.data.len()).sum();
@@ -177,6 +217,16 @@ fn main() {
             frames: &clip,
             last_duration: Duration::from_secs(1) / fps,
         },
+        &sources
+            .iter()
+            .zip(&audio_configs)
+            .zip(&audio_packets)
+            .map(|((source, config), packets)| AudioTrack {
+                title: source.title(),
+                config,
+                packets,
+            })
+            .collect::<Vec<_>>(),
     )
     .expect("couldn't write the MP4");
     println!("wrote {out}");
