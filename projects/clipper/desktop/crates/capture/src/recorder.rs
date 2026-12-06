@@ -651,7 +651,16 @@ fn run_once(
         use std::os::windows::io::AsRawHandle;
         process::kill_with_clipper(windows::Win32::Foundation::HANDLE(child.as_raw_handle()));
     }
-    let stdin = child.stdin.take().ok_or("ffmpeg has no stdin")?;
+    // Until `child` is handed to `shared.child` below, a failure here has to end ffmpeg itself:
+    // dropping a Child doesn't, and the supervisor's retry would start another.
+    fn end(mut child: Child, error: String) -> String {
+        let _ = child.kill();
+        let _ = child.wait();
+        error
+    }
+    let Some(stdin) = child.stdin.take() else {
+        return Err(end(child, "ffmpeg has no stdin".into()));
+    };
     tracing::info!(dir = %dir.display(), ?source, ?tracks, "recording");
 
     let audio_stop = Arc::new(AtomicBool::new(false));
@@ -663,12 +672,13 @@ fn run_once(
     } else {
         let (stop, tracks) = (audio_stop.clone(), tracks.to_vec());
         let (levels, states) = (levels.clone(), track_states.clone());
-        Some(
-            thread::Builder::new()
-                .name("audio".into())
-                .spawn(move || audio::capture(&tracks, stdin, stop, levels, states))
-                .map_err(|e| e.to_string())?,
-        )
+        match thread::Builder::new()
+            .name("audio".into())
+            .spawn(move || audio::capture(&tracks, stdin, stop, levels, states))
+        {
+            Ok(audio) => Some(audio),
+            Err(e) => return Err(end(child, format!("couldn't start audio capture: {e}"))),
+        }
     };
 
     *shared.child.lock().unwrap() = Some(child);

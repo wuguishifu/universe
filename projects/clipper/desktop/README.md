@@ -69,8 +69,9 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   deleted. **Alt+F9** (or the button) joins the newest segments covering 2 minutes (or since
   recording started) into `Videos\Clipper\<window title or "Clipper"> <date> <time>.mp4` and
   beeps.
-- **Saved clips** have the video and every track copied as they are, plus a **Mix** first (the
-  default track, as most players only play the first). With a Desktop track, Mix is Desktop +
+- **Saved clips** have the video and every track copied as they are, plus, when there's at least
+  one audio track, a **Mix** first (the default track, as most players only play the first). A
+  recording with no audio tracks saves video only. With a Desktop track, Mix is Desktop +
   Microphone (apps are already in Desktop); without one, it's every track. It's measured with
   EBU R128 and turned toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks. Tracks are named in MP4 by both `name` and `handler_name`.
 - **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
