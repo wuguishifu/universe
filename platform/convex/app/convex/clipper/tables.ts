@@ -18,16 +18,6 @@ export const clipperTables = {
    * cut. Clips from before then have no original or checksum, only `legacy` and `proxy`.
    */
   clipperClips: defineTable({
-    /**
-     * Old shape, no longer read or written: unset by clipper/migrations:dropOldClipFields (which
-     * copies them into `legacy` and `proxy` first), then dropped.
-     */
-    sha256: v.optional(v.string()),
-    bucket: v.optional(v.string()),
-    key: v.optional(v.string()),
-    fileId: v.optional(v.string()),
-    fileGuid: v.optional(v.string()),
-
     durationSec: v.number(),
     /** Where the original was when it was last submitted. */
     originalPath: v.string(),
@@ -94,8 +84,6 @@ export const clipperTables = {
   clipperClipJobs: defineTable({
     runId: v.id('clipperRuns'),
     clipId: v.id('clipperClips'),
-    /** Old shape, no longer written: unset by clipper/migrations:dropClipJobSha256, then dropped. */
-    sha256: v.optional(v.string()),
     state: clipJobState,
     /** Attempts started, including the current one. */
     attempts: v.number(),
