@@ -1,8 +1,9 @@
 # clipper-desktop
 
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
-source goes on its own track, plus one mixed, loudness-normalized track. Sending clips to
-[clipper-service](../service/README.md), to find the moment worth posting, isn't built yet.
+source goes on its own track, plus one mixed, loudness-normalized track. You can sign in, for
+sending clips to [clipper-service](../service/README.md) to find the moment worth posting; the
+sending isn't built yet.
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -14,14 +15,18 @@ desktop/
     lib/commands.ts    typed wrappers for the Rust commands
     screens/           the home screen, and settings (a sidebar of pages)
     store/             Redux: the settings slice, persisted to a Tauri store file
-  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings
+  src-tauri/           the Tauri app crate: window, commands, the save hotkey, settings, account
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
-  Cargo.toml           the Cargo workspace for both crates
+  crates/contracts/    clipper-service's request and response types, generated from its contracts
+  Cargo.toml           the Cargo workspace
 ```
 
 ## Running it
 
-Needs Rust (stable, `x86_64-pc-windows-msvc`) and WebView2, which Windows 11 includes.
+Needs Rust (stable, `x86_64-pc-windows-msvc`) and WebView2, which Windows 11 includes. Signing
+in needs `CLIPPER_CONVEX_URL` when it's built: `nx setup environment` writes the dev deployment's
+into `.env.local`, which src-tauri/build.rs reads (or set it in the environment, e.g. for a release
+build). Setting it when Clipper runs overrides it.
 
 ```bash
 pnpm nx dev clipper-desktop       # tauri dev: Vite on :4212 plus the app, reloading on changes
@@ -87,6 +92,18 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 (typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),
 so the zod schemas there are the only definition.
 
+## Signing in
+
+Settings → Account signs in with Convex Auth, on the same accounts as the web apps
+(platform/convex/app/convex/auth.ts): invite-only, with an emailed code to verify an address and to
+reset a password. Using Clipper's server needs a `clipper` grant (admin-web), which the page shows.
+
+Rust makes every call (src-tauri/src/account), over Convex's HTTP API, so the UI never holds a
+token. The JWT stays in memory and is refreshed a minute before it expires; the refresh token
+(which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
+`com.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
+session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
+
 To try the recorder without the app, from `projects/clipper/desktop` (the Cargo workspace):
 
 ```bash
@@ -98,8 +115,8 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
 
 ## Not built yet
 
-- Sending clips to clipper-service: signing in, a resumable upload of each clip, and following
-  its results live (clipper-service and Convex have what it needs).
+- Sending clips to clipper-service: a resumable upload of each clip, and following its results
+  live (clipper-service and Convex have what it needs).
 - In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
   which would also record windows that stop drawing.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
