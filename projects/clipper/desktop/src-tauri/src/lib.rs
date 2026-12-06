@@ -1,0 +1,331 @@
+mod settings;
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use clipper_capture::{
+    AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo,
+    list_input_devices, list_windows,
+};
+use serde::Serialize;
+use settings::{Settings, tracks_for};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_store::StoreExt;
+
+/// How far back a clip can go.
+const BUFFER: Duration = Duration::from_secs(120);
+/// Saves a clip from anywhere, including from inside a game.
+const SAVE_SHORTCUT: (Modifiers, Code, &str) = (Modifiers::ALT, Code::F9, "Alt+F9");
+
+struct AppState {
+    recorder: Recorder,
+    clips_dir: PathBuf,
+    settings: Mutex<Settings>,
+    /// Set while a clip is being written, so a second press doesn't start another.
+    saving: Mutex<bool>,
+}
+
+/// What the UI shows about the capture engine. Mirrored by `CaptureStatus` in src/lib/commands.ts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    version: &'static str,
+    buffer_seconds: u64,
+    recording: bool,
+    source: CaptureSource,
+    tracks: Vec<AudioSource>,
+    /// Each track's state, in the order of `tracks`.
+    track_states: Vec<TrackState>,
+    buffered_seconds: f64,
+    last_error: Option<String>,
+    clips_dir: String,
+    shortcut: &'static str,
+}
+
+/// Sent to the UI as `clip-saved` or `clip-failed`. Mirrored by `ClipEvent` in commands.ts.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipEvent {
+    path: Option<String>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+fn get_status(state: tauri::State<AppState>) -> Status {
+    let recorder = state.recorder.status();
+    Status {
+        version: env!("CARGO_PKG_VERSION"),
+        buffer_seconds: BUFFER.as_secs(),
+        recording: recorder.recording,
+        source: recorder.source,
+        tracks: recorder.tracks,
+        track_states: recorder.track_states,
+        buffered_seconds: recorder.buffered_seconds,
+        last_error: recorder.last_error,
+        clips_dir: state.clips_dir.display().to_string(),
+        shortcut: SAVE_SHORTCUT.2,
+    }
+}
+
+#[tauri::command]
+fn list_capture_windows() -> Vec<WindowInfo> {
+    list_windows()
+}
+
+/// Switches what's recorded. The buffer starts over.
+#[tauri::command]
+fn set_source(state: tauri::State<AppState>, source: CaptureSource) {
+    // Held until the recorder has the new pair, so `apply_settings` can't interleave and leave
+    // it with a stale source or stale tracks.
+    let settings = state.settings.lock().unwrap();
+    let tracks = tracks_for(&source, &settings);
+    state.recorder.set_capture(source, tracks);
+}
+
+/// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
+/// tracks, the buffer starts over.
+#[tauri::command]
+fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
+    // Held while the source is read and the new pair applied: see `set_source`.
+    let mut current = state.settings.lock().unwrap();
+    let source = state.recorder.status().source;
+    let tracks = tracks_for(&source, &settings);
+    *current = settings;
+    state.recorder.set_capture(source, tracks);
+}
+
+/// The input devices a microphone track can record.
+#[tauri::command]
+fn list_microphones() -> Result<Vec<InputDevice>, String> {
+    list_input_devices()
+}
+
+/// Each track's recent peak (0 to 1), in the order of the status's `tracks`, for meters.
+#[tauri::command]
+fn get_levels(state: tauri::State<AppState>) -> Vec<f32> {
+    state.recorder.levels()
+}
+
+#[tauri::command]
+fn save_clip(app: AppHandle) {
+    save_clip_in_background(&app);
+}
+
+/// A sound, so a save can be heard from inside a game.
+fn beep(ok: bool) {
+    use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONHAND, MB_OK};
+    unsafe {
+        let _ = MessageBeep(if ok { MB_OK } else { MB_ICONHAND });
+    }
+}
+
+/// What a clip's file name starts with: the window's title, or "Clipper" for the display.
+fn clip_name(source: &CaptureSource) -> String {
+    let title = match source {
+        CaptureSource::Display => "",
+        CaptureSource::Window(window) => &window.title,
+    };
+    let name: String = title
+        .chars()
+        // Characters Windows doesn't allow in file names.
+        .filter(|c| !"<>:\"/\\|?*".contains(*c) && !c.is_control())
+        .take(60)
+        .collect();
+    match name.trim() {
+        "" => "Clipper".into(),
+        name => name.into(),
+    }
+}
+
+/// `<stem>.mp4` in `dir`, or `<stem> (2).mp4`, `<stem> (3).mp4`… if it's taken, so a clip saved
+/// in the same second as the last one doesn't overwrite it. (Saves run one at a time.)
+fn unused_path(dir: &std::path::Path, stem: &str) -> PathBuf {
+    let mut path = dir.join(format!("{stem}.mp4"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).mp4"));
+        n += 1;
+    }
+    path
+}
+
+/// Clears `AppState::saving` when dropped, so a save that panics doesn't leave it set and every
+/// later save ignored.
+struct SavingGuard<'a>(&'a Mutex<bool>);
+
+impl Drop for SavingGuard<'_> {
+    fn drop(&mut self) {
+        // Even if a panic while it was held poisoned it.
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    }
+}
+
+fn save_clip_in_background(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let guard = {
+            let mut saving = state.saving.lock().unwrap_or_else(|e| e.into_inner());
+            if *saving {
+                return;
+            }
+            *saving = true;
+            SavingGuard(&state.saving)
+        };
+        let stem = format!(
+            "{} {}",
+            clip_name(&state.recorder.status().source),
+            chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
+        );
+        let path = unused_path(&state.clips_dir, &stem);
+        let result = state.recorder.save_clip(&path);
+        drop(guard);
+
+        let event = match result {
+            Ok(()) => {
+                tracing::info!(path = %path.display(), "saved clip");
+                beep(true);
+                (
+                    "clip-saved",
+                    ClipEvent {
+                        path: Some(path.display().to_string()),
+                        error: None,
+                    },
+                )
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "couldn't save clip");
+                beep(false);
+                (
+                    "clip-failed",
+                    ClipEvent {
+                        path: None,
+                        error: Some(e),
+                    },
+                )
+            }
+        };
+        let _ = app.emit(event.0, event.1);
+    });
+}
+
+pub fn run() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,clipper_desktop_lib=debug,clipper_capture=debug".into()),
+        )
+        .init();
+
+    let shortcut = Shortcut::new(Some(SAVE_SHORTCUT.0), SAVE_SHORTCUT.1);
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, pressed, event| {
+                    if pressed == &shortcut && event.state() == ShortcutState::Pressed {
+                        save_clip_in_background(app);
+                    }
+                })
+                .build(),
+        )
+        .setup(move |app| {
+            let paths = app.path();
+            let clips_dir = paths.video_dir()?.join("Clipper");
+            let work_dir = paths.app_local_data_dir()?.join("buffer");
+            // Set CLIPPER_FFMPEG to use a particular build; otherwise ffmpeg on PATH.
+            let ffmpeg = std::env::var_os("CLIPPER_FFMPEG").map_or("ffmpeg".into(), PathBuf::from);
+            // Settings were in a file of Rust's own before they moved to the UI's store.
+            let legacy = paths.app_config_dir()?.join("settings.json");
+            match std::fs::remove_file(&legacy) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    tracing::warn!(error = %e, path = %legacy.display(), "couldn't remove old settings")
+                }
+                _ => {}
+            }
+            let settings = settings::from_store(
+                app.store(settings::STORE_FILE)
+                    .ok()
+                    .and_then(|store| store.get(settings::STORE_KEY)),
+            );
+            tracing::info!(clips = %clips_dir.display(), buffer = %work_dir.display(), ?settings, "starting Clipper");
+
+            let recorder = Recorder::start(
+                RecorderConfig {
+                    ffmpeg,
+                    work_dir,
+                    window: BUFFER,
+                    framerate: 60,
+                    video_bitrate: "30M".into(),
+                },
+                CaptureSource::Display,
+                tracks_for(&CaptureSource::Display, &settings),
+            );
+            app.manage(AppState {
+                recorder,
+                clips_dir,
+                settings: Mutex::new(settings),
+                saving: Mutex::new(false),
+            });
+
+            use tauri_plugin_global_shortcut::GlobalShortcutExt;
+            if let Err(e) = app.global_shortcut().register(shortcut) {
+                tracing::error!(error = %e, shortcut = SAVE_SHORTCUT.2, "couldn't register the save shortcut");
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            list_capture_windows,
+            set_source,
+            apply_settings,
+            get_levels,
+            list_microphones,
+            save_clip
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Clipper");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            app.state::<AppState>().recorder.stop();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn never_reuses_a_clip_name() {
+        let dir = std::env::temp_dir().join(format!("clipper-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(first, dir.join("Clipper 2026-12-05 20-00-00.mp4"));
+        std::fs::write(&first, b"").unwrap();
+        let second = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(second, dir.join("Clipper 2026-12-05 20-00-00 (2).mp4"));
+        std::fs::write(&second, b"").unwrap();
+        assert_eq!(
+            unused_path(&dir, "Clipper 2026-12-05 20-00-00"),
+            dir.join("Clipper 2026-12-05 20-00-00 (3).mp4")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clears_the_saving_flag_when_a_save_panics() {
+        let saving = Mutex::new(true);
+        let result = std::panic::catch_unwind(|| {
+            let _guard = SavingGuard(&saving);
+            panic!("save failed");
+        });
+        assert!(result.is_err());
+        assert!(!*saving.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+}

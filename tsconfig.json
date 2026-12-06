@@ -227,6 +227,9 @@
     },
     {
       "path": "./projects/jankbot/db-schema"
+    },
+    {
+      "path": "./projects/clipper/desktop"
     }
   ],
   "compilerOptions": {
