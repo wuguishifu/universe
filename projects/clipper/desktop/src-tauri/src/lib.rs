@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use account::{Account, AccountStatus, StepResult};
 use clipper_capture::{
-    AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo,
-    list_input_devices, list_windows,
+    AudioSource, InputDevice, Recorder, RecorderConfig, TrackState, WindowInfo, list_input_devices,
+    list_windows,
 };
 use clips::{ClipList, Clips};
 use results::{Results, ResultsState};
@@ -40,7 +40,7 @@ struct Status {
     version: &'static str,
     buffer_seconds: u64,
     recording: bool,
-    source: CaptureSource,
+    source: Option<WindowInfo>,
     tracks: Vec<AudioSource>,
     /// Each track's state, in the order of `tracks`.
     track_states: Vec<TrackState>,
@@ -82,11 +82,11 @@ fn list_capture_windows() -> Vec<WindowInfo> {
 
 /// Switches what's recorded. The buffer starts over.
 #[tauri::command]
-fn set_source(state: tauri::State<AppState>, source: CaptureSource) {
+fn set_source(state: tauri::State<AppState>, source: Option<WindowInfo>) {
     // Held until the recorder has the new pair, so `apply_settings` can't interleave and leave
     // it with a stale source or stale tracks.
     let settings = state.settings.lock().unwrap();
-    let tracks = tracks_for(&source, &settings);
+    let tracks = tracks_for(source.as_ref(), &settings);
     state.recorder.set_capture(source, tracks);
 }
 
@@ -97,7 +97,7 @@ fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
     // Held while the source is read and the new pair applied: see `set_source`.
     let mut current = state.settings.lock().unwrap();
     let source = state.recorder.status().source;
-    let tracks = tracks_for(&source, &settings);
+    let tracks = tracks_for(source.as_ref(), &settings);
     *current = settings;
     state.recorder.set_capture(source, tracks);
 }
@@ -222,12 +222,9 @@ fn beep(ok: bool) {
     }
 }
 
-/// What a clip's file name starts with: the window's title, or "Clipper" for the display.
-fn clip_name(source: &CaptureSource) -> String {
-    let title = match source {
-        CaptureSource::Display => "",
-        CaptureSource::Window(window) => &window.title,
-    };
+/// What a clip's file name starts with: the window's title, or "Clipper" if it has none.
+fn clip_name(source: Option<&WindowInfo>) -> String {
+    let title = source.map_or("", |window| &window.title);
     let name: String = title
         .chars()
         // Characters Windows doesn't allow in file names.
@@ -278,7 +275,7 @@ fn save_clip_in_background(app: &AppHandle) {
         let source = state.recorder.status().source;
         let stem = format!(
             "{} {}",
-            clip_name(&source),
+            clip_name(source.as_ref()),
             chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
         );
         let path = unused_path(&state.clips_dir, &stem);
@@ -289,12 +286,10 @@ fn save_clip_in_background(app: &AppHandle) {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "saved clip");
                 beep(true);
-                let game = match &source {
-                    CaptureSource::Window(window) if !window.title.trim().is_empty() => {
-                        Some(window.title.trim())
-                    }
-                    _ => None,
-                };
+                let game = source
+                    .as_ref()
+                    .map(|window| window.title.trim())
+                    .filter(|title| !title.is_empty());
                 let automatic = state.settings.lock().unwrap().uploads.automatic;
                 app.state::<Clips>().add(&app, &path, game, automatic);
                 (
@@ -374,8 +369,9 @@ pub fn run() {
                     framerate: 60,
                     video_bitrate: "30M".into(),
                 },
-                CaptureSource::Display,
-                tracks_for(&CaptureSource::Display, &settings),
+                // Nothing until the UI picks a window.
+                None,
+                Vec::new(),
             );
             app.manage(Account::new());
             app.manage(Clips::open(

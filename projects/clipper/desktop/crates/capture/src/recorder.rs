@@ -1,13 +1,17 @@
-//! The MVP replay buffer: ffmpeg captures the display (Desktop Duplication) or one window
-//! (Windows.Graphics.Capture), encodes it on the GPU through Media Foundation, and muxes in the
+//! The MVP replay buffer: ffmpeg captures one window (Windows.Graphics.Capture), encodes it on
+//! the GPU through Media Foundation, and muxes in the
 //! audio tracks piped from Rust (one interleaved stream, split back into a track each), writing
 //! 2s MPEG-TS segments to a temp folder. Frames stay on the GPU as D3D11 textures from capture
 //! to encoder. Old segments are deleted; saving a clip joins the newest ones and adds a mix of
 //! the tracks as the first audio track.
 //!
-//! If ffmpeg exits (a display mode change can end Desktop Duplication), it's started again in a
-//! fresh folder, and clips come from the new run. Changing the source or tracks starts a new run
-//! too.
+//! Nothing is recorded until a window is picked, or after it closes.
+//!
+//! If ffmpeg exits, it's started again in a fresh folder, and clips come from the new run. So it
+//! is when the video stops while ffmpeg keeps running (a minimized window sends nothing, and a
+//! display mode change can leave Windows.Graphics.Capture sending nothing for good): segments are
+//! only cut on video keyframes, so the one being written would otherwise fill up with audio
+//! alone, past the window. Changing the window or tracks starts a new run too.
 
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -18,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::audio::{self, AudioSource, Levels, TrackState, TrackStates};
 use crate::process;
@@ -29,6 +33,9 @@ const SEGMENT_SECONDS: u32 = 2;
 /// Segments older than the window plus this are deleted.
 const KEEP_EXTRA: Duration = Duration::from_secs(10);
 const LIST_FILE: &str = "segments.csv";
+/// A run that finishes no segment for this long has stopped getting video, and starts over. It's
+/// several segments, with time for ffmpeg to open the source and encoder at the start of a run.
+const STALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug)]
 pub struct RecorderConfig {
@@ -42,22 +49,12 @@ pub struct RecorderConfig {
     pub video_bitrate: String,
 }
 
-/// What's recorded.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum CaptureSource {
-    /// The main display.
-    #[default]
-    Display,
-    /// One window, wherever it is and whatever covers it.
-    Window(WindowInfo),
-}
-
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecorderStatus {
     pub recording: bool,
-    pub source: CaptureSource,
+    /// The window recorded, wherever it is and whatever covers it; `None` until one's picked.
+    pub source: Option<WindowInfo>,
     pub tracks: Vec<AudioSource>,
     /// How much a clip saved now would hold.
     pub buffered_seconds: f64,
@@ -95,7 +92,7 @@ struct Run {
 
 #[derive(Default)]
 struct State {
-    source: CaptureSource,
+    source: Option<WindowInfo>,
     tracks: Vec<AudioSource>,
     run: Option<Run>,
     last_error: Option<String>,
@@ -229,9 +226,58 @@ fn buffered_duration(finished: &[Segment], window: Duration) -> Duration {
     Duration::from_secs_f64(seconds.max(0.0)).min(window)
 }
 
+/// Tells when a run has stopped finishing segments: when its video has stopped.
+struct StallWatch {
+    newest: Option<String>,
+    since: Instant,
+}
+
+impl StallWatch {
+    fn new(now: Instant) -> Self {
+        Self {
+            newest: None,
+            since: now,
+        }
+    }
+
+    /// Whether no new segment has been finished for [`STALL_TIMEOUT`], given the finished
+    /// segments as of `now`.
+    fn stalled(&mut self, finished: &[Segment], now: Instant) -> bool {
+        let newest = finished.last().map(|s| &s.name);
+        if newest != self.newest.as_ref() {
+            self.newest = newest.cloned();
+            self.since = now;
+        }
+        now.duration_since(self.since) >= STALL_TIMEOUT
+    }
+}
+
+/// Why there's nothing to save from `window` yet.
+fn nothing_recorded(window: &WindowInfo) -> String {
+    format!(
+        "Nothing recorded yet from \"{}\". Recording starts over when you switch windows, and a \
+         window is only recorded while what it shows is changing.",
+        window.title
+    )
+}
+
+/// Why a run started over after [`StallWatch`] found its video had stopped.
+fn stalled_error(window: &WindowInfo) -> String {
+    format!(
+        "\"{}\" stopped sending video (it may be minimized, or the display changed), so \
+         recording started over.",
+        window.title
+    )
+}
+
 impl Recorder {
-    /// Starts recording `source` with an audio track per entry in `tracks`.
-    pub fn start(config: RecorderConfig, source: CaptureSource, tracks: Vec<AudioSource>) -> Self {
+    /// Starts recording `source` with an audio track per entry in `tracks`; with no source, waits
+    /// for one ([`Recorder::set_capture`]).
+    pub fn start(
+        config: RecorderConfig,
+        source: Option<WindowInfo>,
+        tracks: Vec<AudioSource>,
+    ) -> Self {
         let _ = fs::remove_dir_all(&config.work_dir);
         let shared = Arc::new(Shared {
             config,
@@ -279,9 +325,9 @@ impl Recorder {
         status
     }
 
-    /// Records `source` with `tracks` from now on. If either changed, what was buffered is
-    /// dropped and recording starts over.
-    pub fn set_capture(&self, source: CaptureSource, tracks: Vec<AudioSource>) {
+    /// Records `source` with `tracks` from now on, or nothing if `source` is `None`. If either
+    /// changed, what was buffered is dropped and recording starts over.
+    pub fn set_capture(&self, source: Option<WindowInfo>, tracks: Vec<AudioSource>) {
         {
             let mut state = self.shared.state.lock().unwrap();
             if state.source == source && state.tracks == tracks {
@@ -303,10 +349,16 @@ impl Recorder {
     pub fn save_clip(&self, out: &Path) -> Result<(), String> {
         // Holding the run's folder keeps its segments on disk until this save is done, even if
         // the run ends (a source switch, ffmpeg exiting) partway through.
-        let (run_dir, source, tracks) = {
+        let (run_dir, window, tracks) = {
             let state = self.shared.state.lock().unwrap();
-            let run = state.run.as_ref().ok_or("not recording")?;
-            (run.dir.clone(), state.source.clone(), run.tracks.clone())
+            let Some(window) = state.source.clone() else {
+                return Err("Pick a window to record first.".into());
+            };
+            let run = state
+                .run
+                .as_ref()
+                .ok_or_else(|| nothing_recorded(&window))?;
+            (run.dir.clone(), window, run.tracks.clone())
         };
         let dir = run_dir.path();
         let finished = read_segments(dir);
@@ -317,17 +369,7 @@ impl Recorder {
             .filter(|name| dir.join(name).exists())
             .collect();
         if names.is_empty() {
-            return Err(match source {
-                CaptureSource::Display => {
-                    "Nothing recorded yet: recording only just started. Try again in a moment."
-                        .into()
-                }
-                CaptureSource::Window(window) => format!(
-                    "Nothing recorded yet from \"{}\". Recording starts over when you switch \
-                     windows, and a window is only recorded while what it shows is changing.",
-                    window.title
-                ),
-            });
+            return Err(nothing_recorded(&window));
         }
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -513,17 +555,15 @@ fn save_args(segments: &[String], tracks: &[AudioSource], gain_db: f64) -> Vec<S
     args
 }
 
-/// The lavfi source for `source`. Both produce D3D11 frames, which h264_mf takes as they are.
-fn video_input(source: &CaptureSource, framerate: u32) -> String {
-    match source {
-        CaptureSource::Display => format!("ddagrab=output_idx=0:framerate={framerate}"),
-        // Windows.Graphics.Capture only sends a frame when the window changes, so fps fills
-        // the gaps; width/height of -2 round the window's size down to even, which H.264 needs.
-        CaptureSource::Window(window) => format!(
-            "gfxcapture=hwnd={}:max_framerate={framerate}:width=-2:height=-2,fps={framerate}",
-            window.hwnd
-        ),
-    }
+/// The lavfi source for `window`: D3D11 frames, which h264_mf takes as they are.
+///
+/// Windows.Graphics.Capture only sends a frame when the window changes, so fps fills the gaps;
+/// width/height of -2 round the window's size down to even, which H.264 needs.
+fn video_input(window: &WindowInfo, framerate: u32) -> String {
+    format!(
+        "gfxcapture=hwnd={}:max_framerate={framerate}:width=-2:height=-2,fps={framerate}",
+        window.hwnd
+    )
 }
 
 /// Splits the interleaved audio on stdin (input 1, two channels per track) into a stereo
@@ -541,7 +581,7 @@ fn split_tracks_filter(tracks: usize) -> String {
 
 fn ffmpeg_args(
     config: &RecorderConfig,
-    source: &CaptureSource,
+    window: &WindowInfo,
     tracks: &[AudioSource],
 ) -> Vec<String> {
     let gop = (config.framerate * SEGMENT_SECONDS / 2).to_string();
@@ -554,7 +594,7 @@ fn ffmpeg_args(
         "-f",
         "lavfi",
         "-i",
-        &video_input(source, config.framerate),
+        &video_input(window, config.framerate),
     ]
     .map(String::from)
     .into();
@@ -618,36 +658,28 @@ fn ffmpeg_args(
     args
 }
 
-/// The tracks for recording the display instead of a window that closed: Desktop (which has every
-/// app in it) and the window's microphone track, if it had one. Matches what the app records for
-/// the display (`tracks_for` in src-tauri/src/settings.rs).
-fn display_tracks(window_tracks: &[AudioSource]) -> Vec<AudioSource> {
-    std::iter::once(AudioSource::Desktop)
-        .chain(
-            window_tracks
-                .iter()
-                .filter(|t| matches!(t, AudioSource::Microphone { .. }))
-                .cloned(),
-        )
-        .collect()
-}
-
 fn supervise(shared: &Arc<Shared>) {
     let mut attempt = 0u32;
     while !shared.stop.load(Ordering::Relaxed) {
-        attempt += 1;
         shared.restart.store(false, Ordering::Relaxed);
-        let dir = Arc::new(RunDir(shared.config.work_dir.join(format!("run{attempt}"))));
         let (source, tracks) = {
             let state = shared.state.lock().unwrap();
             (state.source.clone(), state.tracks.clone())
         };
-
-        let result = match &source {
-            CaptureSource::Window(window) if !window_exists(window.hwnd) => {
-                Err(format!("\"{}\" was closed", window.title))
+        let Some(window) = source else {
+            // Nothing to record until set_capture() picks a window.
+            while !shared.interrupted() {
+                thread::sleep(Duration::from_millis(50));
             }
-            _ => run_once(shared, &dir, &source, &tracks),
+            continue;
+        };
+        attempt += 1;
+        let dir = Arc::new(RunDir(shared.config.work_dir.join(format!("run{attempt}"))));
+
+        let result = if window_exists(window.hwnd) {
+            run_once(shared, &dir, &window, &tracks)
+        } else {
+            Err(format!("\"{}\" was closed", window.title))
         };
         shared.state.lock().unwrap().run = None;
         // Deletes the folder, unless a save is still reading it: then that save does, when done.
@@ -658,19 +690,17 @@ fn supervise(shared: &Arc<Shared>) {
             let mut state = shared.state.lock().unwrap();
             // Asked for something else since this run started: its error is about a capture
             // nobody wants anymore, and the next run starts right away.
-            if state.source != source || state.tracks != tracks {
+            if state.source.as_ref() != Some(&window) || state.tracks != tracks {
                 continue;
             }
-            // A window that's gone won't come back: record the display instead.
-            if let CaptureSource::Window(window) = &state.source
-                && !window_exists(window.hwnd)
-            {
+            // A window that's gone won't come back: record nothing until another's picked.
+            if !window_exists(window.hwnd) {
                 state.last_error = Some(format!(
-                    "\"{}\" was closed, so the display is recorded instead.",
+                    "\"{}\" was closed, so recording stopped. Pick a window to record.",
                     window.title
                 ));
-                state.source = CaptureSource::Display;
-                state.tracks = display_tracks(&state.tracks);
+                state.source = None;
+                state.tracks.clear();
                 continue;
             }
             state.last_error = Some(e);
@@ -687,7 +717,7 @@ fn supervise(shared: &Arc<Shared>) {
 fn run_once(
     shared: &Arc<Shared>,
     run_dir: &Arc<RunDir>,
-    source: &CaptureSource,
+    window: &WindowInfo,
     tracks: &[AudioSource],
 ) -> Result<(), String> {
     let config = &shared.config;
@@ -697,7 +727,7 @@ fn run_once(
 
     let mut child = no_window(&mut Command::new(&config.ffmpeg))
         .current_dir(dir)
-        .args(ffmpeg_args(config, source, tracks))
+        .args(ffmpeg_args(config, window, tracks))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(log)
@@ -717,7 +747,7 @@ fn run_once(
     let Some(stdin) = child.stdin.take() else {
         return Err(end(child, "ffmpeg has no stdin".into()));
     };
-    tracing::info!(dir = %dir.display(), ?source, ?tracks, "recording");
+    tracing::info!(dir = %dir.display(), ?window, ?tracks, "recording");
 
     let audio_stop = Arc::new(AtomicBool::new(false));
     let (levels, track_states) = (Levels::default(), TrackStates::default());
@@ -740,10 +770,10 @@ fn run_once(
     *shared.child.lock().unwrap() = Some(child);
     {
         let mut state = shared.state.lock().unwrap();
-        // Only if this run is still what's wanted. set_capture changes the source and clears
+        // Only if this run is still what's wanted. set_capture changes the window and clears
         // `run` under this lock, so a switch while this run was starting can't leave this run's
-        // segments saveable under the new source's name. (The loop below ends this run.)
-        if state.source == *source && state.tracks == tracks {
+        // segments saveable under the new window's name. (The loop below ends this run.)
+        if state.source.as_ref() == Some(window) && state.tracks == tracks {
             state.run = Some(Run {
                 dir: run_dir.clone(),
                 levels,
@@ -753,19 +783,30 @@ fn run_once(
         }
     }
 
-    // Wait for ffmpeg to exit, deleting old segments as it goes.
+    // Wait for ffmpeg to exit, deleting old segments as it goes, and ending it if its video
+    // stops.
+    let mut watch = StallWatch::new(Instant::now());
+    let mut stalled = false;
     let exit = loop {
         thread::sleep(Duration::from_millis(250));
         let mut slot = shared.child.lock().unwrap();
         let Some(child) = slot.as_mut() else {
-            break None; // stop() or set_capture() took it.
+            break None; // stop(), set_capture() or a stall took it.
         };
         if let Ok(Some(status)) = child.try_wait() {
             slot.take();
             break Some(status);
         }
         drop(slot);
-        delete_old_segments(dir, config.window + KEEP_EXTRA);
+        let finished = read_segments(dir);
+        delete_old_segments(dir, &finished, config.window + KEEP_EXTRA);
+        if !stalled && watch.stalled(&finished, Instant::now()) {
+            tracing::warn!(?window, "no video for {STALL_TIMEOUT:?}; starting over");
+            stalled = true;
+            // Nothing new can be saved from this run, and what it's writing now is audio alone.
+            shared.state.lock().unwrap().run = None;
+            shared.kill_child();
+        }
         if audio.as_ref().is_some_and(|a| a.is_finished()) || shared.interrupted() {
             shared.kill_child();
         }
@@ -777,6 +818,9 @@ fn run_once(
     });
     if shared.interrupted() {
         return Ok(());
+    }
+    if stalled {
+        return Err(stalled_error(window));
     }
     let log = fs::read_to_string(dir.join("ffmpeg.log")).unwrap_or_default();
     let tail: Vec<&str> = log.lines().rev().take(5).collect();
@@ -790,12 +834,11 @@ fn run_once(
     })
 }
 
-fn delete_old_segments(dir: &Path, keep: Duration) {
-    let segments = read_segments(dir);
+fn delete_old_segments(dir: &Path, segments: &[Segment], keep: Duration) {
     let Some(newest) = segments.last().map(|s| s.end) else {
         return;
     };
-    for segment in &segments {
+    for segment in segments {
         if newest - segment.end > keep.as_secs_f64() {
             let _ = fs::remove_file(dir.join(&segment.name));
         }
@@ -857,22 +900,22 @@ mod tests {
     }
 
     #[test]
-    fn serializes_sources_with_a_kind() {
-        let window = CaptureSource::Window(WindowInfo {
-            hwnd: 42,
-            title: "VALORANT".into(),
-            exe: "VALORANT-Win64-Shipping.exe".into(),
-            pid: 7,
-        });
-        let json = serde_json::to_string(&window).unwrap();
-        assert_eq!(
-            json,
-            r#"{"kind":"window","hwnd":42,"title":"VALORANT","exe":"VALORANT-Win64-Shipping.exe","pid":7}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&CaptureSource::Display).unwrap(),
-            r#"{"kind":"display"}"#
-        );
+    fn notices_when_segments_stop_coming() {
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut watch = StallWatch::new(start);
+
+        // A run starting up has until the timeout to finish its first segment.
+        assert!(!watch.stalled(&[], at(9)));
+        assert!(watch.stalled(&[], at(10)));
+
+        // Each new segment restarts the clock...
+        let mut watch = StallWatch::new(start);
+        assert!(!watch.stalled(&segments(1), at(3)));
+        assert!(!watch.stalled(&segments(2), at(12)));
+        // ...and the same newest segment, however often it's read, doesn't.
+        assert!(!watch.stalled(&segments(2), at(21)));
+        assert!(watch.stalled(&segments(2), at(22)));
     }
 
     #[test]
@@ -931,27 +974,6 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_the_displays_tracks() {
-        let mic = AudioSource::Microphone {
-            device: Some("mic".into()),
-        };
-        let window_tracks = [
-            AudioSource::App {
-                pid: 1,
-                name: "Game".into(),
-            },
-            AudioSource::discord(),
-            mic.clone(),
-        ];
-        assert_eq!(
-            display_tracks(&window_tracks),
-            vec![AudioSource::Desktop, mic]
-        );
-        // Without a microphone, just Desktop: the display always has it.
-        assert_eq!(display_tracks(&[]), vec![AudioSource::Desktop]);
-    }
-
-    #[test]
     fn records_no_audio_without_tracks() {
         let config = RecorderConfig {
             ffmpeg: "ffmpeg".into(),
@@ -960,7 +982,14 @@ mod tests {
             framerate: 60,
             video_bitrate: "30M".into(),
         };
-        let args = ffmpeg_args(&config, &CaptureSource::Display, &[]).join(" ");
+        let window = WindowInfo {
+            hwnd: 42,
+            title: "VALORANT".into(),
+            exe: "VALORANT-Win64-Shipping.exe".into(),
+            pid: 7,
+        };
+        let args = ffmpeg_args(&config, &window, &[]).join(" ");
+        assert!(args.contains("gfxcapture=hwnd=42:"), "{args}");
         assert!(!args.contains("pipe:0"), "{args}");
         assert!(!args.contains("[1:a]"), "{args}");
         let save = save_args(&["seg000000.ts".into()], &[], 0.0).join(" ");

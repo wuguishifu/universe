@@ -4,7 +4,7 @@
 //! reads that file once at launch, so recording starts with the right tracks before the UI has
 //! loaded (or without it), and is sent every change after that by the UI (`apply_settings`).
 
-use clipper_capture::{AudioSource, CaptureSource};
+use clipper_capture::{AudioSource, WindowInfo};
 use serde::Deserialize;
 
 /// The store file, in the app's data folder (`%APPDATA%\com.wuguishifu.clipper`).
@@ -66,26 +66,23 @@ pub fn from_store(saved: Option<serde_json::Value>) -> Settings {
         .unwrap_or_default()
 }
 
-/// The tracks to record. The display gets Desktop (which has every app in it, Discord too) and
-/// the microphone. A window gets the tracks switched on: the game, Discord, the microphone.
-/// Tracks for a program that isn't running, or a microphone that isn't connected, are recorded
-/// as silence until it is.
-pub fn tracks_for(source: &CaptureSource, settings: &Settings) -> Vec<AudioSource> {
+/// The tracks to record for `window`: the ones switched on, of the game, Discord and the
+/// microphone. Tracks for a program that isn't running, or a microphone that isn't connected, are
+/// recorded as silence until it is. Nothing's recorded without a window, so no tracks.
+pub fn tracks_for(window: Option<&WindowInfo>, settings: &Settings) -> Vec<AudioSource> {
+    let Some(window) = window else {
+        return Vec::new();
+    };
     let audio = &settings.audio;
     let mut tracks = Vec::new();
-    match source {
-        CaptureSource::Display => tracks.push(AudioSource::Desktop),
-        CaptureSource::Window(window) => {
-            if audio.game {
-                tracks.push(AudioSource::App {
-                    pid: window.pid,
-                    name: "Game".into(),
-                });
-            }
-            if audio.discord {
-                tracks.push(AudioSource::discord());
-            }
-        }
+    if audio.game {
+        tracks.push(AudioSource::App {
+            pid: window.pid,
+            name: "Game".into(),
+        });
+    }
+    if audio.discord {
+        tracks.push(AudioSource::discord());
     }
     if audio.microphone {
         tracks.push(AudioSource::Microphone {
@@ -97,18 +94,17 @@ pub fn tracks_for(source: &CaptureSource, settings: &Settings) -> Vec<AudioSourc
 
 #[cfg(test)]
 mod tests {
-    use clipper_capture::WindowInfo;
     use serde_json::json;
 
     use super::*;
 
-    fn window() -> CaptureSource {
-        CaptureSource::Window(WindowInfo {
+    fn window() -> WindowInfo {
+        WindowInfo {
             hwnd: 1,
             title: "VALORANT".into(),
             exe: "VALORANT-Win64-Shipping.exe".into(),
             pid: 5,
-        })
+        }
     }
 
     fn titles(tracks: &[AudioSource]) -> Vec<&str> {
@@ -120,25 +116,24 @@ mod tests {
         let mut settings = Settings::default();
         settings.audio.microphone = true;
         assert_eq!(
-            titles(&tracks_for(&window(), &settings)),
+            titles(&tracks_for(Some(&window()), &settings)),
             ["Game", "Discord", "Microphone"]
         );
         settings.audio.game = false;
         settings.audio.discord = false;
-        assert_eq!(titles(&tracks_for(&window(), &settings)), ["Microphone"]);
+        assert_eq!(
+            titles(&tracks_for(Some(&window()), &settings)),
+            ["Microphone"]
+        );
         settings.audio.microphone = false;
-        assert!(tracks_for(&window(), &settings).is_empty());
+        assert!(tracks_for(Some(&window()), &settings).is_empty());
     }
 
     #[test]
-    fn records_desktop_and_the_mic_for_the_display() {
+    fn records_nothing_without_a_window() {
         let mut settings = Settings::default();
         settings.audio.microphone = true;
-        // Game and Discord are in Desktop already.
-        assert_eq!(
-            titles(&tracks_for(&CaptureSource::Display, &settings)),
-            ["Desktop", "Microphone"]
-        );
+        assert!(tracks_for(None, &settings).is_empty());
     }
 
     #[test]

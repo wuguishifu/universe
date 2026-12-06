@@ -7,7 +7,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
  */
 export type SettingsState = {
   audio: {
-    /** A track of the app being recorded. Recording the display records desktop audio instead. */
+    /** A track of the app being recorded. */
     game: boolean;
     /** A track of Discord, which waits for Discord to start if it isn't running. */
     discord: boolean;

@@ -44,22 +44,21 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 
 `Recorder` (crates/capture/src/recorder.rs) runs ffmpeg from PATH (or `CLIPPER_FFMPEG`):
 
-- **Video:** the source is picked in the app: the main display (`ddagrab`, Desktop Duplication)
-  or one window (`gfxcapture`, Windows.Graphics.Capture, by HWND). Either way D3D11 frames go
-  straight into `h264_mf`, the GPU's Media Foundation encoder, and never reach the CPU (about 7%
-  of one core at 4K60). That's the NVIDIA MFT here; `h264_nvenc` needs driver 610+ with ffmpeg 9.
+- **Video:** the window picked in the app (`gfxcapture`, Windows.Graphics.Capture, by HWND).
+  Nothing is recorded until one is. D3D11 frames go straight into `h264_mf`, the GPU's Media
+  Foundation encoder, and never reach the CPU (about 7% of one core at 4K60). That's the NVIDIA MFT here; `h264_nvenc` needs driver 610+ with ffmpeg 9.
 - **Windows only send frames when they change.** `fps` fills the gaps between frames, but
-  nothing is recorded while a window sends none (minimized, or a static app), and no new
-  segments are written. Games redraw every frame, so they're fine. A closed window falls back to
-  the display. Switching sources starts the buffer over.
+  segments are only cut on video keyframes, so a window that sends none (minimized, a static app,
+  or after some display mode changes) would leave audio piling up in one segment. A run that
+  finishes no segment for 10s starts over instead, and says why. Games redraw every frame, so
+  they're fine. A closed window stops recording until another is picked. Switching windows starts
+  the buffer over.
 - **Audio tracks** (crates/capture/src/audio.rs), one WASAPI capture each, set in Settings →
-  Audio:
-  - **The whole display**: **Desktop** (everything the default output device plays, by loopback,
-    so the game and Discord too) and the **Microphone**, if it's switched on.
-  - **A window**: the tracks switched on, of **Game** (the window's process, and its children),
-    **Discord** (whichever of `Discord.exe`, `DiscordPTB.exe` or `DiscordCanary.exe` is running,
-    from the top of its process tree) and **Microphone**. None is fine: then there's no audio.
-  - **Microphone** is the device chosen in settings, or Windows' default. A chosen device isn't
+  Audio. Any of them can be switched off; with none, there's no audio.
+  - **Game**: the window's process, and its children.
+  - **Discord**: whichever of `Discord.exe`, `DiscordPTB.exe` or `DiscordCanary.exe` is running,
+    from the top of its process tree.
+  - **Microphone**: the device chosen in settings, or Windows' default. A chosen device isn't
     swapped for another when it's missing.
 
   Every track switched on is in every recording, whether or not its source is there yet. A track
@@ -89,8 +88,8 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
   that (`apply_settings`), once the saved settings have loaded.
 - ffmpeg is in a Windows job object that ends it when Clipper ends, even if Clipper crashes.
-- If ffmpeg exits, it's started again after 2s. Clips only come from the current run. Changing
-  the source or tracks starts the buffer over.
+- If ffmpeg exits, or its video stops (above), it's started again after 2s. Clips only come from
+  the current run. Changing the window or tracks starts the buffer over.
 
 `crates/contracts` has clipper-service's request and response types, generated at compile time
 (typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),
@@ -157,7 +156,7 @@ To try the recorder without the app, from `projects/clipper/desktop` (the Cargo 
 
 ```bash
 cargo run -p clipper-capture --example record -- --list                       # windows, audio apps
-cargo run -p clipper-capture --example record -- 15 clip.mp4                  # the display
+cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT              # + desktop audio
 cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT --no-desktop --discord --mic
 cargo run -p clipper-capture --example record -- --meter-inputs                # which inputs are live
 ```
