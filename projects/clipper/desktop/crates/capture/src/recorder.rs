@@ -645,8 +645,9 @@ fn run_once(
     let audio_done = || audio.as_ref().is_some_and(|a| a.is_finished());
     let video_result = recording.record(shared, audio_done);
     // What's in flight goes into the buffer too, for a save that's still to come.
-    if let Ok(frames) = recording.encoder.finish() {
-        keep(frames, &recording.buffer);
+    match recording.encoder.finish() {
+        Ok(frames) => keep(frames, &recording.buffer),
+        Err(e) => tracing::warn!("couldn't keep the last frames still in the encoder: {e}"),
     }
 
     audio_stop.store(true, Ordering::Relaxed);
