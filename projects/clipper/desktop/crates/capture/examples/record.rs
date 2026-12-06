@@ -180,7 +180,11 @@ fn main() {
                 }
             })
             .collect();
-        println!("levels: {}", tracks.join(", "));
+        println!(
+            "video: {:?}, levels: {}",
+            status.video_state,
+            tracks.join(", ")
+        );
     }
     println!("{:?}", recorder.status());
     let started = std::time::Instant::now();

@@ -166,7 +166,7 @@ fn main() {
                 }
                 _ => {
                     cards += 1;
-                    converter.blank()
+                    converter.card()
                 }
             };
             let encoded = encoder.encode(&texture, at).expect("couldn't encode");

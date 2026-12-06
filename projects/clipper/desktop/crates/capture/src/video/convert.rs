@@ -9,16 +9,15 @@ use std::mem::ManuallyDrop;
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_SUBRESOURCE_DATA, D3D11_TEX2D_VPIV, D3D11_TEX2D_VPOV,
-    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_VIDEO_COLOR, D3D11_VIDEO_COLOR_0,
-    D3D11_VIDEO_COLOR_RGBA, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
-    D3D11_VIDEO_PROCESSOR_CONTENT_DESC, D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC,
-    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0, D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC,
-    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0, D3D11_VIDEO_PROCESSOR_STREAM,
-    D3D11_VIDEO_USAGE_PLAYBACK_NORMAL, D3D11_VPIV_DIMENSION_TEXTURE2D,
-    D3D11_VPOV_DIMENSION_TEXTURE2D, ID3D11Texture2D, ID3D11VideoContext1, ID3D11VideoDevice,
-    ID3D11VideoProcessor, ID3D11VideoProcessorEnumerator, ID3D11VideoProcessorInputView,
-    ID3D11VideoProcessorOutputView,
+    D3D11_BIND_RENDER_TARGET, D3D11_TEX2D_VPIV, D3D11_TEX2D_VPOV, D3D11_TEXTURE2D_DESC,
+    D3D11_USAGE_DEFAULT, D3D11_VIDEO_COLOR, D3D11_VIDEO_COLOR_0, D3D11_VIDEO_COLOR_RGBA,
+    D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE, D3D11_VIDEO_PROCESSOR_CONTENT_DESC,
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC, D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0,
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC, D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0,
+    D3D11_VIDEO_PROCESSOR_STREAM, D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
+    D3D11_VPIV_DIMENSION_TEXTURE2D, D3D11_VPOV_DIMENSION_TEXTURE2D, ID3D11Texture2D,
+    ID3D11VideoContext1, ID3D11VideoDevice, ID3D11VideoProcessor, ID3D11VideoProcessorEnumerator,
+    ID3D11VideoProcessorInputView, ID3D11VideoProcessorOutputView,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
@@ -27,6 +26,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::Interface;
 
 use crate::d3d::{Gpu, win};
+use crate::video::card;
 
 /// Output textures cycled through. The encoder holds on to a few frames while it works on them,
 /// so a texture isn't drawn over until several frames later.
@@ -97,8 +97,8 @@ pub struct Converter {
     size: (u32, u32),
     outputs: Vec<(ID3D11Texture2D, ID3D11VideoProcessorOutputView)>,
     next: usize,
-    /// A black frame, made once: it's never drawn over.
-    black: ID3D11Texture2D,
+    /// The card shown while the window is minimized (see [`card`]), converted.
+    card: ID3D11Texture2D,
 }
 
 impl Converter {
@@ -127,57 +127,30 @@ impl Converter {
             BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
             ..Default::default()
         };
-        // NV12 is a plane of Y, then a half-height plane of interleaved Cb and Cr, with the same
-        // pitch. Studio-range black is Y 16, Cb and Cr 128.
-        let luma = (size.0 * size.1) as usize;
-        let mut pixels = vec![16u8; luma + luma / 2];
-        pixels[luma..].fill(128);
-        let data = D3D11_SUBRESOURCE_DATA {
-            pSysMem: pixels.as_ptr().cast(),
-            SysMemPitch: size.0,
-            SysMemSlicePitch: 0,
-        };
-        let mut black = None;
-        unsafe {
-            gpu.device
-                .CreateTexture2D(&desc, Some(&data), Some(&mut black))
-        }
-        .map_err(win("couldn't create a black frame"))?;
-        let black = black.ok_or("Direct3D returned no texture")?;
-
         let mut outputs = Vec::with_capacity(RING);
         for _ in 0..RING {
-            let mut texture = None;
-            unsafe { gpu.device.CreateTexture2D(&desc, None, Some(&mut texture)) }
-                .map_err(win("couldn't create a frame texture"))?;
-            let texture = texture.ok_or("Direct3D returned no texture")?;
-            let view_desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
-                ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D,
-                Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 {
-                    Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 },
-                },
-            };
-            let mut view = None;
-            unsafe {
-                video_device.CreateVideoProcessorOutputView(
-                    &texture,
-                    &processor.enumerator,
-                    &view_desc,
-                    Some(&mut view),
-                )
-            }
-            .map_err(win("couldn't create an output view"))?;
-            outputs.push((texture, view.ok_or("Direct3D returned no output view")?));
+            outputs.push(output(gpu, &video_device, &processor.enumerator, &desc)?);
         }
-        Ok(Self {
+        // The card goes in a texture of its own, converted once: it's never drawn over.
+        let (card, card_view) = output(gpu, &video_device, &processor.enumerator, &desc)?;
+        let mut converter = Self {
             video_device,
             video_context,
             processor,
             size,
             outputs,
             next: 0,
-            black,
-        })
+            card,
+        };
+        let drawn = card::draw(gpu, size)?;
+        let whole = RECT {
+            left: 0,
+            top: 0,
+            right: size.0 as i32,
+            bottom: size.1 as i32,
+        };
+        converter.draw(&drawn, whole, &card_view)?;
+        Ok(converter)
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -191,6 +164,23 @@ impl Converter {
         texture: &ID3D11Texture2D,
         source: RECT,
     ) -> Result<ID3D11Texture2D, String> {
+        let (output, view) = self.next_output();
+        self.draw(texture, source, &view)?;
+        Ok(output)
+    }
+
+    /// The card, converted.
+    pub fn card(&self) -> ID3D11Texture2D {
+        self.card.clone()
+    }
+
+    /// Draws the `source` part of `texture` into `output`, letterboxed.
+    fn draw(
+        &mut self,
+        texture: &ID3D11Texture2D,
+        source: RECT,
+        output: &ID3D11VideoProcessorOutputView,
+    ) -> Result<(), String> {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
         // The frame pool follows the window's size; so does the processor.
@@ -236,12 +226,7 @@ impl Converter {
             self.video_context
                 .VideoProcessorSetStreamDestRect(processor, 0, true, Some(&dest));
         }
-        self.blt(input)
-    }
-
-    /// A black frame.
-    pub fn blank(&self) -> ID3D11Texture2D {
-        self.black.clone()
+        self.blt(input, output)
     }
 
     fn next_output(&mut self) -> (ID3D11Texture2D, ID3D11VideoProcessorOutputView) {
@@ -250,8 +235,11 @@ impl Converter {
         output
     }
 
-    fn blt(&mut self, input: ID3D11VideoProcessorInputView) -> Result<ID3D11Texture2D, String> {
-        let (texture, view) = self.next_output();
+    fn blt(
+        &self,
+        input: ID3D11VideoProcessorInputView,
+        output: &ID3D11VideoProcessorOutputView,
+    ) -> Result<(), String> {
         let streams = [D3D11_VIDEO_PROCESSOR_STREAM {
             Enable: true.into(),
             pInputSurface: ManuallyDrop::new(Some(input)),
@@ -259,14 +247,38 @@ impl Converter {
         }];
         let result = unsafe {
             self.video_context
-                .VideoProcessorBlt(&self.processor.processor, &view, 0, &streams)
+                .VideoProcessorBlt(&self.processor.processor, output, 0, &streams)
         };
         // The stream's input view isn't dropped by the struct.
         let [stream] = streams;
         drop(ManuallyDrop::into_inner(stream.pInputSurface));
-        result.map_err(win("couldn't convert a frame"))?;
-        Ok(texture)
+        result.map_err(win("couldn't convert a frame"))
     }
+}
+
+/// An NV12 texture the converter can draw into, and its view.
+fn output(
+    gpu: &Gpu,
+    device: &ID3D11VideoDevice,
+    enumerator: &ID3D11VideoProcessorEnumerator,
+    desc: &D3D11_TEXTURE2D_DESC,
+) -> Result<(ID3D11Texture2D, ID3D11VideoProcessorOutputView), String> {
+    let mut texture = None;
+    unsafe { gpu.device.CreateTexture2D(desc, None, Some(&mut texture)) }
+        .map_err(win("couldn't create a frame texture"))?;
+    let texture = texture.ok_or("Direct3D returned no texture")?;
+    let view_desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
+        ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D,
+        Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 {
+            Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 },
+        },
+    };
+    let mut view = None;
+    unsafe {
+        device.CreateVideoProcessorOutputView(&texture, enumerator, &view_desc, Some(&mut view))
+    }
+    .map_err(win("couldn't create an output view"))?;
+    Ok((texture, view.ok_or("Direct3D returned no output view")?))
 }
 
 fn processor(

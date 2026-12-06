@@ -37,6 +37,15 @@ export type InputDevice = {
   isCommunicationsDefault: boolean;
 };
 
+/** Mirrors `VideoState` in crates/capture/src/video/pacer.rs. */
+export type VideoState =
+  /** The window, as it draws. */
+  | 'live'
+  /** The window is minimized: clips show a "Window not in focus" card. */
+  | 'notInFocus'
+  /** The window hasn't sent a new frame for a few seconds: clips show its last one. */
+  | 'noFrames';
+
 /** Mirrors `Status` in src-tauri/src/lib.rs. */
 export type CaptureStatus = {
   version: string;
@@ -49,6 +58,8 @@ export type CaptureStatus = {
   /** Each track's state, in the order of `tracks`. */
   trackStates: TrackState[];
   bufferedSeconds: number;
+  /** What the video shows, or null when not recording. */
+  videoState: VideoState | null;
   lastError: string | null;
   clipsDir: string;
   shortcut: string;

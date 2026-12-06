@@ -11,6 +11,8 @@
 
 use std::time::Duration;
 
+use serde::Serialize;
+
 use crate::Timestamp;
 
 /// A window that isn't minimized but sends nothing for this long has probably stopped being
@@ -20,6 +22,25 @@ pub const STALL: Duration = Duration::from_secs(10);
 /// the one frame a new capture always starts with. So each restart in a row waits twice as long
 /// as the last, up to this, until the window sends frames again.
 pub const MAX_STALL: Duration = Duration::from_secs(320);
+
+/// A window that isn't minimized but sends no new frame for this long shows as
+/// [`VideoState::NoFrames`].
+pub const NO_FRAMES: Duration = Duration::from_secs(3);
+
+/// What the video is showing, for the UI.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoState {
+    /// The window, as it draws.
+    #[default]
+    Live,
+    /// The window is minimized: the card.
+    NotInFocus,
+    /// The window hasn't sent a new frame for a while ([`NO_FRAMES`]): its last frame, repeated.
+    /// A window showing something that doesn't change looks the same as one that's stopped
+    /// being captured.
+    NoFrames,
+}
 
 /// What's sent in place of a frame that didn't come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +69,9 @@ pub struct Pacer {
     /// Frames since the last restart. A new capture always sends one, so it takes two to show
     /// the window is drawing again.
     frames_since_restart: u32,
+    /// When the window last showed it's drawing: a frame (not counting the one a restarted
+    /// capture always sends), or being minimized or started, which it's given time to draw after.
+    drawn_at: Timestamp,
 }
 
 impl Pacer {
@@ -61,7 +85,9 @@ impl Pacer {
             next_fill: Timestamp(now.0 + interval * 3 / 2),
             watched_since: now,
             stall_after: STALL,
-            frames_since_restart: 0,
+            // The first frame isn't the one a restart sends.
+            frames_since_restart: 1,
+            drawn_at: now,
         }
     }
 
@@ -78,6 +104,7 @@ impl Pacer {
         self.frames_since_restart = self.frames_since_restart.saturating_add(1);
         if self.frames_since_restart >= 2 {
             self.stall_after = STALL;
+            self.drawn_at = self.drawn_at.max(pts);
         }
         let at = match self.last {
             Some((last, false)) if pts.0 - last.0 < self.interval * 3 / 4 => return None,
@@ -131,6 +158,18 @@ impl Pacer {
             .last_frame
             .map_or(self.watched_since, |f| f.max(self.watched_since));
         now.since(since) >= self.stall_after
+    }
+
+    /// What the video shows at `now`.
+    pub fn state(&mut self, now: Timestamp, minimized: bool) -> VideoState {
+        if minimized {
+            self.drawn_at = now;
+            VideoState::NotInFocus
+        } else if now.since(self.drawn_at) >= NO_FRAMES {
+            VideoState::NoFrames
+        } else {
+            VideoState::Live
+        }
     }
 
     /// The capture was started again at `now` after a stall: the next is counted from here, and
@@ -258,5 +297,26 @@ mod tests {
         // The window draws again: back to the usual wait.
         p.frame(ms(now + 25));
         assert!(p.stalled(ms(now + 25 + stall), false));
+    }
+
+    #[test]
+    fn tells_the_ui_what_the_video_shows() {
+        let mut p = pacer();
+        let no_frames = NO_FRAMES.as_millis() as i64;
+        // Given time to send its first frame.
+        assert_eq!(p.state(ms(no_frames - 1), false), VideoState::Live);
+        assert_eq!(p.state(ms(no_frames), false), VideoState::NoFrames);
+        p.frame(ms(5000));
+        assert_eq!(p.state(ms(5000 + no_frames - 1), false), VideoState::Live);
+        assert_eq!(p.state(ms(9000), true), VideoState::NotInFocus);
+        // Restored: given time to draw again.
+        assert_eq!(p.state(ms(9000 + no_frames - 1), false), VideoState::Live);
+        assert_eq!(p.state(ms(9000 + no_frames), false), VideoState::NoFrames);
+        // A restart's frame doesn't count as the window drawing; the next does.
+        p.restarted(ms(20_000));
+        p.frame(ms(20_010));
+        assert_eq!(p.state(ms(20_020), false), VideoState::NoFrames);
+        p.frame(ms(20_030));
+        assert_eq!(p.state(ms(20_040), false), VideoState::Live);
     }
 }
