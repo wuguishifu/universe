@@ -21,7 +21,7 @@ const REFRESH_MARGIN: Duration = Duration::from_secs(60);
 
 /// The deployment to sign in with: `CLIPPER_CONVEX_URL` when Clipper runs, else when it was
 /// built (build.rs reads it from the project's .env.local).
-fn convex_url() -> Option<String> {
+pub fn convex_url() -> Option<String> {
     std::env::var("CLIPPER_CONVEX_URL")
         .ok()
         .or_else(|| option_env!("CLIPPER_CONVEX_URL").map(str::to_owned))

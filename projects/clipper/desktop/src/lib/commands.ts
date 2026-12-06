@@ -100,6 +100,61 @@ export type ClipList = {
   clips: Clip[];
 };
 
+/** Mirrors `PipelineStage` in the clipper contracts (pipeline.ts). */
+export type PipelineStage =
+  | 'proxying'
+  | 'analyzing'
+  | 'cutting'
+  | 'ready'
+  | 'nothing_found'
+  | 'failed'
+  | 'cancelled';
+
+/** Mirrors `Cut` in the clipper contracts: a moment found, and where its cut is in S3. */
+export type Cut = {
+  index: number;
+  startSec: number;
+  endSec: number;
+  title: string;
+  category: 'funny' | 'clutch' | 'skill' | 'fail' | 'chaos' | 'other';
+  confidence: number;
+  bucket: string;
+  key: string;
+  sizeBytes: number;
+  durationSec?: number;
+};
+
+/** Mirrors `ClipStatus` in the clipper contracts: a sent clip as clipper-service has it. */
+export type ClipStatus = {
+  clipId: string;
+  checksumCrc64nvme?: string;
+  durationSec: number;
+  game?: string;
+  recordedAt?: string;
+  pipeline?: {
+    stage: PipelineStage;
+    clipJobId: string;
+    runId: string;
+    error?: string;
+    failedAt?: PipelineStage;
+    cuts: Cut[];
+    /** ISO 8601. */
+    updatedAt: string;
+  };
+};
+
+/** Mirrors `Results` in src-tauri/src/results.rs: the sent clips' results, live from Convex. */
+export type Results =
+  /** Built without a Convex URL. */
+  | { state: 'unconfigured' }
+  | { state: 'connecting' }
+  | { state: 'signedOut' }
+  /** Signed in, without a `clipper` grant. */
+  | { state: 'noAccess' }
+  /** The signed-in user's latest clips, by clip ID. */
+  | { state: 'live'; clips: Record<string, ClipStatus> }
+  | { state: 'unavailable'; message: string };
+
 /** Mirrors `AccountStatus` in src-tauri/src/account/mod.rs. */
 export type AccountStatus =
   /** Built without a Convex URL, so there's nothing to sign in to. */
@@ -133,6 +188,7 @@ export const commands = {
   listClips: () => invoke<ClipList>('list_clips'),
   /** Queues a clip to upload: one that wasn't, or whose upload failed. */
   uploadClip: (id: number) => invoke<void>('upload_clip', { id }),
+  getResults: () => invoke<Results>('get_results'),
 
   accountStatus: () => invoke<AccountStatus>('account_status'),
   signIn: (email: string, password: string) =>
@@ -161,5 +217,11 @@ export function onClip(handler: (event: ClipEvent) => void) {
 /** Calls `handler` whenever a clip is added or its upload moves on. */
 export function onClipsChanged(handler: () => void) {
   const unlisten = listen('clips-changed', handler);
+  return () => void unlisten.then((stop) => stop());
+}
+
+/** Calls `handler` whenever the sent clips' results change. */
+export function onResultsChanged(handler: () => void) {
+  const unlisten = listen('results-changed', handler);
   return () => void unlisten.then((stop) => stop());
 }
