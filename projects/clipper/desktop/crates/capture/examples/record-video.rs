@@ -107,15 +107,19 @@ fn main() {
     let audio_thread = (!sources.is_empty()).then(|| {
         let (sources, stop) = (sources.clone(), stop_audio.clone());
         std::thread::spawn(move || {
-            audio::capture(
+            let result = audio::capture(
                 &sources,
                 &mut sink,
                 stop,
                 Levels::default(),
                 TrackStates::default(),
             )
-            .and_then(|()| sink.finish())
-            .expect("audio failed");
+            .and_then(|()| sink.finish());
+            // Said as it happens; the video keeps recording, and the file keeps the audio
+            // encoded until then.
+            if let Err(e) = &result {
+                println!("audio stopped: {e}");
+            }
         })
     });
     let keep_frames = |frames: Vec<EncodedFrame>, buffer: &mut ReplayBuffer| {
@@ -184,8 +188,10 @@ fn main() {
     let rest = encoder.finish().expect("couldn't finish encoding");
     keep_frames(rest, &mut buffer);
     stop_audio.store(true, Ordering::Relaxed);
-    if let Some(thread) = audio_thread {
-        thread.join().expect("audio failed");
+    if let Some(thread) = audio_thread
+        && thread.join().is_err()
+    {
+        println!("audio stopped: its thread panicked");
     }
     let audio_buffers = audio_buffers.lock().unwrap();
     let audio_packets: Vec<_> = audio_buffers.iter().map(|b| b.last(b.window())).collect();

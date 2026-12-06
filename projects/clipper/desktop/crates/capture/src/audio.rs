@@ -184,6 +184,15 @@ impl<S: AudioSink + ?Sized> AudioSink for &mut S {
     }
 }
 
+/// Audio thrown away, as it's captured: for metering levels alone.
+pub struct Discard;
+
+impl AudioSink for Discard {
+    fn write(&mut self, _pts: Timestamp, _interleaved: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// Audio written to a pipe (ffmpeg's stdin), as raw `f32le`.
 pub struct Pipe<W>(pub W);
 
