@@ -738,10 +738,15 @@ impl VideoRun {
         let minimized = window_minimized(self.window);
         if let Some((fill, at)) = pacer.fill(now, minimized) {
             let texture = match (fill, &*last) {
-                (Fill::Repeat, Some(texture)) => texture.clone(),
-                _ => self.converter.card(),
+                (Fill::Repeat, Some(texture)) => Some(texture.clone()),
+                // Nothing to repeat on this device yet: the GPU was reset, and the new capture's
+                // first frame is on its way. The frame before the reset lasts until then.
+                (Fill::Repeat, None) => None,
+                (Fill::Card, _) => Some(self.converter.card()),
             };
-            keep(self.encoder.encode(&texture, at)?, &self.buffer);
+            if let Some(texture) = texture {
+                keep(self.encoder.encode(&texture, at)?, &self.buffer);
+            }
         }
         *self.state.lock().unwrap() = pacer.state(now, minimized);
         if pacer.stalled(now, minimized) {
