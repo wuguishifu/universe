@@ -110,7 +110,7 @@ fn pack(high: u32, low: u32) -> u64 {
 /// Media Foundation needs COM on every thread that calls it, and the encoder can move between
 /// threads, so each call into it makes sure of this thread first. Already initialized (either
 /// way) is fine.
-fn init_com() {
+pub(crate) fn init_com() {
     thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     DONE.with(|done| {
         if !done.get() {
@@ -120,7 +120,7 @@ fn init_com() {
     });
 }
 
-fn start_media_foundation() -> Result<(), String> {
+pub(crate) fn start_media_foundation() -> Result<(), String> {
     static START: Once = Once::new();
     static mut RESULT: Option<String> = None;
     init_com();

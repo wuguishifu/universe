@@ -3,10 +3,12 @@
 //!
 //! For now, [`Recorder`] has ffmpeg capture and encode a window and write short segments to disk,
 //! with an audio track per source from [`audio`] piped in. [`video`] captures and encodes windows
-//! in-process and [`mux`] writes MP4s, neither used by the recorder yet; each stream is to be kept
-//! in its own [`ReplayBuffer`] of encoded packets on one shared clock.
+//! in-process, [`audio_encode`] encodes audio, and [`mux`] writes MP4s, none used by the recorder
+//! yet; each stream is to be kept in its own [`ReplayBuffer`] of encoded packets on one shared
+//! clock.
 
 pub mod audio;
+pub mod audio_encode;
 mod buffer;
 pub mod d3d;
 pub mod mux;

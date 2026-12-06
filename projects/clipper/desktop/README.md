@@ -161,9 +161,10 @@ cargo run -p clipper-capture --example record -- 15 clip.mp4 --window VALORANT -
 cargo run -p clipper-capture --example record -- --meter-inputs                # which inputs are live
 ```
 
-### In-process video (not used by the recorder yet)
+### In-process capture (not used by the recorder yet)
 
-`crates/capture/src/video` captures and encodes a window inside Clipper instead of through ffmpeg:
+`crates/capture/src/video` captures and encodes a window inside Clipper instead of through ffmpeg,
+and audio is encoded alongside it:
 
 - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
   don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks another,
@@ -186,18 +187,25 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
   the same GPU (NVIDIA's, AMD's or Intel's), fed textures without copying them off the GPU. High
   profile, constant bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering)
   and a keyframe forced every second of capture time.
-- **MP4** (`mux.rs`): written by Clipper, header first, each frame at its own time on a 90 kHz
-  clock. Video only so far.
+- **Audio** (`audio_encode.rs`): the same per-source capture as the recorder's (see `audio.rs`),
+  handed to an `AudioSink` instead of ffmpeg's stdin. `AacSink` encodes each source with Windows'
+  AAC encoder (AAC-LC, 48 kHz stereo, 192 kbps) into its own `ReplayBuffer`. Audio is stamped on
+  the same clock as video, by sample count from when capture started; WASAPI's own timestamps
+  agree with that to within about 5ms.
+- **MP4** (`mux.rs`): written by Clipper, header first, the tracks interleaved a second at a time.
+  Each frame keeps its own time on a 90 kHz clock; each audio track is titled with its source and
+  has an edit list for where it starts relative to the video. The first audio track plays by
+  default and the others are alternatives to it.
 
 ```bash
 cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   # frames in vs. sent
-cargo run --release -p clipper-capture --example record-video -- 10 --window VALORANT out.mp4
+cargo run --release -p clipper-capture --example record-video -- 10 --window VALORANT out.mp4 --desktop --mic
 ```
 
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- In-process audio encoding, and the recorder using the in-process video above (each stream kept
-  in a `ReplayBuffer` of encoded packets on one clock) instead of ffmpeg.
+- The recorder using the in-process capture above (each stream kept in a `ReplayBuffer` of
+  encoded packets on one clock) instead of ffmpeg.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
 - A tray icon, and game detection.

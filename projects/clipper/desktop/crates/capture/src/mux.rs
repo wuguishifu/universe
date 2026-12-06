@@ -1,12 +1,18 @@
-//! Writes clips as MP4 files.
+//! Writes clips as MP4 files: one H.264 video track and an AAC track per audio source.
 //!
-//! The header (`moov`) goes before the frames (`mdat`), so a player or the browser can start
-//! playing before it has the whole file. Frames keep their own timestamps (variable frame rate),
-//! on a 90 kHz clock. There are no B-frames, so each frame is decoded in the order it's shown and
-//! no composition offsets are needed.
+//! The header (`moov`) goes before the media (`mdat`), so a player or the browser can start
+//! playing before it has the whole file, and the tracks' media is interleaved about a second at a
+//! time, so playing from the start doesn't need to read from all over the file.
+//!
+//! The clip starts at the video's first frame (a keyframe). Frames keep their own timestamps
+//! (variable frame rate), on a 90 kHz clock. There are no B-frames, so each frame is decoded in
+//! the order it's shown and no composition offsets are needed. Audio packets don't start exactly
+//! where the video does, so each audio track's edit list says where in it the clip starts.
 
 use std::io::{self, Write};
 
+use crate::audio::SAMPLE_RATE;
+use crate::audio_encode::SAMPLES_PER_PACKET;
 use crate::video::h264;
 use crate::{Packet, Timestamp};
 
@@ -15,9 +21,6 @@ use crate::{Packet, Timestamp};
 const VIDEO_TIMESCALE: u32 = 90_000;
 /// The movie's own clock, for the overall durations.
 const MOVIE_TIMESCALE: u32 = 1000;
-/// Frames are grouped into chunks of about this many timescale units (a second), so the header
-/// stays small.
-const CHUNK: u64 = VIDEO_TIMESCALE as u64;
 
 /// A video track to write: H.264 frames as the encoder made them (Annex B), the first a keyframe.
 pub struct VideoTrack<'a> {
@@ -27,14 +30,71 @@ pub struct VideoTrack<'a> {
     pub last_duration: std::time::Duration,
 }
 
+/// An audio track to write: continuous AAC packets of [`SAMPLES_PER_PACKET`] samples at
+/// [`SAMPLE_RATE`]. Packets that end before the video starts are left out.
+pub struct AudioTrack<'a> {
+    pub title: &'a str,
+    /// The encoder's `AudioSpecificConfig`.
+    pub config: &'a [u8],
+    pub packets: &'a [Packet],
+}
+
 struct Sample {
     data: Vec<u8>,
     duration: u32,
     keyframe: bool,
 }
 
-/// Writes `video` as an MP4 file.
-pub fn write_mp4(out: &mut impl Write, video: &VideoTrack) -> io::Result<()> {
+enum Kind {
+    Video {
+        size: (u32, u32),
+        sps: Vec<u8>,
+        pps: Vec<u8>,
+    },
+    Audio {
+        title: String,
+        config: Vec<u8>,
+    },
+}
+
+struct Track {
+    kind: Kind,
+    timescale: u32,
+    samples: Vec<Sample>,
+    /// Where the first sample is relative to the clip's start, in the track's timescale: before
+    /// it (negative) or after it.
+    start: i64,
+}
+
+impl Track {
+    fn media_duration(&self) -> u64 {
+        self.samples.iter().map(|s| u64::from(s.duration)).sum()
+    }
+
+    /// How long the track plays in the clip, in the track's timescale: from the clip's start
+    /// to its last sample's end.
+    fn duration(&self) -> u64 {
+        (self.media_duration() as i64 + self.start).max(0) as u64
+    }
+
+    fn to_movie_time(&self, duration: u64) -> u64 {
+        duration * u64::from(MOVIE_TIMESCALE) / u64::from(self.timescale)
+    }
+}
+
+/// A run of one track's samples stored together.
+struct Chunk {
+    track: usize,
+    /// The track's samples `first..first + count`.
+    first: usize,
+    count: usize,
+    /// When it starts, in [`Timestamp`] ticks from the clip's start, to put chunks in order.
+    time: i64,
+    offset: u64,
+}
+
+/// Writes `video` and `audio` as an MP4 file.
+pub fn write_mp4(out: &mut impl Write, video: &VideoTrack, audio: &[AudioTrack]) -> io::Result<()> {
     let first = video
         .frames
         .first()
@@ -44,7 +104,19 @@ pub fn write_mp4(out: &mut impl Write, video: &VideoTrack) -> io::Result<()> {
     }
     let (sps, pps) = h264::parameter_sets(&first.data)
         .ok_or_else(|| invalid("the first keyframe has no SPS and PPS"))?;
-    let samples = samples(video);
+    let origin = first.pts;
+    let mut tracks = vec![Track {
+        kind: Kind::Video {
+            size: video.size,
+            sps,
+            pps,
+        },
+        timescale: VIDEO_TIMESCALE,
+        samples: video_samples(video),
+        start: 0,
+    }];
+    tracks.extend(audio.iter().map(|a| audio_track(a, origin)));
+    let mut chunks = chunks(&tracks);
 
     let ftyp = mp4_box(
         b"ftyp",
@@ -58,22 +130,31 @@ pub fn write_mp4(out: &mut impl Write, video: &VideoTrack) -> io::Result<()> {
         ]
         .concat(),
     );
-    // The header's size doesn't depend on where the frames are (offsets are always 64-bit), so
+    // The header's size doesn't depend on where the media is (offsets are always 64-bit), so
     // build it once to measure, then again with the real offsets.
-    let measure = moov(video.size, &sps, &pps, &samples, 0);
-    let mdat_data_start = (ftyp.len() + measure.len()) as u64 + 16;
-    let moov = moov(video.size, &sps, &pps, &samples, mdat_data_start);
+    let measure = moov(&tracks, &chunks);
+    let mut offset = (ftyp.len() + measure.len()) as u64 + 16;
+    for chunk in &mut chunks {
+        chunk.offset = offset;
+        offset += tracks[chunk.track].samples[chunk.first..chunk.first + chunk.count]
+            .iter()
+            .map(|s| s.data.len() as u64)
+            .sum::<u64>();
+    }
+    let moov = moov(&tracks, &chunks);
     debug_assert_eq!(moov.len(), measure.len());
 
     out.write_all(&ftyp)?;
     out.write_all(&moov)?;
-    // A 64-bit size, as a clip's frames can pass 4 GB.
-    let data_len: u64 = samples.iter().map(|s| s.data.len() as u64).sum();
+    // A 64-bit size, as a clip's media can pass 4 GB.
+    let data_len = offset - (ftyp.len() + moov.len()) as u64 - 16;
     out.write_all(&1u32.to_be_bytes())?;
     out.write_all(b"mdat")?;
     out.write_all(&(16 + data_len).to_be_bytes())?;
-    for sample in &samples {
-        out.write_all(&sample.data)?;
+    for chunk in &chunks {
+        for sample in &tracks[chunk.track].samples[chunk.first..chunk.first + chunk.count] {
+            out.write_all(&sample.data)?;
+        }
     }
     Ok(())
 }
@@ -82,21 +163,25 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-/// A frame's time on the 90 kHz clock, counted from `origin`.
-fn to_timescale(pts: Timestamp, origin: Timestamp) -> u64 {
-    let ticks = (pts.0 - origin.0).max(0) as u128;
-    ((ticks * u128::from(VIDEO_TIMESCALE) + Timestamp::TICKS_PER_SECOND as u128 / 2)
-        / Timestamp::TICKS_PER_SECOND as u128) as u64
+/// `ticks` (of [`Timestamp`]) on a `timescale` clock, rounded.
+fn to_timescale(ticks: i64, timescale: u32) -> i64 {
+    let scaled = i128::from(ticks) * i128::from(timescale);
+    let tps = i128::from(Timestamp::TICKS_PER_SECOND);
+    (if scaled >= 0 {
+        (scaled + tps / 2) / tps
+    } else {
+        (scaled - tps / 2) / tps
+    }) as i64
 }
 
-fn samples(video: &VideoTrack) -> Vec<Sample> {
+fn video_samples(video: &VideoTrack) -> Vec<Sample> {
     let origin = video.frames[0].pts;
     // Each frame lasts until the next; times are converted from the origin rather than frame to
     // frame, so rounding doesn't add up over a clip.
-    let times: Vec<u64> = video
+    let times: Vec<i64> = video
         .frames
         .iter()
-        .map(|f| to_timescale(f.pts, origin))
+        .map(|f| to_timescale((f.pts.0 - origin.0).max(0), VIDEO_TIMESCALE))
         .collect();
     let last = (video.last_duration.as_secs_f64() * f64::from(VIDEO_TIMESCALE)).round() as u32;
     video
@@ -107,11 +192,75 @@ fn samples(video: &VideoTrack) -> Vec<Sample> {
             data: h264::to_sample(&frame.data),
             duration: times
                 .get(i + 1)
-                .map_or(last, |next| next.saturating_sub(times[i]) as u32)
+                .map_or(last, |next| (next - times[i]).max(0) as u32)
                 .max(1),
             keyframe: frame.keyframe,
         })
         .collect()
+}
+
+fn audio_track(audio: &AudioTrack, origin: Timestamp) -> Track {
+    let length =
+        Timestamp::TICKS_PER_SECOND * i64::from(SAMPLES_PER_PACKET) / i64::from(SAMPLE_RATE);
+    let packets: Vec<&Packet> = audio
+        .packets
+        .iter()
+        .skip_while(|p| p.pts.0 + length <= origin.0)
+        .collect();
+    let start = packets
+        .first()
+        .map_or(0, |p| to_timescale(p.pts.0 - origin.0, SAMPLE_RATE));
+    Track {
+        kind: Kind::Audio {
+            title: audio.title.to_owned(),
+            config: audio.config.to_vec(),
+        },
+        timescale: SAMPLE_RATE,
+        samples: packets
+            .iter()
+            .map(|p| Sample {
+                data: p.data.to_vec(),
+                duration: SAMPLES_PER_PACKET,
+                keyframe: true,
+            })
+            .collect(),
+        start,
+    }
+}
+
+/// Every track's samples in chunks of about a second, in the order they're played.
+fn chunks(tracks: &[Track]) -> Vec<Chunk> {
+    let mut chunks = Vec::new();
+    for (t, track) in tracks.iter().enumerate() {
+        let to_ticks = |time: i64| {
+            (i128::from(time) * i128::from(Timestamp::TICKS_PER_SECOND)
+                / i128::from(track.timescale)) as i64
+        };
+        let mut time = track.start;
+        let mut chunk: Option<Chunk> = None;
+        for (i, sample) in track.samples.iter().enumerate() {
+            let full = chunk
+                .as_ref()
+                .is_some_and(|c| to_ticks(time) - c.time >= Timestamp::TICKS_PER_SECOND);
+            if full {
+                chunks.extend(chunk.take());
+            }
+            chunk
+                .get_or_insert(Chunk {
+                    track: t,
+                    first: i,
+                    count: 0,
+                    time: to_ticks(time),
+                    offset: 0,
+                })
+                .count += 1;
+            time += i64::from(sample.duration);
+        }
+        chunks.extend(chunk);
+    }
+    // Stable: at the same time, video goes first.
+    chunks.sort_by_key(|c| c.time);
+    chunks
 }
 
 fn mp4_box(kind: &[u8; 4], contents: &[u8]) -> Vec<u8> {
@@ -168,12 +317,12 @@ impl Fields {
     }
 }
 
-fn to_movie_time(duration: u64) -> u64 {
-    duration * u64::from(MOVIE_TIMESCALE) / u64::from(VIDEO_TIMESCALE)
-}
-
-fn moov(size: (u32, u32), sps: &[u8], pps: &[u8], samples: &[Sample], data_start: u64) -> Vec<u8> {
-    let duration: u64 = samples.iter().map(|s| u64::from(s.duration)).sum();
+fn moov(tracks: &[Track], chunks: &[Chunk]) -> Vec<u8> {
+    let duration = tracks
+        .iter()
+        .map(|t| t.to_movie_time(t.duration()))
+        .max()
+        .unwrap_or(0);
     // Version 1 headers: 64-bit durations, so any length of clip fits.
     let mvhd = full_box(
         b"mvhd",
@@ -183,45 +332,50 @@ fn moov(size: (u32, u32), sps: &[u8], pps: &[u8], samples: &[Sample], data_start
             .u64(0) // created
             .u64(0) // modified
             .u32(MOVIE_TIMESCALE)
-            .u64(to_movie_time(duration))
+            .u64(duration)
             .u32(0x0001_0000) // rate 1.0
             .u16(0x0100) // volume 1.0
             .zeros(10)
             .matrix()
             .zeros(24)
-            .u32(2) // next track id
+            .u32(tracks.len() as u32 + 1) // next track id
             .0,
     );
-    let trak = video_trak(size, sps, pps, samples, data_start, duration);
-    mp4_box(b"moov", &[mvhd, trak].concat())
+    let mut contents = mvhd;
+    for (t, track) in tracks.iter().enumerate() {
+        let own: Vec<&Chunk> = chunks.iter().filter(|c| c.track == t).collect();
+        // The first audio track is the one played; the others are alternatives to it.
+        let enabled = t <= 1;
+        contents.extend(trak(track, t as u32 + 1, enabled, &own));
+    }
+    mp4_box(b"moov", &contents)
 }
 
-fn video_trak(
-    size: (u32, u32),
-    sps: &[u8],
-    pps: &[u8],
-    samples: &[Sample],
-    data_start: u64,
-    duration: u64,
-) -> Vec<u8> {
+fn trak(track: &Track, id: u32, enabled: bool, chunks: &[&Chunk]) -> Vec<u8> {
+    let (width, height, volume, group) = match &track.kind {
+        Kind::Video { size, .. } => (size.0, size.1, 0, 0),
+        // Audio tracks are alternatives to each other: one plays at a time.
+        Kind::Audio { .. } => (0, 0, 0x0100, 1),
+    };
     let tkhd = full_box(
         b"tkhd",
         1,
-        0x3, // enabled, in the movie
+        // In the movie, and enabled (played) or not.
+        if enabled { 0x3 } else { 0x2 },
         &Fields::default()
             .u64(0)
             .u64(0)
-            .u32(1) // track id
+            .u32(id)
             .u32(0)
-            .u64(to_movie_time(duration))
+            .u64(track.to_movie_time(track.duration()))
             .zeros(8)
             .u16(0) // layer
-            .u16(0) // alternate group
-            .u16(0) // volume: none for video
+            .u16(group)
+            .u16(volume)
             .u16(0)
             .matrix()
-            .u32(size.0 << 16)
-            .u32(size.1 << 16)
+            .u32(width << 16)
+            .u32(height << 16)
             .0,
     );
     let mdhd = full_box(
@@ -231,24 +385,28 @@ fn video_trak(
         &Fields::default()
             .u64(0)
             .u64(0)
-            .u32(VIDEO_TIMESCALE)
-            .u64(duration)
+            .u32(track.timescale)
+            .u64(track.media_duration())
             .u16(0x55c4) // language: "und"
             .u16(0)
             .0,
     );
+    let (handler, name, media_header): (&[u8; 4], &str, Vec<u8>) = match &track.kind {
+        Kind::Video { .. } => (b"vide", "Video", full_box(b"vmhd", 0, 1, &[0; 8])),
+        Kind::Audio { title, .. } => (b"soun", title, full_box(b"smhd", 0, 0, &[0; 4])),
+    };
     let hdlr = full_box(
         b"hdlr",
         0,
         0,
         &Fields::default()
             .u32(0)
-            .bytes(b"vide")
+            .bytes(handler)
             .zeros(12)
-            .bytes(b"Video\0")
+            .bytes(name.as_bytes())
+            .u8(0)
             .0,
     );
-    let vmhd = full_box(b"vmhd", 0, 1, &[0; 8]);
     let dref = full_box(
         b"dref",
         0,
@@ -256,22 +414,71 @@ fn video_trak(
         &[&1u32.to_be_bytes()[..], &full_box(b"url ", 0, 1, &[])].concat(),
     );
     let dinf = mp4_box(b"dinf", &dref);
-    let stbl = mp4_box(
-        b"stbl",
-        &[
-            stsd(size, sps, pps),
-            stts(samples),
-            stss(samples),
-            chunks(samples, data_start),
-        ]
-        .concat(),
-    );
-    let minf = mp4_box(b"minf", &[vmhd, dinf, stbl].concat());
+    let mut stbl = vec![stsd(&track.kind), stts(&track.samples)];
+    if matches!(track.kind, Kind::Video { .. }) {
+        stbl.push(stss(&track.samples));
+    }
+    stbl.push(sample_locations(&track.samples, chunks));
+    let stbl = mp4_box(b"stbl", &stbl.concat());
+    let minf = mp4_box(b"minf", &[media_header, dinf, stbl].concat());
     let mdia = mp4_box(b"mdia", &[mdhd, hdlr, minf].concat());
-    mp4_box(b"trak", &[tkhd, mdia].concat())
+
+    let mut contents = tkhd;
+    contents.extend(edts(track));
+    contents.extend(mdia);
+    if let Kind::Audio { title, .. } = &track.kind {
+        // The track's title, as players and ffmpeg read it.
+        contents.extend(mp4_box(b"udta", &mp4_box(b"name", title.as_bytes())));
+    }
+    mp4_box(b"trak", &contents)
 }
 
-fn stsd(size: (u32, u32), sps: &[u8], pps: &[u8]) -> Vec<u8> {
+/// The edit list, for a track that doesn't start with the clip: where in it the clip starts, or
+/// how long the clip plays before it does.
+fn edts(track: &Track) -> Vec<u8> {
+    if track.start == 0 {
+        return Vec::new();
+    }
+    let media = track.media_duration() as i64;
+    // (duration in the movie's timescale, where in the track's media it starts; -1 for none)
+    let edits: Vec<(u64, i64)> = if track.start < 0 {
+        let skip = -track.start;
+        vec![(track.to_movie_time((media - skip).max(0) as u64), skip)]
+    } else {
+        vec![
+            (track.to_movie_time(track.start as u64), -1),
+            (track.to_movie_time(media as u64), 0),
+        ]
+    };
+    let elst = full_box(
+        b"elst",
+        1,
+        0,
+        &edits
+            .iter()
+            .fold(
+                Fields::default().u32(edits.len() as u32),
+                |f, &(duration, media_time)| {
+                    f.u64(duration)
+                        .u64(media_time as u64)
+                        .u16(1) // rate 1.0
+                        .u16(0)
+                },
+            )
+            .0,
+    );
+    mp4_box(b"edts", &elst)
+}
+
+fn stsd(kind: &Kind) -> Vec<u8> {
+    let entry = match kind {
+        Kind::Video { size, sps, pps } => avc1(*size, sps, pps),
+        Kind::Audio { config, .. } => mp4a(config),
+    };
+    full_box(b"stsd", 0, 0, &[&1u32.to_be_bytes()[..], &entry].concat())
+}
+
+fn avc1(size: (u32, u32), sps: &[u8], pps: &[u8]) -> Vec<u8> {
     let avcc = mp4_box(
         b"avcC",
         &Fields::default()
@@ -301,7 +508,7 @@ fn stsd(size: (u32, u32), sps: &[u8], pps: &[u8]) -> Vec<u8> {
             .u8(0)
             .0,
     );
-    let avc1 = mp4_box(
+    mp4_box(
         b"avc1",
         &Fields::default()
             .zeros(6)
@@ -319,8 +526,65 @@ fn stsd(size: (u32, u32), sps: &[u8], pps: &[u8]) -> Vec<u8> {
             .bytes(&avcc)
             .bytes(&colr)
             .0,
+    )
+}
+
+/// An MPEG-4 descriptor: a tag, its length, then its contents.
+fn descriptor(tag: u8, contents: &[u8]) -> Vec<u8> {
+    // The length in 7-bit groups, as many as it needs, high groups flagged as continuing.
+    let mut length = Vec::new();
+    let mut n = contents.len();
+    loop {
+        length.push((n & 0x7f) as u8);
+        n >>= 7;
+        if n == 0 {
+            break;
+        }
+    }
+    length.reverse();
+    let last = length.len() - 1;
+    for byte in &mut length[..last] {
+        *byte |= 0x80;
+    }
+    [&[tag][..], &length, contents].concat()
+}
+
+fn mp4a(config: &[u8]) -> Vec<u8> {
+    let bitrate = 192_000u32;
+    let decoder_config = descriptor(
+        0x04,
+        &Fields::default()
+            .u8(0x40) // MPEG-4 audio
+            .u8(0x15) // an audio stream
+            .bytes(&[0, 0x18, 0]) // buffer size: 6 KB
+            .u32(bitrate) // max
+            .u32(bitrate) // average
+            .bytes(&descriptor(0x05, config))
+            .0,
     );
-    full_box(b"stsd", 0, 0, &[&1u32.to_be_bytes()[..], &avc1].concat())
+    let es = descriptor(
+        0x03,
+        &Fields::default()
+            .u16(0) // ES id
+            .u8(0) // flags
+            .bytes(&decoder_config)
+            .bytes(&descriptor(0x06, &[0x02])) // the MP4 sync layer
+            .0,
+    );
+    mp4_box(
+        b"mp4a",
+        &Fields::default()
+            .zeros(6)
+            .u16(1) // data reference index
+            .zeros(8)
+            .u16(2) // channels
+            .u16(16) // sample size
+            .u16(0)
+            .u16(0)
+            .u32(SAMPLE_RATE << 16)
+            .bytes(&full_box(b"esds", 0, 0, &es))
+            .0,
+    )
 }
 
 /// Sample durations, run-length encoded.
@@ -354,27 +618,13 @@ fn stss(samples: &[Sample]) -> Vec<u8> {
     full_box(b"stss", 0, 0, &fields.0)
 }
 
-/// Sample sizes, and how samples group into chunks and where each chunk starts.
-fn chunks(samples: &[Sample], data_start: u64) -> Vec<u8> {
-    // Samples per chunk, a chunk ending once it spans `CHUNK`.
-    let mut per_chunk: Vec<u32> = Vec::new();
-    let mut offsets: Vec<u64> = Vec::new();
-    let (mut offset, mut span) = (data_start, u64::MAX);
-    for s in samples {
-        if span >= CHUNK {
-            per_chunk.push(0);
-            offsets.push(offset);
-            span = 0;
-        }
-        *per_chunk.last_mut().expect("a chunk was started") += 1;
-        span += u64::from(s.duration);
-        offset += s.data.len() as u64;
-    }
-    // Sample-to-chunk is run-length encoded too: (first chunk, samples per chunk, description).
+/// Sample sizes, and how a track's samples group into chunks and where each chunk is.
+fn sample_locations(samples: &[Sample], chunks: &[&Chunk]) -> Vec<u8> {
+    // Sample-to-chunk is run-length encoded: (first chunk, samples per chunk, description).
     let mut runs: Vec<(u32, u32)> = Vec::new();
-    for (chunk, &count) in (1..).zip(&per_chunk) {
-        if runs.last().is_none_or(|&(_, c)| c != count) {
-            runs.push((chunk, count));
+    for (n, chunk) in (1..).zip(chunks) {
+        if runs.last().is_none_or(|&(_, c)| c as usize != chunk.count) {
+            runs.push((n, chunk.count as u32));
         }
     }
     let stsc = full_box(
@@ -405,10 +655,10 @@ fn chunks(samples: &[Sample], data_start: u64) -> Vec<u8> {
         b"co64",
         0,
         0,
-        &offsets
+        &chunks
             .iter()
-            .fold(Fields::default().u32(offsets.len() as u32), |f, &o| {
-                f.u64(o)
+            .fold(Fields::default().u32(chunks.len() as u32), |f, c| {
+                f.u64(c.offset)
             })
             .0,
     );
@@ -423,6 +673,7 @@ mod tests {
     use super::*;
 
     const MS: i64 = Timestamp::TICKS_PER_SECOND / 1000;
+    const START: i64 = 1_000_000;
 
     fn frame(ms: i64, keyframe: bool, slice: &[u8]) -> Packet {
         let mut data = vec![0, 0, 0, 1, 0x09, 0xf0];
@@ -432,7 +683,7 @@ mod tests {
         data.extend_from_slice(&[0, 0, 0, 1]);
         data.extend_from_slice(slice);
         Packet {
-            pts: Timestamp(1_000_000 + ms * MS),
+            pts: Timestamp(START + ms * MS),
             keyframe,
             data: Arc::from(data),
         }
@@ -457,31 +708,56 @@ mod tests {
             .collect()
     }
 
-    /// Finds the first box of `kind` in `data`, descending into the boxes on `path` first.
-    fn find<'a>(mut data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
-        for kind in path {
-            let mut at = 0;
-            loop {
-                let size = u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?) as usize;
-                let (header, size) = if size == 1 {
-                    (
-                        16,
-                        u64::from_be_bytes(data.get(at + 8..at + 16)?.try_into().ok()?) as usize,
-                    )
-                } else {
-                    (8, size)
-                };
-                if &data[at + 4..at + 8] == *kind {
-                    data = &data[at + header..at + size];
-                    break;
-                }
-                at += size;
-            }
-        }
-        Some(data)
+    /// Two and a half seconds of audio packets, the first `from_ms` from the video's start, each
+    /// holding its number.
+    fn audio(from_ms: i64) -> Vec<Packet> {
+        let length = Timestamp::TICKS_PER_SECOND * 1024 / 48_000;
+        (0..118)
+            .map(|n| Packet {
+                pts: Timestamp(START + from_ms * MS + n * length),
+                keyframe: true,
+                data: Arc::from(vec![0xaa, n as u8]),
+            })
+            .collect()
     }
 
-    fn write(frames: &[Packet]) -> Vec<u8> {
+    /// The contents of each box of `kind` in `data`.
+    fn boxes<'a>(data: &'a [u8], kind: &[u8; 4]) -> Vec<&'a [u8]> {
+        let mut found = Vec::new();
+        let mut at = 0;
+        while at + 8 <= data.len() {
+            let size = u32::from_be_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+            let (header, size) = if size == 1 {
+                (
+                    16,
+                    u64::from_be_bytes(data[at + 8..at + 16].try_into().unwrap()) as usize,
+                )
+            } else {
+                (8, size)
+            };
+            if &data[at + 4..at + 8] == kind {
+                found.push(&data[at + header..at + size]);
+            }
+            at += size;
+        }
+        found
+    }
+
+    /// The first box of `kind` in `data`, descending into the boxes on `path` first.
+    fn find<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
+        path.iter()
+            .try_fold(data, |data, kind| boxes(data, kind).first().copied())
+    }
+
+    fn u32_at(data: &[u8], at: usize) -> u32 {
+        u32::from_be_bytes(data[at..at + 4].try_into().unwrap())
+    }
+
+    fn u64_at(data: &[u8], at: usize) -> u64 {
+        u64::from_be_bytes(data[at..at + 8].try_into().unwrap())
+    }
+
+    fn write(frames: &[Packet], audio: &[AudioTrack]) -> Vec<u8> {
         let mut out = Vec::new();
         write_mp4(
             &mut out,
@@ -490,55 +766,52 @@ mod tests {
                 frames,
                 last_duration: Duration::from_millis(16),
             },
+            audio,
         )
         .unwrap();
         out
     }
 
+    fn tracks(file: &[u8]) -> Vec<&[u8]> {
+        boxes(find(file, &[b"moov"]).unwrap(), b"trak")
+    }
+
+    fn stbl(trak: &[u8]) -> &[u8] {
+        find(trak, &[b"mdia", b"minf", b"stbl"]).unwrap()
+    }
+
     #[test]
     fn puts_the_header_first_and_the_frames_where_it_says() {
-        let frames = clip();
-        let file = write(&frames);
+        let file = write(&clip(), &[]);
         let moov_at = file.windows(4).position(|w| w == b"moov").unwrap();
         let mdat_at = file.windows(4).position(|w| w == b"mdat").unwrap();
         assert!(moov_at < mdat_at);
 
-        let stbl = find(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]).unwrap();
-        let co64 = find(stbl, &[b"co64"]).unwrap();
-        let first_chunk = u64::from_be_bytes(co64[8..16].try_into().unwrap()) as usize;
-        // The first sample is the keyframe's slice, length-prefixed, parameter sets left out.
-        assert_eq!(
-            &file[first_chunk..first_chunk + 8],
-            &[0, 0, 0, 4, 0x65, 1, 2, 3]
-        );
+        let co64 = find(stbl(tracks(&file)[0]), &[b"co64"]).unwrap();
         // Two chunks of a second each.
-        assert_eq!(u32::from_be_bytes(co64[4..8].try_into().unwrap()), 2);
-        let second_chunk = u64::from_be_bytes(co64[16..24].try_into().unwrap()) as usize;
-        assert_eq!(
-            &file[second_chunk..second_chunk + 8],
-            &[0, 0, 0, 4, 0x65, 1, 2, 3]
-        );
+        assert_eq!(u32_at(co64, 4), 2);
+        for chunk in [0, 1] {
+            let at = u64_at(co64, 8 + chunk * 8) as usize;
+            // Each starts with a keyframe's slice, length-prefixed, parameter sets left out.
+            assert_eq!(&file[at..at + 8], &[0, 0, 0, 4, 0x65, 1, 2, 3]);
+        }
     }
 
     #[test]
     fn keeps_each_frames_time() {
-        let file = write(&clip());
-        let stbl = find(&file, &[b"moov", b"trak", b"mdia", b"minf", b"stbl"]).unwrap();
+        let frames = clip();
+        let file = write(&frames, &[]);
+        let stbl = stbl(tracks(&file)[0]);
         let stts = find(stbl, &[b"stts"]).unwrap();
-        let runs = u32::from_be_bytes(stts[4..8].try_into().unwrap()) as usize;
-        let mut time = 0u64;
         let mut times = vec![0u64];
-        for r in 0..runs {
-            let at = 8 + r * 8;
-            let count = u32::from_be_bytes(stts[at..at + 4].try_into().unwrap());
-            let duration = u32::from_be_bytes(stts[at + 4..at + 8].try_into().unwrap());
+        for r in 0..u32_at(stts, 4) as usize {
+            let (count, duration) = (u32_at(stts, 8 + r * 8), u32_at(stts, 12 + r * 8));
             for _ in 0..count {
-                time += u64::from(duration);
-                times.push(time);
+                times.push(times.last().unwrap() + u64::from(duration));
             }
         }
-        for (i, frame) in clip().iter().enumerate() {
-            let expected = (frame.pts.0 - 1_000_000) as u64 * 9 / 1000;
+        for (i, frame) in frames.iter().enumerate() {
+            let expected = (frame.pts.0 - START) as u64 * 9 / 1000;
             assert_eq!(times[i], expected, "frame {i}");
         }
         // The last frame lasts what it was given.
@@ -553,11 +826,101 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("clipper-mux-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("clip.mp4");
-        std::fs::write(&path, write(&clip())).unwrap();
+        std::fs::write(&path, write(&clip(), &[])).unwrap();
         let seconds = clipper_uploader::mp4::duration_sec(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         // The last frame starts at 1.983s and lasts 16ms.
         assert!((seconds - 1.999).abs() < 0.002, "{seconds}");
+    }
+
+    #[test]
+    fn starts_audio_where_the_video_starts() {
+        // Packets every ~21.3ms from 100ms before the video: the 5th starts 14.7ms before it.
+        let early = audio(-100);
+        let file = write(
+            &clip(),
+            &[AudioTrack {
+                title: "Desktop",
+                config: &[0x11, 0x90],
+                packets: &early,
+            }],
+        );
+        let trak = tracks(&file)[1];
+        // Packets that end before the video starts are left out.
+        let co64 = find(stbl(trak), &[b"co64"]).unwrap();
+        let first = u64_at(co64, 8) as usize;
+        assert_eq!(&file[first..first + 2], &[0xaa, 4]);
+        // The edit list skips the 14.7ms of it before the video, in 48 kHz samples.
+        let elst = find(trak, &[b"edts", b"elst"]).unwrap();
+        assert_eq!(u32_at(elst, 4), 1);
+        assert_eq!(u64_at(elst, 16) as i64, 4800 - 4 * 1024);
+
+        // Audio that starts after the video: the clip is silent until it does.
+        let late = audio(50);
+        let file = write(
+            &clip(),
+            &[AudioTrack {
+                title: "Desktop",
+                config: &[0x11, 0x90],
+                packets: &late,
+            }],
+        );
+        let elst = find(tracks(&file)[1], &[b"edts", b"elst"]).unwrap();
+        assert_eq!(u32_at(elst, 4), 2);
+        assert_eq!((u64_at(elst, 8), u64_at(elst, 16) as i64), (50, -1));
+    }
+
+    #[test]
+    fn titles_audio_tracks_and_plays_the_first() {
+        let packets = audio(0);
+        let track = |title| AudioTrack {
+            title,
+            config: &[0x11, 0x90],
+            packets: &packets,
+        };
+        let file = write(&clip(), &[track("Desktop"), track("Discord")]);
+        let tracks = tracks(&file);
+        assert_eq!(tracks.len(), 3);
+        for (trak, title, enabled) in [(tracks[1], "Desktop", 3), (tracks[2], "Discord", 2)] {
+            assert_eq!(find(trak, &[b"udta", b"name"]).unwrap(), title.as_bytes());
+            let tkhd = find(trak, &[b"tkhd"]).unwrap();
+            assert_eq!(tkhd[3], enabled, "{title}");
+            // No edit list: it starts with the video.
+            assert!(find(trak, &[b"edts"]).is_none());
+            let stsd = find(stbl(trak), &[b"stsd"]).unwrap();
+            // The encoder's config, in the decoder-specific-info descriptor.
+            assert!(stsd.windows(4).any(|w| w == [0x05, 2, 0x11, 0x90]));
+        }
+    }
+
+    #[test]
+    fn interleaves_the_tracks_a_second_at_a_time() {
+        let packets = audio(0);
+        let file = write(
+            &clip(),
+            &[AudioTrack {
+                title: "Desktop",
+                config: &[0x11, 0x90],
+                packets: &packets,
+            }],
+        );
+        let offsets = |trak| {
+            let co64 = find(stbl(trak), &[b"co64"]).unwrap();
+            (0..u32_at(co64, 4) as usize)
+                .map(|i| u64_at(co64, 8 + i * 8))
+                .collect::<Vec<_>>()
+        };
+        let (video, audio) = (offsets(tracks(&file)[0]), offsets(tracks(&file)[1]));
+        assert_eq!((video.len(), audio.len()), (2, 3));
+        // Video's first second, audio's, then the next of each.
+        assert!(video[0] < audio[0] && audio[0] < video[1] && video[1] < audio[1]);
+    }
+
+    #[test]
+    fn writes_long_descriptor_lengths() {
+        assert_eq!(descriptor(5, &[1, 2]), [5, 2, 1, 2]);
+        let long = descriptor(5, &[0; 200]);
+        assert_eq!(&long[..3], &[5, 0x81, 0x48]);
     }
 
     #[test]
@@ -569,7 +932,7 @@ mod tests {
             frames,
             last_duration: Duration::ZERO,
         };
-        assert!(write_mp4(&mut out, &track(&[])).is_err());
-        assert!(write_mp4(&mut out, &track(&frames[1..])).is_err());
+        assert!(write_mp4(&mut out, &track(&[]), &[]).is_err());
+        assert!(write_mp4(&mut out, &track(&frames[1..]), &[]).is_err());
     }
 }
