@@ -150,13 +150,40 @@ fn segment_name(index: usize) -> String {
     format!("seg{index:06}.ts")
 }
 
-/// The finished segments ffmpeg has listed, oldest first.
+fn segment_index(name: &str) -> Option<usize> {
+    name.strip_prefix("seg")?.strip_suffix(".ts")?.parse().ok()
+}
+
+/// The segment ffmpeg is writing now: the one after the last finished one.
+fn next_segment_name(finished: &[Segment]) -> String {
+    segment_name(
+        finished
+            .last()
+            .and_then(|s| segment_index(&s.name))
+            .map_or(0, |i| i + 1),
+    )
+}
+
+/// How much of the end of the segment list is read. ffmpeg adds a line (about 30 bytes) per
+/// segment for as long as a run lasts, but only the last window's worth matters: this is over
+/// an hour of 2s segments, far more than any window.
+const LIST_TAIL_BYTES: u64 = 64 * 1024;
+
+/// The most recent finished segments ffmpeg has listed, oldest first.
 fn read_segments(dir: &Path) -> Vec<Segment> {
-    let Ok(file) = fs::File::open(dir.join(LIST_FILE)) else {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut file) = fs::File::open(dir.join(LIST_FILE)) else {
         return Vec::new();
     };
+    let len = file.metadata().map_or(0, |m| m.len());
+    let from_middle = len > LIST_TAIL_BYTES;
+    if from_middle && file.seek(SeekFrom::Start(len - LIST_TAIL_BYTES)).is_err() {
+        return Vec::new();
+    }
     BufReader::new(file)
         .lines()
+        // Starting partway through, the first line is probably cut off.
+        .skip(usize::from(from_middle))
         .map_while(Result::ok)
         .filter_map(|line| {
             let mut parts = line.split(',');
@@ -185,7 +212,7 @@ fn pick_segments(finished: &[Segment], window: Duration, partial_bytes: u64) -> 
     }
     let mut names: Vec<String> = finished[start..].iter().map(|s| s.name.clone()).collect();
     if partial_bytes >= MIN_PARTIAL_BYTES {
-        names.push(segment_name(finished.len()));
+        names.push(next_segment_name(finished));
     }
     names
 }
@@ -284,7 +311,7 @@ impl Recorder {
         let dir = run_dir.path();
         let finished = read_segments(dir);
         let partial_bytes =
-            fs::metadata(dir.join(segment_name(finished.len()))).map_or(0, |m| m.len());
+            fs::metadata(dir.join(next_segment_name(&finished))).map_or(0, |m| m.len());
         let names: Vec<String> = pick_segments(&finished, self.shared.config.window, partial_bytes)
             .into_iter()
             .filter(|name| dir.join(name).exists())
@@ -629,6 +656,11 @@ fn supervise(shared: &Arc<Shared>) {
         if let Err(e) = result {
             tracing::error!(error = %e, "recording stopped");
             let mut state = shared.state.lock().unwrap();
+            // Asked for something else since this run started: its error is about a capture
+            // nobody wants anymore, and the next run starts right away.
+            if state.source != source || state.tracks != tracks {
+                continue;
+            }
             // A window that's gone won't come back: record the display instead.
             if let CaptureSource::Window(window) = &state.source
                 && !window_exists(window.hwnd)
@@ -854,6 +886,36 @@ mod tests {
         assert!(path.exists());
         drop(saving);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn reads_only_the_end_of_a_long_segment_list() {
+        let dir = std::env::temp_dir().join(format!("clipper-list-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // About 10 hours of 2s segments: far past the part that's read.
+        let list: String = (0..18_000)
+            .map(|i| {
+                format!(
+                    "{},{}.000000,{}.000000\n",
+                    segment_name(i),
+                    i * 2,
+                    i * 2 + 2
+                )
+            })
+            .collect();
+        assert!(list.len() as u64 > LIST_TAIL_BYTES);
+        fs::write(dir.join(LIST_FILE), list).unwrap();
+
+        let finished = read_segments(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        // Every line read is whole (the cut-off first one is skipped) and in order...
+        assert!(finished.windows(2).all(|w| w[1].start == w[0].end));
+        // ...it ends with the newest, and covers far more than a window.
+        assert_eq!(finished.last().unwrap().name, segment_name(17_999));
+        assert!(finished.len() > 1000);
+        // The one being written follows the last listed, not the count read.
+        assert_eq!(next_segment_name(&finished), segment_name(18_000));
+        assert_eq!(next_segment_name(&[]), segment_name(0));
     }
 
     #[test]
