@@ -1,15 +1,8 @@
-//! Finding processes to capture audio from, and keeping child processes from outliving Clipper.
+//! Finding processes to capture audio from.
 
-use std::sync::OnceLock;
-
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
-use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject,
 };
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -79,38 +72,6 @@ pub(crate) fn find_process_tree(exes: &[String]) -> Option<u32> {
                 .any(|parent| parent.pid == p.parent && matches(parent))
         })
         .map(|p| p.pid)
-}
-
-/// Makes `process` end when Clipper does, even if Clipper crashes: it's put in a job that Windows
-/// kills when Clipper's handle to it closes.
-pub(crate) fn kill_with_clipper(process: HANDLE) {
-    struct Job(HANDLE);
-    // The handle is only used to add processes, which is safe from any thread.
-    unsafe impl Send for Job {}
-    unsafe impl Sync for Job {}
-    static JOB: OnceLock<Option<Job>> = OnceLock::new();
-
-    let job = JOB.get_or_init(|| unsafe {
-        let job = CreateJobObjectW(None, None).ok()?;
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        )
-        .ok()?;
-        Some(Job(job))
-    });
-    match job {
-        Some(job) => unsafe {
-            if let Err(e) = AssignProcessToJobObject(job.0, process) {
-                tracing::warn!(error = %e, "couldn't tie a process to Clipper's lifetime");
-            }
-        },
-        None => tracing::warn!("couldn't create the job that ends processes with Clipper"),
-    }
 }
 
 #[cfg(test)]

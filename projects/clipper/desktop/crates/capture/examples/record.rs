@@ -151,8 +151,6 @@ fn main() {
 
     let recorder = Recorder::start(
         RecorderConfig {
-            ffmpeg: "ffmpeg".into(),
-            work_dir: std::env::temp_dir().join("clipper-example"),
             window: Duration::from_secs(120),
             framerate: 60,
             video_bitrate: 30_000_000,
