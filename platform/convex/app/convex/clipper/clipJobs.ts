@@ -17,6 +17,7 @@ import {
   setPipelineStage,
   utcDay,
 } from './helpers';
+import { legacyFields } from './legacy';
 import { clipJobState, outcome, tokenUsage } from './validators';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,6 +79,7 @@ export const start = mutation({
       await ctx.db.patch('clipperClipJobs', job._id, started);
     }
     await setPipelineStage(ctx, job, 'analyzing');
+    const { sha256, bucket, key } = legacyFields(clip);
     return {
       status: 'proceed' as const,
       clipJobId: job._id,
@@ -86,9 +88,9 @@ export const start = mutation({
       options: run.options,
       promptVersion: run.promptVersion,
       clip: {
-        sha256: clip.sha256,
-        bucket: clip.bucket,
-        key: clip.key,
+        sha256,
+        bucket,
+        key,
         durationSec: clip.durationSec,
         game: clip.game,
         /** For the pipeline, which cuts the moments out of it. */

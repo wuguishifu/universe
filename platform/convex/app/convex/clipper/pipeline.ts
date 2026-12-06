@@ -12,6 +12,7 @@ import {
   queueInRun,
   upsertClip,
 } from './helpers';
+import { legacyFields } from './legacy';
 import {
   clipInput,
   cutFile,
@@ -162,7 +163,7 @@ export const get = query({
       state: job.state,
       outcome: job.outcome,
       clip: {
-        sha256: clip.sha256,
+        sha256: legacyFields(clip).sha256,
         durationSec: clip.durationSec,
         raw: clip.raw,
       },

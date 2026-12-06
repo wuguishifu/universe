@@ -18,6 +18,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { PROMPT_VERSION } from '../analysis/prompt';
+import { clipSha256 } from '../clips/clip-sha256';
 import { ConvexService, convexErrorCode } from '../common/convex.service';
 
 type Queued = { queued: number; alreadyInRun: number };
@@ -173,7 +174,7 @@ export class RunsService {
             costUsd: job.costUsd,
             latencyMs: job.latencyMs,
             clip: {
-              sha256: clip.sha256,
+              sha256: clipSha256(clip),
               durationSec: clip.durationSec,
               originalPath: clip.originalPath,
               game: clip.game,
