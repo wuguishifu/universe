@@ -4,15 +4,20 @@ import { c } from '../contract';
 import {
   clipStatusSchema,
   createClipSchema,
-  pipelineStageSchema,
+  createdClipSchema,
+  errorSchema,
+  processedClipSchema,
+  signedPartsSchema,
+  signPartsSchema,
+  uploadPartsSchema,
 } from '../pipeline';
 
-const errorSchema = z.object({ message: z.string() });
 const clipParams = z.object({ clipId: z.string().min(1) });
 
 /**
- * The pipeline: create a clip and upload its original, then process it, then follow it with get
- * until its stage is final.
+ * The pipeline: create a clip, upload its original in parts and complete it, then process it and
+ * follow it with get (or clipper/mine:recent in Convex) until its stage is final. Each route takes
+ * API_TOKEN or a signed-in user with a `clipper` grant, who only sees their own clips.
  */
 export const clipsRouter = c.router(
   {
@@ -20,21 +25,62 @@ export const clipsRouter = c.router(
       method: 'POST',
       path: '',
       description:
-        "A clip for a recording, with a presigned PUT URL for its original. The same file again finds the clip it made; there's no URL once its original is uploaded. Safe to retry, and to call again for a fresh URL.",
+        "A clip for a recording, with its original's multipart upload started unless it's already uploaded. The same file again (the same checksum and size) finds the clip it made, and its upload: safe to retry, and how an upload resumes.",
       body: createClipSchema,
+      responses: { 200: createdClipSchema },
+    },
+    parts: {
+      method: 'GET',
+      path: '/:clipId/parts',
+      description:
+        "The parts of the clip's original S3 has. Upload the rest; this is the truth after a restart.",
+      pathParams: clipParams,
       responses: {
-        200: z.object({
-          clipId: z.string(),
-          bucket: z.string(),
-          key: z.string(),
-          /**
-           * PUT the original here, with Content-Type RAW.contentType and Content-Length sizeBytes.
-           * Missing when it's already uploaded.
-           */
-          uploadUrl: z.string().optional(),
-          expiresInSec: z.number(),
-        }),
+        200: uploadPartsSchema,
+        404: errorSchema,
+        /** There's no upload going; create the clip again to start one. */
+        409: errorSchema,
       },
+    },
+    signParts: {
+      method: 'POST',
+      path: '/:clipId/parts',
+      description:
+        "URLs to PUT some of the original's parts to, each signed for that part's size and CRC64-NVME. Ask again for a fresh one when it expires.",
+      pathParams: clipParams,
+      body: signPartsSchema,
+      responses: {
+        200: signedPartsSchema,
+        /** A part number past the last part. */
+        400: errorSchema,
+        404: errorSchema,
+        409: errorSchema,
+      },
+    },
+    complete: {
+      method: 'POST',
+      path: '/:clipId/complete',
+      description:
+        "Finishes the original's upload once S3 has every part, checked against the clip's CRC64-NVME. Safe to retry.",
+      pathParams: clipParams,
+      body: c.noBody(),
+      responses: {
+        200: createdClipSchema,
+        404: errorSchema,
+        /** No upload going, or parts missing (`missingParts`). */
+        409: errorSchema,
+        /** The parts don't add up to the clip's checksum; the upload is discarded, so start again. */
+        422: errorSchema,
+      },
+    },
+    abort: {
+      method: 'POST',
+      path: '/:clipId/abort',
+      description:
+        "Discards the original's upload and its parts, if one's going. Creating the clip again starts a new one.",
+      pathParams: clipParams,
+      body: c.noBody(),
+      responses: { 204: c.noBody(), 404: errorSchema },
     },
     process: {
       method: 'POST',
@@ -44,15 +90,9 @@ export const clipsRouter = c.router(
       pathParams: clipParams,
       body: c.noBody(),
       responses: {
-        202: z.object({
-          clipJobId: z.string(),
-          runId: z.string(),
-          stage: pipelineStageSchema,
-          /** Whether this request started it, rather than finding it already going or done. */
-          queued: z.boolean(),
-        }),
+        202: processedClipSchema,
         404: errorSchema,
-        /** Its original isn't uploaded. */
+        /** Its original isn't uploaded, or doesn't match the clip. */
         409: errorSchema,
         /** It's too long to proxy. */
         422: errorSchema,

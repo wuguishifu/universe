@@ -1,0 +1,370 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "Generated from the zod schemas in projects/clipper/contracts (src/lib/json-schema.ts) by `nx generate-schemas clipper-contracts`. Do not edit.",
+  "definitions": {
+    "CreateClip": {
+      "type": "object",
+      "properties": {
+        "checksumCrc64nvme": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{11}=$"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 5368709120
+        },
+        "durationSec": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600
+        },
+        "originalPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "game": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "recordedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "checksumCrc64nvme",
+        "sizeBytes",
+        "durationSec",
+        "originalPath"
+      ]
+    },
+    "CreatedClip": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "uploaded": {
+          "type": "boolean"
+        },
+        "partBytes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "partCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "clipId",
+        "uploaded",
+        "partBytes",
+        "partCount"
+      ]
+    },
+    "UploadParts": {
+      "type": "object",
+      "properties": {
+        "uploaded": {
+          "type": "boolean"
+        },
+        "partBytes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "partCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "partNumber": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "checksumCrc64nvme": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "partNumber",
+              "sizeBytes"
+            ]
+          }
+        }
+      },
+      "required": [
+        "uploaded",
+        "partBytes",
+        "partCount",
+        "parts"
+      ]
+    },
+    "SignParts": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "minItems": 1,
+          "maxItems": 64,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "partNumber": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "checksumCrc64nvme": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{11}=$"
+              }
+            },
+            "required": [
+              "partNumber",
+              "checksumCrc64nvme"
+            ]
+          }
+        }
+      },
+      "required": [
+        "parts"
+      ]
+    },
+    "SignedParts": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "partNumber": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "url": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "partNumber",
+              "url",
+              "headers"
+            ]
+          }
+        },
+        "expiresInSec": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "parts",
+        "expiresInSec"
+      ]
+    },
+    "ProcessedClip": {
+      "type": "object",
+      "properties": {
+        "clipJobId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/definitions/PipelineStage"
+        },
+        "queued": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clipJobId",
+        "runId",
+        "stage",
+        "queued"
+      ]
+    },
+    "ClipStatus": {
+      "type": "object",
+      "properties": {
+        "clipId": {
+          "type": "string"
+        },
+        "checksumCrc64nvme": {
+          "type": "string"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "game": {
+          "type": "string"
+        },
+        "recordedAt": {
+          "type": "string"
+        },
+        "pipeline": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "$ref": "#/definitions/PipelineStage"
+            },
+            "clipJobId": {
+              "type": "string"
+            },
+            "runId": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "failedAt": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/PipelineStage"
+                }
+              ]
+            },
+            "cuts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Cut"
+              }
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          },
+          "required": [
+            "stage",
+            "clipJobId",
+            "runId",
+            "cuts",
+            "updatedAt"
+          ]
+        }
+      },
+      "required": [
+        "clipId",
+        "durationSec"
+      ]
+    },
+    "Cut": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "endSec": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "funny",
+            "clutch",
+            "skill",
+            "fail",
+            "chaos",
+            "other"
+          ]
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "bucket": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "startSec",
+        "endSec",
+        "title",
+        "category",
+        "confidence",
+        "bucket",
+        "key",
+        "sizeBytes"
+      ]
+    },
+    "PipelineStage": {
+      "type": "string",
+      "enum": [
+        "proxying",
+        "analyzing",
+        "cutting",
+        "ready",
+        "nothing_found",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "ErrorBody": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "missingParts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "required": [
+        "message"
+      ]
+    }
+  }
+}

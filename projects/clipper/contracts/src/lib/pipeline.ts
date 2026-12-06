@@ -32,7 +32,7 @@ export const MAX_PIPELINE_CLIP_DURATION_SEC = 10 * 60;
 export const createClipSchema = z.object({
   /** The original's CRC64-NVME. */
   checksumCrc64nvme: crc64nvmeSchema,
-  /** The original's size. The upload URL only accepts exactly this many bytes. */
+  /** The original's size, which decides its parts (rawPartCount, rawPartBytes). */
   sizeBytes: z.number().int().positive().max(RAW.maxBytes),
   durationSec: z.number().positive().max(MAX_PIPELINE_CLIP_DURATION_SEC),
   /** Where the original is on the machine that recorded it. */
@@ -43,6 +43,87 @@ export const createClipSchema = z.object({
   recordedAt: z.string().max(64).optional(),
 });
 export type CreateClip = z.infer<typeof createClipSchema>;
+
+/** How a clip's original is uploaded: in `partCount` parts of `partBytes` (the last one shorter). */
+const partLayout = {
+  partBytes: z.number().int(),
+  partCount: z.number().int(),
+};
+
+/** What POST /api/clips returns. */
+export const createdClipSchema = z.object({
+  clipId: z.string(),
+  /** Whether the original is already uploaded, so there's nothing to upload. */
+  uploaded: z.boolean(),
+  ...partLayout,
+});
+export type CreatedClip = z.infer<typeof createdClipSchema>;
+
+/** What GET /api/clips/:clipId/parts returns: the original's upload, as S3 has it. */
+export const uploadPartsSchema = z.object({
+  uploaded: z.boolean(),
+  ...partLayout,
+  /** The parts S3 has, in order. Upload the rest. */
+  parts: z
+    .object({
+      partNumber: z.number().int(),
+      sizeBytes: z.number().int(),
+      checksumCrc64nvme: z.string().optional(),
+    })
+    .array(),
+});
+export type UploadParts = z.infer<typeof uploadPartsSchema>;
+
+/** The most parts one POST /api/clips/:clipId/parts signs. */
+export const MAX_SIGNED_PARTS = 64;
+
+/** POST /api/clips/:clipId/parts: the parts to sign URLs for, each with its CRC64-NVME. */
+export const signPartsSchema = z.object({
+  parts: z
+    .object({
+      partNumber: z.number().int().positive(),
+      checksumCrc64nvme: crc64nvmeSchema,
+    })
+    .array()
+    .min(1)
+    .max(MAX_SIGNED_PARTS),
+});
+export type SignParts = z.infer<typeof signPartsSchema>;
+
+/** What POST /api/clips/:clipId/parts returns. */
+export const signedPartsSchema = z.object({
+  /**
+   * PUT each part's bytes to `url` with `headers`. The URL only takes exactly the part's size, and
+   * S3 refuses a body that doesn't match its checksum.
+   */
+  parts: z
+    .object({
+      partNumber: z.number().int(),
+      url: z.string(),
+      headers: z.record(z.string(), z.string()),
+    })
+    .array(),
+  expiresInSec: z.number(),
+});
+export type SignedParts = z.infer<typeof signedPartsSchema>;
+
+/** What POST /api/clips/:clipId/process returns. */
+export const processedClipSchema = z.object({
+  clipJobId: z.string(),
+  runId: z.string(),
+  stage: pipelineStageSchema,
+  /** Whether this request started it, rather than finding it already going or done. */
+  queued: z.boolean(),
+});
+export type ProcessedClip = z.infer<typeof processedClipSchema>;
+
+/** Every error's body. */
+export const errorSchema = z.object({
+  message: z.string(),
+  /** From POST /api/clips/:clipId/complete: the parts S3 doesn't have yet. */
+  missingParts: z.number().int().array().optional(),
+});
+export type ErrorBody = z.infer<typeof errorSchema>;
 
 /** One moment, cut out of the original. */
 export const cutSchema = z.object({

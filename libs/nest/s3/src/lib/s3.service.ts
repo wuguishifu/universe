@@ -1,14 +1,20 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListPartsCommand,
   NoSuchKey,
+  NoSuchUpload,
   PutObjectCommand,
   PutObjectCommandOutput,
   S3Client,
   S3ServiceException,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable } from '@nestjs/common';
@@ -20,6 +26,12 @@ import { pipeline } from 'stream/promises';
 import { S3_CONFIG, S3Props } from './s3';
 
 export class S3ObjectNotFoundError extends Error {}
+
+/** Completing a multipart upload whose parts don't add up to the checksum given. */
+export class S3ChecksumMismatchError extends Error {}
+
+/** What S3 answers that with: Garage's InvalidDigest, AWS's BadDigest. */
+const CHECKSUM_MISMATCH_ERRORS = new Set(['InvalidDigest', 'BadDigest']);
 
 export type ListedS3Object = {
   key: string;
@@ -37,6 +49,18 @@ export type HeadS3Object = ListedS3Object & {
    */
   checksumCrc64nvme?: string;
 };
+
+/** A part of a multipart upload, as ListParts gives it. */
+export type UploadedPart = {
+  partNumber: number;
+  /** As S3 sends it, quotes included. */
+  etag: string;
+  sizeBytes: number;
+  checksumCrc64nvme?: string;
+};
+
+/** A presigned request: its URL, and the headers that were signed into it, to send with it. */
+export type SignedRequest = { url: string; headers: Record<string, string> };
 
 /** DeleteObjects' limit per request. */
 const MAX_DELETE_KEYS = 1000;
@@ -426,4 +450,194 @@ export class S3Service {
     }
     return deleted;
   }
+
+  /**
+   * Starts a multipart upload whose parts each carry a CRC64NVME, which S3 combines into the whole
+   * object's (`FULL_OBJECT`) and checks against the one completing it gives. Returns S3's upload ID.
+   */
+  public async createMultipartUpload({
+    bucket,
+    key,
+    contentType,
+  }: {
+    bucket: string;
+    key: string;
+    contentType: string;
+  }): Promise<string> {
+    const { UploadId } = await this.s3Client.send(
+      new CreateMultipartUploadCommand({
+        Bucket: bucket,
+        Key: key,
+        ContentType: contentType,
+        ChecksumAlgorithm: 'CRC64NVME',
+        ChecksumType: 'FULL_OBJECT',
+      }),
+    );
+    if (!UploadId)
+      throw new Error(`S3 gave no upload ID for s3://${bucket}/${key}`);
+    return UploadId;
+  }
+
+  /** The parts uploaded so far, in order, or null if there's no such upload (completed, aborted). */
+  public async listParts({
+    bucket,
+    key,
+    uploadId,
+  }: {
+    bucket: string;
+    key: string;
+    uploadId: string;
+  }): Promise<UploadedPart[] | null> {
+    const parts: UploadedPart[] = [];
+    let marker: string | undefined;
+    try {
+      do {
+        const page = await this.s3Client.send(
+          new ListPartsCommand({
+            Bucket: bucket,
+            Key: key,
+            UploadId: uploadId,
+            PartNumberMarker: marker,
+          }),
+        );
+        for (const part of page.Parts ?? []) {
+          if (part.PartNumber === undefined) continue;
+          parts.push({
+            partNumber: part.PartNumber,
+            etag: part.ETag ?? '',
+            sizeBytes: part.Size ?? 0,
+            ...(part.ChecksumCRC64NVME
+              ? { checksumCrc64nvme: part.ChecksumCRC64NVME }
+              : {}),
+          });
+        }
+        marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+      } while (marker);
+    } catch (error) {
+      if (error instanceof NoSuchUpload || isStatus(error, 404)) return null;
+      throw error;
+    }
+    return parts;
+  }
+
+  /**
+   * A URL to PUT one part (1-based) of a multipart upload without credentials. It's signed for the
+   * part's exact size and CRC64NVME, so the upload must send `headers` and exactly that many bytes,
+   * and S3 refuses a body that doesn't match the checksum.
+   */
+  public async getSignedUploadPartUrl({
+    bucket,
+    key,
+    uploadId,
+    partNumber,
+    contentLength,
+    checksumCrc64nvme,
+    expiresInSec,
+  }: {
+    bucket: string;
+    key: string;
+    uploadId: string;
+    partNumber: number;
+    contentLength: number;
+    checksumCrc64nvme: string;
+    expiresInSec: number;
+  }): Promise<SignedRequest> {
+    if (!this.uploadPresignClient) throw new Error('S3 is not configured');
+    const url = await getSignedUrl(
+      this.uploadPresignClient,
+      new UploadPartCommand({
+        Bucket: bucket,
+        Key: key,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+        ContentLength: contentLength,
+        ChecksumCRC64NVME: checksumCrc64nvme,
+      }),
+      {
+        expiresIn: expiresInSec,
+        // A header the client has to send, rather than a query parameter S3 might not check.
+        unhoistableHeaders: new Set(['x-amz-checksum-crc64nvme']),
+      },
+    );
+    return { url, headers: { 'x-amz-checksum-crc64nvme': checksumCrc64nvme } };
+  }
+
+  /**
+   * Completes a multipart upload from its parts, checked against the whole object's CRC64NVME.
+   *
+   * @throws S3ChecksumMismatchError if the parts don't add up to that checksum. The upload is left
+   * as it was.
+   */
+  public async completeMultipartUpload({
+    bucket,
+    key,
+    uploadId,
+    parts,
+    checksumCrc64nvme,
+  }: {
+    bucket: string;
+    key: string;
+    uploadId: string;
+    parts: UploadedPart[];
+    checksumCrc64nvme: string;
+  }): Promise<void> {
+    const command = new CompleteMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      ChecksumCRC64NVME: checksumCrc64nvme,
+      ChecksumType: 'FULL_OBJECT',
+      MultipartUpload: {
+        Parts: parts.map((part) => ({
+          PartNumber: part.partNumber,
+          ETag: part.etag,
+          ChecksumCRC64NVME: part.checksumCrc64nvme,
+        })),
+      },
+    });
+    try {
+      await this.s3Client.send(command);
+    } catch (error) {
+      if (
+        error instanceof S3ServiceException &&
+        CHECKSUM_MISMATCH_ERRORS.has(error.name)
+      ) {
+        throw new S3ChecksumMismatchError(
+          `s3://${bucket}/${key}: the parts don't add up to ${checksumCrc64nvme}`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** Discards a multipart upload and its parts. One that's already gone is fine. */
+  public async abortMultipartUpload({
+    bucket,
+    key,
+    uploadId,
+  }: {
+    bucket: string;
+    key: string;
+    uploadId: string;
+  }): Promise<void> {
+    try {
+      await this.s3Client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: bucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof NoSuchUpload || isStatus(error, 404)) return;
+      throw error;
+    }
+  }
+}
+
+function isStatus(error: unknown, status: number): boolean {
+  return (
+    error instanceof S3ServiceException &&
+    error.$metadata.httpStatusCode === status
+  );
 }

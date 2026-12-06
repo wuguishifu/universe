@@ -7,16 +7,22 @@ import {
 } from '@libs/nest-core';
 import { s3EnvAdapter } from '@libs/nest-s3';
 
+/** The S3 store registered at S3_PUBLIC_ENDPOINT, for presigned URLs the desktop app opens. */
+export const PUBLIC_S3_STORE = 'public';
+
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema
   .extend({
-    apiToken: z.string().min(1),
+    /** Bearer token for every endpoint but health and version; the pipeline's also take a user's. */
+    apiToken: z.string().min(16),
     redisUrl: z.string().min(1),
 
     analyticsServiceBaseUrl: z.string().min(1),
     analyticsServiceApiToken: z.string().min(1),
 
     convexUrl: z.string().min(1),
+    /** Convex Auth's JWT issuer, for the pipeline routes' signed-in users. */
+    convexSiteUrl: z.url(),
     /** Must match CLIPPER_CONVEX_SECRET on the convex deployment. */
     clipperConvexSecret: z.string().min(16),
 
@@ -30,7 +36,12 @@ export const environmentSchema = baseEnvironmentSchema
     s3AccessKeyId: z.string().min(1),
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
-    /** Where clips' proxies are uploaded. */
+    /**
+     * The same store as S3_ENDPOINT, as the desktop app reaches it. Upload URLs are signed for this
+     * host, since a presigned URL only works at the host it was signed for.
+     */
+    s3PublicEndpoint: z.url(),
+    /** Clips' originals, proxies and cuts (raw/, proxies/ and cuts/, by clip ID). */
     clipperS3Bucket: z.string().min(1).default('clipper'),
 
     ffmpegPath: z.string().default('ffmpeg'),

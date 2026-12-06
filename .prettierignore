@@ -20,3 +20,6 @@ prismicio-types.d.ts
 
 **/target/**
 **/src-tauri/gen/**
+
+# Generated: compared byte for byte by its test.
+projects/clipper/contracts/schemas/

@@ -35,6 +35,9 @@
       "path": "../../../libs/nest/core/tsconfig.lib.json"
     },
     {
+      "path": "../../../libs/nest/convex-auth/tsconfig.lib.json"
+    },
+    {
       "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
     },
     {

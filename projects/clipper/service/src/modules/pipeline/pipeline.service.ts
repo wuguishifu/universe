@@ -21,6 +21,7 @@ import {
 import { EnvironmentService } from '../../config/environment';
 import { PROMPT_VERSION } from '../analysis/prompt';
 import { ConvexService } from '../common/convex.service';
+import { isClipOriginal } from '../common/original';
 
 import { proxyRequest } from './pipeline-requests';
 
@@ -39,8 +40,8 @@ export type Processed = {
 
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
-  | { status: 'not_found' }
   | { status: 'not_uploaded' }
+  | { status: 'not_original' }
   | { status: 'too_long'; message: string };
 
 /**
@@ -64,16 +65,13 @@ export class PipelineService {
     private readonly environmentService: EnvironmentService,
   ) {}
 
-  async process(clipId: string): Promise<ProcessResult> {
-    const clip = await this.convex.query(api.clipper.pipeline.getClip, {
-      clipId,
-    });
-    if (!clip) return { status: 'not_found' };
+  async process(clip: Doc<'clipperClips'>): Promise<ProcessResult> {
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const raw = { bucket, key: createRawS3Key(clip._id) };
     const proxy = { bucket, key: createProxyS3Key(clip._id) };
     const head = await this.s3.headObject(raw);
     if (!head) return { status: 'not_uploaded' };
+    if (!isClipOriginal(clip, head)) return { status: 'not_original' };
     // Checked before anything's saved.
     let proxyJob: ReturnType<typeof proxyRequest>;
     try {
@@ -153,16 +151,9 @@ export class PipelineService {
       processed: { clipJobId, runId, stage: added.stage, queued: added.queue },
     };
   }
-
-  async get(clipId: string): Promise<ClipStatus | null> {
-    const clip = await this.convex.query(api.clipper.pipeline.getClip, {
-      clipId,
-    });
-    return clip ? toClipStatus(clip) : null;
-  }
 }
 
-function toClipStatus(clip: Doc<'clipperClips'>): ClipStatus {
+export function toClipStatus(clip: Doc<'clipperClips'>): ClipStatus {
   const { pipeline } = clip;
   return {
     clipId: clip._id,

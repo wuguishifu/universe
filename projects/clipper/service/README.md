@@ -10,9 +10,12 @@ rerunning a run analyzes its clips again with other options, to compare them.
 
 ```plaintext
 client (e.g. clipper-desktop)
-  1. POST /api/clips (CRC64-NVME, size, duration, path) ─► the clip's ID, and a presigned URL to
-     PUT the original to s3://clipper/raw/<clipId>.mp4 unless it's already there
-  2. POST /api/clips/:clipId/process ─► api.clipper.pipeline.add (convex): a clip job in the
+  1. POST /api/clips (CRC64-NVME, size, duration, path) ─► the clip's ID, its parts (16 MiB each),
+     and a multipart upload of s3://clipper/raw/<clipId>.mp4 started unless it's already there
+  2. GET /api/clips/:clipId/parts ─► the parts S3 already has (after a restart)
+     POST /api/clips/:clipId/parts (part numbers + each part's CRC64-NVME) ─► URLs to PUT them to
+     POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME
+  3. POST /api/clips/:clipId/process ─► api.clipper.pipeline.add (convex): a clip job in the
      latest 'auto' run if it has PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then a pipe
      (a flow whose jobs run in turn):
 
@@ -21,13 +24,24 @@ client (e.g. clipper-desktop)
      3. ffmpeg-worker: cut      runs the request analyze returns
      4. finalize (clipper)      saves the outcome to the clip; always runs
 
-  3. GET /api/clips/:clipId (or api.clipper.pipeline.getClip) for the stage and the cuts
+  4. GET /api/clips/:clipId, or subscribe to clipper/mine:recent (convex), for the stage and cuts
 ```
 
+- Every route here takes `API_TOKEN` or a signed-in user's Convex Auth JWT (with a `clipper`
+  grant, checked on every request). A user only sees their own clips (404 for anyone else's); the
+  token sees every clip. `clipper/mine:recent` gives a user their latest clips, in the same shape
+  as `GET /api/clips/:clipId`.
 - A clip is its Convex document, `_id` its ID. Creating one for a file the user already has (the
-  same CRC64-NVME and size) returns that clip, so a retried upload doesn't make another.
-- `process` answers 409 if the original isn't uploaded and 422 if it's too long to proxy, before
-  anything is saved.
+  same CRC64-NVME and size) returns that clip, and its upload, so a retried or resumed upload
+  doesn't make another.
+- The client only PUTs parts. clipper-service starts and completes the multipart upload, keeping
+  S3's upload ID on the clip (`upload`), and S3's list of parts is the truth about what's
+  uploaded. Each part's URL is signed for the public endpoint (`S3_PUBLIC_ENDPOINT`), the part's
+  size and its CRC64-NVME, so S3 refuses a part that doesn't match; completing checks the whole
+  file's against the clip's (422, and the upload is discarded, if they differ). `abort` discards
+  an upload.
+- `process` answers 409 if the original isn't uploaded (or doesn't match the clip's size and
+  checksum) and 422 if it's too long to proxy, before anything is saved.
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → `cutting` → `ready`, `nothing_found`,
   `failed` (with `failedAt`, the stage it failed in) or `cancelled`. Finalize is the only job that
@@ -94,7 +108,8 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 
 1. Environment: see [environment-config.json](environment-config.json) and
    [.env.example](.env.example). `CLIPPER_CONVEX_SECRET` must match the Convex deployment's:
-   `nx convex convex-app -- env set CLIPPER_CONVEX_SECRET <value>`.
+   `nx convex convex-app -- env set CLIPPER_CONVEX_SECRET <value>`. Users need a `clipper` grant
+   (admin-web) to use the pipeline routes.
 2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service and the ffmpeg worker can read and
    write.
 3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
@@ -103,4 +118,5 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 pnpm nx serve clipper-service
 pnpm nx test clipper-service     # the pipeline's ffmpeg requests
 pnpm nx test clipper-contracts
+pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 ```

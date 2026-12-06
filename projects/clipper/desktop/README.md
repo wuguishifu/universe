@@ -83,6 +83,10 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 - If ffmpeg exits, it's started again after 2s. Clips only come from the current run. Changing
   the source or tracks starts the buffer over.
 
+`crates/contracts` has clipper-service's request and response types, generated at compile time
+(typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),
+so the zod schemas there are the only definition.
+
 To try the recorder without the app, from `projects/clipper/desktop` (the Cargo workspace):
 
 ```bash
@@ -95,7 +99,7 @@ cargo run -p clipper-capture --example record -- --meter-inputs                #
 ## Not built yet
 
 - Sending clips to clipper-service: signing in, a resumable upload of each clip, and following
-  its results live.
+  its results live (clipper-service and Convex have what it needs).
 - In-process capture (each stream kept in a `ReplayBuffer` of encoded packets on one clock),
   which would also record windows that stop drawing.
 - ffmpeg and ffprobe bundled with the app, instead of found on PATH.
