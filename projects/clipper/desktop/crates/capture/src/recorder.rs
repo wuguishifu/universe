@@ -706,7 +706,14 @@ impl VideoRun {
                     window = self.window,
                     "no frames for a while; capturing again"
                 );
-                self.capture = WindowCapture::start(&self.gpu, self.window, self.fps)?;
+                // If it can't start yet, keep the old capture (and the buffer) and try again after
+                // the next, longer wait.
+                match WindowCapture::start(&self.gpu, self.window, self.fps) {
+                    Ok(capture) => self.capture = capture,
+                    Err(e) => {
+                        tracing::warn!(window = self.window, "couldn't capture again yet: {e}")
+                    }
+                }
                 pacer.restarted(now);
             }
         }
