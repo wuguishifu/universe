@@ -22,7 +22,8 @@ const resolveCacheTTL = time.Minute
 type config struct {
 	port              string
 	version           string
-	convexURL         string
+	clipperURL        string
+	clipperToken      string
 	s3Endpoint        string
 	s3Region          string
 	s3AccessKeyID     string
@@ -33,7 +34,8 @@ func loadConfig() (config, error) {
 	c := config{
 		port:              envOr("PORT", "8080"),
 		version:           envOr("VERSION", "unknown"),
-		convexURL:         os.Getenv("CONVEX_URL"),
+		clipperURL:        os.Getenv("CLIPPER_SERVICE_URL"),
+		clipperToken:      os.Getenv("CLIPPER_API_TOKEN"),
 		s3Endpoint:        os.Getenv("S3_ENDPOINT"),
 		s3Region:          envOr("S3_REGION", "garage"),
 		s3AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
@@ -41,7 +43,8 @@ func loadConfig() (config, error) {
 	}
 	var missing []string
 	for _, required := range [][2]string{
-		{"CONVEX_URL", c.convexURL},
+		{"CLIPPER_SERVICE_URL", c.clipperURL},
+		{"CLIPPER_API_TOKEN", c.clipperToken},
 		{"S3_ENDPOINT", c.s3Endpoint},
 		{"S3_ACCESS_KEY_ID", c.s3AccessKeyID},
 		{"S3_SECRET_ACCESS_KEY", c.s3SecretAccessKey},
@@ -82,13 +85,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	convex := NewConvex(cfg.convexURL)
+	clipper := NewClipperService(cfg.clipperURL, cfg.clipperToken)
 
 	server := &http.Server{
 		Addr: ":" + cfg.port,
 		Handler: newMux(cfg.version, &EmbedsHandler{
 			resolvers: map[string]Resolver{
-				"clipper": newCachedResolver(ClipperResolver{convex: convex}, resolveCacheTTL),
+				"clipper": newCachedResolver(ClipperResolver{clipper: clipper}, resolveCacheTTL),
 			},
 			objects: objects,
 			logger:  logger,

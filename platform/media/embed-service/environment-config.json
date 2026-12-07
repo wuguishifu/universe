@@ -1,5 +1,4 @@
 {
   "$schema": "../../../tools/environment/environment-config.schema.json",
-  "secretsPaths": ["platform/s3"],
-  "hasConvex": true
+  "secretsPaths": ["platform/s3", "platform/media/embed-service"]
 }

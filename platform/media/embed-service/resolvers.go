@@ -21,15 +21,11 @@ type Resolver interface {
 
 // ClipperResolver finds a public cut's embed (`/embeds/clipper/<cutId>.mp4`).
 type ClipperResolver struct {
-	convex *Convex
+	clipper *ClipperService
 }
 
 func (r ClipperResolver) Resolve(ctx context.Context, cutID string) (*Object, error) {
-	var object *Object
-	if err := r.convex.Query(ctx, "clipper/share:embedObject", map[string]string{"cutId": cutID}, &object); err != nil {
-		return nil, err
-	}
-	return object, nil
+	return r.clipper.EmbedObject(ctx, cutID)
 }
 
 // cachedResolver remembers what it found for ttl. A video player makes several range requests

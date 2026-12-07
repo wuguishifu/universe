@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use clipper_contracts::{
-    CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignedParts, UploadParts,
+    ClipStatus, CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignedParts,
+    UploadParts,
 };
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
@@ -85,6 +86,12 @@ impl Service {
 
     pub async fn process(&self, token: &str, clip_id: &str) -> Result<ProcessedClip, ServiceError> {
         self.call::<(), _>(Method::POST, &format!("/{clip_id}/process"), token, None)
+            .await
+    }
+
+    /// The signed-in user's latest clips, newest first, each with where it is in the pipeline.
+    pub async fn recent(&self, token: &str, limit: u32) -> Result<Vec<ClipStatus>, ServiceError> {
+        self.call::<(), _>(Method::GET, &format!("/recent?limit={limit}"), token, None)
             .await
     }
 

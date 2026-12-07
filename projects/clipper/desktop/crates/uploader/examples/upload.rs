@@ -1,7 +1,8 @@
-//! Uploads an MP4 to clipper-service with its API token, the way the app uploads a saved clip,
-//! for trying the service out without the app or an account.
+//! Uploads an MP4 to clipper-service the way the app uploads a saved clip, for trying the service
+//! out without the app. Clips belong to users, so it takes a signed-in user's Convex Auth token (a
+//! web app's session has one), not the API token.
 //!
-//!   CLIPPER_SERVICE_URL=http://localhost:3008 CLIPPER_API_TOKEN=... \
+//!   CLIPPER_SERVICE_URL=http://localhost:3008 CLIPPER_USER_TOKEN=... \
 //!     cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
 //!
 //! `--process` sends it to be analyzed and cut afterwards, which spends Gemini credit.
@@ -12,9 +13,9 @@ use clipper_uploader::service::Service;
 use clipper_uploader::upload::{self, Clip, TokenSource};
 use clipper_uploader::{checksum, mp4};
 
-struct ApiToken(String);
+struct UserToken(String);
 
-impl TokenSource for ApiToken {
+impl TokenSource for UserToken {
     async fn token(&self) -> Result<Option<String>, String> {
         Ok(Some(self.0.clone()))
     }
@@ -26,7 +27,8 @@ async fn main() -> Result<(), String> {
     let path = PathBuf::from(args.next().ok_or("usage: upload <clip.mp4> [--process]")?);
     let process = args.any(|arg| arg == "--process");
     let url = std::env::var("CLIPPER_SERVICE_URL").unwrap_or("http://localhost:3008".into());
-    let token = ApiToken(std::env::var("CLIPPER_API_TOKEN").map_err(|_| "set CLIPPER_API_TOKEN")?);
+    let token =
+        UserToken(std::env::var("CLIPPER_USER_TOKEN").map_err(|_| "set CLIPPER_USER_TOKEN")?);
 
     let (checksum_crc64nvme, size_bytes) = checksum::crc64nvme_file(&path)
         .await

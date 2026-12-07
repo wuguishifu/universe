@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, watch};
 
 use crate::account::Account;
+use crate::results::ResultsState;
 use store::Store;
 pub use store::{Clip, ClipState};
 
@@ -27,7 +28,7 @@ const RECENT: u32 = 50;
 
 /// Where to upload: `CLIPPER_SERVICE_URL` when Clipper runs, else when it was built, else (in a
 /// debug build) a service running locally.
-fn service_url() -> Option<String> {
+pub fn service_url() -> Option<String> {
     std::env::var("CLIPPER_SERVICE_URL")
         .ok()
         .or_else(|| option_env!("CLIPPER_SERVICE_URL").map(str::to_owned))
@@ -266,6 +267,8 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
     let (state, error, next) = match result {
         Ok((clip_id, processed)) => {
             tracing::info!(id, clip_id, stage = ?processed.stage, "clip sent");
+            // Follow it through the pipeline from now, rather than from the next poll.
+            app.state::<ResultsState>().refresh();
             (ClipState::Sent, None, Next::Go)
         }
         Err(error @ UploadError::SignedOut) => (
