@@ -177,24 +177,35 @@ function CopyLinkButton({
   visibilityVersion: number;
 }) {
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string>();
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={async () => {
-        await navigator.clipboard.writeText(
-          `${window.location.origin}${sharePath(cutId, visibilityVersion)}`,
-        );
-        setCopied(true);
-      }}
-    >
-      {copied ? <CheckIcon /> : <LinkIcon />}
-      {copied ? 'Copied' : 'Copy link'}
-    </Button>
+    <div className="flex flex-col gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={async () => {
+          setError(undefined);
+          try {
+            // Undefined outside a secure context, and writeText rejects when permission is denied.
+            await navigator.clipboard.writeText(
+              `${window.location.origin}${sharePath(cutId, visibilityVersion)}`,
+            );
+            setCopied(true);
+          } catch {
+            setError("Couldn't copy the link.");
+          }
+        }}
+      >
+        {copied ? <CheckIcon /> : <LinkIcon />}
+        {copied ? 'Copied' : 'Copy link'}
+      </Button>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
   );
 }
