@@ -3,7 +3,11 @@ import type { Metadata } from 'next';
 
 import { AppHeader } from '../../../modules/layout/app-header';
 import { ClipView } from '../../../modules/share/clip-view';
-import { loadShare, requestOrigin } from '../../../modules/share/load';
+import {
+  loadShare,
+  mediaBaseUrl,
+  requestOrigin,
+} from '../../../modules/share/load';
 import {
   privateMetadata,
   shareMetadata,
@@ -22,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const origin = await requestOrigin();
   // An owner's private cut gets the private preview too: previews come from signed-out crawlers.
   return share?.visibility === 'public'
-    ? shareMetadata(share, origin)
+    ? shareMetadata(share, origin, mediaBaseUrl())
     : privateMetadata(origin);
 }
 

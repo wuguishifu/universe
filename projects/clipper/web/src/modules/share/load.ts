@@ -33,6 +33,14 @@ export async function requestOrigin(): Promise<string> {
 }
 
 /**
+ * Where the media embed service is (`MEDIA_BASE_URL`), which link previews play videos from; null
+ * when it isn't set, and they play the page's `embed.mp4` instead.
+ */
+export function mediaBaseUrl(): string | null {
+  return process.env.MEDIA_BASE_URL || null;
+}
+
+/**
  * A redirect to a public cut's video, embed or thumbnail, freshly signed. Link previews fetch the stable
  * URL and follow it, so a preview keeps working long after any one signed URL expires. Cached
  * until the signing window ends, when a URL signed in it still has a whole window left. A cut

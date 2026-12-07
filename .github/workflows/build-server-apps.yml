@@ -136,11 +136,12 @@ jobs:
           docker rm "$CID" > /dev/null
           rm -rf bundle/node_modules
 
-          NODE_VERSION=$(docker run --rm --entrypoint node "$IMAGE" --version)
+          # null for an image without Node (e.g. a Go binary on distroless)
+          NODE_VERSION=$(docker run --rm --entrypoint node "$IMAGE" --version 2>/dev/null || true)
           jq -n \
             --arg app "$APP" --arg version "$VERSION" --arg commit "$GITHUB_SHA" \
             --arg image "$IMAGE" --arg node "$NODE_VERSION" \
-            '{app: $app, version: $version, commit: $commit, image: $image, node: $node}' \
+            '{app: $app, version: $version, commit: $commit, image: $image, node: (if $node == "" then null else $node end)}' \
             > bundle/release.json
 
           mkdir -p out
