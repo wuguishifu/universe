@@ -25,8 +25,10 @@ export function ClipView({ share }: { share: Share }) {
   }
   const [refreshing, startRefresh] = useTransition();
   const retrying = useRef(false);
-  // URLs already loaded again once: one that fails twice can't be played (its file is gone, or
-  // the browser can't decode it), so the player is left showing the error.
+  // URLs loaded again since the video last played. One that fails again before it plays can't be
+  // played (its file is gone, or the browser can't decode it), so the player is left showing the
+  // error. Playing clears it, so a later blip gets its retry too; a reload never plays by itself,
+  // so this can't loop.
   const reloaded = useRef(new Set<string>());
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -61,6 +63,7 @@ export function ClipView({ share }: { share: Share }) {
           retrying.current = true;
           startRefresh(() => router.refresh());
         }}
+        onPlaying={() => reloaded.current.clear()}
         onLoadedMetadata={(event) => {
           if (resumeAt.current === undefined) return;
           event.currentTarget.currentTime = resumeAt.current;
