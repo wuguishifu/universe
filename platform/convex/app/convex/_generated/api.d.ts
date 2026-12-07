@@ -34,6 +34,7 @@ import type * as album_uploads from "../album/uploads.js";
 import type * as album_validators from "../album/validators.js";
 import type * as auth from "../auth.js";
 import type * as clipper_auth from "../clipper/auth.js";
+import type * as clipper_backfill from "../clipper/backfill.js";
 import type * as clipper_clipJobs from "../clipper/clipJobs.js";
 import type * as clipper_cutRows from "../clipper/cutRows.js";
 import type * as clipper_cuts from "../clipper/cuts.js";
@@ -106,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   "album/validators": typeof album_validators;
   auth: typeof auth;
   "clipper/auth": typeof clipper_auth;
+  "clipper/backfill": typeof clipper_backfill;
   "clipper/clipJobs": typeof clipper_clipJobs;
   "clipper/cutRows": typeof clipper_cutRows;
   "clipper/cuts": typeof clipper_cuts;
