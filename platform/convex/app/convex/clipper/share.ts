@@ -89,6 +89,22 @@ export const media = query({
   },
 });
 
+/**
+ * Where a public cut's embed is stored, for the media embed service, which streams it to link
+ * previews from a URL that doesn't redirect. Discord's video proxy loops on redirects, so
+ * `embed.mp4` can't serve it there. The cut itself for a cut without an embed. Null for a private
+ * cut, even its owner's, as with `media`.
+ */
+export const embedObject = query({
+  args: { cutId: v.string() },
+  handler: async (ctx, { cutId }) => {
+    const found = await findCut(ctx, cutId);
+    if (!found || found.cut.visibility !== 'public') return null;
+    const { bucket, key } = found.cut.embed ?? found.cut.video;
+    return { bucket, key };
+  },
+});
+
 async function findCut(
   ctx: QueryCtx,
   rawCutId: string,

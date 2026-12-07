@@ -22,7 +22,7 @@ const cut: ShareForMetadata = {
 };
 
 describe('shareMetadata', () => {
-  const metadata = shareMetadata(cut, origin);
+  const metadata = shareMetadata(cut, origin, null);
 
   it("plays the video from the page's stable link, at its size", () => {
     const [video] = [metadata.openGraph?.videos].flat();
@@ -35,6 +35,37 @@ describe('shareMetadata', () => {
     });
   });
 
+  it('plays the video from the media embed service when there is one', () => {
+    const withService = shareMetadata(
+      cut,
+      origin,
+      'https://media.example.com/',
+    );
+    const [video] = [withService.openGraph?.videos].flat();
+    assert.ok(video && typeof video === 'object');
+    assert.equal(
+      video.url,
+      'https://media.example.com/embeds/clipper/cut1.mp4',
+    );
+    assert.equal(
+      video.secureUrl,
+      'https://media.example.com/embeds/clipper/cut1.mp4',
+    );
+    const [player] = [withService.twitter?.players].flat();
+    assert.ok(player && typeof player === 'object');
+    assert.equal(
+      player.streamUrl,
+      'https://media.example.com/embeds/clipper/cut1.mp4',
+    );
+    // The thumbnail still goes through the page: Discord's image proxy follows redirects.
+    const [image] = [withService.openGraph?.images].flat();
+    assert.ok(image && typeof image === 'object' && 'url' in image);
+    assert.equal(
+      image.url,
+      'https://clips.example.com/clips/cut1/thumbnail.jpg',
+    );
+  });
+
   it('plays the embed at its size, and keeps the thumbnail at the cut’s', () => {
     const withEmbed = shareMetadata(
       {
@@ -44,6 +75,7 @@ describe('shareMetadata', () => {
         embed: { width: 1280, height: 720 },
       },
       origin,
+      null,
     );
     const [video] = [withEmbed.openGraph?.videos].flat();
     assert.ok(video && typeof video === 'object');
@@ -71,8 +103,8 @@ describe('shareMetadata', () => {
 
   it("falls back to 16:9 for a cut whose file isn't made yet", () => {
     const [video] = [
-      shareMetadata({ ...cut, width: null, height: null }, origin).openGraph
-        ?.videos,
+      shareMetadata({ ...cut, width: null, height: null }, origin, null)
+        .openGraph?.videos,
     ].flat();
     assert.ok(video && typeof video === 'object');
     assert.equal(video.width, 1280);

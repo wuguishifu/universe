@@ -11,20 +11,25 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   private"). The owner can rename it, make it public or private, and copy its link. Copying never
   changes who can see it.
 - **Link previews** read the page's Open Graph tags ([metadata.ts](src/modules/share/metadata.ts)).
-  Media go through the page's own stable links, `/clips/<cutId>/embed.mp4` and `thumbnail.jpg`,
-  which redirect to URLs Convex signs ([load.ts](src/modules/share/load.ts)). `embed.mp4` is the
-  cut's small 720p embed copy, or the cut itself for a cut without one. A preview cached for
-  days still plays, since each fetch gets a fresh URL. A private cut's preview is
-  `/private-clip.png`.
+  The video is the cut's small 720p embed copy (or the cut itself for a cut without one), served
+  by [media-embed-service](../../../platform/media/embed-service/README.md) at
+  `$MEDIA_BASE_URL/embeds/clipper/<cutId>.mp4`, which streams it rather than redirecting: Discord's
+  video proxy loops on redirects. The thumbnail is the page's own stable link,
+  `/clips/<cutId>/thumbnail.jpg`, which redirects to a URL Convex signs
+  ([load.ts](src/modules/share/load.ts)). Both URLs stay the same, so a preview cached for days still
+  plays. `/clips/<cutId>/embed.mp4` redirects to the embed the same way; previews use it when
+  `MEDIA_BASE_URL` isn't set. A private cut's preview is `/private-clip.png`.
 - **`?v=`** on a copied link is the cut's visibility version: it changes whenever the cut goes
   public or private, so the link is new to Discord and it doesn't show a stale preview. The page
   ignores it.
 
 ```plaintext
-Discord ─► /clips/<id>            og:video  = /clips/<id>/embed.mp4
-                                  og:image  = /clips/<id>/thumbnail.jpg
-       ─► /clips/<id>/embed.mp4 ─► api.clipper.share.media (convex) ─► 302 to a signed S3 URL
-                                   (cached until the signing window ends; 404 unless public)
+Discord ─► /clips/<id>                 og:video = $MEDIA_BASE_URL/embeds/clipper/<id>.mp4
+                                      og:image = /clips/<id>/thumbnail.jpg
+       ─► /embeds/clipper/<id>.mp4  ─► media-embed-service ─► streams the embed from S3
+                                       (404 unless public)
+       ─► /clips/<id>/thumbnail.jpg ─► api.clipper.share.media (convex) ─► 302 to a signed S3 URL
+                                       (cached until the signing window ends; 404 unless public)
 ```
 
 What anyone can see is decided in Convex: [share.ts](../../../platform/convex/app/convex/clipper/share.ts)
@@ -33,7 +38,7 @@ owner's library and changes.
 
 ## Environment
 
-- This app: `NEXT_PUBLIC_CONVEX_URL` (see [.env.example](.env.example)).
+- This app: `NEXT_PUBLIC_CONVEX_URL` and `MEDIA_BASE_URL` (see [.env.example](.env.example)).
 - The Convex deployment signs media with `CLIPPER_S3_PUBLIC_ENDPOINT`, `CLIPPER_S3_REGION`,
   `CLIPPER_S3_ACCESS_KEY_ID` and `CLIPPER_S3_SECRET_ACCESS_KEY`. The key only needs to read the
   bucket cuts are in: anything it can read, anyone can be handed a URL for.

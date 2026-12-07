@@ -20,12 +20,22 @@ export type ShareForMetadata = {
 const FALLBACK_SIZE = { width: 1280, height: 720 };
 
 /**
- * A public cut's preview: its title and thumbnail, and the video Discord plays inline. Media go
- * through the page's own stable links, which redirect to freshly signed URLs.
+ * A public cut's preview: its title and thumbnail, and the video Discord plays inline. The
+ * thumbnail goes through the page's own stable link, which redirects to a freshly signed URL. The
+ * video comes from the media embed service at `mediaBaseUrl`, which streams it without a redirect:
+ * Discord's video proxy loops on redirects. Without one (e.g. locally) it's the page's
+ * `embed.mp4`, which redirects like the thumbnail.
  */
-export function shareMetadata(cut: ShareForMetadata, origin: string): Metadata {
-  const page = `${origin}/clips/${encodeURIComponent(cut.cutId)}`;
-  const video = `${page}/embed.mp4`;
+export function shareMetadata(
+  cut: ShareForMetadata,
+  origin: string,
+  mediaBaseUrl: string | null,
+): Metadata {
+  const id = encodeURIComponent(cut.cutId);
+  const page = `${origin}/clips/${id}`;
+  const video = mediaBaseUrl
+    ? `${mediaBaseUrl.replace(/\/+$/, '')}/embeds/clipper/${id}.mp4`
+    : `${page}/embed.mp4`;
   const cutSize =
     cut.width !== null && cut.height !== null
       ? { width: cut.width, height: cut.height }
