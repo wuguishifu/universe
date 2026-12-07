@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 
 import {
   clipJobState,
+  cutEmbed,
   cutVisibility,
   outcome,
   pipeline,
@@ -92,6 +93,12 @@ export const clipperTables = {
     durationSec: v.optional(v.number()),
     width: v.optional(v.number()),
     height: v.optional(v.number()),
+    /**
+     * The small copy link previews play, since Discord struggles to load the cut itself. Missing
+     * for cuts made before there were embeds (previews play the cut), and for files uploaded
+     * separately until they're backfilled.
+     */
+    embed: v.optional(cutEmbed),
     visibility: cutVisibility,
     /**
      * Goes up whenever visibility changes. Share links carry it (`?v=`), so a link copied after a

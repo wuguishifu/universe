@@ -51,6 +51,10 @@ export const get = query({
       durationSec: cut.durationSec ?? null,
       width: cut.width ?? null,
       height: cut.height ?? null,
+      /** The size of what link previews play (`media`'s `embed`), when it isn't the cut itself. */
+      embed: cut.embed
+        ? { width: cut.embed.width, height: cut.embed.height }
+        : null,
       visibility: cut.visibility,
       visibilityVersion: cut.visibilityVersion,
       superseded: cut.supersededAt !== undefined,
@@ -62,20 +66,26 @@ export const get = query({
 });
 
 /**
- * A public cut's video or thumbnail URL, for the share page's stable media links (`embed.mp4`,
- * `thumbnail.jpg`), which redirect to it. Null for a private cut, even its owner's: those links
- * are cached publicly.
+ * A public cut's video, embed or thumbnail URL, for the share page's stable media links
+ * (`embed.mp4`, `thumbnail.jpg`), which redirect to it. `embed` is the cut itself for a cut
+ * without one. Null for a private cut, even its owner's: those links are cached publicly.
  */
 export const media = query({
   args: {
     cutId: v.string(),
-    file: v.union(v.literal('video'), v.literal('thumbnail')),
+    file: v.union(
+      v.literal('video'),
+      v.literal('embed'),
+      v.literal('thumbnail'),
+    ),
     signingWindow: v.number(),
   },
   handler: async (ctx, { cutId, file, signingWindow }) => {
     const found = await findCut(ctx, cutId);
     if (!found || found.cut.visibility !== 'public') return null;
-    return await clipperSigner(signingWindow)(found.cut[file]);
+    const { cut } = found;
+    const location = file === 'embed' ? (cut.embed ?? cut.video) : cut[file];
+    return await clipperSigner(signingWindow)(location);
   },
 });
 

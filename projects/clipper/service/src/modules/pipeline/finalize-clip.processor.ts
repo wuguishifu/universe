@@ -5,6 +5,7 @@ import { UniverseProcessor } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { api } from '@platform/convex-contracts';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
+import type { FfmpegOutputResult } from '@platform/ffmpeg-contracts';
 import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
@@ -12,7 +13,11 @@ import {
 
 import { ConvexService } from '../common/convex.service';
 
-import { cutIndex, thumbnailOutputName } from './pipeline-requests';
+import {
+  cutIndex,
+  embedOutputName,
+  thumbnailOutputName,
+} from './pipeline-requests';
 
 /**
  * The pipeline's last job. Its cut child is set to let it run whatever happened, so the clip's
@@ -43,10 +48,10 @@ export class FinalizeClipProcessor extends WorkerHost {
               const index = cutIndex(name);
               if (index === undefined) return [];
               const thumbnail = cut.outputs[thumbnailOutputName(index)];
+              const embed = cut.outputs[embedOutputName(index)];
               const durationMs = output.probe?.durationMs;
-              const video = output.probe?.streams.find(
-                (stream) => stream.type === 'video',
-              );
+              const video = videoStream(output);
+              const embedVideo = embed && videoStream(embed);
               return [
                 {
                   index,
@@ -64,6 +69,19 @@ export class FinalizeClipProcessor extends WorkerHost {
                   ...(thumbnail && {
                     thumbnail: { bucket: thumbnail.bucket, key: thumbnail.key },
                   }),
+                  // A cut requested before cuts had embeds has none. One whose size probing
+                  // didn't find isn't saved either, so previews play the cut, at the cut's size.
+                  ...(embed &&
+                    embedVideo?.width !== undefined &&
+                    embedVideo.height !== undefined && {
+                      embed: {
+                        bucket: embed.bucket,
+                        key: embed.key,
+                        sizeBytes: embed.sizeBytes,
+                        width: embedVideo.width,
+                        height: embedVideo.height,
+                      },
+                    }),
                 },
               ];
             }),
@@ -99,4 +117,8 @@ export class FinalizeClipProcessor extends WorkerHost {
       },
     });
   }
+}
+
+function videoStream(output: FfmpegOutputResult) {
+  return output.probe?.streams.find((stream) => stream.type === 'video');
 }

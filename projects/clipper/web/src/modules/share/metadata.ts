@@ -12,6 +12,8 @@ export type ShareForMetadata = {
   recordedAt: string | null;
   width: number | null;
   height: number | null;
+  /** The size of the cut's embed copy, which previews play; null when they play the cut. */
+  embed: { width: number; height: number } | null;
 };
 
 /** For a cut whose size isn't known yet (its file isn't made): previews need one. */
@@ -24,11 +26,15 @@ const FALLBACK_SIZE = { width: 1280, height: 720 };
 export function shareMetadata(cut: ShareForMetadata, origin: string): Metadata {
   const page = `${origin}/clips/${encodeURIComponent(cut.cutId)}`;
   const video = `${page}/embed.mp4`;
-  const size =
+  const cutSize =
     cut.width !== null && cut.height !== null
       ? { width: cut.width, height: cut.height }
       : FALLBACK_SIZE;
-  const thumbnail = { url: `${page}/thumbnail.jpg`, ...thumbnailSize(size) };
+  const size = cut.embed ?? cutSize;
+  const thumbnail = {
+    url: `${page}/thumbnail.jpg`,
+    ...thumbnailSize(cutSize),
+  };
   const description = shareDescription(cut) || undefined;
   return {
     title: cut.title,

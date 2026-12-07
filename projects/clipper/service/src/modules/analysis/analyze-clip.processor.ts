@@ -14,6 +14,7 @@ import {
 import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
+  createCutEmbedS3Key,
   createCutS3Key,
   createCutThumbnailS3Key,
   NO_USAGE,
@@ -229,6 +230,10 @@ export class AnalyzeClipProcessor
         thumbnail: {
           bucket: raw.bucket,
           key: createCutThumbnailS3Key(clip.clipId, runId, index),
+        },
+        embed: {
+          bucket: raw.bucket,
+          key: createCutEmbedS3Key(clip.clipId, runId, index),
         },
       }),
     });

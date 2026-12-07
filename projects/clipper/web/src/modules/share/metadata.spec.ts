@@ -18,6 +18,7 @@ const cut: ShareForMetadata = {
   recordedAt: '2025-12-23T20:06:19.004',
   width: 2560,
   height: 1440,
+  embed: null,
 };
 
 describe('shareMetadata', () => {
@@ -32,6 +33,25 @@ describe('shareMetadata', () => {
       width: 2560,
       height: 1440,
     });
+  });
+
+  it('plays the embed at its size, and keeps the thumbnail at the cut’s', () => {
+    const withEmbed = shareMetadata(
+      {
+        ...cut,
+        width: 3840,
+        height: 2160,
+        embed: { width: 1280, height: 720 },
+      },
+      origin,
+    );
+    const [video] = [withEmbed.openGraph?.videos].flat();
+    assert.ok(video && typeof video === 'object');
+    assert.equal(video.width, 1280);
+    assert.equal(video.height, 720);
+    const [image] = [withEmbed.openGraph?.images].flat();
+    assert.ok(image && typeof image === 'object' && 'width' in image);
+    assert.equal(image.width, 1280);
   });
 
   it('shows the thumbnail at the size clipper-service made it', () => {

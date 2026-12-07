@@ -13,16 +13,20 @@ import type {
 export type CutFields = Omit<Doc<'clipperCuts'>, '_id' | '_creationTime'>;
 
 /**
- * Where a cut and its thumbnail go: createCutS3Key and createCutThumbnailS3Key in the clipper
- * contracts, which clipper-service writes them to.
+ * Where a cut, its thumbnail and its embed go: createCutS3Key, createCutThumbnailS3Key and
+ * createCutEmbedS3Key in the clipper contracts, which clipper-service writes them to.
  */
 export function cutKeys(
   clipId: string,
   runId: string,
   index: number,
-): { video: string; thumbnail: string } {
+): { video: string; thumbnail: string; embed: string } {
   const base = `cuts/${clipId}/${runId}/${index}`;
-  return { video: `${base}.mp4`, thumbnail: `${base}.jpg` };
+  return {
+    video: `${base}.mp4`,
+    thumbnail: `${base}.jpg`,
+    embed: `${base}-embed.mp4`,
+  };
 }
 
 /**
@@ -50,7 +54,13 @@ export function cutRow({
   const { reasoning: _reasoning, ...moment } = segment;
   let files: Pick<
     CutFields,
-    'video' | 'thumbnail' | 'sizeBytes' | 'durationSec' | 'width' | 'height'
+    | 'video'
+    | 'thumbnail'
+    | 'sizeBytes'
+    | 'durationSec'
+    | 'width'
+    | 'height'
+    | 'embed'
   >;
   if ('file' in made) {
     const { file } = made;
@@ -64,6 +74,7 @@ export function cutRow({
       ...(file.durationSec !== undefined && { durationSec: file.durationSec }),
       ...(file.width !== undefined && { width: file.width }),
       ...(file.height !== undefined && { height: file.height }),
+      ...(file.embed !== undefined && { embed: file.embed }),
     };
   } else {
     const keys = cutKeys(clip._id, job.runId, index);

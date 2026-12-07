@@ -72,3 +72,12 @@ export function createCutThumbnailS3Key(
 ) {
   return `cuts/${clipId}/${runId}/${index}.jpg`;
 }
+
+/** A cut's small copy for link previews to play inline (Discord's are slow to load large files). */
+export function createCutEmbedS3Key(
+  clipId: string,
+  runId: string,
+  index: number,
+) {
+  return `cuts/${clipId}/${runId}/${index}-embed.mp4`;
+}

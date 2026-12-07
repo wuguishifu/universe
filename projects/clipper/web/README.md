@@ -12,7 +12,8 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   changes who can see it.
 - **Link previews** read the page's Open Graph tags ([metadata.ts](src/modules/share/metadata.ts)).
   Media go through the page's own stable links, `/clips/<cutId>/embed.mp4` and `thumbnail.jpg`,
-  which redirect to URLs Convex signs ([load.ts](src/modules/share/load.ts)). A preview cached for
+  which redirect to URLs Convex signs ([load.ts](src/modules/share/load.ts)). `embed.mp4` is the
+  cut's small 720p embed copy, or the cut itself for a cut without one. A preview cached for
   days still plays, since each fetch gets a fresh URL. A private cut's preview is
   `/private-clip.png`.
 - **`?v=`** on a copied link is the cut's visibility version: it changes whenever the cut goes

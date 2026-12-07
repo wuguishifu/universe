@@ -13,6 +13,8 @@ import {
   cutIndex,
   cutOutputName,
   cutRequest,
+  embedMaxrate,
+  embedOutputName,
   PRESETS,
   proxyRequest,
   thumbnailOutputName,
@@ -96,29 +98,44 @@ describe('cutRequest', () => {
     ],
     output: (i) => ({
       video: { bucket: 'clipper', key: `cuts/abc/run/${i}.mp4` },
+      embed: { bucket: 'clipper', key: `cuts/abc/run/${i}-embed.mp4` },
       thumbnail: { bucket: 'clipper', key: `cuts/abc/run/${i}.jpg` },
     }),
   });
 
-  it('is a valid request with a step, a cut and a thumbnail per segment', () => {
+  /** The args for one of a step's outputs: after the output before it, up to its own. */
+  function outputArgs(index: number, name: string, previous: string) {
+    const args = stepArgs(request, index);
+    return args.slice(
+      args.indexOf(`{{ out:${previous} }}`) + 1,
+      args.indexOf(`{{ out:${name} }}`) + 1,
+    );
+  }
+
+  it('is a valid request with a step, a cut, an embed and a thumbnail per segment', () => {
     assert.ok(ffmpegRequestSchema.safeParse(request).success);
     assert.deepEqual(Object.keys(request.outputs), [
       'cut0',
+      'embed0',
       'thumbnail0',
       'cut1',
+      'embed1',
       'thumbnail1',
     ]);
     assert.equal(request.steps.length, 2);
     assert.equal(request.outputs['cut1']?.key, 'cuts/abc/run/1.mp4');
+    assert.equal(request.outputs['embed1']?.key, 'cuts/abc/run/1-embed.mp4');
+    assert.equal(request.outputs['embed1']?.contentType, 'video/mp4');
     assert.equal(request.outputs['thumbnail1']?.key, 'cuts/abc/run/1.jpg');
     assert.equal(request.outputs['thumbnail1']?.contentType, 'image/jpeg');
   });
 
   it("takes the thumbnail from the middle of the moment, counted from the cut's start", () => {
     // Segment 1 is 100-119.8s, cut from 99.5s: its middle, 109.9s, is 10.4s in.
-    const args = stepArgs(request, 1);
-    const thumbnailArgs = args.slice(
-      args.indexOf(`{{ out:${cutOutputName(1)} }}`) + 1,
+    const thumbnailArgs = outputArgs(
+      1,
+      thumbnailOutputName(1),
+      embedOutputName(1),
     );
     assert.equal(argAfter(thumbnailArgs, '-ss'), '10.400');
     assert.equal(argAfter(thumbnailArgs, '-frames:v'), '1');
@@ -134,8 +151,18 @@ describe('cutRequest', () => {
     assert.deepEqual(range(1), ['99.500', '120.000']);
   });
 
-  it('keeps every audio track', () => {
-    assert.ok(stepArgs(request).includes('0:a?'));
+  it('keeps every audio track in the cut', () => {
+    const cutArgs = outputArgs(0, cutOutputName(0), 'none');
+    assert.ok(cutArgs.includes('0:a?'));
+  });
+
+  it('makes the embed 720p H.264 with only the first audio track', () => {
+    const embedArgs = outputArgs(0, embedOutputName(0), cutOutputName(0));
+    assert.ok(embedArgs.includes('0:a:0?'));
+    assert.ok(!embedArgs.includes('0:a?'));
+    assert.equal(argAfter(embedArgs, '-c:v'), 'libx264');
+    assert.match(argAfter(embedArgs, '-vf'), /min\(ih,720\)/);
+    assert.equal(argAfter(embedArgs, '-maxrate'), `${embedMaxrate(10.5)}k`);
   });
 
   it('needs a segment', () => {
@@ -145,16 +172,28 @@ describe('cutRequest', () => {
           raw,
           durationSec: 120,
           segments: [],
-          output: () => ({ video: raw, thumbnail: raw }),
+          output: () => ({ video: raw, embed: raw, thumbnail: raw }),
         }),
       /No segments/,
     );
   });
 });
 
+describe('embedMaxrate', () => {
+  it("doesn't hold short cuts back, caps long ones to fit, and has a floor", () => {
+    // A 10s cut's budget is far above what CRF 22 asks for at 720p.
+    assert.ok(embedMaxrate(10) > 8000);
+    const fortySec = embedMaxrate(40);
+    const bytes = ((fortySec + PRESETS.embed.audioKbps) * 1000 * 40) / 8;
+    assert.ok(bytes <= PRESETS.embed.targetBytes);
+    assert.equal(embedMaxrate(10 * 60), PRESETS.embed.minMaxrateKbps);
+  });
+});
+
 describe('cut output names', () => {
   it('round-trip', () => {
     assert.equal(cutIndex(cutOutputName(2)), 2);
+    assert.equal(cutIndex(embedOutputName(2)), undefined);
     assert.equal(cutIndex(thumbnailOutputName(2)), undefined);
     assert.equal(cutIndex('proxy'), undefined);
   });
