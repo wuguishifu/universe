@@ -43,6 +43,9 @@
   ],
   "references": [
     {
+      "path": "../contracts"
+    },
+    {
       "path": "../../../platform/convex/contracts"
     },
     {

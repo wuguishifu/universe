@@ -1,44 +1,30 @@
 'use client';
 
-import { preloadedQueryResult } from 'convex/nextjs';
-import { type Preloaded, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
-import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
 
 import { Badge } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
-
-import { useSigningWindow } from '../signing/use-signing-window';
+import type { Share } from '@projects/clipper-contracts';
 
 import { OwnerControls } from './owner-controls';
-import { PrivateClip } from './private-clip';
 import { formatDuration, formatRecordedDate } from './site';
 
-/**
- * A cut, live: its video and what's known about it, and for its owner, what they can change. Shows
- * the private card once it's not theirs to see (made private while open, or never public).
- */
-export function ClipView({
-  cutId,
-  preloaded,
-}: {
-  cutId: string;
-  preloaded: Preloaded<typeof api.clipper.share.get>;
-}) {
-  const share = useLiveShare(cutId, preloaded);
-  // The URLs signed when the cut was first visible, kept so a newer window's URLs don't reload the
-  // player. Taken on the first render with a share, which can come after load if the cut is made
-  // public while the page is open, and dropped when it goes private so it comes back with fresh ones.
-  const [media, setMedia] = useState(
-    share && { video: share.videoUrl, poster: share.thumbnailUrl },
-  );
-  if (share && !media) {
+/** A cut: its video and what's known about it, and for its owner, what they can change. */
+export function ClipView({ share }: { share: Share }) {
+  const router = useRouter();
+  // The URLs the page first loaded with, kept so the URLs a refresh brings don't reload the player.
+  const [media, setMedia] = useState({
+    video: share.videoUrl,
+    poster: share.thumbnailUrl,
+  });
+  // A page left open outlives its URLs, which fail on the next play or seek: the page is loaded
+  // again for fresh ones, and the video picks up where it was.
+  const [stale, setStale] = useState(false);
+  if (stale && share.videoUrl !== media.video) {
     setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
+    setStale(false);
   }
-  if (!share && media) setMedia(null);
-  // Where to pick the video back up after its expired URL was swapped for a fresh one.
   const resumeAt = useRef<number>(undefined);
-  if (!share || !media) return <PrivateClip cutId={cutId} />;
 
   const recorded = share.recordedAt && formatRecordedDate(share.recordedAt);
   return (
@@ -49,12 +35,11 @@ export function ClipView({
         controls
         playsInline
         preload="metadata"
-        // A page left open outlives its URLs, which fail on the next play or seek. Take the newest,
-        // unless that's the one that failed.
         onError={(event) => {
-          if (media.video === share.videoUrl) return;
+          if (stale) return;
           resumeAt.current = event.currentTarget.currentTime;
-          setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
+          setStale(true);
+          router.refresh();
         }}
         onLoadedMetadata={(event) => {
           if (resumeAt.current === undefined) return;
@@ -101,27 +86,4 @@ export function ClipView({
       )}
     </article>
   );
-}
-
-type Share = FunctionReturnType<typeof api.clipper.share.get>;
-
-/**
- * The share page's query, live, starting from what the server preloaded. Unlike
- * `usePreloadedQuery`, it moves on to each new signing window: Convex refuses a window more than
- * one from its own, so the preloaded one would fail on the first rerun after the page had been
- * open a few hours. While a new window's query loads, it keeps the last answer.
- */
-function useLiveShare(
-  cutId: string,
-  preloaded: Preloaded<typeof api.clipper.share.get>,
-): Share {
-  const signingWindow = useSigningWindow();
-  const preloadedShare = useMemo(
-    () => preloadedQueryResult(preloaded),
-    [preloaded],
-  );
-  const live = useQuery(api.clipper.share.get, { cutId, signingWindow });
-  const last = useRef(preloadedShare);
-  if (live !== undefined) last.current = live;
-  return live === undefined ? last.current : live;
 }
