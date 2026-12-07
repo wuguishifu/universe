@@ -18,6 +18,7 @@ pub const STORE_KEY: &str = "persist:settings";
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub audio: AudioSettings,
+    pub video: VideoSettings,
     pub uploads: UploadSettings,
     pub general: GeneralSettings,
 }
@@ -28,6 +29,14 @@ pub struct GeneralSettings {
     /// Closing the window only hides it, so it opens again as it was. Off, closing it frees its
     /// webview's memory, and it loads again when opened.
     pub keep_window_loaded: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VideoSettings {
+    /// The tallest clips are recorded at (720 for 720p, say): a larger window is scaled down to
+    /// it. `None` records at the window's own size.
+    pub max_height: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -170,6 +179,11 @@ mod tests {
         let old = from_store(Some(json!({ "audio": { "microphone": true } })));
         assert!(old.audio.microphone && old.audio.game && old.audio.discord);
         assert!(!old.general.keep_window_loaded);
+        assert_eq!(old.video.max_height, None);
+        let scaled = from_store(Some(json!({ "video": { "maxHeight": 1080 } })));
+        assert_eq!(scaled.video.max_height, Some(1080));
+        let native = from_store(Some(json!({ "video": { "maxHeight": null } })));
+        assert_eq!(native.video.max_height, None);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
     }

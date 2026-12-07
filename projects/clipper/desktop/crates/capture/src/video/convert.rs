@@ -32,9 +32,17 @@ use crate::video::card;
 /// so a texture isn't drawn over until several frames later.
 const RING: usize = 8;
 
-/// The size to encode a window of `width` x `height` at: rounded down to even, as 4:2:0 H.264
-/// needs, and at least 2x2.
-pub fn output_size(width: u32, height: u32) -> (u32, u32) {
+/// The size to encode a window of `width` x `height` at: scaled down, aspect kept, to no taller
+/// than `max_height` if one's given (never up), then rounded down to even, as 4:2:0 H.264 needs,
+/// and at least 2x2.
+pub fn output_size(width: u32, height: u32, max_height: Option<u32>) -> (u32, u32) {
+    let (width, height) = match max_height {
+        Some(max) if height > max => {
+            let scaled = u64::from(width) * u64::from(max) / u64::from(height);
+            (scaled as u32, max)
+        }
+        _ => (width, height),
+    };
     ((width & !1).max(2), (height & !1).max(2))
 }
 
@@ -351,9 +359,23 @@ mod tests {
 
     #[test]
     fn encodes_at_an_even_size() {
-        assert_eq!(output_size(1921, 1081), (1920, 1080));
-        assert_eq!(output_size(1284, 767), (1284, 766));
-        assert_eq!(output_size(0, 1), (2, 2));
+        assert_eq!(output_size(1921, 1081, None), (1920, 1080));
+        assert_eq!(output_size(1284, 767, None), (1284, 766));
+        assert_eq!(output_size(0, 1, None), (2, 2));
+    }
+
+    #[test]
+    fn scales_down_to_the_highest_resolution_asked_for() {
+        // 4K to 1080p and 720p.
+        assert_eq!(output_size(3840, 2160, Some(1080)), (1920, 1080));
+        assert_eq!(output_size(3840, 2160, Some(720)), (1280, 720));
+        // Ultrawide keeps its shape.
+        assert_eq!(output_size(3440, 1440, Some(1080)), (2580, 1080));
+        // An odd width after scaling is still rounded down to even.
+        assert_eq!(output_size(2561, 1440, Some(720)), (1280, 720));
+        // Already small enough: left as it is, never scaled up.
+        assert_eq!(output_size(1280, 720, Some(1080)), (1280, 720));
+        assert_eq!(output_size(1920, 1080, Some(1080)), (1920, 1080));
     }
 
     #[test]

@@ -93,13 +93,14 @@ Starting Clipper again while it's running opens the running one's window
     again. The home screen shows which of these the video is: live, the card, or (after 3s
     without a new frame) the last frame repeated.
   - **Conversion** (`video/convert.rs`): the GPU's video processor turns each frame into NV12 at
-    the run's size (the window's client area when it started, rounded down to even), cropping off
-    the title bar and borders, and letterboxing a window resized since. Colour is BT.709, studio
+    the run's size (the window's client area when it started, scaled down to the resolution set in
+    Settings → Video if it's taller, rounded down to even), cropping off the title bar and borders,
+    and letterboxing a window resized since. Changing the resolution starts the buffer over. Colour is BT.709, studio
     range.
   - **Encoding** (`video/encode.rs`, `video/h264.rs`): the Media Foundation hardware H.264
     encoder on the same GPU (NVIDIA's, AMD's or Intel's), fed textures without copying them off
-    the GPU (about 0.4ms of the video thread's time a frame). High profile, 30 Mbps constant
-    bitrate, no B-frames (frames come out in order, so the MP4 needs no reordering) and a keyframe
+    the GPU (about 0.4ms of the video thread's time a frame). High profile, constant bitrate (30
+    Mbps at 1440p and up, less by pixel count below that, down to 8 Mbps), no B-frames (frames come out in order, so the MP4 needs no reordering) and a keyframe
     forced every second of capture time, so a clip starts at most a second early.
   - **GPU resets** (a driver update or crash): everything on the old device is gone, so the video
     starts again on a new one (device, capture, converter and encoder; tried for 10s), keeping the

@@ -157,6 +157,7 @@ fn main() {
         },
         Some(source),
         tracks,
+        None,
     );
     // Each track's peak once a second, in dBFS, and why it's silent if it is: a quick check
     // that a source is being heard.
