@@ -50,7 +50,9 @@ jobs:
         uses: ./.github/actions/setup-packages
 
       # Base is the commit of the last successful run of this workflow on main, so apps from a
-      # failed run get rebuilt on the next merge instead of being skipped.
+      # failed run get rebuilt on the next merge instead of being skipped. That includes apps the
+      # failed run did release, which then get another patch release of the same changes. That's
+      # harmless, and "Re-run failed jobs" avoids it: once the run succeeds, the base moves past it.
       - name: Derive base and head SHAs
         uses: nrwl/nx-set-shas@v4
         with:
