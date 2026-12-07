@@ -73,7 +73,7 @@ export const clipperTables = {
     runId: v.id('clipperRuns'),
     /** The segment's place in the clip job's outcome. */
     index: v.number(),
-    /** The clip's, copied so a user's cuts list from one index. */
+    /** The clip's, copied so a user's library can be kept by cut (libraryIndex.ts). */
     userId: v.optional(v.id('users')),
     game: v.optional(v.string()),
     recordedAt: v.optional(v.string()),
@@ -109,12 +109,7 @@ export const clipperTables = {
     supersededAt: v.optional(v.number()),
   })
     .index('by_clip_job_index', ['clipJobId', 'index'])
-    .index('by_clip', ['clipId'])
-    .index('by_user_current_recorded', [
-      'userId',
-      'supersededAt',
-      'recordedAt',
-    ]),
+    .index('by_clip', ['clipId']),
 
   /** A user's clipper settings. A user without a row has the defaults (DEFAULT_CLIPPER_SETTINGS). */
   clipperSettings: defineTable({

@@ -15,6 +15,7 @@ export * from './input-group';
 export * from './item';
 export * from './label';
 export * from './navigation-menu';
+export * from './pagination';
 export * from './progress';
 export * from './select';
 export * from './separator';

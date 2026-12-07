@@ -40,6 +40,7 @@ import type * as clipper_cutRows from "../clipper/cutRows.js";
 import type * as clipper_cuts from "../clipper/cuts.js";
 import type * as clipper_helpers from "../clipper/helpers.js";
 import type * as clipper_library from "../clipper/library.js";
+import type * as clipper_libraryIndex from "../clipper/libraryIndex.js";
 import type * as clipper_migrations from "../clipper/migrations.js";
 import type * as clipper_mine from "../clipper/mine.js";
 import type * as clipper_pipeline from "../clipper/pipeline.js";
@@ -113,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "clipper/cuts": typeof clipper_cuts;
   "clipper/helpers": typeof clipper_helpers;
   "clipper/library": typeof clipper_library;
+  "clipper/libraryIndex": typeof clipper_libraryIndex;
   "clipper/migrations": typeof clipper_migrations;
   "clipper/mine": typeof clipper_mine;
   "clipper/pipeline": typeof clipper_pipeline;
@@ -177,4 +179,5 @@ export declare const internal: FilterApi<
 export declare const components: {
   resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
   migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
+  aggregate: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"aggregate">;
 };

@@ -6,6 +6,7 @@ import { migrations } from '../migrations';
 
 import { cutRow, medalRecordedAt } from './cutRows';
 import { insertCuts, newCutVisibility, supersedeOtherCuts } from './cuts';
+import { addToLibrary } from './libraryIndex';
 
 /**
  * Moves the cuts clips list in `pipeline.cuts` into clipperCuts, then unsets the field. Their
@@ -55,6 +56,20 @@ export const moveCutsToTable = migrations.define({
       );
     }
     return { pipeline: rest };
+  },
+});
+
+/**
+ * Puts every current cut in its owner's library index (libraryIndex.ts), which the clips site pages
+ * through. Safe to run again. Run it on every deployment once the code that keeps the index up to
+ * date is deployed, and before the clips site that reads it:
+ *
+ *   nx convex convex-app -- run migrations:run '{"fn": "clipper/migrations:indexLibraries"}'
+ */
+export const indexLibraries = migrations.define({
+  table: 'clipperCuts',
+  migrateOne: async (ctx, cut) => {
+    await addToLibrary(ctx, cut);
   },
 });
 

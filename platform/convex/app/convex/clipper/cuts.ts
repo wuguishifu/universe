@@ -4,6 +4,7 @@ import { type Doc, type Id } from '../_generated/dataModel';
 import { type MutationCtx, type QueryCtx } from '../_generated/server';
 
 import { type CutFields, toListedCut } from './cutRows';
+import { addToLibrary, removeFromLibrary } from './libraryIndex';
 import { type clipStatus, type CutVisibility } from './validators';
 
 /** What a user without a clipperSettings row has. */
@@ -55,13 +56,15 @@ export async function insertCuts(
   let inserted = 0;
   for (const row of rows) {
     if (existing.has(row.index)) continue;
-    await ctx.db.insert('clipperCuts', row);
+    const id = await ctx.db.insert('clipperCuts', row);
+    const cut = await ctx.db.get('clipperCuts', id);
+    if (cut) await addToLibrary(ctx, cut);
     inserted++;
   }
   return inserted;
 }
 
-/** Marks the clip's cuts from every other clip job as replaced by this one's. */
+/** Marks the clip's cuts from every other clip job as replaced by this one's, out of its library. */
 export async function supersedeOtherCuts(
   ctx: MutationCtx,
   clipId: Id<'clipperClips'>,
@@ -75,6 +78,7 @@ export async function supersedeOtherCuts(
   for (const cut of cuts) {
     if (cut.clipJobId === clipJobId || cut.supersededAt !== undefined) continue;
     await ctx.db.patch('clipperCuts', cut._id, { supersededAt: now });
+    await removeFromLibrary(ctx, cut);
   }
 }
 
