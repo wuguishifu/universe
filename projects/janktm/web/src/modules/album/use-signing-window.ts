@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-/** Matches SIGNING_WINDOW_MS in convex/album/signing.ts. */
+/** Matches SIGNING_WINDOW_MS in convex/common/signing.ts. */
 const SIGNING_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 const currentWindow = () => Math.floor(Date.now() / SIGNING_WINDOW_MS);

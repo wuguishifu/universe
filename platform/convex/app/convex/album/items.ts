@@ -3,10 +3,10 @@ import { v } from 'convex/values';
 
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import type { Signer } from '../common/signing';
 
 import { albumQuery } from './auth';
 import { signDerivative, signerFor } from './media';
-import type { Signer } from './signing';
 
 /**
  * A page of an album's ready items, oldest first, with what a grid needs: the thumbnail, and the

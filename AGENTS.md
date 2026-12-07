@@ -12,7 +12,7 @@
 
 ## S3
 
-- `s3-public.wuguishifu.dev` is the S3 store's public ingress. `s3.wuguishifu.dev` is reachable only inside the tailnet. A presigned URL works only at the host it was signed for, so any URL handed to a browser or other outside client must be signed for the public endpoint: Convex signs with `ALBUM_S3_PUBLIC_ENDPOINT`, and janktm-service with its `public` S3 store (`S3_PUBLIC_ENDPOINT`). Server-to-server calls keep using `S3_ENDPOINT`.
+- `s3-public.wuguishifu.dev` is the S3 store's public ingress. `s3.wuguishifu.dev` is reachable only inside the tailnet. A presigned URL works only at the host it was signed for, so any URL handed to a browser or other outside client must be signed for the public endpoint: Convex signs with `ALBUM_S3_PUBLIC_ENDPOINT` and `CLIPPER_S3_PUBLIC_ENDPOINT`, and janktm-service with its `public` S3 store (`S3_PUBLIC_ENDPOINT`). Server-to-server calls keep using `S3_ENDPOINT`.
 - This file is the only place that should name these hosts. READMEs, `.env.example` files and comments name the env vars instead (see Documentation below).
 
 ## Queues and Jobs

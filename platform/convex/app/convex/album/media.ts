@@ -1,13 +1,13 @@
 import { ConvexError } from 'convex/values';
 
 import type { Doc } from '../_generated/dataModel';
-
 import {
   createSigner,
   isAcceptableSigningWindow,
   type Signer,
   signingConfigFromEnv,
-} from './signing';
+} from '../common/signing';
+
 import type { Derivative } from './validators';
 
 /**
@@ -19,7 +19,10 @@ export function signerFor(signingWindow: number): Signer {
   if (!isAcceptableSigningWindow(signingWindow, Date.now())) {
     throw new ConvexError({ code: 'bad_signing_window' as const });
   }
-  return createSigner(signingConfigFromEnv(process.env), signingWindow);
+  return createSigner(
+    signingConfigFromEnv(process.env, 'ALBUM'),
+    signingWindow,
+  );
 }
 
 export type SignedMedia = {
