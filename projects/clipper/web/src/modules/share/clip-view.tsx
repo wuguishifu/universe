@@ -22,10 +22,15 @@ export function ClipView({
   preloaded: Preloaded<typeof api.clipper.share.get>;
 }) {
   const share = usePreloadedQuery(preloaded);
-  // The URLs signed when the page loaded, which last for hours: later ones would reload the player.
-  const [media] = useState(
+  // The URLs signed when the cut was first visible, which last for hours: later ones would reload
+  // the player. Taken on the first render with a share, which can come after load if the cut is
+  // made public while the page is open.
+  const [media, setMedia] = useState(
     share && { video: share.videoUrl, poster: share.thumbnailUrl },
   );
+  if (share && !media) {
+    setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
+  }
   if (!share || !media) return <PrivateClip cutId={cutId} />;
 
   const recorded = share.recordedAt && formatRecordedDate(share.recordedAt);

@@ -140,8 +140,9 @@ function ClipCard({ cut }: { cut: Cut }) {
  */
 function Thumbnail({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
-  // The signed URL changes each window; one that loaded before keeps its image.
-  const [first] = useState(src);
+  // The signed URL changes each window. Once one has loaded, keep it so the image doesn't reload;
+  // until then, use the newest, since a lazy image can sit off-screen past its window.
+  const [loaded, setLoaded] = useState<string>();
   if (failed) {
     return (
       <div className="flex size-full items-center justify-center text-muted-foreground">
@@ -152,9 +153,10 @@ function Thumbnail({ src }: { src: string }) {
   return (
     // A plain <img>: next/image would fetch the signed S3 URLs and cache them through the app.
     <img
-      src={first}
+      src={loaded ?? src}
       alt=""
       loading="lazy"
+      onLoad={() => setLoaded((current) => current ?? src)}
       onError={() => setFailed(true)}
       className="size-full object-cover transition-transform group-hover:scale-[1.02]"
     />

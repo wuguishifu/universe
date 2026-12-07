@@ -16,6 +16,27 @@ type Share = NonNullable<FunctionReturnType<typeof api.clipper.share.get>>;
 /** As long as a title can be (MAX_TITLE_LENGTH in convex/clipper/library.ts). */
 const MAX_TITLE_LENGTH = 100;
 
+const MESSAGES: Record<string, string> = {
+  invalid_title: `A title needs 1 to ${MAX_TITLE_LENGTH} characters.`,
+  // Also what Convex says for a cut that's no longer this user's.
+  not_found: "This clip is gone or isn't yours anymore.",
+  unauthenticated: "You're signed out.",
+  forbidden: "You don't have access to Clipper anymore.",
+};
+
+/** A message for an error from convex/clipper/library.ts, or `fallback`. */
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ConvexError) {
+    const data: unknown = error.data;
+    const code =
+      typeof data === 'object' && data !== null && 'code' in data
+        ? String(data.code)
+        : null;
+    if (code && MESSAGES[code]) return MESSAGES[code];
+  }
+  return fallback;
+}
+
 /** The owner's title (click to rename), who can see the cut, and its share link. */
 export function OwnerControls({ share }: { share: Share }) {
   return (
@@ -70,11 +91,7 @@ function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
       await rename({ cutId, title: draft });
       setEditing(false);
     } catch (e) {
-      setError(
-        e instanceof ConvexError
-          ? `A title needs 1 to ${MAX_TITLE_LENGTH} characters.`
-          : "Couldn't rename it. Try again.",
-      );
+      setError(errorMessage(e, "Couldn't rename it. Try again."));
     } finally {
       setSaving(false);
     }
@@ -116,28 +133,37 @@ function VisibilitySwitch({
 }) {
   const setVisibility = useMutation(api.clipper.library.setVisibility);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
   const id = useId();
   return (
-    <div className="flex items-center gap-2">
-      <Switch
-        id={id}
-        checked={isPublic}
-        disabled={saving}
-        onCheckedChange={async (checked) => {
-          setSaving(true);
-          try {
-            await setVisibility({
-              cutId,
-              visibility: checked ? 'public' : 'private',
-            });
-          } finally {
-            setSaving(false);
-          }
-        }}
-      />
-      <Label htmlFor={id} className="text-sm">
-        {isPublic ? 'Public: anyone with the link' : 'Private: only you'}
-      </Label>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Switch
+          id={id}
+          checked={isPublic}
+          disabled={saving}
+          onCheckedChange={async (checked) => {
+            setSaving(true);
+            setError(undefined);
+            try {
+              await setVisibility({
+                cutId,
+                visibility: checked ? 'public' : 'private',
+              });
+            } catch (e) {
+              setError(
+                errorMessage(e, "Couldn't change who can see it. Try again."),
+              );
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+        <Label htmlFor={id} className="text-sm">
+          {isPublic ? 'Public: anyone with the link' : 'Private: only you'}
+        </Label>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }
