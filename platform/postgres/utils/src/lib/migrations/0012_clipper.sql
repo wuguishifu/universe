@@ -1,5 +1,25 @@
 CREATE SCHEMA "clipper";
 --> statement-breakpoint
+-- A time-ordered UUID (version 7): the time in milliseconds, then random bits. Postgres 18 has
+-- uuidv7() built in; this one also works on older servers.
+CREATE FUNCTION "clipper"."uuidv7"() RETURNS uuid
+LANGUAGE sql VOLATILE PARALLEL SAFE AS $$
+  SELECT encode(
+    set_bit(
+      set_bit(
+        overlay(
+          uuid_send(gen_random_uuid())
+          PLACING substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3)
+          FROM 1 FOR 6
+        ),
+        52, 1
+      ),
+      53, 1
+    ),
+    'hex'
+  )::uuid
+$$;
+--> statement-breakpoint
 CREATE TYPE "clipper"."category" AS ENUM('funny', 'clutch', 'skill', 'fail', 'chaos', 'other');--> statement-breakpoint
 CREATE TYPE "clipper"."clip_job_state" AS ENUM('queued', 'processing', 'done', 'failed', 'cancelled');--> statement-breakpoint
 CREATE TYPE "clipper"."outcome" AS ENUM('found', 'not_found');--> statement-breakpoint
@@ -7,7 +27,7 @@ CREATE TYPE "clipper"."pipeline_stage" AS ENUM('proxying', 'analyzing', 'cutting
 CREATE TYPE "clipper"."run_source" AS ENUM('manual', 'auto');--> statement-breakpoint
 CREATE TYPE "clipper"."visibility" AS ENUM('private', 'public');--> statement-breakpoint
 CREATE TABLE "clipper"."clip_job_attempts" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"clip_job_id" uuid NOT NULL,
 	"attempt" integer NOT NULL,
 	"input_tokens" integer DEFAULT 0 NOT NULL,
@@ -23,7 +43,7 @@ CREATE TABLE "clipper"."clip_job_attempts" (
 );
 --> statement-breakpoint
 CREATE TABLE "clipper"."clip_jobs" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"run_id" uuid NOT NULL,
 	"clip_id" uuid NOT NULL,
 	"state" "clipper"."clip_job_state" DEFAULT 'queued' NOT NULL,
@@ -37,7 +57,7 @@ CREATE TABLE "clipper"."clip_jobs" (
 );
 --> statement-breakpoint
 CREATE TABLE "clipper"."clips" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"user_id" text NOT NULL,
 	"duration_sec" double precision NOT NULL,
 	"original_path" text NOT NULL,
@@ -62,7 +82,7 @@ CREATE TABLE "clipper"."clips" (
 );
 --> statement-breakpoint
 CREATE TABLE "clipper"."cuts" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"segment_id" uuid NOT NULL,
 	"clip_id" uuid NOT NULL,
 	"title" text NOT NULL,
@@ -87,7 +107,7 @@ CREATE TABLE "clipper"."cuts" (
 );
 --> statement-breakpoint
 CREATE TABLE "clipper"."runs" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"label" text,
 	"source" "clipper"."run_source" NOT NULL,
 	"options" jsonb NOT NULL,
@@ -97,7 +117,7 @@ CREATE TABLE "clipper"."runs" (
 );
 --> statement-breakpoint
 CREATE TABLE "clipper"."segments" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT clipper.uuidv7() NOT NULL,
 	"clip_job_id" uuid NOT NULL,
 	"index" integer NOT NULL,
 	"start_sec" double precision NOT NULL,

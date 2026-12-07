@@ -177,7 +177,8 @@ async function main() {
     );
   }
   const target = new URL(connectionString);
-  const local = ['localhost', '127.0.0.1', '::1'].includes(target.hostname);
+  // URL keeps an IPv6 host's brackets.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
   if (!local && !values.yes) {
     throw new Error(
       `${target.hostname}${target.pathname} isn't local: pass --yes to use it`,

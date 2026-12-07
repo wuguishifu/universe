@@ -80,10 +80,15 @@ export const clipperVisibility = clipperPgSchema.enum(
 
 const createdAt = () =>
   timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+/**
+ * Time-ordered UUIDs, so IDs sort by creation and index well. `clipper.uuidv7()` is defined in the
+ * schema's first migration (0012_clipper.sql) rather than using the one Postgres 18 has built in,
+ * so the schema works on older servers too.
+ */
 const id = () =>
   uuid('id')
     .primaryKey()
-    .default(sql`uuidv7()`);
+    .default(sql`clipper.uuidv7()`);
 
 /**
  * A recording: its original, uploaded as a multipart upload, and its proxy. Clips from before

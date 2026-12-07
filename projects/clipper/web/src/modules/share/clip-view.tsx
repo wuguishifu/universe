@@ -18,11 +18,11 @@ export function ClipView({ share }: { share: Share }) {
     poster: share.thumbnailUrl,
   });
   // A page left open outlives its URLs, which fail on the next play or seek: the page is loaded
-  // again for fresh ones, and the video picks up where it was.
-  const [stale, setStale] = useState(false);
-  if (stale && share.videoUrl !== media.video) {
+  // again for fresh ones, and the video picks up where it was. A failure that wasn't the URL (the
+  // network) loads the same URL back, and the next failure asks again.
+  const [failed, setFailed] = useState<string>();
+  if (failed === media.video && share.videoUrl !== media.video) {
     setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
-    setStale(false);
   }
   const resumeAt = useRef<number>(undefined);
 
@@ -36,9 +36,8 @@ export function ClipView({ share }: { share: Share }) {
         playsInline
         preload="metadata"
         onError={(event) => {
-          if (stale) return;
           resumeAt.current = event.currentTarget.currentTime;
-          setStale(true);
+          setFailed(media.video);
           router.refresh();
         }}
         onLoadedMetadata={(event) => {

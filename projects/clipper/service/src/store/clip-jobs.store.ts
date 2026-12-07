@@ -355,7 +355,10 @@ async function recordAttempt(
           'coalesce(excluded.latency_ms, clip_job_attempts.latency_ms)',
         ),
         error: sql.raw('excluded.error'),
-        finishedAt: sql.raw('excluded.finished_at'),
+        // Kept from the first report, so a late one's cost doesn't move the rest into today's.
+        finishedAt: sql.raw(
+          'coalesce(clip_job_attempts.finished_at, excluded.finished_at)',
+        ),
       },
     });
 }

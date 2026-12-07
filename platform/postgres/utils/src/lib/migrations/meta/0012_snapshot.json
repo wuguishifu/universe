@@ -1,5 +1,5 @@
 {
-  "id": "651dd982-0713-4bb9-ae3c-1be3fce50dc0",
+  "id": "ce2de9da-a0a7-4623-8d78-f7622f57cc74",
   "prevId": "0164cdfb-687f-4e6a-99dc-a4909d23b93a",
   "version": "7",
   "dialect": "postgresql",
@@ -115,7 +115,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "clip_job_id": {
           "name": "clip_job_id",
@@ -247,7 +247,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "run_id": {
           "name": "run_id",
@@ -421,7 +421,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "user_id": {
           "name": "user_id",
@@ -632,7 +632,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "segment_id": {
           "name": "segment_id",
@@ -844,7 +844,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "label": {
           "name": "label",
@@ -924,7 +924,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "clipper.uuidv7()"
         },
         "clip_job_id": {
           "name": "clip_job_id",

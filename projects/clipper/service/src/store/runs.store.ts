@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, notInArray, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type {
@@ -19,7 +19,7 @@ import {
 
 import { formatRecordedAt, isUuid } from './db';
 import { toSegment } from './pipeline.store';
-import { lockRun, runSummary, type RunSummary } from './shared';
+import { FINAL_STAGES, lockRun, runSummary, type RunSummary } from './shared';
 
 /** Runs: batches of clips analyzed with the same options. */
 @Injectable()
@@ -91,6 +91,28 @@ export class RunsStore {
           ),
         )
         .returning({ id: clipperClipJobs.id });
+      // Clips those were taking through the pipeline end there: their jobs are taken out of the
+      // queue, so no finalize job will.
+      await tx
+        .update(clipperClips)
+        .set({ pipelineStage: 'cancelled', pipelineUpdatedAt: new Date() })
+        .where(
+          and(
+            inArray(
+              clipperClips.pipelineClipJobId,
+              tx
+                .select({ id: clipperClipJobs.id })
+                .from(clipperClipJobs)
+                .where(
+                  and(
+                    eq(clipperClipJobs.runId, runId),
+                    eq(clipperClipJobs.state, 'cancelled'),
+                  ),
+                ),
+            ),
+            notInArray(clipperClips.pipelineStage, [...FINAL_STAGES]),
+          ),
+        );
       return { cancelledJobs: cancelled.length };
     });
   }
