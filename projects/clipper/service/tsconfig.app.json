@@ -26,7 +26,28 @@
   ],
   "references": [
     {
+      "path": "../db-schema/tsconfig.lib.json"
+    },
+    {
+      "path": "../contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/queue/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/nest/s3/tsconfig.lib.json"
@@ -36,21 +57,6 @@
     },
     {
       "path": "../../../libs/nest/convex-auth/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../contracts/tsconfig.lib.json"
     }
   ]
 }

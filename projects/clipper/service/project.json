@@ -29,6 +29,14 @@
         "command": "node --test \"src/**/*.spec.ts\"",
         "cwd": "projects/clipper/service"
       }
+    },
+    "import-convex": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/scripts/import-convex.ts",
+        "cwd": "projects/clipper/service"
+      }
     }
   }
 }
