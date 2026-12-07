@@ -142,7 +142,7 @@ Starting Clipper again while it's running opens the running one's window
   before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
-  store, `preferences.json` in `%APPDATA%\com.wuguishifu.clipper`, as plain JSON
+  store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
   that (`apply_settings`), once the saved settings have loaded.
@@ -162,13 +162,13 @@ reset a password. Using Clipper's server needs a `clipper` grant (admin-web), wh
 Rust makes every call (src-tauri/src/account), over Convex's HTTP API, so the UI never holds a
 token. The JWT stays in memory and is refreshed a minute before it expires; the refresh token
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
-`com.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
+`dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
 ## Uploading clips
 
 Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
-`%LOCALAPPDATA%\com.wuguishifu.clipper`), and the home screen lists the recent ones with how their
+`%LOCALAPPDATA%\dev.wuguishifu.clipper`), and the home screen lists the recent ones with how their
 upload is going. With **Upload clips automatically** on (Settings → Account; on by default), each
 is queued as it's saved; otherwise its **Upload** button queues it. A worker (src-tauri/src/clips)
 uploads one at a time, oldest first, as the signed-in user:
