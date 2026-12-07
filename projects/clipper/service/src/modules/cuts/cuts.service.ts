@@ -1,0 +1,181 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import {
+  type CutFile,
+  LIBRARY_PAGE_SIZE,
+  type LibraryFilter,
+  type LibraryFilters,
+  type LibraryPage,
+  type Share,
+  type UpdateCut,
+} from '@projects/clipper-contracts';
+
+import { type CutWith, CutsStore } from '../../store/cuts.store';
+import { formatRecordedAt } from '../../store/db';
+import { ConvexUsersService } from '../common/convex-users.service';
+import {
+  MediaSigner,
+  secondsLeftInWindow,
+} from '../common/media-signer.service';
+
+/**
+ * Cuts as people see them: the owner's library, and share pages. A public cut is anyone's to see
+ * and a private one only its owner's; to anyone else it doesn't exist, so a share page never says
+ * whether an ID is a cut.
+ */
+@Injectable()
+export class CutsService {
+  private readonly logger = new Logger(CutsService.name);
+
+  constructor(
+    private readonly cuts: CutsStore,
+    private readonly signer: MediaSigner,
+    private readonly users: ConvexUsersService,
+  ) {}
+
+  async libraryPage(
+    userId: string,
+    {
+      page,
+      order,
+      ...filter
+    }: LibraryFilter & { page: number; order: 'asc' | 'desc' },
+  ): Promise<LibraryPage> {
+    const { total, cuts } = await this.cuts.libraryPage(userId, {
+      filter,
+      order,
+      page,
+      pageSize: LIBRARY_PAGE_SIZE,
+    });
+    const now = Date.now();
+    return {
+      total,
+      pageCount: Math.ceil(total / LIBRARY_PAGE_SIZE),
+      cuts: await Promise.all(
+        cuts.map(async ({ cut, clip, segment }) => ({
+          cutId: cut.id,
+          title: cut.title,
+          category: segment.category,
+          game: clip.game,
+          recordedAt: formatRecordedAt(clip.recordedAt) ?? null,
+          durationSec: cut.durationSec,
+          visibility: cut.visibility,
+          visibilityVersion: cut.visibilityVersion,
+          thumbnailUrl: await this.signer.sign(thumbnailOf(cut), now),
+        })),
+      ),
+    };
+  }
+
+  async filters(
+    userId: string,
+    filter: LibraryFilter,
+  ): Promise<LibraryFilters> {
+    return await this.cuts.filters(userId, filter);
+  }
+
+  /** A cut's share page as `viewerId` (null when signed out) sees it, or null if they can't. */
+  async share(cutId: string, viewerId: string | null): Promise<Share | null> {
+    const found = await this.cuts.find(cutId);
+    if (!found) return null;
+    const { cut, clip, segment } = found;
+    const isOwner = viewerId !== null && clip.userId === viewerId;
+    if (cut.visibility !== 'public' && !isOwner) return null;
+
+    const now = Date.now();
+    const [videoUrl, thumbnailUrl, displayName] = await Promise.all([
+      this.signer.sign(videoOf(cut), now),
+      this.signer.sign(thumbnailOf(cut), now),
+      this.displayName(clip.userId),
+    ]);
+    return {
+      cutId: cut.id,
+      title: cut.title,
+      category: segment.category,
+      game: clip.game,
+      recordedAt: formatRecordedAt(clip.recordedAt) ?? null,
+      displayName,
+      durationSec: cut.durationSec,
+      width: cut.width,
+      height: cut.height,
+      embed:
+        cut.embedWidth !== null && cut.embedHeight !== null
+          ? { width: cut.embedWidth, height: cut.embedHeight }
+          : null,
+      visibility: cut.visibility,
+      visibilityVersion: cut.visibilityVersion,
+      superseded: cut.supersededAt !== null,
+      isOwner,
+      videoUrl,
+      thumbnailUrl,
+    };
+  }
+
+  /**
+   * A public cut's file, signed for the current window, and how long a response holding it can be
+   * cached. Null for a private cut, even its owner's: the links that redirect to it are cached
+   * publicly.
+   */
+  async media(
+    cutId: string,
+    file: CutFile,
+  ): Promise<{ url: string; maxAgeSec: number } | null> {
+    const object = await this.publicObject(cutId, file);
+    if (!object) return null;
+    const now = Date.now();
+    return {
+      url: await this.signer.sign(object, now),
+      maxAgeSec: secondsLeftInWindow(now),
+    };
+  }
+
+  /** Where a public cut's embed is stored (the cut itself without one), for the embed service. */
+  async embedObject(
+    cutId: string,
+  ): Promise<{ bucket: string; key: string } | null> {
+    return await this.publicObject(cutId, 'embed');
+  }
+
+  async update(userId: string, cutId: string, change: UpdateCut) {
+    return await this.cuts.update(userId, cutId, change);
+  }
+
+  private async publicObject(
+    cutId: string,
+    file: CutFile,
+  ): Promise<{ bucket: string; key: string } | null> {
+    const found = await this.cuts.find(cutId);
+    if (!found || found.cut.visibility !== 'public') return null;
+    const { cut } = found;
+    switch (file) {
+      case 'video':
+        return videoOf(cut);
+      case 'thumbnail':
+        return thumbnailOf(cut);
+      case 'embed':
+        return cut.embedBucket !== null && cut.embedKey !== null
+          ? { bucket: cut.embedBucket, key: cut.embedKey }
+          : videoOf(cut);
+    }
+  }
+
+  /** Shown with the cut; a share page still works without it. */
+  private async displayName(userId: string): Promise<string | null> {
+    try {
+      return await this.users.displayName(userId);
+    } catch (error) {
+      this.logger.warn(
+        `Couldn't get user ${userId}'s display name: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+}
+
+function videoOf(cut: CutWith['cut']) {
+  return { bucket: cut.videoBucket, key: cut.videoKey };
+}
+
+function thumbnailOf(cut: CutWith['cut']) {
+  return { bucket: cut.thumbnailBucket, key: cut.thumbnailKey };
+}

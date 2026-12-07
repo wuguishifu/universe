@@ -6,6 +6,7 @@ import {
   createClipSchema,
   createdClipSchema,
   errorSchema,
+  MAX_RECENT_CLIPS,
   processedClipSchema,
   signedPartsSchema,
   signPartsSchema,
@@ -16,8 +17,9 @@ const clipParams = z.object({ clipId: z.string().min(1) });
 
 /**
  * The pipeline: create a clip, upload its original in parts and complete it, then process it and
- * follow it with get (or clipper/mine:recent in Convex) until its stage is final. Each route takes
- * API_TOKEN or a signed-in user with a `clipper` grant, who only sees their own clips.
+ * follow it with get (or recent) until its stage is final. Each route takes API_TOKEN or a
+ * signed-in user with a `clipper` grant, who only sees their own clips. Only a user can create
+ * clips, since every clip has an owner.
  */
 export const clipsRouter = c.router(
   {
@@ -27,7 +29,30 @@ export const clipsRouter = c.router(
       description:
         "A clip for a recording, with its original's multipart upload started unless it's already uploaded. The same file again (the same checksum and size) finds the clip it made, and its upload: safe to retry, and how an upload resumes.",
       body: createClipSchema,
-      responses: { 200: createdClipSchema },
+      responses: {
+        200: createdClipSchema,
+        /** The API token: clips are made by their owners. */
+        403: errorSchema,
+      },
+    },
+    recent: {
+      method: 'GET',
+      path: '/recent',
+      description:
+        "The signed-in user's latest clips, newest first, each as get returns it: what a recorder polls to follow its clips through the pipeline.",
+      query: z.object({
+        limit: z.coerce
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RECENT_CLIPS)
+          .default(MAX_RECENT_CLIPS),
+      }),
+      responses: {
+        200: clipStatusSchema.array(),
+        /** The API token: it has no clips of its own. */
+        403: errorSchema,
+      },
     },
     parts: {
       method: 'GET',

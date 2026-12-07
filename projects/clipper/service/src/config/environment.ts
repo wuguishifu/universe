@@ -7,7 +7,10 @@ import {
 } from '@libs/nest-core';
 import { s3EnvAdapter } from '@libs/nest-s3';
 
-/** The S3 store registered at S3_PUBLIC_ENDPOINT, for presigned URLs the desktop app opens. */
+/**
+ * The S3 store registered at S3_PUBLIC_ENDPOINT, for presigned URLs that clients outside the
+ * cluster open: the desktop app's upload parts, and cuts' media.
+ */
 export const PUBLIC_S3_STORE = 'public';
 
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
@@ -20,11 +23,13 @@ export const environmentSchema = baseEnvironmentSchema
     analyticsServiceBaseUrl: z.string().min(1),
     analyticsServiceApiToken: z.string().min(1),
 
+    /** Where clipper's tables are (the `clipper` schema). */
+    universeDbConnectionString: z.string().min(1),
+
+    /** Convex Auth: checks users' grants, and has what they're shown as. */
     convexUrl: z.string().min(1),
-    /** Convex Auth's JWT issuer, for the pipeline routes' signed-in users. */
+    /** Convex Auth's JWT issuer, for signed-in users. */
     convexSiteUrl: z.url(),
-    /** Must match CLIPPER_CONVEX_SECRET on the convex deployment. */
-    clipperConvexSecret: z.string().min(16),
 
     geminiApiKey: z.string().min(1),
     /** Once today's (UTC) Gemini spend reaches this, clip jobs wait until tomorrow. */
@@ -37,8 +42,8 @@ export const environmentSchema = baseEnvironmentSchema
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
     /**
-     * The same store as S3_ENDPOINT, as the desktop app reaches it. Upload URLs are signed for this
-     * host, since a presigned URL only works at the host it was signed for.
+     * The same store as S3_ENDPOINT, as clients outside reach it. Upload and media URLs are signed
+     * for this host, since a presigned URL only works at the host it was signed for.
      */
     s3PublicEndpoint: z.url(),
     /** Clips' originals, proxies and cuts (raw/, proxies/ and cuts/, by clip ID). */

@@ -40,7 +40,7 @@ export const createClipSchema = z.object({
   /** What was recorded, e.g. the window's title. */
   game: z.string().min(1).max(200).optional(),
   /** When, in the recording PC's local time (no offset), e.g. "2026-01-04T20:36:37.101". */
-  recordedAt: z.string().max(64).optional(),
+  recordedAt: z.iso.datetime({ local: true }).optional(),
 });
 export type CreateClip = z.infer<typeof createClipSchema>;
 
@@ -49,6 +49,9 @@ const partLayout = {
   partBytes: z.number().int(),
   partCount: z.number().int(),
 };
+
+/** The most clips GET /api/clips/recent returns. */
+export const MAX_RECENT_CLIPS = 50;
 
 /** What POST /api/clips returns. */
 export const createdClipSchema = z.object({

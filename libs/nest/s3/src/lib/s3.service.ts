@@ -228,6 +228,8 @@ export class S3Service {
   /**
    * A URL to GET one object without credentials, for 15 minutes unless `expiresInSeconds` says
    * otherwise. It downloads as a file, unless `inline` (to show it in the page, as with `<img>`).
+   * `signingDate` signs it as of that time rather than now, so URLs signed with the same date are
+   * identical and caches can reuse them; it's valid from then for `expiresInSeconds`.
    */
   public getSignedUrl(
     {
@@ -240,7 +242,8 @@ export class S3Service {
     {
       expiresInSeconds = 60 * 15,
       inline = false,
-    }: { expiresInSeconds?: number; inline?: boolean } = {},
+      signingDate,
+    }: { expiresInSeconds?: number; inline?: boolean; signingDate?: Date } = {},
   ): Promise<string> {
     return getSignedUrl(
       this.s3Client,
@@ -251,7 +254,7 @@ export class S3Service {
           ? 'inline'
           : `attachment; filename="${key}"`,
       }),
-      { expiresIn: expiresInSeconds },
+      { expiresIn: expiresInSeconds, signingDate },
     );
   }
 

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
 import { InjectS3, S3ChecksumMismatchError, S3Service } from '@libs/nest-s3';
-import { api, type Doc } from '@platform/convex-contracts';
 import {
   type CreateClip,
   type ClipStatus,
@@ -17,10 +16,9 @@ import {
 
 import type { Caller } from '../../auth/token-or-user.guard';
 import { EnvironmentService, PUBLIC_S3_STORE } from '../../config/environment';
-import { ConvexService } from '../common/convex.service';
+import { ClipsStore, type S3Object } from '../../store/clips.store';
+import type { ClipRow as Clip } from '../../store/db';
 import { isClipOriginal } from '../common/original';
-
-type Clip = Doc<'clipperClips'>;
 
 /** A part URL lasts this long; the desktop asks for parts as it gets to them. */
 const PART_URL_TTL_SEC = 60 * 60;
@@ -28,13 +26,13 @@ const PART_URL_TTL_SEC = 60 * 60;
 /**
  * A clip's original goes up as a multipart upload that clipper-service starts and completes, so
  * the desktop only PUTs parts, to URLs signed for the public S3 endpoint. S3's upload ID is kept on
- * the clip in Convex, and S3's list of parts is the truth about what's uploaded, so an upload
+ * the clip, and S3's list of parts is the truth about what's uploaded, so an upload
  * resumes from wherever it was cut off.
  */
 @Injectable()
 export class ClipsService {
   constructor(
-    private readonly convex: ConvexService,
+    private readonly clips: ClipsStore,
     private readonly s3: S3Service,
     @InjectS3(PUBLIC_S3_STORE) private readonly publicS3: S3Service,
     private readonly environmentService: EnvironmentService,
@@ -42,31 +40,30 @@ export class ClipsService {
 
   /** The clip, if the caller can see it: a user only their own, the API token every clip. */
   async find(caller: Caller, clipId: string): Promise<Clip | null> {
-    const clip = await this.convex.query(api.clipper.pipeline.getClip, {
-      clipId,
-    });
+    const clip = await this.clips.find(clipId);
     if (!clip) return null;
     if (caller.userId && clip.userId !== caller.userId) return null;
     return clip;
   }
 
-  /** The clip as its owner sees it, with its pipeline's cuts; null if it's gone since. */
+  /** The clip as its owner sees it, with its pipeline's cuts. */
   async status(clip: Clip): Promise<ClipStatus | null> {
-    return await this.convex.query(api.clipper.pipeline.getClipStatus, {
-      clipId: clip._id,
-    });
+    const [status] = await this.clips.statuses([clip]);
+    return status ?? null;
+  }
+
+  /** The user's latest clips, newest first, as `status` has them. */
+  async recent(userId: string, limit: number): Promise<ClipStatus[]> {
+    return await this.clips.recent(userId, limit);
   }
 
   /**
-   * The caller's clip for a recording (the same file again finds the clip it made), with its
+   * The user's clip for a recording (the same file again finds the clip it made), with its
    * original's upload started unless it's already uploaded.
    */
-  async create(caller: Caller, input: CreateClip): Promise<CreatedClip> {
-    const { clipId } = await this.convex.mutation(
-      api.clipper.pipeline.createClip,
-      { clip: input, ...(caller.userId && { userId: caller.userId }) },
-    );
-    const clip = await this.find(caller, clipId);
+  async create(userId: string, input: CreateClip): Promise<CreatedClip> {
+    const { clipId } = await this.clips.findOrCreate(userId, input);
+    const clip = await this.clips.find(clipId);
     if (!clip) throw new Error(`Clip ${clipId} vanished`);
     const uploaded = await this.isUploaded(clip);
     if (!uploaded) await this.ensureUpload(clip);
@@ -75,7 +72,7 @@ export class ClipsService {
 
   async parts(clip: Clip): Promise<UploadParts | 'no_upload'> {
     const size = clip.sizeBytes;
-    if (size === undefined) return 'no_upload';
+    if (size === null) return 'no_upload';
     if (await this.isUploaded(clip)) {
       return { uploaded: true, ...layout(size), parts: [] };
     }
@@ -97,11 +94,11 @@ export class ClipsService {
     { parts }: SignParts,
   ): Promise<SignedParts | 'no_upload' | { badPart: number }> {
     const size = clip.sizeBytes;
-    if (size === undefined || !clip.upload) return 'no_upload';
+    const { uploadId } = clip;
+    if (size === null || uploadId === null) return 'no_upload';
     const count = rawPartCount(size);
     const bad = parts.find((part) => part.partNumber > count);
     if (bad) return { badPart: bad.partNumber };
-    const { uploadId } = clip.upload;
     const object = this.rawObject(clip);
     return {
       parts: await Promise.all(
@@ -129,19 +126,19 @@ export class ClipsService {
   > {
     const size = clip.sizeBytes;
     const checksum = clip.checksumCrc64nvme;
-    if (size === undefined || checksum === undefined) return 'no_upload';
-    const done = { clipId: clip._id, uploaded: true, ...layout(size) };
+    if (size === null || checksum === null) return 'no_upload';
+    const done = { clipId: clip.id, uploaded: true, ...layout(size) };
     const object = this.rawObject(clip);
     const raw = { ...object, sizeBytes: size };
 
     // Already completed (a retry, or a request that completed it but didn't get to say so).
     if (await this.isUploaded(clip)) {
-      if (clip.upload) await this.endUpload(clip, clip.upload.uploadId, raw);
+      if (clip.uploadId) await this.endUpload(clip, clip.uploadId, raw);
       return done;
     }
     const parts = await this.listParts(clip);
-    if (!parts || !clip.upload) return 'no_upload';
-    const { uploadId } = clip.upload;
+    const { uploadId } = clip;
+    if (!parts || !uploadId) return 'no_upload';
     const have = new Set(
       parts
         .filter(
@@ -175,8 +172,8 @@ export class ClipsService {
 
   /** Discards the original's upload, if one's going. */
   async abort(clip: Clip): Promise<void> {
-    if (!clip.upload) return;
-    const { uploadId } = clip.upload;
+    const { uploadId } = clip;
+    if (!uploadId) return;
     await this.s3.abortMultipartUpload({ ...this.rawObject(clip), uploadId });
     await this.endUpload(clip, uploadId);
   }
@@ -189,18 +186,15 @@ export class ClipsService {
 
   /** The upload going for the clip's original, started if there isn't one (or S3 lost it). */
   private async ensureUpload(clip: Clip): Promise<string> {
-    if (clip.upload) {
-      if (await this.listParts(clip)) return clip.upload.uploadId;
+    if (clip.uploadId) {
+      if (await this.listParts(clip)) return clip.uploadId;
     }
     const object = this.rawObject(clip);
     const started = await this.s3.createMultipartUpload({
       ...object,
       contentType: RAW.contentType,
     });
-    const { uploadId } = await this.convex.mutation(
-      api.clipper.pipeline.startUpload,
-      { clipId: clip._id, uploadId: started },
-    );
+    const uploadId = await this.clips.startUpload(clip.id, started);
     // Another request started one first: use that, and drop this one.
     if (uploadId !== started) {
       await this.s3.abortMultipartUpload({ ...object, uploadId: started });
@@ -210,8 +204,8 @@ export class ClipsService {
 
   /** The parts S3 has, or null if there's no upload (and then it's cleared from the clip). */
   private async listParts(clip: Clip) {
-    if (!clip.upload) return null;
-    const { uploadId } = clip.upload;
+    const { uploadId } = clip;
+    if (!uploadId) return null;
     const parts = await this.s3.listParts({
       ...this.rawObject(clip),
       uploadId,
@@ -220,22 +214,14 @@ export class ClipsService {
     return parts;
   }
 
-  private async endUpload(
-    clip: Clip,
-    uploadId: string,
-    raw?: { bucket: string; key: string; sizeBytes: number },
-  ) {
-    await this.convex.mutation(api.clipper.pipeline.endUpload, {
-      clipId: clip._id,
-      uploadId,
-      ...(raw && { raw }),
-    });
+  private async endUpload(clip: Clip, uploadId: string, raw?: S3Object) {
+    await this.clips.endUpload(clip.id, uploadId, raw);
   }
 
   private rawObject(clip: Clip) {
     return {
       bucket: this.environmentService.environment.clipperS3Bucket,
-      key: createRawS3Key(clip._id),
+      key: createRawS3Key(clip.id),
     };
   }
 }

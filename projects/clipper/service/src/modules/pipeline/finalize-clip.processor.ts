@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 
 import { UniverseProcessor } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
-import { api } from '@platform/convex-contracts';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
 import type { FfmpegOutputResult } from '@platform/ffmpeg-contracts';
 import {
@@ -11,7 +10,7 @@ import {
   type ClipperQueueJob,
 } from '@projects/clipper-contracts';
 
-import { ConvexService } from '../common/convex.service';
+import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
 
 import {
   cutIndex,
@@ -29,7 +28,7 @@ export class FinalizeClipProcessor extends WorkerHost {
 
   constructor(
     private readonly ffmpeg: FfmpegClient,
-    private readonly convex: ConvexService,
+    private readonly pipelineStore: PipelineStore,
     private readonly trackingService: TrackingService,
   ) {
     super();
@@ -37,7 +36,7 @@ export class FinalizeClipProcessor extends WorkerHost {
 
   override async process(job: ClipperQueueJob<'finalize'>): Promise<void> {
     const { clipJobId } = job.data;
-    let result;
+    let result: FinishResult;
     try {
       const cut = await this.ffmpeg.getResult(job);
       result = cut.skipped
@@ -92,10 +91,7 @@ export class FinalizeClipProcessor extends WorkerHost {
       result = { kind: 'failed' as const, error: error.message };
     }
 
-    const finished = await this.convex.mutation(api.clipper.pipeline.finish, {
-      clipJobId,
-      result,
-    });
+    const finished = await this.pipelineStore.finish(clipJobId, result);
     if (finished.superseded) {
       this.logger.debug(
         `Clip job ${clipJobId}: its clip has been sent through again since`,

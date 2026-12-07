@@ -1,8 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type FunctionArgs, type FunctionReturnType } from 'convex/server';
 
 import { TrackingService } from '@platform/analytics-client-nest';
-import { api } from '@platform/convex-contracts';
 import {
   CLIPPER_PRIORITY,
   CLIPPER_QUEUE_CONFIG,
@@ -13,165 +11,98 @@ import {
   type Run,
   type RunOptions,
   runOptionsSchema,
-  type RunSource,
 } from '@projects/clipper-contracts';
 
+import { RunsStore } from '../../store/runs.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
-import { ConvexService, convexErrorCode } from '../common/convex.service';
-
-type Queued = { queued: number; alreadyInRun: number };
 
 @Injectable()
 export class RunsService {
   constructor(
-    private readonly convex: ConvexService,
+    private readonly runs: RunsStore,
     private readonly trackingService: TrackingService,
     @Inject(CLIPPER_QUEUE_CONFIG.analyze.queueName)
     private readonly queue: ClipperQueue<'analyze'>,
   ) {}
 
-  /** Clips already in the run are skipped, so a retried request does no harm. */
-  private async addClips(
-    runId: string,
-    clipIds: FunctionArgs<typeof api.clipper.runs.addClips>['clipIds'],
-  ): Promise<Queued | 'not_found' | 'cancelled'> {
-    let added: {
-      clipJobIds: string[];
-      alreadyInRun: number;
-      source: RunSource;
-    };
-    try {
-      added = await this.convex.mutation(api.clipper.runs.addClips, {
-        runId,
-        clipIds,
-      });
-    } catch (error) {
-      const code = convexErrorCode(error);
-      if (code === 'not_found' || code === 'cancelled') return code;
-      throw error;
-    }
-
-    // The job ID is the clip job's, so one that's already queued isn't added again.
-    await this.queue.addBulk(
-      added.clipJobIds.map((clipJobId) => ({
-        name: CLIPPER_QUEUE_CONFIG.analyze.jobName,
-        data: { clipJobId, runId },
-        opts: { jobId: clipJobId, priority: CLIPPER_PRIORITY[added.source] },
-      })),
-    );
-    return {
-      queued: added.clipJobIds.length,
-      alreadyInRun: added.alreadyInRun,
-    };
-  }
-
   /** A new run of the same clips with different options. */
   async rerun(
     runId: string,
     { options, label }: { options?: RunOptions; label?: string },
-  ): Promise<(Queued & { runId: string }) | 'not_found'> {
-    const run = await this.convex.query(api.clipper.runs.get, { runId });
-    if (!run) return 'not_found';
+  ): Promise<
+    { runId: string; queued: number; alreadyInRun: number } | 'not_found'
+  > {
+    // Stored with every default filled in, so runs can be compared on any option.
+    const resolved = runOptionsSchema.parse(options ?? {});
+    const created = await this.runs.rerun(runId, {
+      options: resolved,
+      promptVersion: PROMPT_VERSION,
+      source: 'manual',
+      label,
+    });
+    if (!created) return 'not_found';
+    this.trackingService.trackEvent({
+      name: 'clipper_run-created',
+      properties: {
+        runId: created.runId,
+        source: 'manual',
+        model: resolved.model,
+        media: resolved.media,
+      },
+      extra: { options: resolved, promptVersion: PROMPT_VERSION, label },
+    });
 
-    const newRunId = await this.createRun({ options, source: 'manual', label });
-    const total: Queued = { queued: 0, alreadyInRun: 0 };
-    let cursor: string | null = null;
-    for (;;) {
-      const page: FunctionReturnType<typeof api.clipper.runs.clipIds> =
-        await this.convex.query(api.clipper.runs.clipIds, {
-          runId: run._id,
-          paginationOpts: { numItems: MAX_CLIPS_PER_REQUEST, cursor },
-        });
-      if (page.page.length > 0) {
-        const queued = await this.addClips(newRunId, page.page);
-        if (queued === 'not_found' || queued === 'cancelled') break;
-        total.queued += queued.queued;
-        total.alreadyInRun += queued.alreadyInRun;
-      }
-      if (page.isDone) break;
-      cursor = page.continueCursor;
+    // The job ID is the clip job's, so one that's already queued isn't added again.
+    const { clipJobIds } = created;
+    for (let i = 0; i < clipJobIds.length; i += MAX_CLIPS_PER_REQUEST) {
+      await this.queue.addBulk(
+        clipJobIds.slice(i, i + MAX_CLIPS_PER_REQUEST).map((clipJobId) => ({
+          name: CLIPPER_QUEUE_CONFIG.analyze.jobName,
+          data: { clipJobId, runId: created.runId },
+          opts: { jobId: clipJobId, priority: CLIPPER_PRIORITY.manual },
+        })),
+      );
     }
-    return { runId: newRunId, ...total };
+    return { runId: created.runId, queued: clipJobIds.length, alreadyInRun: 0 };
   }
 
   async get(runId: string): Promise<Run | null> {
-    const run = await this.convex.query(api.clipper.runs.get, { runId });
-    if (!run) return null;
+    const summary = await this.runs.summary(runId);
+    if (!summary) return null;
+    const { run } = summary;
     return {
-      runId: run._id,
-      label: run.label,
+      runId: run.id,
+      ...(run.label !== null && { label: run.label }),
       source: run.source,
       options: runOptionsSchema.parse(run.options),
       promptVersion: run.promptVersion,
-      status: run.status,
-      counts: run.counts,
-      found: run.found,
-      spendUsd: run.spendUsd,
-      createdAt: new Date(run._creationTime).toISOString(),
-      finishedAt:
-        run.finishedAt === undefined
-          ? undefined
-          : new Date(run.finishedAt).toISOString(),
+      status: summary.status,
+      counts: summary.counts,
+      found: summary.found,
+      spendUsd: summary.spendUsd,
+      createdAt: run.createdAt.toISOString(),
+      ...(summary.finishedAt && {
+        finishedAt: summary.finishedAt.toISOString(),
+      }),
     };
   }
 
   async clipJobs(
     runId: string,
-    {
-      state,
-      cursor,
-      limit,
-    }: { state?: ClipJobState; cursor?: string; limit: number },
+    query: { state?: ClipJobState; cursor?: string; limit: number },
   ): Promise<{ clipJobs: ClipJob[]; cursor: string | null } | null> {
-    const run = await this.convex.query(api.clipper.runs.get, { runId });
-    if (!run) return null;
-    const page = await this.convex.query(api.clipper.clipJobs.listByRun, {
-      runId: run._id,
-      state,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-    return {
-      clipJobs: page.page.flatMap(({ clip, ...job }) => {
-        if (!clip) return [];
-        return [
-          {
-            clipJobId: job._id,
-            state: job.state,
-            attempts: job.attempts,
-            outcome: job.outcome,
-            error: job.error,
-            costUsd: job.costUsd,
-            latencyMs: job.latencyMs,
-            clip: {
-              clipId: clip._id,
-              durationSec: clip.durationSec,
-              originalPath: clip.originalPath,
-              game: clip.game,
-              recordedAt: clip.recordedAt,
-            },
-          },
-        ];
-      }),
-      cursor: page.isDone ? null : page.continueCursor,
-    };
+    return await this.runs.clipJobs(runId, query);
   }
 
   /**
-   * Cancels the run in Convex, then takes its jobs out of the queue. Any the worker picks up
-   * meanwhile are skipped when they start (AnalyzeClipProcessor checks with Convex first).
+   * Cancels the run, then takes its jobs out of the queue. Any the worker picks up meanwhile are
+   * skipped when they start (AnalyzeClipProcessor checks first).
    */
   async cancel(
     runId: string,
   ): Promise<{ cancelledJobs: number } | 'not_found'> {
-    let cancelled: { cancelledJobs: number };
-    try {
-      cancelled = await this.convex.mutation(api.clipper.runs.cancel, {
-        runId,
-      });
-    } catch (error) {
-      if (convexErrorCode(error) === 'not_found') return 'not_found';
-      throw error;
-    }
+    const cancelled = await this.runs.cancel(runId);
+    if (!cancelled) return 'not_found';
 
     // Collected before removing any, since removing shifts the pages.
     const jobs = [];
@@ -184,35 +115,5 @@ export class RunsService {
     }
     await Promise.all(jobs.map((job) => job.remove().catch(() => undefined)));
     return cancelled;
-  }
-
-  private async createRun({
-    options,
-    source,
-    label,
-  }: {
-    options?: RunOptions;
-    source: RunSource;
-    label?: string;
-  }): Promise<string> {
-    // Stored with every default filled in, so runs can be compared on any option.
-    const resolved = runOptionsSchema.parse(options ?? {});
-    const runId = await this.convex.mutation(api.clipper.runs.create, {
-      options: resolved,
-      promptVersion: PROMPT_VERSION,
-      source,
-      label,
-    });
-    this.trackingService.trackEvent({
-      name: 'clipper_run-created',
-      properties: {
-        runId,
-        source,
-        model: resolved.model,
-        media: resolved.media,
-      },
-      extra: { options: resolved, promptVersion: PROMPT_VERSION, label },
-    });
-    return runId;
   }
 }

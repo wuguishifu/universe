@@ -3,7 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { S3Service } from '@libs/nest-s3';
 import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
-import { api, type Doc } from '@platform/convex-contracts';
 import { FfmpegClient } from '@platform/ffmpeg-client-nest';
 import { ffmpegRequestOrSkipSchema } from '@platform/ffmpeg-contracts';
 import {
@@ -18,8 +17,9 @@ import {
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
+import type { ClipRow } from '../../store/db';
+import { PipelineStore } from '../../store/pipeline.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
-import { ConvexService } from '../common/convex.service';
 import { isClipOriginal } from '../common/original';
 
 import { proxyRequest } from './pipeline-requests';
@@ -56,7 +56,7 @@ export class PipelineService {
   private readonly logger = new Logger(PipelineService.name);
 
   constructor(
-    private readonly convex: ConvexService,
+    private readonly pipelineStore: PipelineStore,
     private readonly s3: S3Service,
     private readonly flows: FlowClient,
     private readonly ffmpeg: FfmpegClient,
@@ -64,10 +64,10 @@ export class PipelineService {
     private readonly environmentService: EnvironmentService,
   ) {}
 
-  async process(clip: Doc<'clipperClips'>): Promise<ProcessResult> {
+  async process(clip: ClipRow): Promise<ProcessResult> {
     const bucket = this.environmentService.environment.clipperS3Bucket;
-    const raw = { bucket, key: createRawS3Key(clip._id) };
-    const proxy = { bucket, key: createProxyS3Key(clip._id) };
+    const raw = { bucket, key: createRawS3Key(clip.id) };
+    const proxy = { bucket, key: createProxyS3Key(clip.id) };
     const head = await this.s3.headObject(raw);
     if (!head) return { status: 'not_uploaded' };
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
@@ -83,8 +83,8 @@ export class PipelineService {
     }
 
     const options = runOptionsSchema.parse(PIPELINE_OPTIONS);
-    const added = await this.convex.mutation(api.clipper.pipeline.add, {
-      clipId: clip._id,
+    const added = await this.pipelineStore.add({
+      clip,
       raw: { ...raw, sizeBytes: head.sizeBytes },
       proxy,
       options,
@@ -132,7 +132,7 @@ export class PipelineService {
             jobId: `${clipJobId}-cut`,
             onFailure: 'run-parent',
           }),
-          // Update the record in convex
+          // Save the cuts, and end the clip's time through the pipeline
           pipeEnd(
             CLIPPER_QUEUE_CONFIG,
             'finalize',
@@ -142,7 +142,7 @@ export class PipelineService {
         ],
       });
       this.logger.log(
-        `Clip ${clip._id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
+        `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
       );
     }
     return {

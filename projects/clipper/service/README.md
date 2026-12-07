@@ -15,27 +15,26 @@ client (e.g. clipper-desktop)
   2. GET /api/clips/:clipId/parts ─► the parts S3 already has (after a restart)
      POST /api/clips/:clipId/parts (part numbers + each part's CRC64-NVME) ─► URLs to PUT them to
      POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME
-  3. POST /api/clips/:clipId/process ─► api.clipper.pipeline.add (convex): a clip job in the
-     latest 'auto' run if it has PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then a pipe
+  3. POST /api/clips/:clipId/process ─► a clip job in the latest 'auto' run if it has
+     PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then a pipe
      (a flow whose jobs run in turn):
 
      1. ffmpeg-worker: proxy    original ─► proxies/<clipId>.mp4
      2. analyze (clipper)       as for a run; returns the cut's request, or a skip
      3. ffmpeg-worker: cut      runs the request analyze returns
-     4. finalize (clipper)      saves the cuts (clipperCuts) and the clip's stage; always runs
+     4. finalize (clipper)      saves the cuts and the clip's stage; always runs
 
-  4. GET /api/clips/:clipId, or subscribe to clipper/mine:recent (convex), for the stage and cuts
+  4. GET /api/clips/:clipId, or poll GET /api/clips/recent, for the stage and cuts
 ```
 
 - Every route here takes `API_TOKEN` or a signed-in user's Convex Auth JWT (with a `clipper`
   grant, checked on every request). A user only sees their own clips (404 for anyone else's); the
-  token sees every clip. `clipper/mine:recent` gives a user their latest clips, in the same shape
-  as `GET /api/clips/:clipId`.
-- A clip is its Convex document, `_id` its ID. Creating one for a file the user already has (the
-  same CRC64-NVME and size) returns that clip, and its upload, so a retried or resumed upload
-  doesn't make another.
+  token sees every clip, but can't make one, since every clip has an owner. `GET /api/clips/recent`
+  gives a user their latest clips, in the same shape as `GET /api/clips/:clipId`.
+- Creating a clip for a file the user already has (the same CRC64-NVME and size) returns that
+  clip, and its upload, so a retried or resumed upload doesn't make another.
 - The client only PUTs parts. clipper-service starts and completes the multipart upload, keeping
-  S3's upload ID on the clip (`upload`), and S3's list of parts is the truth about what's
+  S3's upload ID on the clip (`upload_id`), and S3's list of parts is the truth about what's
   uploaded. Each part's URL is signed for the public endpoint (`S3_PUBLIC_ENDPOINT`), the part's
   size and its CRC64-NVME, so S3 refuses a part that doesn't match; completing checks the whole
   file's against the clip's (422, and the upload is discarded, if they differ). `abort` discards
@@ -56,8 +55,8 @@ client (e.g. clipper-desktop)
   but never below 2 Mbps, so cuts longer than about a minute come out bigger than that.
   The ffmpeg worker needs `libx264` for it. `PRESETS` in
   [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
-- Each cut is a `clipperCuts` row in Convex, whose `_id` is the cut's ID (`cutId`) and its share
-  page's. It starts private, or public if the owner's `clipperSettings` say so. When a clip goes
+- Each cut is a `cuts` row, whose ID is the cut's (`cutId`) and its share page's. It starts
+  private, or public if the owner's `settings` row says so. When a clip goes
   through again and ends `ready` or `nothing_found`, its earlier cuts are marked superseded rather
   than deleted, so links to them keep working; a clip's status lists only its latest cuts.
 - Every job in the flow has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
@@ -69,25 +68,29 @@ client (e.g. clipper-desktop)
 ## Runs
 
 ```plaintext
-api.clipper.pipeline.add, or POST /api/runs/:runId/rerun (the run's clips, other options)
+the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other options)
   │
-  ▼  api.clipper.runs.addClips (convex): a clip job per clip
+  ▼  a clip job per clip
      BullMQ "analyze" queue (job ID = clip job ID; 'auto' runs go first)
   │
   ▼  clipper-service: AnalyzeClipProcessor (6 at once)
-     1. api.clipper.clipJobs.start: skip if the run was cancelled; wait for tomorrow if today's
-        spend is over CLIPPER_DAILY_SPEND_LIMIT_USD; otherwise the clip and the run's options
+     1. start: skip if the run was cancelled; wait for tomorrow if today's spend is over
+        CLIPPER_DAILY_SPEND_LIMIT_USD; otherwise an attempt, with the clip and the run's options
      2. download the clip's proxy; ffmpeg cuts it to the last `tailSeconds` and/or to audio only
      3. Gemini (inline, structured output); an invalid answer is asked for once more
-     4. api.clipper.clipJobs.complete: outcome, tokens and cost on the clip job and run
+     4. complete: the outcome and its segments, and the attempt's tokens and cost
   │
-  ▼  GET /api/runs/:runId and /api/runs/:runId/clip-jobs, or subscribe to api.clipper.runs.get /
-     clipJobs.listByRun (convex); POST /api/runs/:runId/cancel stops one
+  ▼  GET /api/runs/:runId and /api/runs/:runId/clip-jobs; POST /api/runs/:runId/cancel stops one
 ```
 
-- **Convex** holds the current state: clips (with their checksum, objects and pipeline), runs
-  (options, counts, spend) and clip jobs (outcome, tokens, cost). Every function takes
-  `CLIPPER_CONVEX_SECRET`.
+- **Postgres** holds the current state, in the `clipper` schema
+  ([@projects/clipper-db-schema](../db-schema/src/schema.ts)): clips (with their checksum, objects
+  and pipeline), runs (options), clip jobs (state, outcome), the segments each found, and every
+  attempt with its tokens and cost. A run's status, counts and spend, and the daily spend, are
+  added up from its clip jobs and their attempts. Users stay in Convex, so `user_id` is a Convex
+  user ID.
+- A clip job left processing for 30 minutes has lost its worker: every 5 minutes, those are failed
+  so their runs can finish.
 - **Analytics** (`clipper_job-completed`, `clipper_job-failed`, `clipper_run-created`,
   `clipper_run-finished`, `clipper_spend_cap-hit`, `clipper_pipeline-finished`) keep the history
   for comparing cost and results over time.
@@ -96,6 +99,28 @@ api.clipper.pipeline.add, or POST /api/runs/:runId/rerun (the run's clips, other
 - Each clip is analyzed once per run; adding it again is a no-op, so requests are safe to retry.
 - Errors that won't get better (a missing proxy, an unreadable file, a blocked or twice-invalid
   answer) fail the clip job right away. Others (rate limits, outages) retry 5 times with backoff.
+
+## Cuts
+
+```plaintext
+clipper-web (as the signed-in user, or anonymous on share pages)
+  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and the total
+  GET  /api/library/filters?game&category     ─► each game and category, counted within the other
+  GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
+                                                 for their owner (404 to anyone else)
+  PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
+  GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
+media-embed-service (API_TOKEN)
+  GET  /api/cuts/:cutId/embed-object          ─► where a public cut's embed is stored
+```
+
+- The library is one query over cuts joined to their clips (owner, game, recording time) and
+  segments (category), so filtering and sorting on anything they hold is a `WHERE` and an
+  `ORDER BY`.
+- Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
+  window and valid for two, so an object has one URL all through a window and browsers and link
+  previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
+- Share pages show who made the cut by the name they chose, which Convex has (`users.displayName`).
 
 ## Run options
 
@@ -117,9 +142,8 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 ## Setup
 
 1. Environment: see [environment-config.json](environment-config.json) and
-   [.env.example](.env.example). `CLIPPER_CONVEX_SECRET` must match the Convex deployment's:
-   `nx convex convex-app -- env set CLIPPER_CONVEX_SECRET <value>`. Users need a `clipper` grant
-   (admin-web) to use the pipeline routes.
+   [.env.example](.env.example). The `clipper` schema comes from `nx migrate:run postgres-utils`.
+   Users need a `clipper` grant (admin-web) to use the pipeline routes.
 2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service and the ffmpeg worker can read and
    write.
 3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
@@ -129,4 +153,5 @@ pnpm nx serve clipper-service
 pnpm nx test clipper-service     # the pipeline's ffmpeg requests
 pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
+pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
 ```
