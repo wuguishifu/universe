@@ -3,10 +3,11 @@
 Where people watch the clips [clipper-service](../service/README.md) cuts from their recordings,
 and share them. Each cut has a share page whose link plays inline in Discord.
 
-- **Library** (`/`): the signed-in user's current cuts, newest recording first, 48 to a page
-  (`?page=N`). Convex counts them and finds a page's first cut with an aggregate
-  ([libraryIndex.ts](../../../platform/convex/app/convex/clipper/libraryIndex.ts)), so any page is
-  as quick as the first. Needs a `clipper` grant (shared invite-only Convex Auth from
+- **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest
+  recording first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category
+  (`?category=`) or all of them. Convex counts them and finds a page's ends with aggregates, one
+  per filter ([libraryIndex.ts](../../../platform/convex/app/convex/clipper/libraryIndex.ts)), so
+  any page is as quick as the first. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **Share page** (`/clips/<cutId>`): public. A public cut shows to anyone with the link; a private
   one only to its owner, and to everyone else it looks like a cut that doesn't exist ("This clip is

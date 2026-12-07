@@ -2,7 +2,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { pageLinks, parsePage } from './pages.ts';
+import {
+  libraryHref,
+  pageLinks,
+  parseLibraryView,
+  parsePage,
+} from './pages.ts';
 
 describe('parsePage', () => {
   it('reads a whole page number', () => {
@@ -13,6 +18,59 @@ describe('parsePage', () => {
     for (const value of [null, '', '0', '-2', '1.5', 'abc', '1e400']) {
       assert.equal(parsePage(value), 1, String(value));
     }
+  });
+});
+
+describe('parseLibraryView', () => {
+  it('defaults to the first page of everything, newest first', () => {
+    assert.deepEqual(parseLibraryView(new URLSearchParams()), {
+      page: 1,
+      game: undefined,
+      category: undefined,
+      order: 'desc',
+    });
+  });
+
+  it('reads the filters, the order and the page', () => {
+    assert.deepEqual(
+      parseLibraryView(
+        new URLSearchParams(
+          'game=Rocket+League&category=clutch&sort=oldest&page=3',
+        ),
+      ),
+      { page: 3, game: 'Rocket League', category: 'clutch', order: 'asc' },
+    );
+  });
+
+  it('treats an empty filter or an unknown sort as none', () => {
+    assert.deepEqual(
+      parseLibraryView(new URLSearchParams('game=&category=&sort=sideways')),
+      { page: 1, game: undefined, category: undefined, order: 'desc' },
+    );
+  });
+});
+
+describe('libraryHref', () => {
+  it('leaves the defaults out', () => {
+    assert.equal(libraryHref('/', { page: 1, order: 'desc' }), '/');
+  });
+
+  it('round-trips through parseLibraryView', () => {
+    const view = {
+      page: 2,
+      game: 'Counter-Strike & co',
+      category: 'fail',
+      order: 'asc' as const,
+    };
+    const href = libraryHref('/', view);
+    assert.equal(
+      href,
+      '/?game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
+    );
+    assert.deepEqual(
+      parseLibraryView(new URLSearchParams(href.split('?')[1])),
+      view,
+    );
   });
 });
 

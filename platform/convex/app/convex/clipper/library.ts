@@ -4,7 +4,7 @@ import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { appMutation, appQuery } from '../access/functions';
 
-import { libraryPage } from './libraryIndex';
+import { libraryFacets, libraryPage } from './libraryIndex';
 import { clipperSigner } from './share';
 import { cutVisibility } from './validators';
 
@@ -21,22 +21,40 @@ export const MAX_TITLE_LENGTH = 100;
 export const LIBRARY_PAGE_SIZE = 48;
 
 /**
- * A page (from 1) of the user's current cuts (not superseded), newest recording first, with what a
- * grid needs, and how many there are in all. A page past the end has no cuts.
+ * What narrows the library: one game, one category, or both. Either can be any string; one the
+ * user has no cuts of matches none, so an old link shows an empty page rather than failing.
+ */
+const libraryFilterArgs = {
+  game: v.optional(v.string()),
+  category: v.optional(v.string()),
+};
+
+/**
+ * A page (from 1) of the user's current cuts (not superseded), or of those of one game and/or
+ * category, by recording time (newest first unless `order` is `asc`), with what a grid needs, and
+ * how many there are in all. A page past the end has no cuts.
  */
 export const page = clipperQuery({
-  args: { page: v.number(), signingWindow: v.number() },
-  handler: async (ctx, { page, signingWindow }) => {
+  args: {
+    page: v.number(),
+    signingWindow: v.number(),
+    ...libraryFilterArgs,
+    order: v.optional(v.union(v.literal('asc'), v.literal('desc'))),
+  },
+  handler: async (
+    ctx,
+    { page, signingWindow, game, category, order = 'desc' },
+  ) => {
     if (!Number.isInteger(page) || page < 1) {
       throw new ConvexError({ code: 'bad_page' as const });
     }
     const sign = clipperSigner(signingWindow);
-    const { total, cutIds } = await libraryPage(
-      ctx,
-      ctx.viewer.userId,
+    const { total, cutIds } = await libraryPage(ctx, ctx.viewer.userId, {
+      filter: { game, category },
+      order,
       page,
-      LIBRARY_PAGE_SIZE,
-    );
+      pageSize: LIBRARY_PAGE_SIZE,
+    });
     const cuts = await Promise.all(
       cutIds.map((id) => ctx.db.get('clipperCuts', id)),
     );
@@ -60,6 +78,17 @@ export const page = clipperQuery({
       ),
     };
   },
+});
+
+/**
+ * The games and categories the user has cuts of, for the library's filters, each with how many
+ * cuts it has within the other filter (a game's count is of its cuts in `category`, if one's
+ * chosen).
+ */
+export const filters = clipperQuery({
+  args: libraryFilterArgs,
+  handler: async (ctx, filter) =>
+    await libraryFacets(ctx, ctx.viewer.userId, filter),
 });
 
 /** Renames one of the user's cuts: trimmed, 1 to MAX_TITLE_LENGTH characters. */

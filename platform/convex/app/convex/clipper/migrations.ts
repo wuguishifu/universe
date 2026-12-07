@@ -73,6 +73,20 @@ export const indexLibraries = migrations.define({
   },
 });
 
+/**
+ * Puts every current cut in the library's by-game and by-category trees too (libraryIndex.ts),
+ * which the clips site's filters page through. indexLibraries does the same, but the migrations
+ * component won't run a finished migration again, so deployments that ran it run this:
+ *
+ *   nx convex convex-app -- run migrations:run '{"fn": "clipper/migrations:indexLibraryFilters"}'
+ */
+export const indexLibraryFilters = migrations.define({
+  table: 'clipperCuts',
+  migrateOne: async (ctx, cut) => {
+    await addToLibrary(ctx, cut);
+  },
+});
+
 /** Clip jobs each cutsFromRun batch goes through. */
 const RUN_BATCH_SIZE = 50;
 

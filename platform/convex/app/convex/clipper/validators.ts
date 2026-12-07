@@ -53,6 +53,10 @@ export const segment = v.object({
   reasoning: v.string(),
 });
 
+/** Every category a segment can be in, in the order the clips site lists them. */
+export const CUT_CATEGORIES: readonly Infer<typeof segment.fields.category>[] =
+  segment.fields.category.members.map((member) => member.value);
+
 export const outcome = v.union(
   v.object({ status: v.literal('found'), segments: v.array(segment) }),
   v.object({ status: v.literal('not_found'), reason: v.string() }),
