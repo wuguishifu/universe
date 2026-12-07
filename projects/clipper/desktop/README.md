@@ -40,6 +40,15 @@ pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
 
+## Releases
+
+Merging a change that affects Clipper to main builds the NSIS installer on Windows and publishes it
+as a GitHub release tagged `clipper-desktop-vX.Y.Z` (.github/workflows/build-tauri-apps.yml,
+configured by [tauri-app-config.json](tauri-app-config.json)). The workflow sets the Cargo
+workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER_CONVEX_URL` and
+`CLIPPER_SERVICE_URL` are baked in from the repository's Actions variables of the same names. The
+installer isn't code-signed, so SmartScreen warns about it.
+
 ## The window and the tray
 
 Clipper runs in the tray (src-tauri/src/tray.rs), so recording, Alt+F9 and uploads carry on with
@@ -133,7 +142,7 @@ Starting Clipper again while it's running opens the running one's window
   before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
-  store, `preferences.json` in `%APPDATA%\com.wuguishifu.clipper`, as plain JSON
+  store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
   that (`apply_settings`), once the saved settings have loaded.
@@ -153,13 +162,13 @@ reset a password. Using Clipper's server needs a `clipper` grant (admin-web), wh
 Rust makes every call (src-tauri/src/account), over Convex's HTTP API, so the UI never holds a
 token. The JWT stays in memory and is refreshed a minute before it expires; the refresh token
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
-`com.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
+`dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
 ## Uploading clips
 
 Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
-`%LOCALAPPDATA%\com.wuguishifu.clipper`), and the home screen lists the recent ones with how their
+`%LOCALAPPDATA%\dev.wuguishifu.clipper`), and the home screen lists the recent ones with how their
 upload is going. With **Upload clips automatically** on (Settings → Account; on by default), each
 is queued as it's saved; otherwise its **Upload** button queues it. A worker (src-tauri/src/clips)
 uploads one at a time, oldest first, as the signed-in user:

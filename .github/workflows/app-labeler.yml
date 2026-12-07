@@ -54,14 +54,17 @@ jobs:
           SERVER_APPS: ${{ steps.apps.outputs.server }}
           MOBILE_APPS: ${{ steps.apps.outputs.mobile }}
           WEB_APPS: ${{ steps.apps.outputs.web }}
+          TAURI_APPS: ${{ steps.apps.outputs.tauri }}
         run: |
           # Every app label is <prefix><project>; labels with one of these prefixes are owned by
           # this workflow, so any that no longer match an affected app get removed.
           PLATFORMS=$(jq -n \
-            --argjson server "$SERVER_APPS" --argjson mobile "$MOBILE_APPS" --argjson web "$WEB_APPS" '[
+            --argjson server "$SERVER_APPS" --argjson mobile "$MOBILE_APPS" --argjson web "$WEB_APPS" \
+            --argjson tauri "$TAURI_APPS" '[
               {prefix: "app:",    color: "1d76db", description: "Built and deployed on merge",  apps: $server},
               {prefix: "mobile:", color: "5319e7", description: "Released through EAS on merge", apps: $mobile},
-              {prefix: "web:",    color: "0e8a16", description: "Deployed to Vercel on merge",  apps: $web}
+              {prefix: "web:",    color: "0e8a16", description: "Deployed to Vercel on merge",  apps: $web},
+              {prefix: "desktop:", color: "b60205", description: "Released on GitHub on merge", apps: $tauri}
             ]')
           WANTED=$(echo "$PLATFORMS" | jq -c \
             '[.[] | . as $p | .apps[] | {name: ($p.prefix + .project), color: $p.color, description: $p.description}]')

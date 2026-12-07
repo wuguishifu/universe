@@ -8,7 +8,7 @@ use windows::Win32::Security::Credentials::{
 };
 use windows::core::{HSTRING, PWSTR};
 
-const TARGET: &str = "com.wuguishifu.clipper/convex-refresh-token";
+const TARGET: &str = "dev.wuguishifu.clipper/convex-refresh-token";
 
 pub fn save(secret: &str) -> Result<(), String> {
     let target = HSTRING::from(TARGET);

@@ -1,0 +1,342 @@
+name: Build Tauri Apps
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  # write: creating a release also creates the <releaseName>-vX.Y.Z tag that the version bump counts from
+  contents: write
+  # nx-set-shas reads past runs of this workflow to find the last successful build
+  actions: read
+
+concurrency:
+  group: build-tauri-apps
+  # Never cancel halfway through releasing; queue the next run instead.
+  cancel-in-progress: false
+
+env:
+  # Platforms a tauri-app-config.json can list that this workflow actually builds. The others still
+  # get a job, which does nothing, until their runners and signing are set up.
+  BUILT_PLATFORMS: '["windows"]'
+
+jobs:
+  plan:
+    name: Find affected Tauri apps
+    # Put "skip-tauri-builds" in the PR title or merge commit message to skip this merge's release,
+    # or "no-deploy" to skip it along with every other deploy workflow. The run is then marked
+    # skipped rather than successful, so nx-set-shas keeps the last real release as the base and
+    # the next merge picks up these changes too.
+    if: >-
+      ${{ !contains(github.event.head_commit.message, 'skip-tauri-builds')
+      && !contains(github.event.head_commit.message, 'no-deploy') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      # One entry per app and platform: {project, root, releaseName, buildVariables, platform, built}
+      targets: ${{ steps.targets.outputs.targets }}
+      # The apps with at least one platform that's built, so there's something to release
+      releases: ${{ steps.targets.outputs.releases }}
+      bump-type: ${{ steps.bump.outputs.bump-type }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # nx affected and the bump type both need the history between the base and head commits
+          fetch-depth: 0
+
+      - name: Install packages
+        uses: ./.github/actions/setup-packages
+
+      # Base is the commit of the last successful run of this workflow on main, so apps from a
+      # failed run get rebuilt on the next merge instead of being skipped. That includes apps the
+      # failed run did release, which then get another patch release of the same changes. That's
+      # harmless, and "Re-run failed jobs" avoids it: once the run succeeds, the base moves past it.
+      - name: Derive base and head SHAs
+        uses: nrwl/nx-set-shas@v4
+        with:
+          main-branch-name: main
+
+      # Every app is bumped by the same amount: the largest [major] / [minor] / [patch] marker found
+      # in any commit message since the base, defaulting to patch.
+      - name: Determine bump type
+        id: bump
+        run: |
+          LOG=$(git log --format=%B "$NX_BASE..$NX_HEAD")
+          if echo "$LOG" | grep -qiF '[major]'; then
+            BUMP_TYPE=major
+          elif echo "$LOG" | grep -qiF '[minor]'; then
+            BUMP_TYPE=minor
+          else
+            BUMP_TYPE=patch
+          fi
+
+          echo "Bump type: $BUMP_TYPE"
+          echo "bump-type=$BUMP_TYPE" >> "$GITHUB_OUTPUT"
+
+      - name: Find affected Tauri apps
+        id: apps
+        uses: ./.github/actions/affected-projects
+        with:
+          type: tauri
+          base: ${{ env.NX_BASE }}
+          head: ${{ env.NX_HEAD }}
+
+      - name: Expand platforms
+        id: targets
+        env:
+          APPS: ${{ steps.apps.outputs.tauri }}
+        run: |
+          TARGETS=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" '[
+            .[] | . as $app | .targetPlatforms[]
+              | {project: $app.project, root: $app.root, releaseName: $app.releaseName,
+                 buildVariables: $app.buildVariables, platform: ., built: IN($built[])}
+          ]')
+          RELEASES=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" \
+            '[.[] | select(any(.targetPlatforms[]; IN($built[]))) | {project, releaseName}]')
+
+          echo "Targets: $TARGETS"
+          echo "Releases: $RELEASES"
+          {
+            echo "targets=$TARGETS"
+            echo "releases=$RELEASES"
+          } >> "$GITHUB_OUTPUT"
+
+  # Builds every app on every platform without publishing anything, so an app is only released once
+  # all of its platforms have built.
+  build:
+    name: Build ${{ matrix.target.project }} (${{ matrix.target.platform }})
+    needs: plan
+    if: needs.plan.outputs.targets != '[]'
+    runs-on: >-
+      ${{ matrix.target.platform == 'windows' && 'windows-latest'
+      || matrix.target.platform == 'mac' && 'macos-latest'
+      || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      # The release job is skipped as soon as any build fails, so don't waste time on the rest.
+      fail-fast: true
+      matrix:
+        target: ${{ fromJson(needs.plan.outputs.targets) }}
+    steps:
+      - name: Skip unbuilt platform
+        if: ${{ !matrix.target.built }}
+        run: |
+          echo "::notice::${{ matrix.target.project }} lists ${{ matrix.target.platform }}, which isn't built yet (see BUILT_PLATFORMS)"
+
+      - name: Checkout
+        if: matrix.target.built
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Every platform of an app computes the same version: the tag is only created by the release
+      # job, and runs of this workflow never overlap.
+      - name: Bump version
+        if: matrix.target.built
+        id: version
+        uses: wuguishifu/version-bump-workflow@v1
+        with:
+          bump-type: ${{ needs.plan.outputs.bump-type }}
+          tag-prefix: ${{ matrix.target.releaseName }}-v
+          # First version bump of an app will be applied on top of 0.0.0.
+          initial-version: 0.0.0
+
+      # Tauri takes the app's version from its crate when tauri.conf.json doesn't set one, and the
+      # app reads it at compile time (CARGO_PKG_VERSION), so the crate's version is what's set.
+      - name: Set app version
+        if: matrix.target.built
+        id: crate
+        env:
+          ROOT: ${{ matrix.target.root }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if jq -e 'has("version")' "$ROOT/src-tauri/tauri.conf.json" > /dev/null; then
+            echo "::error file=$ROOT/src-tauri/tauri.conf.json::remove \"version\" so the app takes its crate's version, which this workflow sets"
+            exit 1
+          fi
+
+          # The Cargo workspace is the nearest directory from src-tauri up to the app root with a
+          # [workspace] table, or src-tauri itself.
+          WORKSPACE="$ROOT/src-tauri"
+          while ! grep -q '^\[workspace\]' "$WORKSPACE/Cargo.toml" 2> /dev/null; do
+            if [ "$WORKSPACE" == "$ROOT" ]; then
+              WORKSPACE="$ROOT/src-tauri"
+              break
+            fi
+            WORKSPACE=$(dirname "$WORKSPACE")
+          done
+          echo "Cargo workspace: $WORKSPACE"
+          echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
+
+          # The crate's own [package] version, or the workspace's if it inherits one.
+          MANIFEST="$ROOT/src-tauri/Cargo.toml"
+          SECTION='[package]'
+          if grep -Eq '^version(\.workspace[[:space:]]*=[[:space:]]*true|[[:space:]]*=[[:space:]]*\{[[:space:]]*workspace)' "$MANIFEST"; then
+            MANIFEST="$WORKSPACE/Cargo.toml"
+            SECTION='[workspace.package]'
+          fi
+
+          awk -v section="$SECTION" -v version="$VERSION" '
+            /^\[/ { in_section = ($0 == section) }
+            in_section && /^version[[:space:]]*=/ { print "version = \"" version "\""; set = 1; next }
+            { print }
+            END { if (!set) exit 1 }
+          ' "$MANIFEST" > "$MANIFEST.new" || {
+            echo "::error file=$MANIFEST::no version in $SECTION to set"
+            exit 1
+          }
+          mv "$MANIFEST.new" "$MANIFEST"
+          echo "Set $SECTION version in $MANIFEST to $VERSION"
+
+      - name: Set build variables
+        if: matrix.target.built
+        env:
+          VARS: ${{ toJSON(vars) }}
+          NAMES: ${{ toJSON(matrix.target.buildVariables) }}
+        run: |
+          MISSING=$(jq -nr --argjson vars "$VARS" --argjson names "$NAMES" \
+            '[$names[] | select($vars[.] == null or $vars[.] == "")] | join(", ")')
+          if [ -n "$MISSING" ]; then
+            echo "::error::missing repository variables: $MISSING"
+            exit 1
+          fi
+
+          for NAME in $(echo "$NAMES" | jq -r '.[]'); do
+            echo "$NAME=$(echo "$VARS" | jq -r --arg name "$NAME" '.[$name]')" >> "$GITHUB_ENV"
+            echo "Set $NAME"
+          done
+
+      - name: Install packages
+        if: matrix.target.built
+        uses: ./.github/actions/setup-packages
+
+      - name: Setup Rust
+        if: matrix.target.built
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        if: matrix.target.built
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.crate.outputs.workspace }} -> target
+          key: ${{ matrix.target.project }}
+
+      - name: Build app
+        if: matrix.target.built
+        working-directory: ${{ matrix.target.root }}
+        run: pnpm exec tauri build --ci
+
+      - name: Collect installers
+        if: matrix.target.built
+        env:
+          PLATFORM: ${{ matrix.target.platform }}
+          BUNDLE_DIR: ${{ steps.crate.outputs.workspace }}/target/release/bundle
+        run: |
+          mkdir -p out
+          case "$PLATFORM" in
+            windows) PATTERNS=("nsis/*.exe" "msi/*.msi") ;;
+            mac) PATTERNS=("dmg/*.dmg") ;;
+            linux) PATTERNS=("appimage/*.AppImage" "deb/*.deb" "rpm/*.rpm") ;;
+          esac
+
+          shopt -s nullglob
+          for PATTERN in "${PATTERNS[@]}"; do
+            for FILE in "$BUNDLE_DIR"/$PATTERN; do
+              echo "Collecting $FILE"
+              cp "$FILE" out/
+            done
+          done
+
+          if [ -z "$(ls -A out)" ]; then
+            echo "::error::no installers in $BUNDLE_DIR (is bundle.active on in tauri.conf.json?)"
+            exit 1
+          fi
+
+      - name: Upload build
+        if: matrix.target.built
+        uses: actions/upload-artifact@v4
+        with:
+          name: tauri-app-${{ matrix.target.project }}-${{ matrix.target.platform }}
+          path: out/
+          retention-days: 1
+          # installers are already compressed
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Release ${{ matrix.app.project }}
+    needs: [plan, build]
+    if: needs.plan.outputs.releases != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Once releasing has started, finish every app rather than leave the rest unreleased.
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.plan.outputs.releases) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # The same version every build of this app computed.
+      - name: Bump version
+        id: version
+        uses: wuguishifu/version-bump-workflow@v1
+        with:
+          bump-type: ${{ needs.plan.outputs.bump-type }}
+          tag-prefix: ${{ matrix.app.releaseName }}-v
+          initial-version: 0.0.0
+
+      - name: Download builds
+        uses: actions/download-artifact@v4
+        with:
+          # The platforms spelled out, since a wildcard would also match another project whose
+          # name starts with this one's (e.g. clipper-desktop-admin).
+          pattern: tauri-app-${{ matrix.app.project }}-{windows,mac,linux}
+          path: out
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          ls -l out
+          # --latest=false: releases from different apps share this repo, so "latest" would be
+          # meaningless. Consumers look up releases by tag.
+          gh release create "$TAG" out/* \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "Built from $GITHUB_SHA." \
+            --latest=false
+
+  # The artifacts only carry installers from build to release, so delete them once everything has
+  # shipped. They're kept (until retention expires) when anything fails, so "Re-run failed jobs"
+  # still has the other builds to release.
+  cleanup:
+    name: Delete build artifacts
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete build artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select(.name | startswith("tauri-app-")) | "\(.id) \(.name)"' \
+            | while read -r ID NAME; do
+              echo "Deleting $NAME"
+              gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ID"
+            done

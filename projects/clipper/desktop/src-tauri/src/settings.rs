@@ -7,7 +7,7 @@
 use clipper_capture::{AudioSource, WindowInfo};
 use serde::Deserialize;
 
-/// The store file, in the app's data folder (`%APPDATA%\com.wuguishifu.clipper`).
+/// The store file, in the app's data folder (`%APPDATA%\dev.wuguishifu.clipper`).
 pub const STORE_FILE: &str = "preferences.json";
 /// The key redux-persist keeps the settings slice under.
 pub const STORE_KEY: &str = "persist:settings";

@@ -8,9 +8,10 @@ description: >-
 #   web:    a vercel-config.json at its root (deployed to Vercel)
 #   server: an app-config.json and a Dockerfile at its root
 #   mobile: an eas.json and an .eas/workflows/build.yml at its root
+#   tauri:  a tauri-app-config.json and a src-tauri/tauri.conf.json at its root
 inputs:
   type:
-    description: 'Which apps to list: web, server, mobile or all'
+    description: 'Which apps to list: web, server, mobile, tauri or all'
     required: true
   base:
     description: Base commit for nx affected
@@ -34,6 +35,9 @@ outputs:
   mobile:
     description: 'JSON array of {project, root}, e.g. [{"project": "sapphire-mobile", ...}]'
     value: ${{ steps.apps.outputs.mobile }}
+  tauri:
+    description: 'JSON array of {project, root, releaseName, targetPlatforms, buildVariables}, e.g. [{"project": "clipper-desktop", ...}]'
+    value: ${{ steps.apps.outputs.tauri }}
 
 runs:
   using: composite
@@ -48,9 +52,9 @@ runs:
         ALL_PROJECTS: ${{ inputs.all-projects }}
       run: |
         case "$TYPE" in
-          web|server|mobile|all) ;;
+          web|server|mobile|tauri|all) ;;
           *)
-            echo "::error::type must be web, server, mobile or all (got '$TYPE')"
+            echo "::error::type must be web, server, mobile, tauri or all (got '$TYPE')"
             exit 1
             ;;
         esac
@@ -70,9 +74,29 @@ runs:
           echo "Affected projects ($BASE..$HEAD): $CANDIDATES"
         fi
 
+        # Image names and release names are both release tag prefixes, so two apps sharing one
+        # would release over each other's tags. Checked across every project, not only the
+        # affected ones, since a clash is just as bad with an app that isn't releasing this time.
+        if wants tauri; then
+          TAG_PREFIXES=$(for ROOT in $(echo "$ROOTS" | jq -r '.[]'); do
+            if [ -f "$ROOT/app-config.json" ]; then
+              jq -r '.imageName // empty' "$ROOT/app-config.json"
+            fi
+            if [ -f "$ROOT/tauri-app-config.json" ]; then
+              jq -r '.releaseName // empty' "$ROOT/tauri-app-config.json"
+            fi
+          done)
+          CLASHES=$(echo "$TAG_PREFIXES" | sort | uniq -d | paste -sd ' ' -)
+          if [ -n "$CLASHES" ]; then
+            echo "::error::used as an imageName or releaseName by more than one app: $CLASHES"
+            exit 1
+          fi
+        fi
+
         WEB='[]'
         SERVER='[]'
         MOBILE='[]'
+        TAURI='[]'
         for PROJECT in $(echo "$CANDIDATES" | jq -r '.[]'); do
           ROOT=$(echo "$ROOTS" | jq -r --arg project "$PROJECT" '.[$project]')
 
@@ -137,13 +161,58 @@ runs:
             MOBILE=$(echo "$MOBILE" | jq -c --arg project "$PROJECT" --arg root "$ROOT" \
               '. + [{project: $project, root: $root}]')
           fi
+
+          CONFIG_FILE="$ROOT/tauri-app-config.json"
+          if wants tauri && [ -f "$CONFIG_FILE" ]; then
+            SCHEMA_HINT="(see .github/config/tauri-app-config.schema.json)"
+            ALLOWED_KEYS='["$schema", "releaseName", "targetPlatforms", "buildVariables"]'
+            UNKNOWN_KEYS=$(jq -r --argjson allowed "$ALLOWED_KEYS" 'keys - $allowed | join(", ")' "$CONFIG_FILE")
+            if [ -n "$UNKNOWN_KEYS" ]; then
+              echo "::error file=$CONFIG_FILE::unknown keys: $UNKNOWN_KEYS $SCHEMA_HINT"
+              exit 1
+            fi
+
+            RELEASE_NAME=$(jq -r '.releaseName // empty' "$CONFIG_FILE")
+            if ! [[ "$RELEASE_NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+              echo "::error file=$CONFIG_FILE::releaseName must be lowercase letters, digits and . _ - $SCHEMA_HINT"
+              exit 1
+            fi
+
+            PLATFORMS=$(jq -c '.targetPlatforms // []' "$CONFIG_FILE")
+            if ! echo "$PLATFORMS" | jq -e \
+              'type == "array" and length > 0 and length == (unique | length)
+                and all(.[]; IN("windows", "mac", "linux"))' > /dev/null; then
+              echo "::error file=$CONFIG_FILE::targetPlatforms must be a non-empty list of windows, mac and linux $SCHEMA_HINT"
+              exit 1
+            fi
+
+            BUILD_VARIABLES=$(jq -c '.buildVariables // []' "$CONFIG_FILE")
+            if ! echo "$BUILD_VARIABLES" | jq -e \
+              'type == "array" and all(.[]; type == "string" and test("^[A-Z_][A-Z0-9_]*$"))' > /dev/null; then
+              echo "::error file=$CONFIG_FILE::buildVariables must be a list of variable names like MY_VAR $SCHEMA_HINT"
+              exit 1
+            fi
+
+            if [ ! -f "$ROOT/src-tauri/tauri.conf.json" ]; then
+              echo "::error file=$CONFIG_FILE::$ROOT has a tauri-app-config.json but no src-tauri/tauri.conf.json"
+              exit 1
+            fi
+
+            TAURI=$(echo "$TAURI" | jq -c \
+              --arg project "$PROJECT" --arg root "$ROOT" --arg releaseName "$RELEASE_NAME" \
+              --argjson targetPlatforms "$PLATFORMS" --argjson buildVariables "$BUILD_VARIABLES" \
+              '. + [{project: $project, root: $root, releaseName: $releaseName,
+                targetPlatforms: $targetPlatforms, buildVariables: $buildVariables}]')
+          fi
         done
 
         echo "Web apps: $WEB"
         echo "Server apps: $SERVER"
         echo "Mobile apps: $MOBILE"
+        echo "Tauri apps: $TAURI"
         {
           echo "web=$WEB"
           echo "server=$SERVER"
           echo "mobile=$MOBILE"
+          echo "tauri=$TAURI"
         } >> "$GITHUB_OUTPUT"
