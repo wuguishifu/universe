@@ -295,7 +295,9 @@ jobs:
       - name: Download builds
         uses: actions/download-artifact@v4
         with:
-          pattern: tauri-app-${{ matrix.app.project }}-*
+          # The platforms spelled out, since a wildcard would also match another project whose
+          # name starts with this one's (e.g. clipper-desktop-admin).
+          pattern: tauri-app-${{ matrix.app.project }}-{windows,mac,linux}
           path: out
           merge-multiple: true
 

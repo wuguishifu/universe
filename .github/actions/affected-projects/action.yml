@@ -74,6 +74,25 @@ runs:
           echo "Affected projects ($BASE..$HEAD): $CANDIDATES"
         fi
 
+        # Image names and release names are both release tag prefixes, so two apps sharing one
+        # would release over each other's tags. Checked across every project, not only the
+        # affected ones, since a clash is just as bad with an app that isn't releasing this time.
+        if wants tauri; then
+          TAG_PREFIXES=$(for ROOT in $(echo "$ROOTS" | jq -r '.[]'); do
+            if [ -f "$ROOT/app-config.json" ]; then
+              jq -r '.imageName // empty' "$ROOT/app-config.json"
+            fi
+            if [ -f "$ROOT/tauri-app-config.json" ]; then
+              jq -r '.releaseName // empty' "$ROOT/tauri-app-config.json"
+            fi
+          done)
+          CLASHES=$(echo "$TAG_PREFIXES" | sort | uniq -d | paste -sd ' ' -)
+          if [ -n "$CLASHES" ]; then
+            echo "::error::used as an imageName or releaseName by more than one app: $CLASHES"
+            exit 1
+          fi
+        fi
+
         WEB='[]'
         SERVER='[]'
         MOBILE='[]'
