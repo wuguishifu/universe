@@ -4,6 +4,8 @@ import { v } from 'convex/values';
 import { mutation, query } from '../_generated/server';
 
 import { assertClipperSecret, clipperSecret } from './auth';
+import { cutKeys } from './cutRows';
+import { cutEmbed } from './validators';
 
 /** Most cuts one `setCutFiles` saves. */
 const MAX_CUT_FILES = 200;
@@ -11,15 +13,18 @@ const MAX_CUT_FILES = 200;
 /**
  * Fills in cuts whose files were made outside the pipeline (cutsFromRun's, for a run from before
  * the pipeline cut anything), once tools/scripts/clipper/backfill-cuts.mjs has uploaded them. A cut
- * without `sizeBytes` isn't listed as its clip's (toListedCut), and has no size to show.
+ * without `sizeBytes` isn't listed as its clip's (toListedCut), and has no size to show; one
+ * without an `embed` has link previews play the full cut.
  */
 
 /**
- * A page of a run's cuts that have no files yet, oldest first: call it again with
+ * A page of a run's cuts that have no files or no embed yet, oldest first: call it again with
  * `continueCursor` until `isDone`. A page can come back with fewer cuts than asked for (or none)
  * while there are more. `clipDurationSec` is the original's, which a cut's end is cut short by.
+ * `hasFile` says whether the cut's video and thumbnail are already saved; `embed` is where its
+ * embed goes.
  */
-export const cutsWithoutFiles = query({
+export const cutsToBackfill = query({
   args: {
     secret: clipperSecret,
     runId: v.id('clipperRuns'),
@@ -29,7 +34,9 @@ export const cutsWithoutFiles = query({
     assertClipperSecret(secret);
     const page = await ctx.db.query('clipperCuts').paginate(paginationOpts);
     const cuts = page.page.filter(
-      (cut) => cut.runId === runId && cut.sizeBytes === undefined,
+      (cut) =>
+        cut.runId === runId &&
+        (cut.sizeBytes === undefined || cut.embed === undefined),
     );
     return {
       cuts: await Promise.all(
@@ -44,8 +51,14 @@ export const cutsWithoutFiles = query({
             startSec: cut.startSec,
             endSec: cut.endSec,
             clipDurationSec: clip?.durationSec ?? null,
+            hasFile: cut.sizeBytes !== undefined,
+            hasEmbed: cut.embed !== undefined,
             video: cut.video,
             thumbnail: cut.thumbnail,
+            embed: {
+              bucket: cut.video.bucket,
+              key: cutKeys(cut.clipId, cut.runId, cut.index).embed,
+            },
           };
         }),
       ),
@@ -56,8 +69,9 @@ export const cutsWithoutFiles = query({
 });
 
 /**
- * Saves what probing uploaded cuts found. Each is only saved for a cut that has no size yet, so a
- * rerun never changes one the pipeline made. Returns what was skipped, and why.
+ * Saves what probing uploaded cuts and embeds found. A cut's `video` is only saved if it has no
+ * size yet, and its `embed` only if it has none, so a rerun never changes what the pipeline made.
+ * Returns what was skipped, and why: `has_file` when the cut already had everything sent for it.
  */
 export const setCutFiles = mutation({
   args: {
@@ -65,10 +79,15 @@ export const setCutFiles = mutation({
     files: v.array(
       v.object({
         cutId: v.string(),
-        sizeBytes: v.number(),
-        durationSec: v.number(),
-        width: v.number(),
-        height: v.number(),
+        video: v.optional(
+          v.object({
+            sizeBytes: v.number(),
+            durationSec: v.number(),
+            width: v.number(),
+            height: v.number(),
+          }),
+        ),
+        embed: v.optional(cutEmbed),
       }),
     ),
   },
@@ -79,15 +98,21 @@ export const setCutFiles = mutation({
     }
     let saved = 0;
     const skipped: { cutId: string; reason: 'not_found' | 'has_file' }[] = [];
-    for (const { cutId: rawId, ...file } of files) {
+    for (const { cutId: rawId, video, embed } of files) {
       const cutId = ctx.db.normalizeId('clipperCuts', rawId);
       const cut = cutId && (await ctx.db.get('clipperCuts', cutId));
       if (!cut) {
         skipped.push({ cutId: rawId, reason: 'not_found' });
-      } else if (cut.sizeBytes !== undefined) {
+        continue;
+      }
+      const patch = {
+        ...(video && cut.sizeBytes === undefined && video),
+        ...(embed && cut.embed === undefined && { embed }),
+      };
+      if (Object.keys(patch).length === 0) {
         skipped.push({ cutId: rawId, reason: 'has_file' });
       } else {
-        await ctx.db.patch('clipperCuts', cut._id, file);
+        await ctx.db.patch('clipperCuts', cut._id, patch);
         saved++;
       }
     }

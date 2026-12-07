@@ -1,21 +1,22 @@
 #!/usr/bin/env node
-// Uploads a run export's cuts, with thumbnails made from them, to the keys their clipperCuts rows
-// already point at, then saves each cut's size, duration and resolution, which is what lists it
-// as its clip's. For cuts made by cutsFromRun (clipper/migrations.ts) from a run from before the
-// pipeline cut anything: their rows exist, their files don't.
+// Uploads a run export's cuts, with thumbnails and embeds made from them, to the keys their
+// clipperCuts rows already point at, then saves each cut's size, duration and resolution, which is
+// what lists it as its clip's, and its embed, which is what link previews play. For cuts made by
+// cutsFromRun (clipper/migrations.ts) from a run from before the pipeline cut anything: their rows
+// exist, their files don't. Cuts whose files are already backfilled only get their embeds.
 //
 // Usage: node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> [options]
 //   --dir <path>          the run export: a folder per game of `<title>-<job>-<n>.mp4` files
 //   --run <id>            the clipperRuns ID the cuts are from
-//   --limit <n>           only the first n cuts without files (oldest first)
-//   --concurrency <n>     cuts uploaded at once (default 4)
+//   --limit <n>           only the first n cuts without files or embeds (oldest first)
+//   --concurrency <n>     cuts processed at once (default 4)
 //   --report <file>       write every cut that wasn't backfilled, and why, as JSON
-//   --dry-run             match, probe and make thumbnails, but upload and save nothing
+//   --dry-run             match, probe and make thumbnails and embeds, but upload and save nothing
 //
 // A cut is found by the name the export gave it, or else by its clip job and number alone. Its
 // file's duration has to be its moment's (an export's cuts aren't padded). An object already in
 // the store at its size isn't uploaded again, and a cut is only saved once its video and thumbnail
-// are both there, so it's safe to stop and rerun: a rerun picks up where it left off.
+// (or its embed) are there, so it's safe to stop and rerun: a rerun picks up where it left off.
 //
 // CONVEX_URL, CLIPPER_CONVEX_SECRET and S3_* come from this folder's .env.local (nx setup
 // environment), but the shell's win: set CONVEX_URL and CLIPPER_CONVEX_SECRET there for production.
@@ -38,6 +39,7 @@ import {
   expectedDurationSec,
   findFile,
   indexExport,
+  makeEmbed,
   makeThumbnail,
   probe,
   thumbnailSec,
@@ -124,7 +126,7 @@ let isDone = false;
 let limited = false;
 let pending = 0;
 while (!isDone) {
-  const page = await convex.query(anyApi.clipper.backfill.cutsWithoutFiles, {
+  const page = await convex.query(anyApi.clipper.backfill.cutsToBackfill, {
     secret,
     runId,
     paginationOpts: { numItems: PAGE_SIZE, cursor },
@@ -143,8 +145,9 @@ while (!isDone) {
   }
 }
 const byIdOnly = planned.filter((item) => !item.byTitle);
+const needFiles = planned.filter((item) => !item.cut.hasFile).length;
 console.log(
-  `${plural(pending, 'cut')} without files; backfilling ${planned.length}${limited ? ' (stopped at --limit)' : ''}, ${problemCount()} not found in the export.`,
+  `${plural(pending, 'cut')} without files or embeds; backfilling ${planned.length} (${needFiles} need files, the rest only embeds)${limited ? ' (stopped at --limit)' : ''}, ${problemCount()} not found in the export.`,
 );
 if (byIdOnly.length > 0) {
   console.log(
@@ -157,9 +160,16 @@ if (byIdOnly.length > 0) {
 
 // MARK: backfill
 
-const counts = { uploaded: 0, alreadyThere: 0, saved: 0 };
+const counts = {
+  uploaded: 0,
+  alreadyThere: 0,
+  embedsUploaded: 0,
+  embedsAlreadyThere: 0,
+  saved: 0,
+};
 const progress = { files: 0, bytes: 0, startedAt: Date.now() };
-const totalBytes = await sumSizes(planned);
+// Only cuts without files have their videos uploaded; an embed is small next to its cut.
+const totalBytes = await sumSizes(planned.filter((item) => !item.cut.hasFile));
 const timer = setInterval(printProgress, PROGRESS_MS);
 
 for (let start = 0; start < planned.length; start += PAGE_SIZE) {
@@ -169,7 +179,7 @@ for (let start = 0; start < planned.length; start += PAGE_SIZE) {
   for (const [i, result] of results.entries()) {
     const { cut } = batch[i];
     if ('problem' in result) addProblem(result.problem, cut, result.detail);
-    else files.push({ cutId: cut.cutId, ...result.file });
+    else files.push({ cutId: cut.cutId, ...result.save });
   }
   if (!dryRun && files.length > 0) {
     const { saved, skipped } = await convex.mutation(
@@ -195,8 +205,10 @@ console.log('');
 console.log(
   `${dryRun ? 'Checked' : 'Backfilled'} ${plural(planned.length, 'cut')}${limited ? ' (stopped at --limit)' : ''} in ${duration(Date.now() - progress.startedAt)}.`,
 );
-console.log(`  uploaded: ${counts.uploaded}`);
-console.log(`  already in the store: ${counts.alreadyThere}`);
+console.log(`  cuts uploaded: ${counts.uploaded}`);
+console.log(`  cuts already in the store: ${counts.alreadyThere}`);
+console.log(`  embeds uploaded: ${counts.embedsUploaded}`);
+console.log(`  embeds already in the store: ${counts.embedsAlreadyThere}`);
 console.log(dryRun ? '  saved: none (dry run)' : `  saved: ${counts.saved}`);
 for (const [reason, cuts] of problems) {
   console.log(`  ${reason}: ${cuts.length}`);
@@ -223,8 +235,8 @@ if (problemCount() > 0) process.exitCode = 1;
 // MARK: one cut
 
 /**
- * Probes a cut's file, checks it's the cut's, and uploads it and its thumbnail. Resolves with
- * `{ file }`, what to save, or `{ problem, detail? }`.
+ * Probes a cut's file, checks it's the cut's, and uploads what the cut is missing: its video and
+ * thumbnail, its embed, or both. Resolves with `{ save }`, what to save, or `{ problem, detail? }`.
  */
 async function backfill({ cut, file }) {
   let probed;
@@ -244,61 +256,70 @@ async function backfill({ cut, file }) {
     };
   }
 
+  const save = {};
   const thumbnailFile = path.join(workDir, `${cut.cutId}.jpg`);
+  const embedFile = path.join(workDir, `${cut.cutId}-embed.mp4`);
   try {
-    const thumbnailThere = await sizeInStore(cut.thumbnail);
-    if (thumbnailThere === null) {
-      await makeThumbnail(
-        file,
-        thumbnailSec(cut, probed.durationSec),
-        thumbnailFile,
-        ffmpegPath,
-      );
-    }
-    if (dryRun) {
-      progress.files++;
-      return { file: probed };
+    if (!cut.hasEmbed) {
+      try {
+        await makeEmbed(file, probed.durationSec, embedFile, ffmpegPath);
+      } catch (error) {
+        return {
+          problem: 'embed failed',
+          detail: `${path.basename(file)}: ${error.message}`,
+        };
+      }
+      const embed = await probe(embedFile, ffprobePath);
+      if (!dryRun) {
+        if ((await sizeInStore(cut.embed)) === embed.sizeBytes) {
+          counts.embedsAlreadyThere++;
+        } else {
+          await upload(cut.embed, embedFile, { trackProgress: false });
+          counts.embedsUploaded++;
+        }
+      }
+      save.embed = {
+        ...cut.embed,
+        sizeBytes: embed.sizeBytes,
+        width: embed.width,
+        height: embed.height,
+      };
     }
 
-    if (thumbnailThere === null) {
-      const body = await readFile(thumbnailFile);
-      await retry(() =>
-        store.send(
-          new PutObjectCommand({
-            ...object(cut.thumbnail),
-            Body: body,
-            ContentType: 'image/jpeg',
-          }),
-        ),
-      );
-    }
-    if ((await sizeInStore(cut.video)) === probed.sizeBytes) {
-      counts.alreadyThere++;
-    } else {
-      let sent = 0;
-      await retry(async () => {
-        progress.bytes -= sent;
-        sent = 0;
-        const upload = new Upload({
-          client: store,
-          params: {
-            ...object(cut.video),
-            Body: createReadStream(file),
-            ContentType: 'video/mp4',
-          },
-          partSize: PART_SIZE,
-          queueSize: PART_CONCURRENCY,
-        });
-        upload.on('httpUploadProgress', ({ loaded = 0 }) => {
-          progress.bytes += loaded - sent;
-          sent = loaded;
-        });
-        await upload.done();
-      });
-      counts.uploaded++;
+    if (!cut.hasFile) {
+      const thumbnailThere = await sizeInStore(cut.thumbnail);
+      if (thumbnailThere === null) {
+        await makeThumbnail(
+          file,
+          thumbnailSec(cut, probed.durationSec),
+          thumbnailFile,
+          ffmpegPath,
+        );
+      }
+      if (!dryRun) {
+        if (thumbnailThere === null) {
+          const body = await readFile(thumbnailFile);
+          await retry(() =>
+            store.send(
+              new PutObjectCommand({
+                ...object(cut.thumbnail),
+                Body: body,
+                ContentType: 'image/jpeg',
+              }),
+            ),
+          );
+        }
+        if ((await sizeInStore(cut.video)) === probed.sizeBytes) {
+          counts.alreadyThere++;
+        } else {
+          await upload(cut.video, file, { trackProgress: true });
+          counts.uploaded++;
+        }
+      }
+      save.video = probed;
     }
     progress.files++;
-    return { file: probed };
+    return { save };
   } catch (error) {
     return {
       problem: 'upload failed',
@@ -306,7 +327,32 @@ async function backfill({ cut, file }) {
     };
   } finally {
     await rm(thumbnailFile, { force: true });
+    await rm(embedFile, { force: true });
   }
+}
+
+/** Uploads `file` to `location` in parts, retrying the whole upload if a part runs out of tries. */
+async function upload(location, file, { trackProgress }) {
+  let sent = 0;
+  await retry(async () => {
+    if (trackProgress) progress.bytes -= sent;
+    sent = 0;
+    const multipart = new Upload({
+      client: store,
+      params: {
+        ...object(location),
+        Body: createReadStream(file),
+        ContentType: 'video/mp4',
+      },
+      partSize: PART_SIZE,
+      queueSize: PART_CONCURRENCY,
+    });
+    multipart.on('httpUploadProgress', ({ loaded = 0 }) => {
+      if (trackProgress) progress.bytes += loaded - sent;
+      sent = loaded;
+    });
+    await multipart.done();
+  });
 }
 
 // MARK: helpers
@@ -345,11 +391,13 @@ async function sumSizes(items) {
 }
 
 function printProgress() {
-  const elapsed = (Date.now() - progress.startedAt) / 1000;
-  const rate = progress.bytes / Math.max(elapsed, 1);
-  const left = totalBytes - progress.bytes;
+  const elapsedMs = Date.now() - progress.startedAt;
+  const rate = progress.bytes / Math.max(elapsedMs / 1000, 1);
+  // By cuts rather than bytes: making embeds takes about as long whether or not a cut is uploaded.
   const eta =
-    rate > 0 && !dryRun ? `, ${duration((left / rate) * 1000)} left` : '';
+    progress.files > 0
+      ? `, ${duration((elapsedMs / progress.files) * (planned.length - progress.files))} left`
+      : '';
   console.log(
     `${progress.files}/${planned.length} cuts, ${gb(progress.bytes)}/${gb(totalBytes)} GB at ${(rate / 1e6).toFixed(1)} MB/s${eta}; ${problemCount()} problems`,
   );

@@ -41,6 +41,8 @@ export const environmentSchema = z
     ffmpegRequiredEncoders: commaSeparated.default([
       'h264_videotoolbox',
       'hevc_videotoolbox',
+      // clipper's embeds: about half VideoToolbox's size at the same quality.
+      'libx264',
     ]),
     /**
      * Filters ffmpeg must have, checked on start like the encoders. Homebrew's `ffmpeg` lacks

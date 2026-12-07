@@ -1,5 +1,5 @@
 // The parts of backfill-cuts.mjs that don't touch Convex or S3: finding a cut's file in a run
-// export, probing it, and making its thumbnail.
+// export, probing it, and making its thumbnail and embed.
 import { execFile } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +14,17 @@ export const DURATION_TOLERANCE_SEC = 0.5;
 const THUMBNAIL_MAX_WIDTH = 1280;
 /** JPEG quality, 2 (best) to 31, as clipper-service's. */
 const THUMBNAIL_QUALITY = 3;
+
+/** clipper-service's embed settings (PRESETS.embed in its pipeline-requests.ts). */
+const EMBED = {
+  maxWidth: 1280,
+  maxHeight: 720,
+  preset: 'slow',
+  crf: 22,
+  audioKbps: 128,
+  targetBytes: 15 * 1024 * 1024,
+  minMaxrateKbps: 2000,
+};
 
 /**
  * What a run export names a cut's file: its title's slug cut to 50 characters, the last 6
@@ -153,4 +164,37 @@ export async function makeThumbnail(file, atSec, out, ffmpegPath = 'ffmpeg') {
   ]);
   const { size } = await stat(out);
   if (size === 0) throw new Error('ffmpeg wrote an empty thumbnail');
+}
+
+/** The embed's bitrate cap for a cut of `durationSec`, as clipper-service's `embedMaxrate`. */
+export function embedMaxrate(durationSec) {
+  const budgetKbps = (EMBED.targetBytes * 8) / 1000 / durationSec;
+  return Math.max(
+    EMBED.minMaxrateKbps,
+    Math.floor(budgetKbps - EMBED.audioKbps),
+  );
+}
+
+/**
+ * Writes `file`'s embed to `out`: the small copy link previews play, made the way clipper-service
+ * makes it (720p H.264, only the first audio track).
+ */
+export async function makeEmbed(file, durationSec, out, ffmpegPath = 'ffmpeg') {
+  const maxrate = embedMaxrate(durationSec);
+  // prettier-ignore
+  await run(ffmpegPath, [
+    '-v', 'error', '-y',
+    // Decodes in hardware where there is some; the originals are 4K.
+    '-hwaccel', 'auto',
+    '-i', file,
+    '-map', '0:v:0', '-map', '0:a:0?',
+    '-vf', `scale=w='min(iw,${EMBED.maxWidth})':h='min(ih,${EMBED.maxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,format=yuv420p`,
+    '-c:v', 'libx264', '-preset', EMBED.preset, '-crf', String(EMBED.crf), '-profile:v', 'high',
+    '-maxrate', `${maxrate}k`, '-bufsize', `${maxrate * 2}k`,
+    '-c:a', 'aac', '-b:a', `${EMBED.audioKbps}k`, '-ac', '2',
+    '-movflags', '+faststart',
+    out,
+  ], { maxBuffer: 16 * 1024 * 1024 });
+  const { size } = await stat(out);
+  if (size === 0) throw new Error('ffmpeg wrote an empty embed');
 }

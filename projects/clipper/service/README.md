@@ -50,7 +50,10 @@ client (e.g. clipper-desktop)
   there. Cuts are re-encoded so they start exactly where they should, at the original's resolution
   with every audio track, into `cuts/<clipId>/<runId>/<n>.mp4`, with half a second either side.
   The same ffmpeg command writes a thumbnail, the frame in the middle of the moment, to
-  `cuts/<clipId>/<runId>/<n>.jpg`. `PRESETS` in
+  `cuts/<clipId>/<runId>/<n>.jpg`, and an embed to `cuts/<clipId>/<runId>/<n>-embed.mp4`: a 720p
+  libx264 copy with only the first audio track, which link previews play because Discord
+  struggles to load the full cut. Long cuts get the embed's bitrate capped to keep it about 15 MiB.
+  The ffmpeg worker needs `libx264` for it. `PRESETS` in
   [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
 - Each cut is a `clipperCuts` row in Convex, whose `_id` is the cut's ID (`cutId`) and its share
   page's. It starts private, or public if the owner's `clipperSettings` say so. When a clip goes

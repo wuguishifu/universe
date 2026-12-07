@@ -104,6 +104,15 @@ export const s3Object = v.object({
 /** An object in S3, by where it is. */
 export const s3Location = v.object({ bucket: v.string(), key: v.string() });
 
+/** A cut's small copy for link previews to play inline, by where it is and its probed size. */
+export const cutEmbed = v.object({
+  bucket: v.string(),
+  key: v.string(),
+  sizeBytes: v.number(),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+});
+
 /** A cut file, as clipper-service's finalize job reports it. */
 export const cutFile = v.object({
   /** The segment's place in the clip job's outcome. */
@@ -119,6 +128,8 @@ export const cutFile = v.object({
    * whose files are uploaded separately do.
    */
   thumbnail: v.optional(s3Location),
+  /** Missing from a cut made before cuts had embeds. */
+  embed: v.optional(cutEmbed),
 });
 
 /** A cut file with its segment, as clips listed `pipeline.cuts` before cuts got their own table. */

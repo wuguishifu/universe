@@ -37,10 +37,11 @@ const segment: Parameters<typeof cutRow>[0]['segment'] = {
 };
 
 describe('cutKeys', () => {
-  it("matches clipper-service's createCutS3Key and createCutThumbnailS3Key", () => {
+  it("matches clipper-service's createCutS3Key, createCutThumbnailS3Key and createCutEmbedS3Key", () => {
     assert.deepEqual(cutKeys('clip1', 'run1', 2), {
       video: 'cuts/clip1/run1/2.mp4',
       thumbnail: 'cuts/clip1/run1/2.jpg',
+      embed: 'cuts/clip1/run1/2-embed.mp4',
     });
   });
 });
@@ -82,6 +83,7 @@ describe('cutRow', () => {
       key: 'cuts/clip1/run1/1.jpg',
     });
     assert.equal(row.sizeBytes, undefined);
+    assert.ok(!('embed' in row));
     assert.equal(row.visibility, 'public');
   });
 
@@ -102,10 +104,19 @@ describe('cutRow', () => {
           width: 2560,
           height: 1440,
           thumbnail: { bucket: 'clipper', key: 'cuts/clip1/run1/0.jpg' },
+          embed: {
+            bucket: 'clipper',
+            key: 'cuts/clip1/run1/0-embed.mp4',
+            sizeBytes: 256,
+            width: 1280,
+            height: 720,
+          },
         },
       },
     });
     assert.equal(row.sizeBytes, 1024);
+    assert.equal(row.embed?.key, 'cuts/clip1/run1/0-embed.mp4');
+    assert.equal(row.embed?.height, 720);
     assert.equal(row.width, 2560);
     assert.equal(row.height, 1440);
     assert.equal(row.thumbnail.key, 'cuts/clip1/run1/0.jpg');

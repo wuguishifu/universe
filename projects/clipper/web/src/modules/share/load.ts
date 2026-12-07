@@ -33,14 +33,14 @@ export async function requestOrigin(): Promise<string> {
 }
 
 /**
- * A redirect to a public cut's video or thumbnail, freshly signed. Link previews fetch the stable
+ * A redirect to a public cut's video, embed or thumbnail, freshly signed. Link previews fetch the stable
  * URL and follow it, so a preview keeps working long after any one signed URL expires. Cached
  * until the signing window ends, when a URL signed in it still has a whole window left. A cut
  * that isn't public is a 404, never cached, so making it public takes effect at once.
  */
 export async function mediaRedirect(
   cutId: string,
-  file: 'video' | 'thumbnail',
+  file: 'video' | 'embed' | 'thumbnail',
 ): Promise<Response> {
   const now = Date.now();
   const url = await fetchQuery(api.clipper.share.media, {
