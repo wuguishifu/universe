@@ -181,6 +181,9 @@ importers:
       '@bacons/apple-targets':
         specifier: 5.0.0
         version: 5.0.0(expo@56.0.24)(supports-color@8.1.1)(typescript@6.0.3)
+      '@convex-dev/aggregate':
+        specifier: ^0.4.0
+        version: 0.4.0(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)
       '@convex-dev/migrations':
         specifier: ^0.3.9
         version: 0.3.9(convex-helpers@0.1.138(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5))(convex@1.51.1(react@19.2.3))
@@ -2500,6 +2503,11 @@ packages:
   '@colordx/core@5.8.0':
     resolution: {integrity: sha512-cG0QJAO6VkaRUlIb0zOzX9gfJgs1pjoOL9gZ/PK1kfvBs0GCkADu5oQh6gPxXgQnZ3gV575h+lQRC0NlMDTclA==}
 
+  '@convex-dev/aggregate@0.4.0':
+    resolution: {integrity: sha512-CYdq4YCLUyKKkJZUaECV+c9GbwfOg/2yGgd4Xhaqi4tovaWMjYmroIAPGNPozB1Ipk2UMR/8eQy3CcahU/I7VQ==}
+    peerDependencies:
+      convex: ^1.43.0
+
   '@convex-dev/auth@0.0.96':
     resolution: {integrity: sha512-4vcoQmmlbInLpR6BK43iIH21JwVPG5U7kRIjLaUWkeEr+hVaS/DuYsQRrDsDLu9rbHpq9PT2ZkUrtPDLkxYx0A==}
     hasBin: true
@@ -2515,6 +2523,12 @@ packages:
     resolution: {integrity: sha512-3knigElzTVhWw1sN28EYkGBTdrJZ03vMj2PJPuFq3V0Tg41i7tcv/EWDBFQWcUaKzBWWVw693hcJtxCF3CRtEw==}
     peerDependencies:
       convex: ^1.36.1
+      react: ^18.3.1 || ^19.0.0
+
+  '@convex-dev/batch-worker@0.3.3':
+    resolution: {integrity: sha512-A9mOhSqITtdF6TR9bVZjTy+eES6/r/8ZvMWnNdKsATg8EOn5JMzDplibjaHCjQ57FjVeizbuKJ8GlnMs1RWF0g==}
+    peerDependencies:
+      convex: ^1.43.0
       react: ^18.3.1 || ^19.0.0
 
   '@convex-dev/eslint-plugin@2.0.0':
@@ -8471,6 +8485,28 @@ packages:
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
+
+  convex-helpers@0.1.128:
+    resolution: {integrity: sha512-5n7uKsJrYnnybvuSAWgDQ9d5Avqk4CzFsJ22SXow4tHmVxSUH6qiJCeomWWxcLSfN9t9jpKIXNJiGJrjddS4ng==}
+    hasBin: true
+    peerDependencies:
+      '@standard-schema/spec': ^1.0.0
+      convex: ^1.46.0
+      hono: ^4.0.5
+      react: ^17.0.2 || ^18.0.0 || ^19.0.0
+      typescript: ^5.5 || ^6.0.0 || ^7.0.0
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@standard-schema/spec':
+        optional: true
+      hono:
+        optional: true
+      react:
+        optional: true
+      typescript:
+        optional: true
+      zod:
+        optional: true
 
   convex-helpers@0.1.138:
     resolution: {integrity: sha512-tNbionLH90yhyB0OyvaKqLayBYGHKucSlaBOjPmRm4SBPHIlQpEO376M4JrXVYzn1/90OTljP9rWzKvBIWpRWg==}
@@ -16256,6 +16292,19 @@ snapshots:
 
   '@colordx/core@5.8.0': {}
 
+  '@convex-dev/aggregate@0.4.0(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)':
+    dependencies:
+      '@convex-dev/batch-worker': 0.3.3(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)
+      convex: 1.51.1(react@19.2.3)
+      convex-helpers: 0.1.128(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)
+    transitivePeerDependencies:
+      - '@standard-schema/spec'
+      - hono
+      - prettier
+      - react
+      - typescript
+      - zod
+
   '@convex-dev/auth@0.0.96(@auth/core@0.41.3)(convex@1.51.1(react@19.2.3))(react@19.2.3)':
     dependencies:
       '@auth/core': 0.41.3
@@ -16277,6 +16326,18 @@ snapshots:
     dependencies:
       convex: 1.51.1(react@19.2.3)
       react: 19.2.3
+
+  '@convex-dev/batch-worker@0.3.3(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)':
+    dependencies:
+      convex: 1.51.1(react@19.2.3)
+      convex-helpers: 0.1.138(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5)
+      react: 19.2.3
+    transitivePeerDependencies:
+      - '@standard-schema/spec'
+      - hono
+      - prettier
+      - typescript
+      - zod
 
   '@convex-dev/eslint-plugin@2.0.0(convex@1.51.1(react@19.2.3))(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
@@ -23045,6 +23106,15 @@ snapshots:
   convert-hrtime@5.0.0: {}
 
   convert-source-map@2.0.0: {}
+
+  convex-helpers@0.1.128(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(react@19.2.3)(typescript@6.0.3)(zod@4.6.5):
+    dependencies:
+      convex: 1.51.1(react@19.2.3)
+    optionalDependencies:
+      '@standard-schema/spec': 1.1.0
+      react: 19.2.3
+      typescript: 6.0.3
+      zod: 4.6.5
 
   convex-helpers@0.1.138(@standard-schema/spec@1.1.0)(convex@1.51.1(react@19.2.3))(prettier@3.9.9)(react@19.2.3)(typescript@6.0.3)(zod@4.6.5):
     dependencies:

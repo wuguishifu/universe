@@ -80,6 +80,7 @@
     "@aws-sdk/lib-storage": "~3.1146.0",
     "@aws-sdk/s3-request-presigner": "^3.1108.0",
     "@bacons/apple-targets": "5.0.0",
+    "@convex-dev/aggregate": "^0.4.0",
     "@convex-dev/migrations": "^0.3.9",
     "@convex-dev/resend": "^0.2.3",
     "@discordjs/voice": "^0.19.2",

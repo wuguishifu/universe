@@ -1,10 +1,10 @@
-import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
 import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { appMutation, appQuery } from '../access/functions';
 
+import { libraryPage } from './libraryIndex';
 import { clipperSigner } from './share';
 import { cutVisibility } from './validators';
 
@@ -17,35 +17,46 @@ const clipperMutation = appMutation('clipper');
 /** As long as an analyzed segment's title can be (SEGMENT_LIMITS in the clipper contracts). */
 export const MAX_TITLE_LENGTH = 100;
 
+/** How many cuts a page of the library holds. */
+export const LIBRARY_PAGE_SIZE = 48;
+
 /**
- * A page of the user's current cuts (not superseded), newest recording first, with what a grid
- * needs.
+ * A page (from 1) of the user's current cuts (not superseded), newest recording first, with what a
+ * grid needs, and how many there are in all. A page past the end has no cuts.
  */
-export const list = clipperQuery({
-  args: { paginationOpts: paginationOptsValidator, signingWindow: v.number() },
-  handler: async (ctx, { paginationOpts, signingWindow }) => {
+export const page = clipperQuery({
+  args: { page: v.number(), signingWindow: v.number() },
+  handler: async (ctx, { page, signingWindow }) => {
+    if (!Number.isInteger(page) || page < 1) {
+      throw new ConvexError({ code: 'bad_page' as const });
+    }
     const sign = clipperSigner(signingWindow);
-    const page = await ctx.db
-      .query('clipperCuts')
-      .withIndex('by_user_current_recorded', (q) =>
-        q.eq('userId', ctx.viewer.userId).eq('supersededAt', undefined),
-      )
-      .order('desc')
-      .paginate(paginationOpts);
+    const { total, cutIds } = await libraryPage(
+      ctx,
+      ctx.viewer.userId,
+      page,
+      LIBRARY_PAGE_SIZE,
+    );
+    const cuts = await Promise.all(
+      cutIds.map((id) => ctx.db.get('clipperCuts', id)),
+    );
     return {
-      ...page,
-      page: await Promise.all(
-        page.page.map(async (cut) => ({
-          cutId: cut._id,
-          title: cut.title,
-          category: cut.category,
-          game: cut.game ?? null,
-          recordedAt: cut.recordedAt ?? null,
-          durationSec: cut.durationSec ?? null,
-          visibility: cut.visibility,
-          visibilityVersion: cut.visibilityVersion,
-          thumbnailUrl: await sign(cut.thumbnail),
-        })),
+      total,
+      pageCount: Math.ceil(total / LIBRARY_PAGE_SIZE),
+      cuts: await Promise.all(
+        cuts
+          .filter((cut) => cut !== null)
+          .map(async (cut) => ({
+            cutId: cut._id,
+            title: cut.title,
+            category: cut.category,
+            game: cut.game ?? null,
+            recordedAt: cut.recordedAt ?? null,
+            durationSec: cut.durationSec ?? null,
+            visibility: cut.visibility,
+            visibilityVersion: cut.visibilityVersion,
+            thumbnailUrl: await sign(cut.thumbnail),
+          })),
       ),
     };
   },
