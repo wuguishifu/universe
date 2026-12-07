@@ -37,9 +37,16 @@ pub(crate) fn hwnd(value: u64) -> HWND {
     HWND(value as usize as *mut _)
 }
 
-/// Whether the window still exists.
-pub fn window_exists(handle: u64) -> bool {
-    unsafe { IsWindow(Some(hwnd(handle))).as_bool() }
+/// Whether the window is still open. A closed window's handle can be given to a new window,
+/// so it also has to belong to the same process.
+pub fn window_exists(window: &WindowInfo) -> bool {
+    let handle = hwnd(window.hwnd);
+    if !unsafe { IsWindow(Some(handle)) }.as_bool() {
+        return false;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(handle, Some(&mut pid)) };
+    pid == window.pid
 }
 
 /// Whether the window is minimized: Windows.Graphics.Capture sends it no frames then.

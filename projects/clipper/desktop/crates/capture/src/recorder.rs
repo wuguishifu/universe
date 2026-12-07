@@ -359,7 +359,7 @@ fn supervise(shared: &Arc<Shared>) {
             continue;
         };
 
-        let result = if window_exists(window.hwnd) {
+        let result = if window_exists(&window) {
             run_once(shared, &window, &tracks)
         } else {
             Err(format!("\"{}\" was closed", window.title))
@@ -375,7 +375,7 @@ fn supervise(shared: &Arc<Shared>) {
                 continue;
             }
             // A window that's gone won't come back: record nothing until another's picked.
-            if !window_exists(window.hwnd) {
+            if !window_exists(&window) {
                 state.last_error = Some(format!(
                     "\"{}\" was closed, so recording stopped. Pick a window to record.",
                     window.title
@@ -506,6 +506,7 @@ fn run_once(
     let mut recording = VideoRun {
         gpu,
         window: window.hwnd,
+        source: window.clone(),
         fps,
         encoder_config,
         capture,
@@ -537,6 +538,8 @@ fn run_once(
 struct VideoRun {
     gpu: d3d::Gpu,
     window: u64,
+    /// The window as picked, to tell when it's closed.
+    source: WindowInfo,
     fps: u32,
     encoder_config: EncoderConfig,
     capture: WindowCapture,
@@ -578,7 +581,9 @@ impl VideoRun {
         pacer: &mut Pacer,
         last: &mut Option<ID3D11Texture2D>,
     ) -> Result<(), String> {
-        if self.capture.closed() {
+        // The capture's Closed event doesn't always come (a game's process exiting can take its
+        // window without one), and capture would then go on repeating the last frame for good.
+        if self.capture.closed() || !window_exists(&self.source) {
             return Err("the window was closed".into());
         }
         self.capture.wait(Some(pacer.deadline()))?;
