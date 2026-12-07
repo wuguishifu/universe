@@ -52,10 +52,9 @@ export const get = query({
       width: cut.width ?? null,
       height: cut.height ?? null,
       /** The size of what link previews play (`media`'s `embed`), when it isn't the cut itself. */
-      embed:
-        cut.embed?.width !== undefined && cut.embed.height !== undefined
-          ? { width: cut.embed.width, height: cut.embed.height }
-          : null,
+      embed: cut.embed
+        ? { width: cut.embed.width, height: cut.embed.height }
+        : null,
       visibility: cut.visibility,
       visibilityVersion: cut.visibilityVersion,
       superseded: cut.supersededAt !== undefined,

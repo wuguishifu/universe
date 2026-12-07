@@ -52,7 +52,8 @@ client (e.g. clipper-desktop)
   The same ffmpeg command writes a thumbnail, the frame in the middle of the moment, to
   `cuts/<clipId>/<runId>/<n>.jpg`, and an embed to `cuts/<clipId>/<runId>/<n>-embed.mp4`: a 720p
   libx264 copy with only the first audio track, which link previews play because Discord
-  struggles to load the full cut. Long cuts get the embed's bitrate capped to keep it about 15 MiB.
+  struggles to load the full cut. Long cuts get the embed's bitrate capped to keep it about 15 MiB,
+  but never below 2 Mbps, so cuts longer than about a minute come out bigger than that.
   The ffmpeg worker needs `libx264` for it. `PRESETS` in
   [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
 - Each cut is a `clipperCuts` row in Convex, whose `_id` is the cut's ID (`cutId`) and its share

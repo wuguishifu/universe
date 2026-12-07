@@ -69,20 +69,19 @@ export class FinalizeClipProcessor extends WorkerHost {
                   ...(thumbnail && {
                     thumbnail: { bucket: thumbnail.bucket, key: thumbnail.key },
                   }),
-                  // A cut requested before cuts had embeds has none.
-                  ...(embed && {
-                    embed: {
-                      bucket: embed.bucket,
-                      key: embed.key,
-                      sizeBytes: embed.sizeBytes,
-                      ...(embedVideo?.width !== undefined && {
+                  // A cut requested before cuts had embeds has none. One whose size probing
+                  // didn't find isn't saved either, so previews play the cut, at the cut's size.
+                  ...(embed &&
+                    embedVideo?.width !== undefined &&
+                    embedVideo.height !== undefined && {
+                      embed: {
+                        bucket: embed.bucket,
+                        key: embed.key,
+                        sizeBytes: embed.sizeBytes,
                         width: embedVideo.width,
-                      }),
-                      ...(embedVideo?.height !== undefined && {
                         height: embedVideo.height,
-                      }),
-                    },
-                  }),
+                      },
+                    }),
                 },
               ];
             }),

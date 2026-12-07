@@ -104,13 +104,16 @@ export const s3Object = v.object({
 /** An object in S3, by where it is. */
 export const s3Location = v.object({ bucket: v.string(), key: v.string() });
 
-/** A cut's small copy for link previews to play inline, by where it is and its probed size. */
+/**
+ * A cut's small copy for link previews to play inline, by where it is and its probed size. Its
+ * width and height are what previews say they play, so an embed whose size isn't known isn't saved.
+ */
 export const cutEmbed = v.object({
   bucket: v.string(),
   key: v.string(),
   sizeBytes: v.number(),
-  width: v.optional(v.number()),
-  height: v.optional(v.number()),
+  width: v.number(),
+  height: v.number(),
 });
 
 /** A cut file, as clipper-service's finalize job reports it. */
