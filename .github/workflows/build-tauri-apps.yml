@@ -206,10 +206,12 @@ jobs:
             exit 1
           fi
 
-          for NAME in $(echo "$NAMES" | jq -r '.[]'); do
-            echo "$NAME=$(echo "$VARS" | jq -r --arg name "$NAME" '.[$name]')" >> "$GITHUB_ENV"
-            echo "Set $NAME"
-          done
+          # jq writes the whole block itself: on Windows its -r output ends lines with \r, which
+          # round-tripping names through the shell would keep. The delimiter form allows any value.
+          jq -nr --argjson vars "$VARS" --argjson names "$NAMES" \
+            '$names[] | "\(.)<<__BUILD_VARIABLE__\n\($vars[.])\n__BUILD_VARIABLE__"' \
+            | tr -d '\r' >> "$GITHUB_ENV"
+          echo "Set $(echo "$NAMES" | jq -r 'join(", ")' | tr -d '\r')"
 
       - name: Install packages
         if: matrix.target.built
@@ -225,6 +227,21 @@ jobs:
         with:
           workspaces: ${{ steps.crate.outputs.workspace }} -> target
           key: ${{ matrix.target.project }}
+
+      # Checked again as the build sees them, so a variable lost on the way fails here instead of
+      # shipping an app built without it.
+      - name: Check build variables
+        if: matrix.target.built
+        env:
+          BUILD_ENV: ${{ toJSON(env) }}
+          NAMES: ${{ toJSON(matrix.target.buildVariables) }}
+        run: |
+          BAD=$(jq -nr --argjson env "$BUILD_ENV" --argjson names "$NAMES" \
+            '[$names[] | select(($env[.] // "") | . == "" or . == "null")] | join(", ")' | tr -d '\r')
+          if [ -n "$BAD" ]; then
+            echo "::error::build variables not set for the build: $BAD"
+            exit 1
+          fi
 
       - name: Build app
         if: matrix.target.built
