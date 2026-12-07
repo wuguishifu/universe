@@ -1,6 +1,7 @@
 //! The clips saved on this PC and their uploads to clipper-service. A worker uploads one at a time,
-//! oldest first, and waits while signed out or while the service can't be reached. The queue is
-//! in SQLite (`store`), so uploads carry on after a restart, from the parts the service has.
+//! oldest first, and waits while a window's being recorded, while signed out or while the service
+//! can't be reached. The queue is in SQLite (`store`), so uploads carry on after a restart, from
+//! the parts the service has.
 
 mod store;
 
@@ -13,7 +14,7 @@ use clipper_uploader::upload::{self, TokenSource, UploadError};
 use clipper_uploader::{checksum, mp4};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::account::Account;
 use store::Store;
@@ -40,6 +41,8 @@ fn service_url() -> Option<String> {
 pub struct ClipList {
     /// False when the build doesn't know where to upload.
     pub uploads_configured: bool,
+    /// True while a window's being recorded: queued clips wait until it's closed.
+    pub waiting_for_recording: bool,
     pub clips: Vec<Clip>,
 }
 
@@ -48,6 +51,9 @@ pub struct Clips {
     service: Option<Service>,
     /// Woken when there may be something new to upload: a clip queued, or a sign-in.
     wake: Notify,
+    /// Whether a window's being recorded. Uploads wait until it isn't, so they don't take a
+    /// game's bandwidth while it's played.
+    recording: watch::Sender<bool>,
 }
 
 impl Clips {
@@ -65,12 +71,14 @@ impl Clips {
             store: Mutex::new(store),
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
+            recording: watch::Sender::new(false),
         })
     }
 
     pub fn list(&self) -> Result<ClipList, String> {
         Ok(ClipList {
             uploads_configured: self.service.is_some(),
+            waiting_for_recording: *self.recording.borrow(),
             clips: self.with(|store| store.recent(RECENT))?,
         })
     }
@@ -95,6 +103,22 @@ impl Clips {
             self.wake.notify_one();
         }
         Ok(())
+    }
+
+    /// Whether a window's being recorded: uploading stops while one is, and starts again (from
+    /// the parts the service has) once it isn't.
+    pub fn set_recording(&self, app: &AppHandle, recording: bool) {
+        if self
+            .recording
+            .send_if_modified(|current| std::mem::replace(current, recording) != recording)
+        {
+            tracing::info!(
+                recording,
+                "uploads {}",
+                if recording { "wait" } else { "resume" }
+            );
+            self.changed(app);
+        }
     }
 
     /// Something worth trying the queue again for, like signing in.
@@ -133,8 +157,11 @@ pub fn start_worker(app: AppHandle) {
             tracing::warn!("no CLIPPER_SERVICE_URL, so clips aren't uploaded");
             return;
         };
+        let mut recording = clips.recording.subscribe();
         let mut failures = 0u32;
         loop {
+            // Holds a lock on the value, so it's dropped (`let _`) right away.
+            let _ = recording.wait_for(|recording| !recording).await;
             let next = match clips.with(|store| store.next_to_upload()) {
                 Ok(next) => next,
                 Err(error) => {
@@ -146,7 +173,19 @@ pub fn start_worker(app: AppHandle) {
                 clips.wake.notified().await;
                 continue;
             };
-            match upload_clip(&app, &clips, &service, clip).await {
+            let id = clip.id;
+            let next = tokio::select! {
+                next = upload_clip(&app, &clips, &service, clip) => next,
+                // Dropping the upload cancels the parts in flight; the next try starts from the
+                // parts the service has.
+                _ = recording.wait_for(|recording| *recording) => {
+                    tracing::info!(id, "recording started, so the upload waits until it stops");
+                    clips.update(|store| store.set_state(id, ClipState::Queued, None));
+                    clips.changed(&app);
+                    continue;
+                }
+            };
+            match next {
                 Next::Go => failures = 0,
                 Next::WaitForSignIn => wait(&clips.wake, Duration::from_secs(300)).await,
                 Next::Backoff => {
