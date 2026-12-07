@@ -40,6 +40,15 @@ pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
 
+## Releases
+
+Merging a change that affects Clipper to main builds the NSIS installer on Windows and publishes it
+as a GitHub release tagged `clipper-desktop-vX.Y.Z` (.github/workflows/build-tauri-apps.yml,
+configured by [tauri-app-config.json](tauri-app-config.json)). The workflow sets the Cargo
+workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER_CONVEX_URL` and
+`CLIPPER_SERVICE_URL` are baked in from the repository's Actions variables of the same names. The
+installer isn't code-signed, so SmartScreen warns about it.
+
 ## The window and the tray
 
 Clipper runs in the tray (src-tauri/src/tray.rs), so recording, Alt+F9 and uploads carry on with
