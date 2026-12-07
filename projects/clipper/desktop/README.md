@@ -172,7 +172,9 @@ Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
 `%LOCALAPPDATA%\dev.wuguishifu.clipper`), and the home screen lists the recent ones with how their
 upload is going. With **Upload clips automatically** on (Settings → Account; on by default), each
 is queued as it's saved; otherwise its **Upload** button queues it. A worker (src-tauri/src/clips)
-uploads one at a time, oldest first, as the signed-in user:
+uploads one at a time, oldest first, as the signed-in user. Nothing uploads while a window's picked
+to record, so uploads don't take a game's bandwidth: they start once it's closed (or unpicked), and
+an upload under way when one's picked stops and carries on from there afterwards.
 
 1. The first time, it reads the file's CRC64-NVME (S3's `x-amz-checksum-crc64nvme`), size, and
    duration (from the MP4's `mvhd`, so no ffprobe), and keeps them in the queue.

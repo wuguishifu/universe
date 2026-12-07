@@ -75,6 +75,7 @@ export function RecentClips() {
 
   const live = results?.state === 'live' ? results.clips : undefined;
   const anySent = list.clips.some((clip) => clip.state === 'sent');
+  const anyQueued = list.clips.some((clip) => clip.state === 'queued');
   const note =
     results?.state === 'unavailable'
       ? `Couldn't get your clips' results: ${results.message}`
@@ -87,6 +88,12 @@ export function RecentClips() {
         <p className="text-muted-foreground text-sm">
           This build of Clipper doesn't upload clips (it was built without
           CLIPPER_SERVICE_URL).
+        </p>
+      )}
+      {list.uploadsConfigured && list.waitingForRecording && anyQueued && (
+        <p className="text-muted-foreground text-sm">
+          Clips upload once the window being recorded is closed, so they don't
+          slow your game down.
         </p>
       )}
       {anySent && note && (

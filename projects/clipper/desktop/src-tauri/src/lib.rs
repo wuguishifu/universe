@@ -332,11 +332,15 @@ fn save_clip_in_background(app: &AppHandle) {
     });
 }
 
-/// Keeps the tray in step with the recorder.
+/// Keeps the tray and the upload queue in step with the recorder.
 fn follow_recorder(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
             let status = app.state::<AppState>().recorder.status();
+            // A window picked is a game being played, even between runs (a retry after an error):
+            // uploads wait until it's closed (or unpicked).
+            app.state::<Clips>()
+                .set_recording(&app, status.source.is_some());
             let title = status.source.as_ref().map(|window| window.title.as_str());
             app.state::<Tray>().show(TrayStatus::new(
                 status.recording,
