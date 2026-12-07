@@ -25,13 +25,23 @@ export function ClipView({ share }: { share: Share }) {
   }
   const [refreshing, startRefresh] = useTransition();
   const retrying = useRef(false);
+  // URLs already loaded again once: one that fails twice can't be played (its file is gone, or
+  // the browser can't decode it), so the player is left showing the error.
+  const reloaded = useRef(new Set<string>());
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (refreshing || !retrying.current) return;
     retrying.current = false;
     // The refresh brought the same URL back, so it wasn't the URL that failed (the network, say):
-    // the player gives up on an error, so it's told to try again.
-    if (share.videoUrl === failed) video.current?.load();
+    // the player gives up on an error, so it's told to try again, once.
+    if (
+      failed !== undefined &&
+      share.videoUrl === failed &&
+      !reloaded.current.has(failed)
+    ) {
+      reloaded.current.add(failed);
+      video.current?.load();
+    }
   }, [refreshing, share.videoUrl, failed]);
   const resumeAt = useRef<number>(undefined);
 
