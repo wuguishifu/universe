@@ -12,11 +12,11 @@ embed, so rerunning over an export that's already up makes the embeds.
 
 ```sh
 # match, probe and make thumbnails and embeds for 20 cuts without uploading or saving, then do those 20
-node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> --limit 20 --dry-run
-node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> --limit 20
+node tools/scripts/clipper/backfill-cuts.mjs --visibility public --limit 20 --dry-run
+node tools/scripts/clipper/backfill-cuts.mjs --visibility public --limit 20
 
 # the rest, with every cut it couldn't backfill written out
-node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> --report backfill.json
+node tools/scripts/clipper/backfill-cuts.mjs --visibility public --report backfill.json
 ```
 
 - **The export:** a folder per game of `<title slug>-<last 6 of clip job ID>-<segment n>.mp4`
@@ -34,18 +34,23 @@ node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> --
   thumbnail are both in the store, and its `embed` once that's there
   (`clipper/backfill:setCutFiles`). Only cuts without a size get one and only cuts without an
   embed get one, so the pipeline's own cuts are never touched.
+- **Visibility:** `--visibility public` or `private` is what each cut is made when it's saved.
+  It's required, because a rerun never goes back to a cut that's done. A cut whose owner has
+  already set its visibility (`visibilityVersion` above 0) keeps theirs. A change moves
+  `visibilityVersion` on, as the clips site's switch does.
 - **Safe to rerun:** an object already in the store at the file's size isn't uploaded again, and
   a rerun only looks at cuts without a size or an embed. Stop it at any time; a rerun picks up
   whatever is left. Videos go up in 16 MiB parts, and each part is retried on its own.
 
-`CONVEX_URL`, `CLIPPER_CONVEX_SECRET` and `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
+`CLIPS_DIRECTORY` (the export) and `RUN_ID` (the clipperRuns ID its cuts are from), `CONVEX_URL`,
+`CLIPPER_CONVEX_SECRET` and `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
 `S3_SECRET_ACCESS_KEY` and `S3_FORCE_PATH_STYLE` come from this folder's `.env.local`
 (`nx setup environment`). Anything set in the shell overrides it, e.g. to target another
 deployment:
 
 ```sh
 CONVEX_URL=https://<prod>.convex.cloud CLIPPER_CONVEX_SECRET=... \
-  node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> --limit 20 --dry-run
+  node tools/scripts/clipper/backfill-cuts.mjs --visibility public --limit 20 --dry-run
 ```
 
 `FFMPEG_PATH` and `FFPROBE_PATH` default to `ffmpeg` and `ffprobe` on the `PATH`.

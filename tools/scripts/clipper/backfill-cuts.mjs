@@ -5,9 +5,9 @@
 // cutsFromRun (clipper/migrations.ts) from a run from before the pipeline cut anything: their rows
 // exist, their files don't. Cuts whose files are already backfilled only get their embeds.
 //
-// Usage: node tools/scripts/clipper/backfill-cuts.mjs --dir <export dir> --run <runId> [options]
-//   --dir <path>          the run export: a folder per game of `<title>-<job>-<n>.mp4` files
-//   --run <id>            the clipperRuns ID the cuts are from
+// Usage: node tools/scripts/clipper/backfill-cuts.mjs --visibility <public|private> [options]
+//   --visibility <v>      what the cuts it saves are made: public or private. A cut whose owner has
+//                         already set its visibility keeps theirs.
 //   --limit <n>           only the first n cuts without files or embeds (oldest first)
 //   --concurrency <n>     cuts processed at once (default 4)
 //   --report <file>       write every cut that wasn't backfilled, and why, as JSON
@@ -18,7 +18,10 @@
 // the store at its size isn't uploaded again, and a cut is only saved once its video and thumbnail
 // (or its embed) are there, so it's safe to stop and rerun: a rerun picks up where it left off.
 //
-// CONVEX_URL, CLIPPER_CONVEX_SECRET and S3_* come from this folder's .env.local (nx setup
+// CLIPS_DIRECTORY is the run export (a folder per game of `<title>-<job>-<n>.mp4` files) and RUN_ID
+// the clipperRuns ID its cuts are from.
+//
+// CLIPS_DIRECTORY, RUN_ID, CONVEX_URL, CLIPPER_CONVEX_SECRET and S3_* come from this folder's .env.local (nx setup
 // environment), but the shell's win: set CONVEX_URL and CLIPPER_CONVEX_SECRET there for production.
 import {
   HeadObjectCommand,
@@ -50,7 +53,7 @@ const envFile = path.join(import.meta.dirname, '.env.local');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const USAGE =
-  'usage: backfill-cuts.mjs --dir DIR --run RUN_ID [--limit N] [--concurrency N] [--report FILE] [--dry-run]';
+  'usage: backfill-cuts.mjs --visibility public|private [--limit N] [--concurrency N] [--report FILE] [--dry-run]';
 
 /** Cuts asked for per page, and processed and saved per batch (setCutFiles' most). */
 const PAGE_SIZE = 200;
@@ -69,8 +72,7 @@ let values;
 try {
   ({ values } = parseArgs({
     options: {
-      dir: { type: 'string' },
-      run: { type: 'string' },
+      visibility: { type: 'string' },
       limit: { type: 'string' },
       concurrency: { type: 'string', default: '4' },
       report: { type: 'string' },
@@ -80,10 +82,12 @@ try {
 } catch (error) {
   fail(`${error.message}\n${USAGE}`);
 }
-if (!values.dir) fail(`--dir is required\n${USAGE}`);
-if (!values.run) fail(`--run is required\n${USAGE}`);
-const dir = values.dir;
-const runId = values.run;
+if (values.visibility !== 'public' && values.visibility !== 'private') {
+  fail(`--visibility must be public or private\n${USAGE}`);
+}
+const visibility = values.visibility;
+const dir = required('CLIPS_DIRECTORY');
+const runId = required('RUN_ID');
 const limit = values.limit ? positiveInt('--limit', values.limit) : Infinity;
 const concurrency = positiveInt('--concurrency', values.concurrency);
 const dryRun = values['dry-run'];
@@ -112,7 +116,7 @@ const workDir = await mkdtemp(path.join(os.tmpdir(), 'clipper-backfill-'));
 // MARK: plan
 
 console.log(
-  `${dryRun ? '[dry run] ' : ''}Backfilling run ${runId}'s cuts on ${convexUrl} from ${dir} to ${process.env.S3_ENDPOINT}…`,
+  `${dryRun ? '[dry run] ' : ''}Backfilling run ${runId}'s cuts on ${convexUrl} from ${dir} to ${process.env.S3_ENDPOINT}, making them ${visibility}…`,
 );
 
 const index = await indexExport(dir);
@@ -166,6 +170,7 @@ const counts = {
   embedsUploaded: 0,
   embedsAlreadyThere: 0,
   saved: 0,
+  visibilityChanged: 0,
 };
 const progress = { files: 0, bytes: 0, startedAt: Date.now() };
 // Only cuts without files have their videos uploaded; an embed is small next to its cut.
@@ -182,11 +187,12 @@ for (let start = 0; start < planned.length; start += PAGE_SIZE) {
     else files.push({ cutId: cut.cutId, ...result.save });
   }
   if (!dryRun && files.length > 0) {
-    const { saved, skipped } = await convex.mutation(
+    const { saved, visibilityChanged, skipped } = await convex.mutation(
       anyApi.clipper.backfill.setCutFiles,
-      { secret, files },
+      { secret, files, visibility },
     );
     counts.saved += saved;
+    counts.visibilityChanged += visibilityChanged;
     const byId = new Map(batch.map(({ cut }) => [cut.cutId, cut]));
     for (const { cutId, reason } of skipped) {
       // A cut that got a file meanwhile (say, a second run at once) is fine.
@@ -210,6 +216,9 @@ console.log(`  cuts already in the store: ${counts.alreadyThere}`);
 console.log(`  embeds uploaded: ${counts.embedsUploaded}`);
 console.log(`  embeds already in the store: ${counts.embedsAlreadyThere}`);
 console.log(dryRun ? '  saved: none (dry run)' : `  saved: ${counts.saved}`);
+if (!dryRun) {
+  console.log(`  made ${visibility}: ${counts.visibilityChanged}`);
+}
 for (const [reason, cuts] of problems) {
   console.log(`  ${reason}: ${cuts.length}`);
   for (const cut of cuts.slice(0, EXAMPLES)) {
@@ -223,6 +232,7 @@ if (values.report) {
     convexUrl,
     runId,
     dir,
+    visibility,
     dryRun,
     counts,
     problems: Object.fromEntries(problems),

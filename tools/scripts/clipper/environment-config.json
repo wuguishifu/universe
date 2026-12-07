@@ -1,5 +1,9 @@
 {
   "$schema": "../../environment/environment-config.schema.json",
   "hasConvex": true,
-  "secretsPaths": ["projects/clipper/service"]
+  "secretsPaths": [
+    "projects/clipper/service",
+    "platform/convex/app",
+    "platform/s3"
+  ]
 }

@@ -5,7 +5,7 @@ import { mutation, query } from '../_generated/server';
 
 import { assertClipperSecret, clipperSecret } from './auth';
 import { cutKeys } from './cutRows';
-import { cutEmbed } from './validators';
+import { cutEmbed, cutVisibility } from './validators';
 
 /** Most cuts one `setCutFiles` saves. */
 const MAX_CUT_FILES = 200;
@@ -71,6 +71,8 @@ export const cutsToBackfill = query({
 /**
  * Saves what probing uploaded cuts and embeds found. A cut's `video` is only saved if it has no
  * size yet, and its `embed` only if it has none, so a rerun never changes what the pipeline made.
+ * With `visibility`, each cut is also made that, unless its owner has set its visibility themselves
+ * (a `visibilityVersion` above 0); a change moves the version on, as `library.setVisibility` does.
  * Returns what was skipped, and why: `has_file` when the cut already had everything sent for it.
  */
 export const setCutFiles = mutation({
@@ -90,13 +92,15 @@ export const setCutFiles = mutation({
         embed: v.optional(cutEmbed),
       }),
     ),
+    visibility: v.optional(cutVisibility),
   },
-  handler: async (ctx, { secret, files }) => {
+  handler: async (ctx, { secret, files, visibility }) => {
     assertClipperSecret(secret);
     if (files.length > MAX_CUT_FILES) {
       throw new Error(`At most ${MAX_CUT_FILES} cuts at once`);
     }
     let saved = 0;
+    let visibilityChanged = 0;
     const skipped: { cutId: string; reason: 'not_found' | 'has_file' }[] = [];
     for (const { cutId: rawId, video, embed } of files) {
       const cutId = ctx.db.normalizeId('clipperCuts', rawId);
@@ -109,13 +113,26 @@ export const setCutFiles = mutation({
         ...(video && cut.sizeBytes === undefined && video),
         ...(embed && cut.embed === undefined && { embed }),
       };
+      const changesVisibility =
+        visibility !== undefined &&
+        cut.visibilityVersion === 0 &&
+        cut.visibility !== visibility;
       if (Object.keys(patch).length === 0) {
         skipped.push({ cutId: rawId, reason: 'has_file' });
       } else {
-        await ctx.db.patch('clipperCuts', cut._id, patch);
         saved++;
       }
+      if (changesVisibility) visibilityChanged++;
+      if (Object.keys(patch).length > 0 || changesVisibility) {
+        await ctx.db.patch('clipperCuts', cut._id, {
+          ...patch,
+          ...(changesVisibility && {
+            visibility,
+            visibilityVersion: cut.visibilityVersion + 1,
+          }),
+        });
+      }
     }
-    return { saved, skipped };
+    return { saved, visibilityChanged, skipped };
   },
 });
