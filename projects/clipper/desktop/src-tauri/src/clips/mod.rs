@@ -52,6 +52,11 @@ pub struct Clips {
 
 impl Clips {
     pub fn open(db: &Path) -> Result<Self, String> {
+        // On a fresh install nothing has made the app's data folder yet, and SQLite won't.
+        if let Some(dir) = db.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|error| format!("Couldn't create {}: {error}", dir.display()))?;
+        }
         let store =
             Store::open(db).map_err(|error| format!("Couldn't open {}: {error}", db.display()))?;
         let url = service_url();
