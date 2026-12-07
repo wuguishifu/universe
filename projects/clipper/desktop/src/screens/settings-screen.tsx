@@ -4,6 +4,7 @@ import {
   type LucideIcon,
   SlidersHorizontal,
   UserRound,
+  Video,
   Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -15,11 +16,13 @@ import type { CaptureStatus } from '../lib/commands';
 import { AccountSettings } from './settings/account-settings';
 import { AudioSettings } from './settings/audio-settings';
 import { GeneralSettings } from './settings/general-settings';
+import { VideoSettings } from './settings/video-settings';
 
-type Page = 'general' | 'audio' | 'account';
+type Page = 'general' | 'video' | 'audio' | 'account';
 
 const pages: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'video', label: 'Video', icon: Video },
   { id: 'audio', label: 'Audio', icon: Volume2 },
   { id: 'account', label: 'Account', icon: UserRound },
 ];
@@ -74,6 +77,7 @@ export function SettingsScreen({
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
           {page === 'general' && <GeneralSettings />}
+          {page === 'video' && <VideoSettings />}
           {page === 'audio' && <AudioSettings status={status} />}
           {page === 'account' && <AccountSettings />}
         </div>

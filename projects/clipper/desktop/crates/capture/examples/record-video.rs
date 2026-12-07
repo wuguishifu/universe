@@ -65,7 +65,7 @@ fn main() {
     let area = client_area(window.hwnd)
         .map(|a| ((a.right - a.left) as u32, (a.bottom - a.top) as u32))
         .unwrap_or(input);
-    let size = output_size(area.0, area.1);
+    let size = output_size(area.0, area.1, None);
     let mut converter = Converter::new(&gpu, size, input).expect("no converter");
     let mut encoder = MfEncoder::new(
         &gpu,

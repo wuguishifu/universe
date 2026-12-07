@@ -17,6 +17,13 @@ export type SettingsState = {
     /** Its name, to show while it's unplugged (and so isn't listed). */
     microphoneDeviceName: string | null;
   };
+  video: {
+    /**
+     * The tallest clips are recorded at (720 for 720p): a larger window is scaled down to it,
+     * keeping its shape. Null records at the window's own size.
+     */
+    maxHeight: number | null;
+  };
   uploads: {
     /** Queues each clip to upload to clipper-service as it's saved. Off, clips upload when asked. */
     automatic: boolean;
@@ -38,6 +45,7 @@ const initialState: SettingsState = {
     microphoneDevice: null,
     microphoneDeviceName: null,
   },
+  video: { maxHeight: null },
   uploads: { automatic: true },
   general: { keepWindowLoaded: false },
 };
@@ -62,6 +70,10 @@ export const settingsSlice = createSlice({
       state.audio.microphoneDevice = action.payload?.id ?? null;
       state.audio.microphoneDeviceName = action.payload?.name ?? null;
     },
+    /** Null for the window's own size. */
+    setMaxHeight(state, action: PayloadAction<number | null>) {
+      state.video.maxHeight = action.payload;
+    },
     setUploadAutomatically(state, action: PayloadAction<boolean>) {
       state.uploads.automatic = action.payload;
     },
@@ -74,6 +86,7 @@ export const settingsSlice = createSlice({
 export const {
   setAudioTrack,
   setMicrophoneDevice,
+  setMaxHeight,
   setUploadAutomatically,
   setKeepWindowLoaded,
 } = settingsSlice.actions;

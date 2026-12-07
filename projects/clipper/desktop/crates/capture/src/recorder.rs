@@ -12,8 +12,8 @@
 //! or stops drawing doesn't stop the recording: the video carries on (the last frame repeated,
 //! or a "not in focus" card while minimized), so the buffer keeps everything before and after. The
 //! same goes for a capture that stops (it's started again) and a GPU that's reset (the video is
-//! started again on a new device). Changing the window or tracks starts over with empty buffers;
-//! so does an error, after a pause.
+//! started again on a new device). Changing the window, tracks or resolution starts over with
+//! empty buffers; so does an error, after a pause.
 
 use std::fs;
 use std::io::BufWriter;
@@ -51,6 +51,11 @@ const KEYFRAME_INTERVAL: Duration = Duration::from_secs(1);
 /// the run gives up.
 const RECOVER_TRIES: u32 = 10;
 const RECOVER_AFTER: Duration = Duration::from_secs(1);
+/// The video gets [`RecorderConfig::video_bitrate`] at this many pixels and more, and less, by
+/// pixel count, below it (1440p).
+const FULL_BITRATE_PIXELS: u64 = 2560 * 1440;
+/// The least bitrate a smaller video is given, so a small window still looks clean in motion.
+const MIN_VIDEO_BITRATE: u32 = 8_000_000;
 
 #[derive(Clone, Debug)]
 pub struct RecorderConfig {
@@ -58,7 +63,8 @@ pub struct RecorderConfig {
     pub window: Duration,
     /// The highest frame rate recorded.
     pub framerate: u32,
-    /// The video's bitrate, in bits a second.
+    /// The video's bitrate, in bits a second, at 1440p and above. A smaller video gets less (see
+    /// [`video_bitrate`]).
     pub video_bitrate: u32,
 }
 
@@ -99,12 +105,35 @@ struct Run {
     video_state: Arc<Mutex<VideoState>>,
 }
 
+/// The bitrate to encode a `size` video at: `full` at [`FULL_BITRATE_PIXELS`] and more, else as
+/// much less as it has fewer pixels, but no less than [`MIN_VIDEO_BITRATE`].
+fn video_bitrate(size: (u32, u32), full: u32) -> u32 {
+    let pixels = u64::from(size.0) * u64::from(size.1);
+    if pixels >= FULL_BITRATE_PIXELS {
+        return full;
+    }
+    let scaled = (u64::from(full) * pixels / FULL_BITRATE_PIXELS) as u32;
+    scaled.max(MIN_VIDEO_BITRATE).min(full)
+}
+
 #[derive(Default)]
 struct State {
     source: Option<WindowInfo>,
     tracks: Vec<AudioSource>,
+    /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
+    /// window's own size.
+    max_height: Option<u32>,
     run: Option<Run>,
     last_error: Option<String>,
+}
+
+impl State {
+    /// Whether a run of `window` with `tracks` at `max_height` is still what's wanted.
+    fn wants(&self, window: &WindowInfo, tracks: &[AudioSource], max_height: Option<u32>) -> bool {
+        self.source.as_ref() == Some(window)
+            && self.tracks == tracks
+            && self.max_height == max_height
+    }
 }
 
 struct Shared {
@@ -146,18 +175,20 @@ struct Snapshot {
 }
 
 impl Recorder {
-    /// Starts recording `source` with an audio track per entry in `tracks`; with no source, waits
-    /// for one ([`Recorder::set_capture`]).
+    /// Starts recording `source` with an audio track per entry in `tracks`, at most `max_height`
+    /// tall (see [`Recorder::set_capture`]); with no source, waits for one.
     pub fn start(
         config: RecorderConfig,
         source: Option<WindowInfo>,
         tracks: Vec<AudioSource>,
+        max_height: Option<u32>,
     ) -> Self {
         let shared = Arc::new(Shared {
             config,
             state: Mutex::new(State {
                 source,
                 tracks,
+                max_height,
                 ..State::default()
             }),
             stop: AtomicBool::new(false),
@@ -198,15 +229,22 @@ impl Recorder {
         }
     }
 
-    /// Records `source` with `tracks` from now on, or nothing if `source` is `None`. If either
-    /// changed, what was buffered is dropped and recording starts over.
-    pub fn set_capture(&self, source: Option<WindowInfo>, tracks: Vec<AudioSource>) {
+    /// Records `source` with `tracks` from now on, or nothing if `source` is `None`, its video
+    /// scaled down to no taller than `max_height` (`None` keeps the window's size). If anything
+    /// changed, what was buffered is dropped and recording starts over: a video has one size.
+    pub fn set_capture(
+        &self,
+        source: Option<WindowInfo>,
+        tracks: Vec<AudioSource>,
+        max_height: Option<u32>,
+    ) {
         let mut state = self.shared.state.lock().unwrap();
-        if state.source == source && state.tracks == tracks {
+        if state.source == source && state.tracks == tracks && state.max_height == max_height {
             return;
         }
         state.source = source;
         state.tracks = tracks;
+        state.max_height = max_height;
         state.last_error = None;
         // The old run's buffer is being dropped. Until the new run starts, there's nothing to
         // save: saving the old run's would label it as the new source.
@@ -347,9 +385,9 @@ impl Drop for Recorder {
 fn supervise(shared: &Arc<Shared>) {
     while !shared.stop.load(Ordering::Relaxed) {
         shared.restart.store(false, Ordering::Relaxed);
-        let (source, tracks) = {
+        let (source, tracks, max_height) = {
             let state = shared.state.lock().unwrap();
-            (state.source.clone(), state.tracks.clone())
+            (state.source.clone(), state.tracks.clone(), state.max_height)
         };
         let Some(window) = source else {
             // Nothing to record until set_capture() picks a window.
@@ -360,7 +398,7 @@ fn supervise(shared: &Arc<Shared>) {
         };
 
         let result = if window_exists(&window) {
-            run_once(shared, &window, &tracks)
+            run_once(shared, &window, &tracks, max_height)
         } else {
             Err(format!("\"{}\" was closed", window.title))
         };
@@ -371,7 +409,7 @@ fn supervise(shared: &Arc<Shared>) {
             let mut state = shared.state.lock().unwrap();
             // Asked for something else since this run started: its error is about a capture
             // nobody wants anymore, and the next run starts right away.
-            if state.source.as_ref() != Some(&window) || state.tracks != tracks {
+            if !state.wants(&window, &tracks, max_height) {
                 continue;
             }
             // A window that's gone won't come back: record nothing until another's picked.
@@ -415,14 +453,15 @@ fn run_once(
     shared: &Arc<Shared>,
     window: &WindowInfo,
     tracks: &[AudioSource],
+    max_height: Option<u32>,
 ) -> Result<(), String> {
     let config = &shared.config;
     let fps = config.framerate.max(1);
     let gpu = d3d::device_for_window(window.hwnd)?;
     let capture = WindowCapture::start(&gpu, window.hwnd, fps)?;
     let input = capture.size();
-    // The window's client area, without its title bar and borders, fixed for the run: a resize
-    // is scaled to fit.
+    // The window's client area, without its title bar and borders, fixed for the run (a resize
+    // is scaled to fit), scaled down to the resolution asked for.
     let area = client_area(window.hwnd)
         .map(|a| {
             (
@@ -431,12 +470,12 @@ fn run_once(
             )
         })
         .unwrap_or(input);
-    let size = output_size(area.0, area.1);
+    let size = output_size(area.0, area.1, max_height);
     let converter = Converter::new(&gpu, size, input)?;
     let encoder_config = EncoderConfig {
         size,
         fps,
-        bitrate: config.video_bitrate,
+        bitrate: video_bitrate(size, config.video_bitrate),
         keyframe_interval: KEYFRAME_INTERVAL,
     };
     let encoder = MfEncoder::new(&gpu, encoder_config.clone())?;
@@ -480,6 +519,7 @@ fn run_once(
         adapter = gpu.adapter,
         encoder = encoder.name(),
         ?size,
+        bitrate = encoder_config.bitrate,
         "recording"
     );
     {
@@ -487,7 +527,7 @@ fn run_once(
         // Only if this run is still what's wanted. set_capture changes the window and clears
         // `run` under this lock, so a switch while this run was starting can't leave this run's
         // buffers saveable under the new window's name. (The video loop then ends this run.)
-        if state.source.as_ref() == Some(window) && state.tracks == tracks {
+        if state.wants(window, tracks, max_height) {
             state.run = Some(Run {
                 video: video.clone(),
                 audio: audio_buffers,
@@ -669,5 +709,25 @@ impl VideoRun {
         let encoder = MfEncoder::new(&gpu, self.encoder_config.clone())?;
         (self.gpu, self.capture, self.converter, self.encoder) = (gpu, capture, converter, encoder);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gives_smaller_videos_less_bitrate() {
+        let full = 30_000_000;
+        // 1440p and up: all of it.
+        assert_eq!(video_bitrate((3840, 2160), full), full);
+        assert_eq!(video_bitrate((2560, 1440), full), full);
+        // 1080p: by pixel count.
+        assert_eq!(video_bitrate((1920, 1080), full), 16_875_000);
+        // 720p and down: the floor.
+        assert_eq!(video_bitrate((1280, 720), full), MIN_VIDEO_BITRATE);
+        assert_eq!(video_bitrate((2, 2), full), MIN_VIDEO_BITRATE);
+        // A floor above what was asked for isn't used.
+        assert_eq!(video_bitrate((1280, 720), 4_000_000), 4_000_000);
     }
 }

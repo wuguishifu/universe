@@ -96,19 +96,22 @@ fn set_source(state: tauri::State<AppState>, source: Option<WindowInfo>) {
     // it with a stale source or stale tracks.
     let settings = state.settings.lock().unwrap();
     let tracks = tracks_for(source.as_ref(), &settings);
-    state.recorder.set_capture(source, tracks);
+    state
+        .recorder
+        .set_capture(source, tracks, settings.video.max_height);
 }
 
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
-/// tracks, the buffer starts over.
+/// tracks or the resolution, the buffer starts over.
 #[tauri::command]
 fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
     // Held while the source is read and the new pair applied: see `set_source`.
     let mut current = state.settings.lock().unwrap();
     let source = state.recorder.status().source;
     let tracks = tracks_for(source.as_ref(), &settings);
+    let max_height = settings.video.max_height;
     *current = settings;
-    state.recorder.set_capture(source, tracks);
+    state.recorder.set_capture(source, tracks, max_height);
 }
 
 /// The input devices a microphone track can record.
@@ -449,6 +452,7 @@ pub fn run() {
                 // Nothing until the UI picks a window.
                 None,
                 Vec::new(),
+                settings.video.max_height,
             );
             app.manage(Account::new());
             app.manage(Clips::open(
