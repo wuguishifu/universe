@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { Badge } from '@libs/web-ui';
 import type { Share } from '@projects/clipper-contracts';
@@ -18,18 +18,28 @@ export function ClipView({ share }: { share: Share }) {
     poster: share.thumbnailUrl,
   });
   // A page left open outlives its URLs, which fail on the next play or seek: the page is loaded
-  // again for fresh ones, and the video picks up where it was. A failure that wasn't the URL (the
-  // network) loads the same URL back, and the next failure asks again.
+  // again for fresh ones, and the video picks up where it was.
   const [failed, setFailed] = useState<string>();
   if (failed === media.video && share.videoUrl !== media.video) {
     setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
   }
+  const [refreshing, startRefresh] = useTransition();
+  const retrying = useRef(false);
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (refreshing || !retrying.current) return;
+    retrying.current = false;
+    // The refresh brought the same URL back, so it wasn't the URL that failed (the network, say):
+    // the player gives up on an error, so it's told to try again.
+    if (share.videoUrl === failed) video.current?.load();
+  }, [refreshing, share.videoUrl, failed]);
   const resumeAt = useRef<number>(undefined);
 
   const recorded = share.recordedAt && formatRecordedDate(share.recordedAt);
   return (
     <article className="flex flex-col gap-4">
       <video
+        ref={video}
         src={media.video}
         poster={media.poster}
         controls
@@ -38,7 +48,8 @@ export function ClipView({ share }: { share: Share }) {
         onError={(event) => {
           resumeAt.current = event.currentTarget.currentTime;
           setFailed(media.video);
-          router.refresh();
+          retrying.current = true;
+          startRefresh(() => router.refresh());
         }}
         onLoadedMetadata={(event) => {
           if (resumeAt.current === undefined) return;
