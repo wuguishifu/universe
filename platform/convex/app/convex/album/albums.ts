@@ -15,7 +15,7 @@ import { slugify, uniqueSlug } from './slugs';
 /**
  * Reads and `create` for janktm-web, for anyone with a `janktm` grant, and `adminCreate` for the
  * CLI. Every query that returns media takes `signingWindow`: pass
- * `Math.floor(Date.now() / SIGNING_WINDOW_MS)` (see ./signing.ts).
+ * `Math.floor(Date.now() / SIGNING_WINDOW_MS)` (see common/signing.ts).
  */
 
 /**

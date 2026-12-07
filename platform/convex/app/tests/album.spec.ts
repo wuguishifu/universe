@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { slugify, uniqueSlug } from '../convex/album/slugs.ts';
 import {
   attachmentDisposition,
   createSigner,
@@ -11,8 +12,7 @@ import {
   isAcceptableSigningWindow,
   SIGNING_WINDOW_MS,
   signUrl,
-} from '../convex/album/signing.ts';
-import { slugify, uniqueSlug } from '../convex/album/slugs.ts';
+} from '../convex/common/signing.ts';
 
 const CONFIG = {
   endpoint: 'https://s3-public.example.dev',

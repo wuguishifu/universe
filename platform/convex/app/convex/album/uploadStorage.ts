@@ -1,11 +1,11 @@
-// Only imports ./signing.ts (which only imports aws4fetch), so its spec can run this file on Node's
+// Only imports common/signing.ts (which only imports aws4fetch), so its spec can run this file on Node's
 // type stripping.
 import {
   amzDatetime,
   encodeKey,
   encodePathSegment,
   signUrl,
-} from './signing.ts';
+} from '../common/signing.ts';
 
 /**
  * Where browsers upload to: the incoming bucket on Garage's public endpoint, on presigned URLs, so

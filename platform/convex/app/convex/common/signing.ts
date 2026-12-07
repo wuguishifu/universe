@@ -2,8 +2,8 @@
 import { AwsV4Signer } from 'aws4fetch';
 
 /**
- * Album URLs are presigned GETs against Garage's public endpoint, so media never passes through
- * Convex or the cluster. A URL is signed as of the start of a signing window and lasts twice as
+ * Media URLs (the album's, clipper's cuts) are presigned GETs against the S3 store's public
+ * endpoint, so media never passes through Convex or the cluster. A URL is signed as of the start of a signing window and lasts twice as
  * long as one, so it's valid for at least a whole window after the one it was signed in.
  *
  * The client passes the window (`currentSigningWindow(Date.now())`) as a query argument. That keeps
@@ -33,7 +33,7 @@ export function isAcceptableSigningWindow(
 }
 
 export type SigningConfig = {
-  /** The S3 endpoint browsers upload to (ALBUM_S3_PUBLIC_ENDPOINT). */
+  /** The S3 endpoint browsers fetch from (`<prefix>_S3_PUBLIC_ENDPOINT`). */
   endpoint: string;
   region: string;
   accessKeyId: string;
@@ -41,12 +41,14 @@ export type SigningConfig = {
 };
 
 /**
- * Reads the deployment's signing env vars. In production the key should only read the album's
- * buckets (anything it can read, anyone can be handed a URL for), and only write to the incoming
- * bucket uploads go to (see ./uploadStorage.ts).
+ * Reads the deployment's signing env vars for one app: `<prefix>_S3_PUBLIC_ENDPOINT`, `_REGION`,
+ * `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`. Each app has its own key, which in production should
+ * only read that app's buckets: anything it can read, anyone can be handed a URL for. The album's
+ * may also write to the incoming bucket uploads go to (see album/uploadStorage.ts).
  */
 export function signingConfigFromEnv(
   env: Record<string, string | undefined>,
+  prefix: 'ALBUM' | 'CLIPPER',
 ): SigningConfig {
   const read = (name: string): string => {
     const value = env[name];
@@ -54,10 +56,10 @@ export function signingConfigFromEnv(
     return value;
   };
   return {
-    endpoint: read('ALBUM_S3_PUBLIC_ENDPOINT').replace(/\/+$/, ''),
-    region: read('ALBUM_S3_REGION'),
-    accessKeyId: read('ALBUM_S3_ACCESS_KEY_ID'),
-    secretAccessKey: read('ALBUM_S3_SECRET_ACCESS_KEY'),
+    endpoint: read(`${prefix}_S3_PUBLIC_ENDPOINT`).replace(/\/+$/, ''),
+    region: read(`${prefix}_S3_REGION`),
+    accessKeyId: read(`${prefix}_S3_ACCESS_KEY_ID`),
+    secretAccessKey: read(`${prefix}_S3_SECRET_ACCESS_KEY`),
   };
 }
 
