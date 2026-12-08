@@ -1,5 +1,14 @@
-import { RefreshCw } from 'lucide-react';
+import {
+  Gamepad2,
+  Hourglass,
+  Monitor,
+  Pin,
+  PinOff,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 
 import {
   Button,
@@ -14,9 +23,10 @@ import {
 } from '@libs/web-ui';
 
 import {
+  type CaptureMode,
   type CaptureSource,
-  type WindowInfo,
   commands,
+  type WindowInfo,
 } from '../../tauri/lib/commands';
 
 const DESKTOP = 'desktop';
@@ -25,17 +35,108 @@ function label(window: WindowInfo) {
   return window.exe ? `${window.title} (${window.exe})` : window.title;
 }
 
-/** The Select's value for a source. */
-function valueOf(source: CaptureSource | null) {
-  if (!source) return '';
-  return source.kind === 'desktop' ? DESKTOP : `window:${source.hwnd}`;
+/**
+ * What's recorded and why (a game, the desktop, something pinned, or nothing yet), and a picker
+ * to pin something else by hand.
+ */
+export function SourcePicker({
+  source,
+  mode,
+}: {
+  source: CaptureSource | null;
+  mode: CaptureMode | null;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 text-sm">
+        <ModeNote source={source} mode={mode} />
+      </div>
+      <PinPicker />
+    </div>
+  );
 }
 
-/**
- * Picks what's recorded: the desktop (the primary monitor) or one window. Nothing is, until
- * something's picked.
- */
-export function SourcePicker({ source }: { source: CaptureSource | null }) {
+function ModeNote({
+  source,
+  mode,
+}: {
+  source: CaptureSource | null;
+  mode: CaptureMode | null;
+}) {
+  switch (mode?.kind) {
+    case undefined:
+      return (
+        <>
+          <Search
+            className="text-muted-foreground size-4 shrink-0"
+            aria-hidden
+          />
+          <span className="text-muted-foreground">Looking for games…</span>
+        </>
+      );
+    case 'game':
+      return (
+        <>
+          <Gamepad2 className="text-good size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">
+            <span className="font-medium">{mode.name}</span>
+            <span className="text-muted-foreground"> · game running</span>
+          </span>
+        </>
+      );
+    case 'desktop':
+      return (
+        <>
+          <Monitor className="text-good size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">
+            <span className="font-medium">Desktop</span>
+            <span className="text-muted-foreground"> · no game running</span>
+          </span>
+        </>
+      );
+    case 'pinned':
+      return (
+        <>
+          <Pin className="text-warning size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-medium">
+              {source?.kind === 'window' ? source.title : 'Desktop'}
+            </span>
+            <span className="text-muted-foreground">
+              {' '}
+              · pinned until Clipper restarts
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void commands.setPin(null)}
+          >
+            <PinOff aria-hidden />
+            Unpin
+          </Button>
+        </>
+      );
+    case 'waiting':
+      return (
+        <>
+          <Hourglass
+            className="text-muted-foreground size-4 shrink-0"
+            aria-hidden
+          />
+          <span className="text-muted-foreground min-w-0 truncate">
+            Waiting for a game ·{' '}
+            <Link to="/settings/games" className="underline">
+              Settings → Games
+            </Link>
+          </span>
+        </>
+      );
+  }
+}
+
+/** Pins the desktop or a window: recorded whatever games are running, until Clipper restarts. */
+function PinPicker() {
   const [windows, setWindows] = useState<WindowInfo[]>([]);
 
   const refresh = useCallback(() => {
@@ -43,28 +144,21 @@ export function SourcePicker({ source }: { source: CaptureSource | null }) {
   }, []);
   useEffect(refresh, [refresh]);
 
-  // Keep the recorded window listed even after it's gone from the list (closed, or cloaked).
-  const recorded = source?.kind === 'window' ? source : null;
-  const options =
-    recorded && !windows.some((w) => w.hwnd === recorded.hwnd)
-      ? [recorded, ...windows]
-      : windows;
-
   const choose = (value: string) => {
     if (value === DESKTOP) {
-      void commands.setSource({ kind: 'desktop' });
+      void commands.setPin({ kind: 'desktop' });
       return;
     }
-    const window = options.find((w) => `window:${w.hwnd}` === value);
-    if (window) void commands.setSource({ ...window, kind: 'window' });
+    const window = windows.find((w) => `window:${w.hwnd}` === value);
+    if (window) void commands.setPin({ ...window, kind: 'window' });
   };
 
   return (
     <div className="flex items-center gap-2">
-      {/* Controlled, so it empties when the recorded window closes. */}
-      <Select value={valueOf(source)} onValueChange={choose}>
+      {/* An action, not a choice: it's always empty. */}
+      <Select value="" onValueChange={choose}>
         <SelectTrigger className="w-full" onFocus={refresh} size="default">
-          <SelectValue placeholder="Pick what to record" />
+          <SelectValue placeholder="Pin something to record until restart…" />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
@@ -73,7 +167,7 @@ export function SourcePicker({ source }: { source: CaptureSource | null }) {
           <SelectSeparator />
           <SelectGroup>
             <SelectLabel>Windows</SelectLabel>
-            {options.map((w) => (
+            {windows.map((w) => (
               <SelectItem key={w.hwnd} value={`window:${w.hwnd}`}>
                 {label(w)}
               </SelectItem>

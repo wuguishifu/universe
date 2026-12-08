@@ -1,4 +1,4 @@
-//! Finding processes to capture audio from.
+//! Finding processes: to capture audio from, and to tell when a game's exited.
 
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
 const STILL_ACTIVE: u32 = 259;
 
 /// Whether the process is running.
-pub(crate) fn process_alive(pid: u32) -> bool {
+pub fn process_alive(pid: u32) -> bool {
     unsafe {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return false;

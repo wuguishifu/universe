@@ -17,6 +17,17 @@ export type CaptureSource =
   /** Everything on the primary monitor, the mouse cursor included. */
   | { kind: 'desktop' };
 
+/** Mirrors `Mode` in src-tauri/src/games.rs: why what's recorded is recorded. */
+export type CaptureMode =
+  /** A game from Settings → Games is running. */
+  | { kind: 'game'; name: string }
+  /** No game is running: the desktop, as set in Settings → Games. */
+  | { kind: 'desktop' }
+  /** Picked by hand, until Clipper restarts or the window closes. */
+  | { kind: 'pinned' }
+  /** No game is running, and the desktop isn't recorded without one. */
+  | { kind: 'waiting' };
+
 /** Mirrors `AudioSource` in crates/capture/src/audio.rs: one audio track. */
 export type AudioSource =
   | { kind: 'desktop' }
@@ -57,8 +68,10 @@ export type CaptureStatus = {
   version: string;
   bufferSeconds: number;
   recording: boolean;
-  /** What's recorded, or null until it's picked (or after the window closes). */
+  /** What's recorded, or null while waiting for a game (or after a window closes). */
   source: CaptureSource | null;
+  /** Why it's recorded; null until Clipper's first looked for games. */
+  mode: CaptureMode | null;
   /** The tracks being recorded, in the order they're saved (after the mix). */
   tracks: AudioSource[];
   /** Each track's state, in the order of `tracks`. */
@@ -211,9 +224,11 @@ export type ServiceResponse = {
 export const commands = {
   getStatus: () => invoke<CaptureStatus>('get_status'),
   listWindows: () => invoke<WindowInfo[]>('list_capture_windows'),
-  /** Switches the window recorded (null: none); the buffer starts over. */
-  setSource: (source: CaptureSource | null) =>
-    invoke<void>('set_source', { source }),
+  /**
+   * Records `source` whatever games are running, until Clipper restarts or the window closes;
+   * null unpins it. The buffer starts over.
+   */
+  setPin: (source: CaptureSource | null) => invoke<void>('set_pin', { source }),
   /** Sends the settings to the recorder. Mirrored by `Settings` in src-tauri/src/settings.rs. */
   applySettings: (settings: SettingsState) =>
     invoke<void>('apply_settings', { settings }),

@@ -37,7 +37,25 @@ export type SettingsState = {
      */
     keepWindowLoaded: boolean;
   };
+  games: {
+    /** Recorded whenever one's running (see src-tauri/src/games.rs). */
+    list: Game[];
+    /** With no game running, records the desktop (the primary monitor); off, records nothing. */
+    recordDesktop: boolean;
+  };
 };
+
+/** A game to record whenever it's running. */
+export type Game = {
+  /** Its executable's file name, e.g. `VALORANT-Win64-Shipping.exe`, matched case aside. */
+  exe: string;
+  /** What to call it. */
+  name: string;
+};
+
+function sameExe(a: string, b: string) {
+  return a.toLowerCase() === b.toLowerCase();
+}
 
 const initialState: SettingsState = {
   audio: {
@@ -50,6 +68,7 @@ const initialState: SettingsState = {
   video: { maxHeight: null },
   uploads: { automatic: true },
   general: { keepWindowLoaded: false },
+  games: { list: [], recordDesktop: true },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -82,6 +101,26 @@ export const settingsSlice = createSlice({
     setKeepWindowLoaded(state, action: PayloadAction<boolean>) {
       state.general.keepWindowLoaded = action.payload;
     },
+    /** Adds a game, unless one with the same executable is already listed. */
+    addGame(state, action: PayloadAction<Game>) {
+      if (!state.games.list.some((g) => sameExe(g.exe, action.payload.exe))) {
+        state.games.list.push(action.payload);
+      }
+    },
+    removeGame(state, action: PayloadAction<string>) {
+      state.games.list = state.games.list.filter(
+        (g) => !sameExe(g.exe, action.payload),
+      );
+    },
+    renameGame(state, action: PayloadAction<Game>) {
+      const game = state.games.list.find((g) =>
+        sameExe(g.exe, action.payload.exe),
+      );
+      if (game) game.name = action.payload.name;
+    },
+    setRecordDesktop(state, action: PayloadAction<boolean>) {
+      state.games.recordDesktop = action.payload;
+    },
   },
 });
 
@@ -91,6 +130,10 @@ export const {
   setMaxHeight,
   setUploadAutomatically,
   setKeepWindowLoaded,
+  addGame,
+  removeGame,
+  renameGame,
+  setRecordDesktop,
 } = settingsSlice.actions;
 
 export function selectSettings(state: RootState): SettingsState {

@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 import {
   ArrowLeft,
+  Gamepad2,
   type LucideIcon,
   SlidersHorizontal,
   UserRound,
@@ -13,6 +14,7 @@ import { Button } from '@libs/web-ui';
 
 const pages: { path: string; label: string; icon: LucideIcon }[] = [
   { path: 'general', label: 'General', icon: SlidersHorizontal },
+  { path: 'games', label: 'Games', icon: Gamepad2 },
   { path: 'video', label: 'Video', icon: Video },
   { path: 'audio', label: 'Audio', icon: Volume2 },
   { path: 'account', label: 'Account', icon: UserRound },
