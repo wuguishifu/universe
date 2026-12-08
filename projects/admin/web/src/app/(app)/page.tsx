@@ -1,5 +1,5 @@
-import { AccessOverview } from '../../modules/access/access-overview';
+import { UserList } from '../../modules/users/user-list';
 
-export default function AccessPage() {
-  return <AccessOverview />;
+export default function UsersPage() {
+  return <UserList />;
 }
