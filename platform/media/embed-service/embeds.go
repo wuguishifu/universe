@@ -16,7 +16,7 @@ type ObjectGetter interface {
 	Get(ctx context.Context, method string, object Object, header http.Header) (*http.Response, error)
 }
 
-// IDs are an app's own (Convex IDs for clipper); this only keeps junk away from the resolvers.
+// IDs are an app's own (UUIDs for clipper); this only keeps junk away from the resolvers.
 var itemIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 // S3 statuses passed on as they are: a whole object, a range, or the answer to a conditional or

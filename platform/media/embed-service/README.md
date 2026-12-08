@@ -17,23 +17,23 @@ Discord ─► GET /embeds/<app>/<id>.mp4
 - **Routes:** `GET`/`HEAD /embeds/<app>/<id>.mp4`, `GET /api/health`, `GET /api/version`.
 - **Resolvers** decide what an app's IDs mean ([resolvers.go](resolvers.go)). Each returns the
   object's bucket and key, or nothing for an item that's missing or not public; both are a 404.
-  - `clipper`: a cut's embed copy (or the cut itself), from Convex's public
-    `clipper/share:embedObject` query
-    ([share.ts](../../convex/app/convex/clipper/share.ts)).
+  - `clipper`: a cut's embed copy (or the cut itself), from clipper-service's
+    `GET /api/cuts/:cutId/embed-object` (with its API token), which answers only for public cuts
+    ([cuts.router.ts](../../../projects/clipper/contracts/src/lib/routers/cuts.router.ts)).
   - To add an app, write a resolver and register it in [main.go](main.go).
 - **Caching:** a resolver's answer is reused for a minute, since a player makes several range
   requests per play. Only finds are cached, so an item made public plays at once and one made
   private stops within about a minute. Responses carry `Cache-Control: public, max-age=60`; 404s
   are `no-store`.
 - **Not a ts-rest service:** it has one public route and no TypeScript callers, so there's no
-  contracts lib.
+  contracts lib. It calls clipper-service's route over plain HTTP.
 - **Health check:** the image has no shell, so `embed-service healthcheck` checks `/api/health`
   (the Dockerfile's `HEALTHCHECK` runs it).
 
 ## Environment
 
-See [.env.example](.env.example): `CONVEX_URL`, the `S3_*` store to read from, and `PORT`
-(default 8080). Its S3 key should only be able to read the buckets embeds are in.
+See [.env.example](.env.example): `CLIPPER_SERVICE_URL` and `CLIPPER_API_TOKEN`, the `S3_*`
+store to read from, and `PORT` (default 8080). Its S3 key should only be able to read the buckets embeds are in.
 
 ## Commands
 

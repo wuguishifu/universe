@@ -1,25 +1,35 @@
 import 'server-only';
 
-import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
-import { fetchQuery, preloadQuery } from 'convex/nextjs';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 
-import { api } from '@platform/convex-contracts';
+import type { CutFile, Share } from '@projects/clipper-contracts';
 
-import { currentSigningWindow, secondsLeftInWindow } from '../signing/window';
+import {
+  clipperServiceClient,
+  failure,
+  type Result,
+  withClipperService,
+} from '../clipper-service/client';
 
 /**
- * A cut's share page as whoever's asking sees it (null if they can't), preloaded so the page stays
- * live. Cached for the request, so the page and its metadata read it once.
+ * A cut's share page as whoever's asking sees it: null if they can't (it's private and not theirs,
+ * or doesn't exist, which look the same). Throws if clipper-service can't be asked, so the page
+ * errors rather than claiming the cut is private. Cached for the request, so the page and its
+ * metadata read it once.
  */
-export const loadShare = cache(async (cutId: string) => {
-  const token = await convexAuthNextjsToken();
-  return await preloadQuery(
-    api.clipper.share.get,
-    { cutId, signingWindow: currentSigningWindow(Date.now()) },
-    { token },
+export const loadShare = cache(async (cutId: string): Promise<Share | null> => {
+  const result = await withClipperService(
+    'viewer',
+    async (client): Promise<Result<{ share: Share | null }>> => {
+      const response = await client.cuts.get({ params: { cutId } });
+      if (response.status === 200) return { ok: true, share: response.body };
+      if (response.status === 404) return { ok: true, share: null };
+      return failure(response);
+    },
   );
+  if (!result.ok) throw new Error(result.message);
+  return result.share;
 });
 
 /** This request's origin, for the absolute URLs link previews need. */
@@ -41,33 +51,31 @@ export function mediaBaseUrl(): string | null {
 }
 
 /**
- * A redirect to a public cut's video, embed or thumbnail, freshly signed. Link previews fetch the stable
- * URL and follow it, so a preview keeps working long after any one signed URL expires. Cached
- * until the signing window ends, when a URL signed in it still has a whole window left. A cut
- * that isn't public is a 404, never cached, so making it public takes effect at once.
+ * A redirect to a public cut's video, embed or thumbnail, freshly signed. Link previews fetch the
+ * stable URL and follow it, so a preview keeps working long after any one signed URL expires.
+ * Cached until the signing window ends, when a URL signed in it still has a whole window left. A
+ * cut that isn't public is a 404, never cached, so making it public takes effect at once.
  */
 export async function mediaRedirect(
   cutId: string,
-  file: 'video' | 'embed' | 'thumbnail',
+  file: CutFile,
 ): Promise<Response> {
-  const now = Date.now();
-  const url = await fetchQuery(api.clipper.share.media, {
-    cutId,
-    file,
-    signingWindow: currentSigningWindow(now),
+  // Anonymous: these links are for anyone, and cached publicly.
+  const response = await clipperServiceClient(null).cuts.media({
+    params: { cutId, file },
   });
-  if (!url) {
+  if (response.status !== 200) {
     return new Response('Not found', {
-      status: 404,
+      status: response.status === 404 ? 404 : 502,
       headers: { 'Cache-Control': 'no-store' },
     });
   }
-  const maxAge = secondsLeftInWindow(now);
+  const { url, maxAgeSec } = response.body;
   return new Response(null, {
     status: 302,
     headers: {
       Location: url,
-      'Cache-Control': `public, max-age=${maxAge}, s-maxage=${maxAge}`,
+      'Cache-Control': `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}`,
     },
   });
 }

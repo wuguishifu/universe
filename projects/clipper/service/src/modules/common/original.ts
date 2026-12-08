@@ -1,11 +1,11 @@
-import type { Doc } from '@platform/convex-contracts';
+import type { ClipRow } from '../../store/db';
 
 /** Whether an object is the clip's original: its size, and its CRC64-NVME if both have one. */
 export function isClipOriginal(
-  clip: Pick<Doc<'clipperClips'>, 'sizeBytes' | 'checksumCrc64nvme'>,
+  clip: Pick<ClipRow, 'sizeBytes' | 'checksumCrc64nvme'>,
   head: { sizeBytes: number; checksumCrc64nvme?: string },
 ): boolean {
-  if (clip.sizeBytes !== undefined && head.sizeBytes !== clip.sizeBytes) {
+  if (clip.sizeBytes !== null && head.sizeBytes !== clip.sizeBytes) {
     return false;
   }
   return (

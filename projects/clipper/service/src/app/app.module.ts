@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { S3Module } from '@libs/nest-s3';
+import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
@@ -13,15 +15,24 @@ import {
 import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
+import { CutsModule } from '../modules/cuts/cuts.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
 import { RunsModule } from '../modules/runs/runs.module';
 import { QueueModule } from '../queues/queue.module';
+import { StoreModule } from '../store/store.module';
 
 import { AppController } from './app.controller';
 
 @Module({
   imports: [
     EnvironmentModule,
+    UniverseDbModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: ({ environment }: EnvironmentService) => ({
+        connectionString: environment.universeDbConnectionString,
+      }),
+    }),
+    ScheduleModule.forRoot(),
     QueueModule,
     // Pipeline flows: the ffmpeg worker's jobs as children of clipper's.
     FfmpegClientModule.forRoot(),
@@ -55,9 +66,11 @@ import { AppController } from './app.controller';
         app: 'clipper',
       }),
     }),
+    StoreModule,
     CommonModule,
     RunsModule,
     ClipsModule,
+    CutsModule,
     AnalysisModule,
     PipelineModule,
   ],

@@ -135,7 +135,7 @@ async fn account_status(account: tauri::State<'_, Account>) -> Result<AccountSta
 fn signed_in(app: &AppHandle, result: Result<StepResult, String>) -> Result<StepResult, String> {
     if let Ok(StepResult::SignedIn) = result {
         app.state::<Clips>().retry_now();
-        app.state::<ResultsState>().session_changed();
+        app.state::<ResultsState>().refresh();
     }
     result
 }
@@ -198,11 +198,11 @@ async fn sign_out(
     results: tauri::State<'_, ResultsState>,
 ) -> Result<(), String> {
     account.sign_out().await;
-    results.session_changed();
+    results.refresh();
     Ok(())
 }
 
-/// What clipper-service has made of the clips sent, kept up to date by Convex.
+/// What clipper-service has made of the clips sent, as last polled.
 #[tauri::command]
 fn get_results(results: tauri::State<ResultsState>) -> Results {
     results.latest()
@@ -386,8 +386,8 @@ fn quit(app: &AppHandle) {
 }
 
 pub fn run() {
-    // The Convex client's websocket uses rustls without picking a crypto provider, so pick the one
-    // reqwest already brings in, before anything connects.
+    // rustls needs a crypto provider picked for the process when more than one is built in, so pick
+    // the one reqwest already brings in, before anything connects.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -485,6 +485,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Coming back to the window shows where the clips are now, not at the last poll.
+            if let WindowEvent::Focused(true) = event {
+                window.state::<ResultsState>().refresh();
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let keep_loaded = window
                     .state::<AppState>()

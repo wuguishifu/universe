@@ -193,22 +193,23 @@ Couldn't upload, with why, and **Try again**.
 
 ## Results
 
-Once a clip's sent, its row follows it through the pipeline live: preparing, finding moments,
+Once a clip's sent, its row follows it through the pipeline: preparing, finding moments,
 cutting, then ready (or nothing found, or failed, with the stage it failed at and why). A ready
 clip lists its moments: when, the title, the category and how sure Gemini was, with each cut's S3
 key (cuts can't be downloaded from the app yet). The badge's tooltip has the clip's ID and
 CRC64-NVME.
 
-src-tauri/src/results.rs subscribes to `clipper/mine:recent` with the Rust `convex` client, as the
-signed-in user: the user's 50 latest clips, pushed whenever one changes, so nothing polls. The
-client asks Account for the session's token when it connects (and reconnects), and gets the new one
-when Account refreshes it, or on a sign-in or sign-out. The UI matches the clips to the local ones
-by clip ID. Signed out, or without a `clipper` grant, the list says so.
+src-tauri/src/results.rs polls clipper-service's `GET /api/clips/recent` as the signed-in user:
+the user's 50 latest clips. It asks every 3 s while any of them is still going through the
+pipeline, every minute once they're all done, and straight away when a clip's sent, on a sign-in or
+sign-out, and when the window comes to the front. The UI matches the clips to the local ones by
+clip ID. Signed out, or without a `clipper` grant, the list says so.
 
-To upload a file without the app or an account, with clipper-service's API token:
+To upload a file without the app, as a signed-in user (a web app's session has a Convex Auth
+token; clipper-service's API token can't make clips, since every clip has an owner):
 
 ```bash
-CLIPPER_API_TOKEN=... cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
+CLIPPER_USER_TOKEN=... cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
 ```
 
 `--process` also sends it to be analyzed, which spends Gemini credit.

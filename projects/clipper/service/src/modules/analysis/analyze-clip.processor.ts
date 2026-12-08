@@ -1,11 +1,9 @@
 import { WorkerHost } from '@nestjs/bullmq';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { DelayedError, UnrecoverableError } from 'bullmq';
-import { type FunctionReturnType } from 'convex/server';
 
 import { UniverseProcessor } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
-import { api, type Doc } from '@platform/convex-contracts';
 import {
   FfmpegClient,
   FfmpegFailedError,
@@ -23,7 +21,13 @@ import {
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
-import { ConvexService } from '../common/convex.service';
+import {
+  ClipJobsStore,
+  type Ended,
+  type Started as StartResult,
+} from '../../store/clip-jobs.store';
+import { PipelineStore } from '../../store/pipeline.store';
+import type { RunSummary } from '../../store/shared';
 import { cutRequest } from '../pipeline/pipeline-requests';
 
 import { AnalysisError, AnalysisService } from './analysis.service';
@@ -36,10 +40,7 @@ const CONCURRENCY = 6;
 /** Once the daily cap lifts, waiting clip jobs start over this long rather than all at once. */
 const CAP_RESUME_SPREAD_MS = 10 * 60 * 1000;
 
-type Started = Extract<
-  FunctionReturnType<typeof api.clipper.clipJobs.start>,
-  { status: 'proceed' }
->;
+type Started = Extract<StartResult, { status: 'proceed' }>;
 
 @UniverseProcessor(CLIPPER_QUEUE_CONFIG, 'analyze', {
   concurrency: CONCURRENCY,
@@ -54,7 +55,8 @@ export class AnalyzeClipProcessor
   private capReportedDay?: string;
 
   constructor(
-    private readonly convex: ConvexService,
+    private readonly clipJobs: ClipJobsStore,
+    private readonly pipelineStore: PipelineStore,
     private readonly analysisService: AnalysisService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
@@ -79,10 +81,7 @@ export class AnalyzeClipProcessor
     if (pipeline) await this.checkProxy(job);
     const dailySpendLimitUsd =
       this.environmentService.environment.clipperDailySpendLimitUsd;
-    const start = await this.convex.mutation(api.clipper.clipJobs.start, {
-      clipJobId,
-      dailySpendLimitUsd,
-    });
+    const start = await this.clipJobs.start(clipJobId, dailySpendLimitUsd);
     if (start.status === 'skip') {
       this.logger.debug(`Skipping clip job ${clipJobId}: ${start.reason}`);
       return pipeline
@@ -100,10 +99,10 @@ export class AnalyzeClipProcessor
     }
 
     const startedAt = Date.now();
+    // Checked when the run was created; this catches a model since dropped from MODEL_PRICING.
+    const options = runOptionsSchema.safeParse(start.options);
     let analysis;
     try {
-      // Checked when the run was created; this catches a model since dropped from MODEL_PRICING.
-      const options = runOptionsSchema.safeParse(start.options);
       if (!options.success) {
         throw new AnalysisError(
           `The run's options are no longer valid: ${options.error.message}`,
@@ -127,10 +126,14 @@ export class AnalyzeClipProcessor
 
     const { outcome, usage, costUsd } = analysis;
     // If this throws, the attempt fails and BullMQ retries it; after the last, failStuck cleans up.
-    const { runFinished, run } = await this.convex.mutation(
-      api.clipper.clipJobs.complete,
-      { clipJobId: start.clipJobId, outcome, usage, costUsd, latencyMs },
-    );
+    const { runFinished, run } = await this.clipJobs.complete({
+      clipJobId: start.clipJobId,
+      attempt: start.attempt,
+      outcome,
+      usage,
+      costUsd,
+      latencyMs,
+    });
 
     const segments = outcome.status === 'found' ? outcome.segments : [];
     this.logger.log(
@@ -147,14 +150,13 @@ export class AnalyzeClipProcessor
       properties: {
         runId,
         clipJobId,
-        model: start.options.model,
-        media: start.options.media,
+        ...optionLabels(start.options),
         outcome: outcome.status,
         segments: segments.length,
         game: start.clip.game ?? null,
       },
       extra: {
-        options: start.options,
+        options: options.data,
         promptVersion: start.promptVersion,
         attempt: start.attempt,
         usage,
@@ -194,11 +196,9 @@ export class AnalyzeClipProcessor
     runId: string,
     reason: string,
   ): Promise<FfmpegRequestOrSkip> {
-    const saved = await this.convex.query(api.clipper.pipeline.get, {
-      clipJobId,
-    });
-    if (saved?.state === 'done' && saved.outcome?.status === 'found') {
-      return this.cut(saved.clip, runId, saved.outcome.segments);
+    const saved = await this.pipelineStore.saved(clipJobId);
+    if (saved?.state === 'done' && saved.segments.length > 0) {
+      return this.cut(saved.clip, runId, saved.segments);
     }
     return { skip: true, reason };
   }
@@ -255,25 +255,21 @@ export class AnalyzeClipProcessor
     this.logger[willRetry ? 'warn' : 'error'](
       `Clip job ${job.data.clipJobId}: attempt ${job.attemptsMade + 1}/${attempts} failed: ${message}${willRetry ? ' (will retry)' : ' (giving up)'}`,
     );
-    let runFinished = false;
-    let run = null;
+    let ended: Ended = { runFinished: false, run: null };
     try {
-      ({ runFinished, run } = await this.convex.mutation(
-        api.clipper.clipJobs.fail,
-        {
-          clipJobId: start.clipJobId,
-          attempt: start.attempt,
-          error: message,
-          willRetry,
-          usage,
-          costUsd,
-        },
-      ));
-    } catch (convexError) {
-      // The attempt still fails. If it retries, starting it again puts it right in Convex; if not,
-      // clipJobs.failStuck fails it once it's been processing too long.
+      ended = await this.clipJobs.fail({
+        clipJobId: start.clipJobId,
+        attempt: start.attempt,
+        error: message,
+        willRetry,
+        usage,
+        costUsd,
+      });
+    } catch (saveError) {
+      // The attempt still fails. If it retries, starting it again puts it right; if not, the
+      // stuck clip job sweep fails it once it's been processing too long.
       this.logger.error(
-        `Couldn't record clip job ${job.data.clipJobId}'s failure: ${describeError(convexError)}`,
+        `Couldn't record clip job ${job.data.clipJobId}'s failure: ${describeError(saveError)}`,
       );
     }
     this.trackingService.trackEvent({
@@ -281,8 +277,7 @@ export class AnalyzeClipProcessor
       properties: {
         runId: job.data.runId,
         clipJobId: job.data.clipJobId,
-        model: start.options.model,
-        media: start.options.media,
+        ...optionLabels(start.options),
         final: !willRetry,
       },
       extra: {
@@ -292,27 +287,33 @@ export class AnalyzeClipProcessor
         costUsd,
       },
     });
-    if (runFinished && run) this.reportRunFinished(run);
+    if (ended.runFinished && ended.run) this.reportRunFinished(ended.run);
   }
 
-  private reportRunFinished(run: Doc<'clipperRuns'>) {
+  private reportRunFinished({
+    run,
+    counts,
+    found,
+    spendUsd,
+    finishedAt,
+  }: RunSummary) {
     this.logger.log(
-      `Run ${run._id}${run.label ? ` (${run.label})` : ''} finished: ${run.found}/${run.counts.done} found something, ${run.counts.failed} failed, $${run.spendUsd.toFixed(2)}`,
+      `Run ${run.id}${run.label ? ` (${run.label})` : ''} finished: ${found}/${counts.done} found something, ${counts.failed} failed, $${spendUsd.toFixed(2)}`,
     );
     this.trackingService.trackEvent({
       name: 'clipper_run-finished',
       properties: {
-        runId: run._id,
+        runId: run.id,
         source: run.source,
-        model: run.options.model,
-        media: run.options.media,
+        ...optionLabels(run.options),
       },
       extra: {
         label: run.label,
-        counts: run.counts,
-        found: run.found,
-        spendUsd: run.spendUsd,
-        durationMs: (run.finishedAt ?? Date.now()) - run._creationTime,
+        counts,
+        found,
+        spendUsd,
+        durationMs:
+          (finishedAt?.getTime() ?? Date.now()) - run.createdAt.getTime(),
         promptVersion: run.promptVersion,
       },
     });
@@ -331,6 +332,14 @@ export class AnalyzeClipProcessor
       extra: { spentUsd, limitUsd },
     });
   }
+}
+
+/** A run's model and media, for analytics, from its options as stored (which may no longer parse). */
+function optionLabels(options: Record<string, unknown>): {
+  model: string;
+  media: string;
+} {
+  return { model: String(options['model']), media: String(options['media']) };
 }
 
 /** Network errors (e.g. S3 refusing connections) can be AggregateErrors with no message of their own. */

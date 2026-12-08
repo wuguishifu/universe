@@ -1069,6 +1069,8 @@ importers:
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/contracts
 
+  projects/clipper/db-schema: {}
+
   projects/clipper/desktop:
     dependencies:
       '@libs/web-ui':
@@ -1089,6 +1091,9 @@ importers:
       '@libs/nest-s3':
         specifier: workspace:*
         version: link:../../../libs/nest/s3
+      '@libs/nest-universe-db':
+        specifier: workspace:*
+        version: link:../../../libs/nest/universe-db
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue
@@ -1107,6 +1112,9 @@ importers:
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/clipper-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -1125,6 +1133,9 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@projects/clipper-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   projects/docs/web:
     dependencies:

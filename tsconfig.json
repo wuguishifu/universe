@@ -233,6 +233,9 @@
     },
     {
       "path": "./projects/clipper/web"
+    },
+    {
+      "path": "./projects/clipper/db-schema"
     }
   ],
   "compilerOptions": {

@@ -1,61 +1,69 @@
 'use client';
 
-import { preloadedQueryResult } from 'convex/nextjs';
-import { type Preloaded, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
-import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { Badge } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
-
-import { useSigningWindow } from '../signing/use-signing-window';
+import type { Share } from '@projects/clipper-contracts';
 
 import { OwnerControls } from './owner-controls';
-import { PrivateClip } from './private-clip';
 import { formatDuration, formatRecordedDate } from './site';
 
-/**
- * A cut, live: its video and what's known about it, and for its owner, what they can change. Shows
- * the private card once it's not theirs to see (made private while open, or never public).
- */
-export function ClipView({
-  cutId,
-  preloaded,
-}: {
-  cutId: string;
-  preloaded: Preloaded<typeof api.clipper.share.get>;
-}) {
-  const share = useLiveShare(cutId, preloaded);
-  // The URLs signed when the cut was first visible, kept so a newer window's URLs don't reload the
-  // player. Taken on the first render with a share, which can come after load if the cut is made
-  // public while the page is open, and dropped when it goes private so it comes back with fresh ones.
-  const [media, setMedia] = useState(
-    share && { video: share.videoUrl, poster: share.thumbnailUrl },
-  );
-  if (share && !media) {
+/** A cut: its video and what's known about it, and for its owner, what they can change. */
+export function ClipView({ share }: { share: Share }) {
+  const router = useRouter();
+  // The URLs the page first loaded with, kept so the URLs a refresh brings don't reload the player.
+  const [media, setMedia] = useState({
+    video: share.videoUrl,
+    poster: share.thumbnailUrl,
+  });
+  // A page left open outlives its URLs, which fail on the next play or seek: the page is loaded
+  // again for fresh ones, and the video picks up where it was.
+  const [failed, setFailed] = useState<string>();
+  if (failed === media.video && share.videoUrl !== media.video) {
     setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
   }
-  if (!share && media) setMedia(null);
-  // Where to pick the video back up after its expired URL was swapped for a fresh one.
+  const [refreshing, startRefresh] = useTransition();
+  const retrying = useRef(false);
+  // URLs loaded again since the video last played. One that fails again before it plays can't be
+  // played (its file is gone, or the browser can't decode it), so the player is left showing the
+  // error. Playing clears it, so a later blip gets its retry too; a reload never plays by itself,
+  // so this can't loop.
+  const reloaded = useRef(new Set<string>());
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (refreshing || !retrying.current) return;
+    retrying.current = false;
+    // The refresh brought the same URL back, so it wasn't the URL that failed (the network, say):
+    // the player gives up on an error, so it's told to try again, once.
+    if (
+      failed !== undefined &&
+      share.videoUrl === failed &&
+      !reloaded.current.has(failed)
+    ) {
+      reloaded.current.add(failed);
+      video.current?.load();
+    }
+  }, [refreshing, share.videoUrl, failed]);
   const resumeAt = useRef<number>(undefined);
-  if (!share || !media) return <PrivateClip cutId={cutId} />;
 
   const recorded = share.recordedAt && formatRecordedDate(share.recordedAt);
   return (
     <article className="flex flex-col gap-4">
       <video
+        ref={video}
         src={media.video}
         poster={media.poster}
         controls
         playsInline
         preload="metadata"
-        // A page left open outlives its URLs, which fail on the next play or seek. Take the newest,
-        // unless that's the one that failed.
         onError={(event) => {
-          if (media.video === share.videoUrl) return;
           resumeAt.current = event.currentTarget.currentTime;
-          setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
+          setFailed(media.video);
+          retrying.current = true;
+          startRefresh(() => router.refresh());
         }}
+        onPlaying={() => reloaded.current.clear()}
         onLoadedMetadata={(event) => {
           if (resumeAt.current === undefined) return;
           event.currentTarget.currentTime = resumeAt.current;
@@ -101,27 +109,4 @@ export function ClipView({
       )}
     </article>
   );
-}
-
-type Share = FunctionReturnType<typeof api.clipper.share.get>;
-
-/**
- * The share page's query, live, starting from what the server preloaded. Unlike
- * `usePreloadedQuery`, it moves on to each new signing window: Convex refuses a window more than
- * one from its own, so the preloaded one would fail on the first rerun after the page had been
- * open a few hours. While a new window's query loads, it keeps the last answer.
- */
-function useLiveShare(
-  cutId: string,
-  preloaded: Preloaded<typeof api.clipper.share.get>,
-): Share {
-  const signingWindow = useSigningWindow();
-  const preloadedShare = useMemo(
-    () => preloadedQueryResult(preloaded),
-    [preloaded],
-  );
-  const live = useQuery(api.clipper.share.get, { cutId, signingWindow });
-  const last = useRef(preloadedShare);
-  if (live !== undefined) last.current = live;
-  return live === undefined ? last.current : live;
 }

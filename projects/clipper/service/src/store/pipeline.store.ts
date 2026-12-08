@@ -1,0 +1,391 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+
+import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
+import {
+  createCutThumbnailS3Key,
+  type CutVisibility,
+  type PipelineStage,
+  type RunOptions,
+  type Segment,
+} from '@projects/clipper-contracts';
+import {
+  clipperClipJobs,
+  clipperClips,
+  clipperCuts,
+  clipperRuns,
+  clipperSegments,
+  clipperSettings,
+} from '@projects/clipper-db-schema';
+
+import type { S3Object } from './clips.store';
+import { type ClipRow, isUuid, type RunRow, type Tx } from './db';
+import {
+  FINAL_STAGES,
+  lockClipJob,
+  moveClipJob,
+  isOpen,
+  stageOf,
+} from './shared';
+
+/** What a user without a settings row has. */
+export const DEFAULT_CUT_VISIBILITY: CutVisibility = 'private';
+
+/** A cut file, as the pipeline's finalize job reports it. */
+export type CutFile = {
+  /** The segment's place in the clip job's outcome. */
+  index: number;
+  bucket: string;
+  key: string;
+  sizeBytes: number;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  /** Missing from a cut made before cuts had thumbnails; it points where one would be. */
+  thumbnail?: { bucket: string; key: string };
+  /** Missing from a cut made before cuts had embeds, or whose size couldn't be probed. */
+  embed?: {
+    bucket: string;
+    key: string;
+    sizeBytes: number;
+    width: number;
+    height: number;
+  };
+};
+
+export type FinishResult =
+  | { kind: 'cut'; cuts: CutFile[] }
+  | { kind: 'skipped' }
+  | { kind: 'failed'; error: string };
+
+export type Added = {
+  clipJobId: string;
+  runId: string;
+  runCreated: boolean;
+  stage: PipelineStage;
+  /** Whether to queue the pipeline's flow: only while its clip job is still queued. */
+  queue: boolean;
+};
+
+/** Clips' times through the pipeline: proxy, analyze, cut, finalize. */
+@Injectable()
+export class PipelineStore {
+  constructor(@Inject(UNIVERSE_DB) private readonly db: UniverseDb) {}
+
+  /**
+   * Sends an uploaded recording through the pipeline: saves where its original and proxy are, and
+   * gives it a clip job in the 'auto' run with these options and prompt version (made if there
+   * isn't one, so changing either starts a new run). A clip that's been through with these options
+   * isn't queued again, while a retried request (the flow may not have been added) is, which is a
+   * no-op for a flow already in Redis.
+   */
+  async add({
+    clip,
+    raw,
+    proxy,
+    options,
+    promptVersion,
+  }: {
+    clip: ClipRow;
+    raw: S3Object;
+    proxy: { bucket: string; key: string };
+    options: RunOptions;
+    promptVersion: number;
+  }): Promise<Added> {
+    return await this.db.transaction(async (tx) => {
+      const { run, created } = await autoRun(tx, options, promptVersion);
+      await tx
+        .insert(clipperClipJobs)
+        .values({ runId: run.id, clipId: clip.id })
+        .onConflictDoNothing({
+          target: [clipperClipJobs.runId, clipperClipJobs.clipId],
+        });
+      const [job] = await tx
+        .select()
+        .from(clipperClipJobs)
+        .where(
+          and(
+            eq(clipperClipJobs.runId, run.id),
+            eq(clipperClipJobs.clipId, clip.id),
+          ),
+        );
+      const [current] = await tx
+        .select()
+        .from(clipperClips)
+        .where(eq(clipperClips.id, clip.id))
+        .for('no key update');
+      if (!job || !current) throw new Error(`Clip ${clip.id} vanished`);
+
+      let stage = current.pipelineStage;
+      const sent =
+        current.pipelineClipJobId === job.id
+          ? {}
+          : {
+              // New, or sent through again with other options: it starts over.
+              pipelineClipJobId: job.id,
+              pipelineStage: (stage =
+                job.state === 'queued' ? 'proxying' : stageOf(job)),
+              pipelineFailedStage: null,
+              pipelineError: null,
+              pipelineUpdatedAt: new Date(),
+            };
+      await tx
+        .update(clipperClips)
+        .set({
+          rawBucket: raw.bucket,
+          rawKey: raw.key,
+          rawSizeBytes: raw.sizeBytes,
+          proxyBucket: proxy.bucket,
+          proxyKey: proxy.key,
+          ...sent,
+        })
+        .where(eq(clipperClips.id, clip.id));
+      return {
+        clipJobId: job.id,
+        runId: run.id,
+        runCreated: created,
+        stage: stage ?? 'proxying',
+        queue: job.state === 'queued',
+      };
+    });
+  }
+
+  /**
+   * Ends a clip's time through the pipeline, from its finalize job: with its cuts, with nothing to
+   * cut (nothing found, or the run was cancelled), or failed. A clip job left unfinished (its proxy
+   * failed, or its worker was lost) fails with it. Safe to retry.
+   *
+   * Its cuts start as the owner's settings say. Once it's ready or found nothing, it supersedes the
+   * cuts of the clip's earlier clip jobs; a failed or cancelled one leaves them.
+   */
+  async finish(
+    clipJobId: string,
+    result: FinishResult,
+  ): Promise<{ stage: PipelineStage | null; superseded: boolean }> {
+    return await this.db.transaction(async (tx) => {
+      const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
+      if (!locked) throw new Error(`No clip job ${clipJobId}`);
+      const { run, job } = locked;
+      const [clip] = await tx
+        .select()
+        .from(clipperClips)
+        .where(eq(clipperClips.id, job.clipId))
+        .for('no key update');
+      if (!clip || clip.pipelineClipJobId !== job.id || !clip.pipelineStage) {
+        // Sent through again since; that time's finalize job will end it.
+        return { stage: null, superseded: true };
+      }
+      if (FINAL_STAGES.includes(clip.pipelineStage)) {
+        return { stage: clip.pipelineStage, superseded: false };
+      }
+
+      let finished: {
+        stage: PipelineStage;
+        error?: string | null;
+        failedAt?: PipelineStage;
+      };
+      if (result.kind === 'cut') {
+        await insertCuts(tx, clip, job.id, job.runId, result.cuts);
+        finished = { stage: 'ready' };
+      } else if (result.kind === 'skipped') {
+        const stage = stageOf(job);
+        finished = FINAL_STAGES.includes(stage)
+          ? { stage, error: stage === 'failed' ? job.error : null }
+          : {
+              stage: 'failed',
+              failedAt: clip.pipelineStage,
+              error: `Nothing was cut, but the clip job is ${job.state}`,
+            };
+      } else {
+        if (isOpen(job.state)) {
+          await moveClipJob(tx, run, job, 'failed', {
+            error: result.error,
+            finishedAt: new Date(),
+          });
+        }
+        finished = {
+          stage: 'failed',
+          failedAt: clip.pipelineStage,
+          // The clip job's own error says it better than the ffmpeg job that relayed it.
+          error: job.state === 'failed' && job.error ? job.error : result.error,
+        };
+      }
+
+      if (finished.stage === 'ready' || finished.stage === 'nothing_found') {
+        await tx.execute(sql`
+          update ${clipperCuts} set superseded_at = now()
+          from ${clipperSegments}
+          where ${clipperCuts.segmentId} = ${clipperSegments.id}
+            and ${clipperCuts.clipId} = ${clip.id}
+            and ${clipperSegments.clipJobId} <> ${job.id}
+            and ${clipperCuts.supersededAt} is null`);
+      }
+      await tx
+        .update(clipperClips)
+        .set({
+          pipelineStage: finished.stage,
+          pipelineError: finished.error ?? null,
+          pipelineFailedStage: finished.failedAt ?? null,
+          pipelineUpdatedAt: new Date(),
+        })
+        .where(eq(clipperClips.id, clip.id));
+      return { stage: finished.stage, superseded: false };
+    });
+  }
+
+  /**
+   * A clip job's state and what it found, with its clip's original, for rebuilding the cut when an
+   * analyze job is retried after its clip job was already done.
+   */
+  async saved(clipJobId: string): Promise<{
+    state: string;
+    segments: Segment[];
+    clip: { clipId: string; durationSec: number; raw?: S3Object };
+  } | null> {
+    if (!isUuid(clipJobId)) return null;
+    const [row] = await this.db
+      .select({ job: clipperClipJobs, clip: clipperClips })
+      .from(clipperClipJobs)
+      .innerJoin(clipperClips, eq(clipperClipJobs.clipId, clipperClips.id))
+      .where(eq(clipperClipJobs.id, clipJobId));
+    if (!row) return null;
+    const segments = await this.db
+      .select()
+      .from(clipperSegments)
+      .where(eq(clipperSegments.clipJobId, clipJobId))
+      .orderBy(asc(clipperSegments.index));
+    return {
+      state: row.job.state,
+      segments: segments.map(toSegment),
+      clip: {
+        clipId: row.clip.id,
+        durationSec: row.clip.durationSec,
+        raw: rawOf(row.clip),
+      },
+    };
+  }
+}
+
+/**
+ * The latest 'auto' run, if it has exactly these options and prompt version, or a new one. Only
+ * the latest: going back to earlier options starts a new run rather than finding the old one,
+ * where clips sent through since would already be done and never be cut again.
+ */
+async function autoRun(
+  tx: Tx,
+  options: RunOptions,
+  promptVersion: number,
+): Promise<{ run: RunRow; created: boolean }> {
+  // Two clips sent at once mustn't both make a run.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('clipper.auto_run'))`,
+  );
+  const [latest] = await tx
+    .select()
+    .from(clipperRuns)
+    .where(and(eq(clipperRuns.source, 'auto'), isNull(clipperRuns.cancelledAt)))
+    .orderBy(desc(clipperRuns.createdAt), desc(clipperRuns.id))
+    .limit(1);
+  if (
+    latest &&
+    latest.promptVersion === promptVersion &&
+    canonical(latest.options) === canonical(options)
+  ) {
+    return { run: latest, created: false };
+  }
+  const [run] = await tx
+    .insert(clipperRuns)
+    .values({ label: 'pipeline', source: 'auto', options, promptVersion })
+    .returning();
+  if (!run) throw new Error('Inserting a run returned nothing');
+  return { run, created: true };
+}
+
+/** The options as a string that's the same for equal options, whatever their keys' order. */
+function canonical(options: Record<string, unknown>): string {
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(options)
+        .filter(([, value]) => value !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  );
+}
+
+/** Inserts the cuts a clip job doesn't have yet (one per segment), so a retry adds nothing. */
+async function insertCuts(
+  tx: Tx,
+  clip: ClipRow,
+  clipJobId: string,
+  runId: string,
+  files: CutFile[],
+): Promise<void> {
+  const segments = await tx
+    .select({
+      id: clipperSegments.id,
+      index: clipperSegments.index,
+      title: clipperSegments.title,
+    })
+    .from(clipperSegments)
+    .where(eq(clipperSegments.clipJobId, clipJobId));
+  const byIndex = new Map(segments.map((segment) => [segment.index, segment]));
+  const [settings] = await tx
+    .select({ visibility: clipperSettings.defaultCutVisibility })
+    .from(clipperSettings)
+    .where(eq(clipperSettings.userId, clip.userId));
+  const visibility = settings?.visibility ?? DEFAULT_CUT_VISIBILITY;
+
+  const rows = files.flatMap((file) => {
+    const segment = byIndex.get(file.index);
+    if (!segment) return [];
+    const thumbnail = file.thumbnail ?? {
+      bucket: file.bucket,
+      key: createCutThumbnailS3Key(clip.id, runId, file.index),
+    };
+    return [
+      {
+        segmentId: segment.id,
+        clipId: clip.id,
+        title: segment.title,
+        videoBucket: file.bucket,
+        videoKey: file.key,
+        thumbnailBucket: thumbnail.bucket,
+        thumbnailKey: thumbnail.key,
+        sizeBytes: file.sizeBytes,
+        durationSec: file.durationSec ?? null,
+        width: file.width ?? null,
+        height: file.height ?? null,
+        embedBucket: file.embed?.bucket ?? null,
+        embedKey: file.embed?.key ?? null,
+        embedSizeBytes: file.embed?.sizeBytes ?? null,
+        embedWidth: file.embed?.width ?? null,
+        embedHeight: file.embed?.height ?? null,
+        visibility,
+      },
+    ];
+  });
+  if (rows.length === 0) return;
+  await tx
+    .insert(clipperCuts)
+    .values(rows)
+    .onConflictDoNothing({ target: clipperCuts.segmentId });
+}
+
+export function rawOf(clip: ClipRow): S3Object | undefined {
+  return clip.rawBucket !== null &&
+    clip.rawKey !== null &&
+    clip.rawSizeBytes !== null
+    ? { bucket: clip.rawBucket, key: clip.rawKey, sizeBytes: clip.rawSizeBytes }
+    : undefined;
+}
+
+export function toSegment(row: typeof clipperSegments.$inferSelect): Segment {
+  return {
+    startSec: row.startSec,
+    endSec: row.endSec,
+    title: row.title,
+    category: row.category,
+    confidence: row.confidence,
+    reasoning: row.reasoning,
+  };
+}

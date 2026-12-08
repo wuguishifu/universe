@@ -2,8 +2,8 @@ import { createAccessProxy } from '@libs/web-auth/server';
 
 /**
  * Everything needs a signed-in user with a `clipper` grant except share pages (`/clips/<id>`),
- * which link previews and people without accounts open. Their Convex queries decide what each
- * viewer sees (convex/clipper/share.ts). Their media links have a dot in them, so they skip this.
+ * which link previews and people without accounts open. clipper-service decides what each viewer
+ * sees of those. Their media links have a dot in them, so they skip this.
  */
 export default createAccessProxy({
   app: 'clipper',

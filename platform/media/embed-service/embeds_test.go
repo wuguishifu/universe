@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -182,7 +181,7 @@ func TestNotFound(t *testing.T) {
 
 func TestFailuresAreBadGateway(t *testing.T) {
 	s3, _ := fakeS3(t)
-	server := newTestServer(t, &stubResolver{err: errors.New("convex down")}, s3)
+	server := newTestServer(t, &stubResolver{err: errors.New("clipper-service down")}, s3)
 	if res, _ := get(t, http.MethodGet, server.URL+"/embeds/clipper/c1.mp4", nil); res.StatusCode != http.StatusBadGateway {
 		t.Errorf("resolver error: got %d", res.StatusCode)
 	}
@@ -242,41 +241,35 @@ func TestCacheStaysBounded(t *testing.T) {
 	}
 }
 
-func TestClipperResolverAsksConvex(t *testing.T) {
-	var got map[string]any
-	convex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/query" {
-			http.NotFound(w, r)
-			return
+func TestClipperResolverAsksClipperService(t *testing.T) {
+	var auth, path string
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth, path = r.Header.Get("Authorization"), r.URL.Path
+		switch r.URL.Path {
+		case "/api/cuts/c1/embed-object":
+			w.Write([]byte(`{"bucket":"clipper","key":"cuts/c1/0-embed.mp4"}`))
+		case "/api/cuts/boom/embed-object":
+			http.Error(w, "Server Error", http.StatusInternalServerError)
+		default:
+			http.Error(w, `{"message":"No cut"}`, http.StatusNotFound)
 		}
-		json.NewDecoder(r.Body).Decode(&got)
-		args := got["args"].(map[string]any)
-		if args["cutId"] == "c1" {
-			w.Write([]byte(`{"status":"success","value":{"bucket":"clipper","key":"cuts/c1/0-embed.mp4"}}`))
-			return
-		}
-		if args["cutId"] == "boom" {
-			w.Write([]byte(`{"status":"error","errorMessage":"Server Error"}`))
-			return
-		}
-		w.Write([]byte(`{"status":"success","value":null}`))
 	}))
-	defer convex.Close()
-	resolver := ClipperResolver{convex: NewConvex(convex.URL + "/")}
+	defer service.Close()
+	resolver := ClipperResolver{clipper: NewClipperService(service.URL+"/", "secret-token")}
 	ctx := context.Background()
 
 	object, err := resolver.Resolve(ctx, "c1")
 	if err != nil || object == nil || *object != (Object{Bucket: "clipper", Key: "cuts/c1/0-embed.mp4"}) {
 		t.Fatalf("got %v, %v", object, err)
 	}
-	if got["path"] != "clipper/share:embedObject" || got["format"] != "json" {
-		t.Errorf("asked Convex %v", got)
+	if path != "/api/cuts/c1/embed-object" || auth != "Bearer secret-token" {
+		t.Errorf("asked %s with %q", path, auth)
 	}
 	if object, err := resolver.Resolve(ctx, "private"); object != nil || err != nil {
 		t.Errorf("private cut: got %v, %v", object, err)
 	}
 	if _, err := resolver.Resolve(ctx, "boom"); err == nil || !strings.Contains(err.Error(), "Server Error") {
-		t.Errorf("query error: got %v", err)
+		t.Errorf("service error: got %v", err)
 	}
 }
 

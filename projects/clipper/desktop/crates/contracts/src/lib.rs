@@ -1,4 +1,4 @@
-//! clipper-service's request and response bodies, and `clipper/mine:recent`'s clips (the same
+//! clipper-service's request and response bodies (`GET /api/clips/recent` lists the same
 //! `ClipStatus` as `GET /api/clips/:clipId`), generated from the zod schemas in
 //! projects/clipper/contracts by way of their JSON Schema (`nx generate-schemas clipper-contracts`
 //! writes it; a test there fails while it's out of date).

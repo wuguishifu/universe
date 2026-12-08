@@ -157,9 +157,9 @@ export type ClipStatus = {
   };
 };
 
-/** Mirrors `Results` in src-tauri/src/results.rs: the sent clips' results, live from Convex. */
+/** Mirrors `Results` in src-tauri/src/results.rs: the sent clips' results, polled from clipper-service. */
 export type Results =
-  /** Built without a Convex URL. */
+  /** Built without a clipper-service URL. */
   | { state: 'unconfigured' }
   | { state: 'connecting' }
   | { state: 'signedOut' }

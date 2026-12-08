@@ -1,41 +1,15 @@
 'use client';
 
-import { useMutation } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
-import { ConvexError } from 'convex/values';
 import { CheckIcon, LinkIcon, PencilIcon } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 
 import { Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import { SEGMENT_LIMITS, type Share } from '@projects/clipper-contracts';
 
+import { updateCut } from './actions';
 import { sharePath } from './site';
 
-type Share = NonNullable<FunctionReturnType<typeof api.clipper.share.get>>;
-
-/** As long as a title can be (MAX_TITLE_LENGTH in convex/clipper/library.ts). */
-const MAX_TITLE_LENGTH = 100;
-
-const MESSAGES: Record<string, string> = {
-  invalid_title: `A title needs 1 to ${MAX_TITLE_LENGTH} characters.`,
-  // Also what Convex says for a cut that's no longer this user's.
-  not_found: "This clip is gone or isn't yours anymore.",
-  unauthenticated: "You're signed out.",
-  forbidden: "You don't have access to Clipper anymore.",
-};
-
-/** A message for an error from convex/clipper/library.ts, or `fallback`. */
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ConvexError) {
-    const data: unknown = error.data;
-    const code =
-      typeof data === 'object' && data !== null && 'code' in data
-        ? String(data.code)
-        : null;
-    if (code && MESSAGES[code]) return MESSAGES[code];
-  }
-  return fallback;
-}
+const MAX_TITLE_LENGTH = SEGMENT_LIMITS.maxTitleLength;
 
 /** The owner's title (click to rename), who can see the cut, and its share link. */
 export function OwnerControls({ share }: { share: Share }) {
@@ -57,7 +31,6 @@ export function OwnerControls({ share }: { share: Share }) {
 }
 
 function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
-  const rename = useMutation(api.clipper.library.rename);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const [saving, setSaving] = useState(false);
@@ -87,14 +60,10 @@ function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
     event.preventDefault();
     setSaving(true);
     setError(undefined);
-    try {
-      await rename({ cutId, title: draft });
-      setEditing(false);
-    } catch (e) {
-      setError(errorMessage(e, "Couldn't rename it. Try again."));
-    } finally {
-      setSaving(false);
-    }
+    const result = await updateCut({ cutId, change: { title: draft } });
+    setSaving(false);
+    if (result.ok) setEditing(false);
+    else setError(result.message);
   };
 
   return (
@@ -131,7 +100,6 @@ function VisibilitySwitch({
   cutId: string;
   isPublic: boolean;
 }) {
-  const setVisibility = useMutation(api.clipper.library.setVisibility);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const id = useId();
@@ -145,18 +113,12 @@ function VisibilitySwitch({
           onCheckedChange={async (checked) => {
             setSaving(true);
             setError(undefined);
-            try {
-              await setVisibility({
-                cutId,
-                visibility: checked ? 'public' : 'private',
-              });
-            } catch (e) {
-              setError(
-                errorMessage(e, "Couldn't change who can see it. Try again."),
-              );
-            } finally {
-              setSaving(false);
-            }
+            const result = await updateCut({
+              cutId,
+              change: { visibility: checked ? 'public' : 'private' },
+            });
+            setSaving(false);
+            if (!result.ok) setError(result.message);
           }}
         />
         <Label htmlFor={id} className="text-sm">

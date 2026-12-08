@@ -15,7 +15,7 @@ const queuedSchema = z.object({
 
 /**
  * Runs are made by the pipeline (its 'auto' runs) and by rerunning a run's clips with other
- * options, and read here or from Convex (api.clipper.runs, api.clipper.clipJobs).
+ * options. Every route needs the API token.
  */
 export const runsRouter = c.router(
   {

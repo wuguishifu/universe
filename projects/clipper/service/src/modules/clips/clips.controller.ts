@@ -23,6 +23,11 @@ const noUpload = (clipId: string) =>
     },
   }) as const;
 
+const tokenHasNoClips = {
+  status: 403,
+  body: { message: 'Clips belong to users; the API token has none' },
+} as const;
+
 const router = clipperRootRouter.clips;
 
 @UseGuards(TokenOrUserGuard)
@@ -35,10 +40,24 @@ export class ClipsController {
 
   @TsRestHandler(router.create)
   public create(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.create, async ({ body }) => ({
-      status: 200,
-      body: await this.clipsService.create(caller, body),
-    }));
+    return tsRestHandler(router.create, async ({ body }) => {
+      if (!caller.userId) return tokenHasNoClips;
+      return {
+        status: 200,
+        body: await this.clipsService.create(caller.userId, body),
+      };
+    });
+  }
+
+  @TsRestHandler(router.recent)
+  public recent(@CallerParam() caller: Caller) {
+    return tsRestHandler(router.recent, async ({ query: { limit } }) => {
+      if (!caller.userId) return tokenHasNoClips;
+      return {
+        status: 200,
+        body: await this.clipsService.recent(caller.userId, limit),
+      };
+    });
   }
 
   @TsRestHandler(router.parts)
