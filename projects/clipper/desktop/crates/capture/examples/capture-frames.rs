@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use clipper_capture::video::capture::WindowCapture;
+use clipper_capture::video::capture::Capture;
 use clipper_capture::video::pacer::{Fill, Pacer};
 use clipper_capture::{Timestamp, d3d, list_windows, window_minimized};
 
@@ -42,7 +42,7 @@ fn main() {
 
     let gpu = d3d::device_for_window(window.hwnd).expect("no Direct3D device");
     println!("capturing {:?} on {}", window.title, gpu.adapter);
-    let mut capture = WindowCapture::start(&gpu, window.hwnd, fps).expect("couldn't capture");
+    let mut capture = Capture::start_window(&gpu, window.hwnd, fps).expect("couldn't capture");
     println!("size {:?}", capture.size());
 
     let start = Timestamp::now();
@@ -103,7 +103,7 @@ fn main() {
         if pacer.stalled(now, minimized) {
             println!("no frames for a while: capturing again");
             drop(capture);
-            capture = WindowCapture::start(&gpu, window.hwnd, fps).expect("couldn't capture");
+            capture = Capture::start_window(&gpu, window.hwnd, fps).expect("couldn't capture");
             pacer.restarted(now);
             restarts += 1;
         }

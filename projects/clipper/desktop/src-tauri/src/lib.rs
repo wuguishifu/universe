@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use account::{Account, AccountStatus, StepResult};
 use clipper_capture::{
-    AudioSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState, WindowInfo,
-    list_input_devices, list_windows,
+    AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState,
+    WindowInfo, list_input_devices, list_windows,
 };
 use clips::{ClipList, Clips};
 use results::{Results, ResultsState};
@@ -49,7 +49,7 @@ struct Status {
     version: &'static str,
     buffer_seconds: u64,
     recording: bool,
-    source: Option<WindowInfo>,
+    source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// Each track's state, in the order of `tracks`.
     track_states: Vec<TrackState>,
@@ -94,7 +94,7 @@ fn list_capture_windows() -> Vec<WindowInfo> {
 
 /// Switches what's recorded. The buffer starts over.
 #[tauri::command]
-fn set_source(state: tauri::State<AppState>, source: Option<WindowInfo>) {
+fn set_source(state: tauri::State<AppState>, source: Option<CaptureSource>) {
     // Held until the recorder has the new pair, so `apply_settings` can't interleave and leave
     // it with a stale source or stale tracks.
     let settings = state.settings.lock().unwrap();
@@ -260,9 +260,10 @@ fn beep(ok: bool) {
     }
 }
 
-/// What a clip's file name starts with: the window's title, or "Clipper" if it has none.
-fn clip_name(source: Option<&WindowInfo>) -> String {
-    let title = source.map_or("", |window| &window.title);
+/// What a clip's file name starts with: the window's title, "Desktop", or "Clipper" if the
+/// window has no title.
+fn clip_name(source: Option<&CaptureSource>) -> String {
+    let title = source.map_or("", CaptureSource::title);
     let name: String = title
         .chars()
         // Characters Windows doesn't allow in file names.
@@ -324,10 +325,12 @@ fn save_clip_in_background(app: &AppHandle) {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "saved clip");
                 beep(true);
-                let game = source
-                    .as_ref()
-                    .map(|window| window.title.trim())
-                    .filter(|title| !title.is_empty());
+                // The desktop isn't a game.
+                let game = match &source {
+                    Some(CaptureSource::Window(window)) => Some(window.title.trim()),
+                    _ => None,
+                }
+                .filter(|title| !title.is_empty());
                 let automatic = state.settings.lock().unwrap().uploads.automatic;
                 app.state::<Clips>().add(&app, &path, game, automatic);
                 (
@@ -367,7 +370,7 @@ fn follow_recorder(app: AppHandle) {
             // uploads wait until it's closed (or unpicked).
             app.state::<Clips>()
                 .set_recording(&app, status.source.is_some());
-            let title = status.source.as_ref().map(|window| window.title.as_str());
+            let title = status.source.as_ref().map(CaptureSource::title);
             app.state::<Tray>().show(TrayStatus::new(
                 status.recording,
                 title,

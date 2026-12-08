@@ -1,10 +1,10 @@
 //! Clipper's capture engine, kept apart from the Tauri app so it can be tested and benchmarked
 //! without a UI.
 //!
-//! [`Recorder`] keeps the last few minutes of one window's video ([`video`]) and an audio track
-//! per source ([`audio`], [`audio_encode`]) in memory, encoded, each stream in its own
-//! [`ReplayBuffer`] on one shared clock, and writes clips from them as MP4s ([`mux`]), with a
-//! loudness-normalized Mix of the tracks first ([`mix`]).
+//! [`Recorder`] keeps the last few minutes of one window's or the desktop's video ([`video`])
+//! and an audio track per source ([`audio`], [`audio_encode`]) in memory, encoded, each stream in
+//! its own [`ReplayBuffer`] on one shared clock, and writes clips from them as MP4s ([`mux`]),
+//! with a loudness-normalized Mix of the tracks first ([`mix`]).
 
 pub mod audio;
 pub mod audio_encode;
@@ -14,6 +14,7 @@ pub mod mix;
 pub mod mux;
 mod process;
 mod recorder;
+mod source;
 mod time;
 pub mod video;
 mod window_list;
@@ -24,6 +25,7 @@ pub use audio::{
 };
 pub use buffer::{Packet, ReplayBuffer};
 pub use recorder::{Recorder, RecorderConfig, RecorderStatus};
+pub use source::CaptureSource;
 pub use time::Timestamp;
 pub use video::pacer::VideoState;
 pub use window_list::{WindowInfo, client_area, list_windows, window_exists, window_minimized};
