@@ -36,7 +36,7 @@ pub fn service_url() -> Option<String> {
         .filter(|url| !url.is_empty())
 }
 
-/// What the UI lists. Mirrored by `ClipList` in src/lib/commands.ts.
+/// What the UI lists. Mirrored by `ClipList` in src/modules/tauri/lib/commands.ts.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipList {

@@ -94,6 +94,9 @@
       "path": "./projects/clipper/service"
     },
     {
+      "path": "./projects/clipper/ui"
+    },
+    {
       "path": "./projects/thermo-automation/contracts"
     },
     {

@@ -1,6 +1,7 @@
 @import '@libs/web-ui/styles.css';
 
 @source "../../../../../libs/web/auth/";
+@source "../../../ui/src/";
 
 /* Always dark: it's a place to watch video. */
 @custom-variant dark (&:where(.dark, .dark *));

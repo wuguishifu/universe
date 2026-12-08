@@ -9,6 +9,7 @@
 ## Web
 
 - Always default to shadcn components from `@libs/web-ui` in any web project. Before you hand-roll a control or styled element (select, button, input, tabs, toggle, badge, card, alert, skeleton, empty state, progress bar, …), check `libs/web/ui/src/lib/ui` for it. If shadcn has the component but the lib doesn't yet, add it with `nx run web-ui:shadcn-add --args="<name>"` (not `npx shadcn add`) and export it from `libs/web/ui/src/lib/ui/index.ts`. Write a custom element only when no shadcn component fits.
+- For data fetching in React, use TanStack Query (`@tanstack/react-query`). Don't use RTK Query, even in an app that already uses Redux.
 
 ## S3
 

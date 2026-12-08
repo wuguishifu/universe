@@ -1,0 +1,95 @@
+'use client';
+
+import {
+  type AnchorHTMLAttributes,
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+} from 'react';
+
+export type ClipperLinkProps = Omit<
+  AnchorHTMLAttributes<HTMLAnchorElement>,
+  'href'
+> & { href: string };
+
+/**
+ * Moves to `href`, a path in the app. The shared views load their own data, so this only has to
+ * change the URL: an app can do that without a round trip to its server.
+ */
+export type ClipperNavigate = (
+  href: string,
+  options?: { replace?: boolean },
+) => void;
+
+/** How the shared UI fits into an app: its router, its routes, and where things live. */
+export type ClipperUi = {
+  /** The app's link, rendering an `<a>`. A click it lets through navigates in the app. */
+  Link: ComponentType<ClipperLinkProps>;
+  /** A hook for the app's navigate. */
+  useNavigate: () => ClipperNavigate;
+  /** A hook for the current URL's query string. */
+  useSearchParams: () => { get(name: string): string | null };
+  routes: {
+    /** The library's path. Its view (`?page=`, `?game=`, …) goes in the query string. */
+    library: string;
+    /** A cut's page in the app. */
+    cut: (cutId: string) => string;
+  };
+  /**
+   * clipper-web's origin, which share links point at. Leave it out when the app is clipper-web,
+   * to use the page's own; null when there's nowhere to share to, which hides Copy link.
+   */
+  shareOrigin?: string | null;
+  /** Where someone signed out goes to sign in. */
+  signInHref: string;
+};
+
+const ClipperUiContext = createContext<ClipperUi | null>(null);
+
+/** Gives the shared clipper components below it the app's router, routes and links. */
+export function ClipperUiProvider({
+  value,
+  children,
+}: {
+  value: ClipperUi;
+  children: ReactNode;
+}) {
+  return (
+    <ClipperUiContext.Provider value={value}>
+      {children}
+    </ClipperUiContext.Provider>
+  );
+}
+
+export function useClipperUi(): ClipperUi {
+  const ui = useContext(ClipperUiContext);
+  if (!ui) throw new Error('useClipperUi needs a ClipperUiProvider above it');
+  return ui;
+}
+
+/**
+ * Props for a link to `href` that navigates with the app's `navigate` rather than the `Link`'s
+ * own, so a view change doesn't go through the app's server. Modified clicks (a new tab, say) are
+ * left to the browser.
+ */
+export function useViewLink(): (href: string) => ClipperLinkProps {
+  const navigate = useClipperUi().useNavigate();
+  return (href) => ({
+    href,
+    onClick: (event) => {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      event.preventDefault();
+      navigate(href);
+      window.scrollTo({ top: 0 });
+    },
+  });
+}

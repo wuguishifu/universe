@@ -79,6 +79,8 @@ It's idempotent, so rerun it whenever `local/` changes:
 1. Copy the root `.env.example` file to `.env`.
 1. Run `nx setup environment`.
 
+With `ENVIRONMENT=development`, apps with `hasConvex` get the URLs of the deployment `platform/convex/app/.env.local` points at. With `ENVIRONMENT=production`, they get the production deployment's URLs from `convexProduction` in [`config.json`](./config.json).
+
 ## Adding an app
 
 Add an `environment-config.json` to the root of any app that needs environment variables. The setup command finds these files (including uncommitted ones) and writes a `.env.local` next to each.

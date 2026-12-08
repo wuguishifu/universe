@@ -12,8 +12,9 @@ pub const STORE_FILE: &str = "preferences.json";
 /// The key redux-persist keeps the settings slice under.
 pub const STORE_KEY: &str = "persist:settings";
 
-/// Mirrors the settings slice in src/store/settings.ts. Fields the UI keeps that Rust doesn't
-/// need (and redux-persist's own `_persist`) are ignored; missing ones take their defaults.
+/// Mirrors the settings slice in src/modules/settings/store/settings-slice.ts. Fields the UI keeps
+/// that Rust doesn't need (and redux-persist's own `_persist`) are ignored; missing ones take their
+/// defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {

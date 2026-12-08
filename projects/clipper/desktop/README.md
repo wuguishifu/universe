@@ -3,7 +3,8 @@
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
 clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
-shows what it found as it happens.
+shows what it found as it happens. Its library of cuts is the same one as clipper-web's, from
+[@projects/clipper-ui](../ui/README.md).
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -12,11 +13,17 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 ```plaintext
 desktop/
   src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
-    lib/commands.ts    typed wrappers for the Rust commands
-    screens/           the home screen, and settings (a sidebar of pages)
-    store/             Redux: the settings slice, persisted to a Tauri store file
+    router.tsx         the routes: home at /, the library at /library, settings pages under /settings
+    modules/           one folder per area, each with its own components/, hooks/, lib/, store/
+      store/           the Redux store: combines the slices, persists settings to a Tauri store file
+      tauri/           typed wrappers for the Rust commands, and the window's visibility
+      capture/         the home screen, its tracks and meters, and the polled capture status
+      clips/           the recent clips list and their uploads
+      library/         the shared library and cut pages, their providers, and what refreshes them
+      clipper-service/ a typed client for calling clipper-service as the signed-in user
+      settings/        the settings pages (a sidebar of pages), and the settings slice
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
-                       account, the clip queue, results
+                       account, the clip queue, results, the clipper-service proxy
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
   crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
@@ -30,7 +37,8 @@ in needs `CLIPPER_CONVEX_URL` when it's built: `nx setup environment` writes the
 into `.env.local`, which src-tauri/build.rs reads (or set it in the environment, e.g. for a release
 build). Setting it when Clipper runs overrides it. Uploads go to `CLIPPER_SERVICE_URL`, read the
 same way (from the environment when it's built or run), or in a debug build to clipper-service
-running locally on :3008.
+running locally on :3008. Share links and **Open in browser** point at `CLIPPER_WEB_URL`, read the
+same way (clipper-web running locally on :4206 in a debug build); without one, they're hidden.
 
 ```bash
 pnpm nx dev clipper-desktop       # tauri dev: Vite on :4212 plus the app, reloading on changes
@@ -46,7 +54,8 @@ Merging a change that affects Clipper to main builds the NSIS installer on Windo
 as a GitHub release tagged `clipper-desktop-vX.Y.Z` (.github/workflows/build-tauri-apps.yml,
 configured by [tauri-app-config.json](tauri-app-config.json)). The workflow sets the Cargo
 workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER_CONVEX_URL` and
-`CLIPPER_SERVICE_URL` are baked in from the repository's Actions variables of the same names. The
+`CLIPPER_SERVICE_URL` and `CLIPPER_WEB_URL` are baked in from the repository's Actions variables
+of the same names. The
 installer isn't code-signed, so SmartScreen warns about it.
 
 ## The window and the tray
@@ -142,7 +151,7 @@ Starting Clipper again while it's running opens the running one's window
   toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks: the gain comes down over 5ms
   before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
-- **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
+- **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after
@@ -165,6 +174,21 @@ token. The JWT stays in memory and is refreshed a minute before it expires; the 
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
 `dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
+
+## Calling clipper-service from the UI
+
+The UI can call clipper-service as the signed-in user without holding their token.
+`clipperService` (src/modules/clipper-service/lib/client.ts) is a ts-rest client for
+clipper-contracts' `clipperRootRouter`, like clipper-web's, and `serviceFetch` is the `fetch` under
+it. Each request goes to the `send_service_request` command (src-tauri/src/service_proxy.rs), which
+adds the session's JWT (none when signed out, for the routes anyone can call) and sends it on.
+
+- Only paths under clipper-service's `/api` are sent, checked after `..` is resolved, and redirects
+  come back to the UI rather than being followed, so the token can't reach another host.
+- The UI can't set `Authorization`, `Cookie` or `Host`.
+- A response comes back whatever its status: 401 signed out, 403 without a `clipper` grant. A call
+  rejects only when the service couldn't be reached. Aborting a call drops its answer.
+- Bodies are text both ways, so it's for the JSON routes. Uploads stay in Rust.
 
 ## Uploading clips
 

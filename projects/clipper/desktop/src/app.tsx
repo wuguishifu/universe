@@ -1,48 +1,47 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { Outlet } from 'react-router';
 
-import { type CaptureStatus, commands, onClip } from './lib/commands';
-import { useWindowVisible } from './lib/use-window-visible';
-import { HomeScreen } from './screens/home-screen';
-import { SettingsScreen } from './screens/settings-screen';
+import {
+  saveFinished,
+  statusFailed,
+  statusReceived,
+} from './modules/capture/store/capture-slice';
+import { useLibraryRefresh } from './modules/library/hooks/use-library-refresh';
+import { ClipperProviders } from './modules/library/lib/clipper-providers';
+import { useAppDispatch } from './modules/store';
+import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
+import { commands, onClip } from './modules/tauri/lib/commands';
 
-type Screen = 'home' | 'settings';
-
+/**
+ * The root layout: polls the capture status into the store for every screen, and gives every
+ * screen the shared clipper views' providers.
+ */
 export function App() {
-  const [screen, setScreen] = useState<Screen>('home');
-  const [status, setStatus] = useState<CaptureStatus>();
-  const [error, setError] = useState<string>();
-  const [saveError, setSaveError] = useState<string>();
+  const dispatch = useAppDispatch();
   const visible = useWindowVisible();
+  useLibraryRefresh();
 
   useEffect(() => {
     // Saved clips show up in the clip list; a save that failed only here.
-    return onClip((event) => setSaveError(event.error ?? undefined));
-  }, []);
+    return onClip((event) => dispatch(saveFinished(event.error ?? null)));
+  }, [dispatch]);
 
   useEffect(() => {
     // Nothing to show while the window's hidden in the tray.
     if (!visible) return;
     const poll = () =>
       commands.getStatus().then(
-        (s) => {
-          setStatus(s);
-          setError(undefined);
-        },
-        (e: unknown) => setError(String(e)),
+        (s) => dispatch(statusReceived(s)),
+        (e: unknown) => dispatch(statusFailed(String(e))),
       );
     poll();
     const timer = setInterval(poll, 1000);
     return () => clearInterval(timer);
-  }, [visible]);
+  }, [dispatch, visible]);
 
-  return screen === 'settings' ? (
-    <SettingsScreen status={status} onBack={() => setScreen('home')} />
-  ) : (
-    <HomeScreen
-      status={status}
-      error={error}
-      saveError={saveError}
-      onOpenSettings={() => setScreen('settings')}
-    />
+  return (
+    <ClipperProviders>
+      <Outlet />
+    </ClipperProviders>
   );
 }

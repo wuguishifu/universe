@@ -1,5 +1,6 @@
 // Writes a `.env.local` next to every app's `environment-config.json`, filled with that app's
-// secrets and, outside production, the Convex deployment URLs.
+// secrets and the Convex deployment URLs: the production deployment's with ENVIRONMENT=production,
+// otherwise whichever deployment platform/convex/app/.env.local points at.
 //
 // Secrets come from Infisical, or with SECRETS_SOURCE=local in the root `.env`, from the committed
 // tools/environment/local/secrets.yaml (plus the gitignored local/overrides.env).
@@ -62,7 +63,7 @@ if (isLocal && ENVIRONMENT !== 'development') {
   fail('SECRETS_SOURCE=local only works with ENVIRONMENT=development');
 }
 
-const { infisicalDomain, infisicalProjectId } = JSON.parse(
+const { infisicalDomain, infisicalProjectId, convexProduction } = JSON.parse(
   readFileSync('tools/environment/config.json', 'utf8'),
 );
 
@@ -304,19 +305,28 @@ for (const { dir, config } of apps) {
 
 // MARK: copy convex variables
 
-if (ENVIRONMENT === 'production') {
-  console.log(
-    'Skipping convex environment variables for production environment',
-  );
-  process.exit(0);
-}
+// the convex app's .env.local only ever names a dev deployment, so production's URLs live in config.json
+const readConvexUrls = () => {
+  if (ENVIRONMENT === 'production') {
+    if (!convexProduction?.url || !convexProduction?.siteUrl) {
+      fail(
+        'convexProduction.url or convexProduction.siteUrl missing from tools/environment/config.json',
+      );
+    }
+    return {
+      CONVEX_URL: convexProduction.url,
+      CONVEX_SITE_URL: convexProduction.siteUrl,
+    };
+  }
 
-const convexEnv = readConvexEnv();
-if (!convexEnv) fail('convex .env.local missing');
+  const convexEnv = readConvexEnv();
+  if (!convexEnv) fail('convex .env.local missing');
+  if (!convexEnv.CONVEX_URL || !convexEnv.CONVEX_SITE_URL)
+    fail('CONVEX_URL or CONVEX_SITE_URL missing');
+  return convexEnv;
+};
 
-const { CONVEX_URL, CONVEX_SITE_URL } = convexEnv;
-if (!CONVEX_URL || !CONVEX_SITE_URL)
-  fail('CONVEX_URL or CONVEX_SITE_URL missing');
+const { CONVEX_URL, CONVEX_SITE_URL } = readConvexUrls();
 
 for (const { dir, config } of apps) {
   if (!config.hasConvex) continue;

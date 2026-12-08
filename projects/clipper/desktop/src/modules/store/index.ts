@@ -1,0 +1,54 @@
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  FLUSH,
+  PAUSE,
+  PERSIST,
+  persistReducer,
+  persistStore,
+  PURGE,
+  REGISTER,
+  REHYDRATE,
+} from 'redux-persist';
+
+import { captureSlice } from '../capture/store/capture-slice';
+import { applySettingsListener } from '../settings/store/apply-settings';
+import { settingsSlice } from '../settings/store/settings-slice';
+
+import { tauriStorage } from './tauri-storage';
+
+// `deserialize` isn't in redux-persist's types, but it's read: false keeps what's stored as it is,
+// to match `serialize: false`. (This is a variable rather than an inline object so the extra
+// field type-checks.)
+const persistConfig = {
+  key: 'settings',
+  version: 1,
+  storage: tauriStorage,
+  serialize: false,
+  deserialize: false,
+};
+
+// Only the settings are persisted: the capture status is only true of the recorder as it is now.
+const reducer = combineReducers({
+  settings: persistReducer(persistConfig, settingsSlice.reducer),
+  capture: captureSlice.reducer,
+});
+
+export const store = configureStore({
+  reducer,
+  middleware: (getDefault) =>
+    getDefault({
+      // redux-persist's own actions carry functions.
+      serializableCheck: {
+        ignoredActions: [FLUSH, REHYDRATE, PAUSE, PERSIST, PURGE, REGISTER],
+      },
+    }).prepend(applySettingsListener.middleware),
+});
+
+export const persistor = persistStore(store);
+
+export type RootState = ReturnType<typeof store.getState>;
+export type AppDispatch = typeof store.dispatch;
+
+export const useAppDispatch = useDispatch.withTypes<AppDispatch>();
+export const useAppSelector = useSelector.withTypes<RootState>();

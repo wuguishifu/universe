@@ -3,6 +3,8 @@ fn main() {
     bake("CLIPPER_CONVEX_URL");
     // The clipper-service to upload to.
     bake("CLIPPER_SERVICE_URL");
+    // The clipper-web that share links point at.
+    bake("CLIPPER_WEB_URL");
     tauri_build::build()
 }
 

@@ -16,7 +16,7 @@
       }
     },
     "hasConvex": {
-      "description": "Write CONVEX_URL and CONVEX_SITE_URL into the app's .env.local (non-production only).",
+      "description": "Write CONVEX_URL and CONVEX_SITE_URL into the app's .env.local: the production deployment's (convexProduction in tools/environment/config.json) with ENVIRONMENT=production, otherwise the deployment platform/convex/app/.env.local points at.",
       "type": "boolean",
       "default": false
     },

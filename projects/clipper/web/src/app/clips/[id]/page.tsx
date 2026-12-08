@@ -1,7 +1,13 @@
+import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
 import type { Metadata } from 'next';
 
+import {
+  Clip,
+  clipperKeys,
+  createClipperQueryClient,
+} from '@projects/clipper-ui';
+
 import { AppHeader } from '../../../modules/layout/app-header';
-import { ClipView } from '../../../modules/share/clip-view';
 import {
   loadShare,
   mediaBaseUrl,
@@ -32,12 +38,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ClipPage({ params }: Props) {
   const { id } = await params;
-  const share = await loadShare(id);
+  // Already loaded for the metadata: handed to the page as it is, so the browser doesn't load it
+  // again until it goes stale (or its URLs expire).
+  const queryClient = createClipperQueryClient();
+  queryClient.setQueryData(clipperKeys.share(id).queryKey, await loadShare(id));
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader />
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 sm:p-6">
-        {share ? <ClipView share={share} /> : <PrivateClip cutId={id} />}
+        <HydrationBoundary state={dehydrate(queryClient)}>
+          <Clip cutId={id} notFound={<PrivateClip cutId={id} />} />
+        </HydrationBoundary>
       </main>
     </div>
   );

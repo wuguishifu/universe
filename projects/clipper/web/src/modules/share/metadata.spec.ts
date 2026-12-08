@@ -7,7 +7,7 @@ import {
   shareMetadata,
   type ShareForMetadata,
 } from './metadata.ts';
-import { formatRecordedDate, shareDescription, sharePath } from './site.ts';
+import { shareDescription } from './site.ts';
 
 const origin = 'https://clips.example.com';
 const cut: ShareForMetadata = {
@@ -124,20 +124,10 @@ describe('privateMetadata', () => {
 });
 
 describe('site', () => {
-  it('reads a recording time as written, without converting it', () => {
-    // 23:30 local on the 31st stays the 31st whatever this machine's time zone.
-    assert.equal(formatRecordedDate('2025-12-31T23:30:00'), 'Dec 31, 2025');
-    assert.equal(formatRecordedDate('not a date'), null);
-  });
-
   it('leaves out what isn’t known', () => {
     assert.equal(
       shareDescription({ game: null, displayName: 'alice', recordedAt: null }),
       'alice',
     );
-  });
-
-  it('carries the visibility version in share links', () => {
-    assert.equal(sharePath('cut1', 3), '/clips/cut1?v=3');
   });
 });

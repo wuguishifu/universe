@@ -26,7 +26,7 @@ const BUSY_POLL: Duration = Duration::from_secs(3);
 /// How often to ask once every clip is done: only to catch changes made elsewhere.
 const IDLE_POLL: Duration = Duration::from_secs(60);
 
-/// Mirrored by `Results` in src/lib/commands.ts.
+/// Mirrored by `Results` in src/modules/tauri/lib/commands.ts.
 #[derive(Clone, Serialize)]
 #[serde(
     tag = "state",
