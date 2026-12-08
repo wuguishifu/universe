@@ -63,7 +63,7 @@ impl TrayStatus {
             Self::Recording(Some(title)) => format!("Recording · {title}"),
             Self::Recording(None) => "Recording".into(),
             Self::NotRecording => "Not recording".into(),
-            Self::NoWindow => "Not recording: pick a window".into(),
+            Self::NoWindow => "Not recording: pick what to record".into(),
         }
     }
 
@@ -72,7 +72,7 @@ impl TrayStatus {
             Self::Recording(Some(title)) => format!("Clipper: recording {title}"),
             Self::Recording(None) => "Clipper: recording".into(),
             Self::NotRecording => "Clipper: not recording".into(),
-            Self::NoWindow => "Clipper: not recording, pick a window".into(),
+            Self::NoWindow => "Clipper: not recording, pick what to record".into(),
         }
     }
 
@@ -302,7 +302,7 @@ mod tests {
         );
         assert_eq!(
             TrayStatus::new(false, None, false).menu_text(),
-            "Not recording: pick a window"
+            "Not recording: pick what to record"
         );
     }
 

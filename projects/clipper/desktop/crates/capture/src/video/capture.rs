@@ -1,8 +1,8 @@
-//! Windows.Graphics.Capture of one window, on the device from [`crate::d3d`].
+//! Windows.Graphics.Capture of one window or a whole monitor, on the device from [`crate::d3d`].
 //!
 //! The frame pool is free-threaded: frames arrive on a system thread, which keeps only the
 //! newest and signals an event, so the video thread can wait for "a frame or the next deadline"
-//! (see [`WindowCapture::wait`]) with a high-resolution timer rather than polling.
+//! (see [`Capture::wait`]) with a high-resolution timer rather than polling.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,6 +16,7 @@ use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, RECT, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::Threading::{
     CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateEventW, CreateWaitableTimerExW, INFINITE,
     SetEvent, SetWaitableTimer, TIMER_ALL_ACCESS, WaitForMultipleObjects,
@@ -33,7 +34,7 @@ const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 /// One frame held as the newest while the window draws the next.
 const BUFFERS: i32 = 2;
 
-/// A frame from the window, held (and so kept out of the pool) until it's dropped.
+/// A frame from the window or monitor, held (and so kept out of the pool) until it's dropped.
 pub struct Frame {
     /// BGRA, the frame pool's size: the window's content is in its top-left `content` corner.
     pub texture: ID3D11Texture2D,
@@ -41,8 +42,8 @@ pub struct Frame {
     pub pts: Timestamp,
     /// The window's size in this frame.
     pub content: (u32, u32),
-    /// The part of `texture` to encode: the window's client area, without its title bar and
-    /// borders (see [`crate::video::convert::crop`]).
+    /// The part of `texture` to encode: a window's client area, without its title bar and
+    /// borders (see [`crate::video::convert::crop`]), or all of a monitor.
     pub area: RECT,
     _frame: Direct3D11CaptureFrame,
 }
@@ -88,8 +89,9 @@ impl Device {
     }
 }
 
-pub struct WindowCapture {
-    window: u64,
+pub struct Capture {
+    /// The window captured, to crop its frames to its client area; `None` for a monitor.
+    window: Option<u64>,
     shared: Arc<Shared>,
     timer: Handle,
     pool: Direct3D11CaptureFramePool,
@@ -99,7 +101,7 @@ pub struct WindowCapture {
     closed_token: i64,
 }
 
-/// What [`WindowCapture::wait`] woke up for.
+/// What [`Capture::wait`] woke up for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Wake {
     /// A frame arrived (or the window closed).
@@ -107,13 +109,32 @@ pub enum Wake {
     Deadline,
 }
 
-impl WindowCapture {
+fn interop() -> Result<IGraphicsCaptureItemInterop, String> {
+    windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
+        .map_err(win("Windows.Graphics.Capture isn't available"))
+}
+
+impl Capture {
     /// Starts capturing `window` (an HWND) at up to `fps` frames a second.
-    pub fn start(gpu: &Gpu, window: u64, fps: u32) -> Result<Self, String> {
-        let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
-            .map_err(win("Windows.Graphics.Capture isn't available"))?;
-        let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(hwnd(window)) }
+    pub fn start_window(gpu: &Gpu, window: u64, fps: u32) -> Result<Self, String> {
+        let item: GraphicsCaptureItem = unsafe { interop()?.CreateForWindow(hwnd(window)) }
             .map_err(win("couldn't capture the window"))?;
+        Self::start(gpu, item, Some(window), fps)
+    }
+
+    /// Starts capturing everything on `monitor`, at up to `fps` frames a second.
+    pub fn start_monitor(gpu: &Gpu, monitor: HMONITOR, fps: u32) -> Result<Self, String> {
+        let item: GraphicsCaptureItem = unsafe { interop()?.CreateForMonitor(monitor) }
+            .map_err(win("couldn't capture the monitor"))?;
+        Self::start(gpu, item, None, fps)
+    }
+
+    fn start(
+        gpu: &Gpu,
+        item: GraphicsCaptureItem,
+        window: Option<u64>,
+        fps: u32,
+    ) -> Result<Self, String> {
         let size = item
             .Size()
             .map_err(win("couldn't read the window's size"))?;
@@ -232,7 +253,7 @@ impl WindowCapture {
             texture,
             pts,
             content,
-            area: crop(client_area(self.window), content),
+            area: crop(self.window.and_then(client_area), content),
             _frame: frame,
         }))
     }
@@ -278,7 +299,7 @@ impl WindowCapture {
     }
 }
 
-impl Drop for WindowCapture {
+impl Drop for Capture {
     fn drop(&mut self) {
         let _ = self.pool.RemoveFrameArrived(self.frame_token);
         let _ = self.item.RemoveClosed(self.closed_token);

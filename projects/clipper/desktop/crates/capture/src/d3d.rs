@@ -1,8 +1,8 @@
 //! The Direct3D 11 device capture, conversion and encoding share, so frames stay on one GPU.
 //!
 //! On a machine with two GPUs (a laptop's integrated one and its discrete one), it's made on the
-//! GPU driving the window's monitor: that's where Windows.Graphics.Capture's frames are, so
-//! there's no copying every frame from one GPU to the other.
+//! GPU driving the recorded monitor (or the window's): that's where Windows.Graphics.Capture's
+//! frames are, so there's no copying every frame from one GPU to the other.
 
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Win32::Foundation::{HMODULE, LUID};
@@ -97,7 +97,11 @@ fn pick(names: &[&str], drives: &[bool], wanted: Option<&str>) -> Option<usize> 
 
 /// A device on the GPU driving the monitor `window` (an HWND) is on, or as [`ADAPTER_ENV`] says.
 pub fn device_for_window(window: u64) -> Result<Gpu, String> {
-    let monitor = unsafe { MonitorFromWindow(hwnd(window), MONITOR_DEFAULTTONEAREST) };
+    device_for_monitor(unsafe { MonitorFromWindow(hwnd(window), MONITOR_DEFAULTTONEAREST) })
+}
+
+/// A device on the GPU driving `monitor`, or as [`ADAPTER_ENV`] says.
+pub fn device_for_monitor(monitor: HMONITOR) -> Result<Gpu, String> {
     let adapters = adapters()?;
     let names: Vec<&str> = adapters.iter().map(|a| a.name.as_str()).collect();
     let drives: Vec<bool> = adapters

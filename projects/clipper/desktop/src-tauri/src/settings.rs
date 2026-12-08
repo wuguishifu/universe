@@ -4,7 +4,7 @@
 //! reads that file once at launch, so recording starts with the right tracks before the UI has
 //! loaded (or without it), and is sent every change after that by the UI (`apply_settings`).
 
-use clipper_capture::{AudioSource, WindowInfo};
+use clipper_capture::{AudioSource, CaptureSource};
 use serde::Deserialize;
 
 /// The store file, in the app's data folder (`%APPDATA%\dev.wuguishifu.clipper`).
@@ -85,19 +85,26 @@ pub fn from_store(saved: Option<serde_json::Value>) -> Settings {
         .unwrap_or_default()
 }
 
-/// The tracks to record for `window`: the ones switched on, of the game, Discord and the
+/// The tracks to record for `source`: the ones switched on, of the game, Discord and the
 /// microphone. Tracks for a program that isn't running, or a microphone that isn't connected, are
-/// recorded as silence until it is. Nothing's recorded without a window, so no tracks.
-pub fn tracks_for(window: Option<&WindowInfo>, settings: &Settings) -> Vec<AudioSource> {
-    let Some(window) = window else {
+/// recorded as silence until it is. Nothing's recorded without a source, so no tracks.
+///
+/// The game's track is the recorded window's process. On the desktop there's no one process,
+/// so it's everything the speakers play instead (which has Discord in it too: the mix leaves
+/// Discord's own track out, so it isn't heard twice).
+pub fn tracks_for(source: Option<&CaptureSource>, settings: &Settings) -> Vec<AudioSource> {
+    let Some(source) = source else {
         return Vec::new();
     };
     let audio = &settings.audio;
     let mut tracks = Vec::new();
     if audio.game {
-        tracks.push(AudioSource::App {
-            pid: window.pid,
-            name: "Game".into(),
+        tracks.push(match source {
+            CaptureSource::Window(window) => AudioSource::App {
+                pid: window.pid,
+                name: "Game".into(),
+            },
+            CaptureSource::Desktop => AudioSource::Desktop,
         });
     }
     if audio.discord {
@@ -117,13 +124,13 @@ mod tests {
 
     use super::*;
 
-    fn window() -> WindowInfo {
-        WindowInfo {
+    fn window() -> CaptureSource {
+        CaptureSource::Window(clipper_capture::WindowInfo {
             hwnd: 1,
             title: "VALORANT".into(),
             exe: "VALORANT-Win64-Shipping.exe".into(),
             pid: 5,
-        }
+        })
     }
 
     fn titles(tracks: &[AudioSource]) -> Vec<&str> {
@@ -149,7 +156,21 @@ mod tests {
     }
 
     #[test]
-    fn records_nothing_without_a_window() {
+    fn records_everything_the_speakers_play_for_the_desktop() {
+        let mut settings = Settings::default();
+        settings.audio.microphone = true;
+        let tracks = tracks_for(Some(&CaptureSource::Desktop), &settings);
+        assert_eq!(titles(&tracks), ["Desktop", "Discord", "Microphone"]);
+        assert_eq!(tracks[0], AudioSource::Desktop);
+        settings.audio.game = false;
+        assert_eq!(
+            titles(&tracks_for(Some(&CaptureSource::Desktop), &settings)),
+            ["Discord", "Microphone"]
+        );
+    }
+
+    #[test]
+    fn records_nothing_without_a_source() {
         let mut settings = Settings::default();
         settings.audio.microphone = true;
         assert!(tracks_for(None, &settings).is_empty());

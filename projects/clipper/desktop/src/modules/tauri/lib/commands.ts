@@ -11,6 +11,12 @@ export type WindowInfo = {
   pid: number;
 };
 
+/** Mirrors `CaptureSource` in crates/capture/src/source.rs: what the video shows. */
+export type CaptureSource =
+  | ({ kind: 'window' } & WindowInfo)
+  /** Everything on the primary monitor, the mouse cursor included. */
+  | { kind: 'desktop' };
+
 /** Mirrors `AudioSource` in crates/capture/src/audio.rs: one audio track. */
 export type AudioSource =
   | { kind: 'desktop' }
@@ -51,8 +57,8 @@ export type CaptureStatus = {
   version: string;
   bufferSeconds: number;
   recording: boolean;
-  /** The window recorded, or null until one's picked (or after it closes). */
-  source: WindowInfo | null;
+  /** What's recorded, or null until it's picked (or after the window closes). */
+  source: CaptureSource | null;
   /** The tracks being recorded, in the order they're saved (after the mix). */
   tracks: AudioSource[];
   /** Each track's state, in the order of `tracks`. */
@@ -206,7 +212,7 @@ export const commands = {
   getStatus: () => invoke<CaptureStatus>('get_status'),
   listWindows: () => invoke<WindowInfo[]>('list_capture_windows'),
   /** Switches the window recorded (null: none); the buffer starts over. */
-  setSource: (source: WindowInfo | null) =>
+  setSource: (source: CaptureSource | null) =>
     invoke<void>('set_source', { source }),
   /** Sends the settings to the recorder. Mirrored by `Settings` in src-tauri/src/settings.rs. */
   applySettings: (settings: SettingsState) =>

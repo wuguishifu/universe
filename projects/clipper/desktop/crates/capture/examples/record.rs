@@ -2,7 +2,8 @@
 //!
 //! cargo run -p clipper-capture --example record -- <seconds> <out.mp4> [options]
 //!
-//!   --window <title>   record the first window whose title contains <title> (required)
+//!   --window <title>   record the first window whose title contains <title>
+//!   --desktop          record the primary monitor (one of --window or --desktop is required)
 //!   --app <name|pid>   add a track for an app playing audio (repeatable)
 //!   --program <name> <exe>...
 //!                      add a track for whichever process runs one of <exe>, whenever it's
@@ -21,8 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use clipper_capture::{
-    AudioSource, Levels, Recorder, RecorderConfig, TrackState, TrackStates, audio, list_audio_apps,
-    list_input_devices, list_windows,
+    AudioSource, CaptureSource, Levels, Recorder, RecorderConfig, TrackState, TrackStates, audio,
+    list_audio_apps, list_input_devices, list_windows,
 };
 
 fn db(peak: f32) -> f32 {
@@ -99,13 +100,14 @@ fn main() {
         match arg.as_str() {
             "--window" => {
                 let title = rest.next().expect("--window needs a title");
-                source = Some(
+                source = Some(CaptureSource::Window(
                     list_windows()
                         .into_iter()
                         .find(|w| w.title.contains(title.as_str()))
                         .unwrap_or_else(|| panic!("no window titled like {title:?}")),
-                );
+                ));
             }
+            "--desktop" => source = Some(CaptureSource::Desktop),
             "--app" => {
                 let wanted = rest.next().expect("--app needs a name or pid");
                 let app = list_audio_apps()
@@ -146,7 +148,7 @@ fn main() {
             other => panic!("unknown option {other:?}"),
         }
     }
-    let source = source.expect("--window is required; see --list for the windows");
+    let source = source.expect("--window or --desktop is required; see --list for the windows");
     println!("recording {source:?} with {tracks:?}");
 
     let recorder = Recorder::start(

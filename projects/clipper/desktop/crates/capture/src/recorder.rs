@@ -1,5 +1,5 @@
-//! The replay buffer: one window's video and an audio track per source, captured and encoded
-//! inside Clipper and kept in memory, encoded, for the last `window` of time.
+//! The replay buffer: one window's or the desktop's video and an audio track per source, captured
+//! and encoded inside Clipper and kept in memory, encoded, for the last `window` of time.
 //!
 //! Video: Windows.Graphics.Capture frames, paced ([`crate::video::pacer`]), converted and
 //! H.264-encoded on the GPU ([`crate::video`]). Audio: each source captured ([`crate::audio`]) and
@@ -8,11 +8,13 @@
 //! ([`crate::mix`]). Saving a clip makes the Mix from that and writes everything out as an MP4
 //! ([`crate::mux`]), the Mix first.
 //!
-//! Nothing is recorded until a window is picked, or after it closes. A window that's minimized
+//! Nothing is recorded until a window (or the desktop) is picked, or after the window closes. The
+//! desktop is the primary monitor: if that changes (another monitor is made primary, or its
+//! resolution changes), recording starts over on it. A window that's minimized
 //! or stops drawing doesn't stop the recording: the video carries on (the last frame repeated,
 //! or a "not in focus" card while minimized), so the buffer keeps everything before and after. The
 //! same goes for a capture that stops (it's started again) and a GPU that's reset (the video is
-//! started again on a new device). Changing the window, tracks or resolution starts over with
+//! started again on a new device). Changing the source, tracks or resolution starts over with
 //! empty buffers; so does an error, after a pause.
 
 use std::fs;
@@ -31,8 +33,9 @@ use crate::buffer::{Packet, ReplayBuffer};
 use crate::d3d;
 use crate::mix;
 use crate::mux::{self, AudioTrack, VideoTrack, write_mp4};
+use crate::source::{CaptureSource, Monitor, primary_monitor};
 use crate::time::Timestamp;
-use crate::video::capture::WindowCapture;
+use crate::video::capture::Capture;
 use crate::video::convert::{Converter, output_size};
 use crate::video::encode::{EncodedFrame, EncoderConfig, MfEncoder, VideoEncoder};
 use crate::video::pacer::{Fill, Pacer, VideoState};
@@ -72,8 +75,9 @@ pub struct RecorderConfig {
 #[serde(rename_all = "camelCase")]
 pub struct RecorderStatus {
     pub recording: bool,
-    /// The window recorded, wherever it is and whatever covers it; `None` until one's picked.
-    pub source: Option<WindowInfo>,
+    /// What's recorded: a window, wherever it is and whatever covers it, or the desktop; `None`
+    /// until one's picked.
+    pub source: Option<CaptureSource>,
     pub tracks: Vec<AudioSource>,
     /// How much a clip saved now would hold.
     pub buffered_seconds: f64,
@@ -118,7 +122,7 @@ fn video_bitrate(size: (u32, u32), full: u32) -> u32 {
 
 #[derive(Default)]
 struct State {
-    source: Option<WindowInfo>,
+    source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
     /// window's own size.
@@ -128,9 +132,14 @@ struct State {
 }
 
 impl State {
-    /// Whether a run of `window` with `tracks` at `max_height` is still what's wanted.
-    fn wants(&self, window: &WindowInfo, tracks: &[AudioSource], max_height: Option<u32>) -> bool {
-        self.source.as_ref() == Some(window)
+    /// Whether a run of `source` with `tracks` at `max_height` is still what's wanted.
+    fn wants(
+        &self,
+        source: &CaptureSource,
+        tracks: &[AudioSource],
+        max_height: Option<u32>,
+    ) -> bool {
+        self.source.as_ref() == Some(source)
             && self.tracks == tracks
             && self.max_height == max_height
     }
@@ -156,11 +165,11 @@ pub struct Recorder {
     shared: Arc<Shared>,
 }
 
-/// Why there's nothing to save from `window` yet.
-fn nothing_recorded(window: &WindowInfo) -> String {
+/// Why there's nothing to save from `source` yet.
+fn nothing_recorded(source: &CaptureSource) -> String {
     format!(
-        "Nothing recorded yet from \"{}\". Recording starts over when you switch windows.",
-        window.title
+        "Nothing recorded yet from \"{}\". Recording starts over when you switch what's recorded.",
+        source.title()
     )
 }
 
@@ -179,7 +188,7 @@ impl Recorder {
     /// tall (see [`Recorder::set_capture`]); with no source, waits for one.
     pub fn start(
         config: RecorderConfig,
-        source: Option<WindowInfo>,
+        source: Option<CaptureSource>,
         tracks: Vec<AudioSource>,
         max_height: Option<u32>,
     ) -> Self {
@@ -234,7 +243,7 @@ impl Recorder {
     /// changed, what was buffered is dropped and recording starts over: a video has one size.
     pub fn set_capture(
         &self,
-        source: Option<WindowInfo>,
+        source: Option<CaptureSource>,
         tracks: Vec<AudioSource>,
         max_height: Option<u32>,
     ) {
@@ -255,13 +264,13 @@ impl Recorder {
     /// The packets a clip saved now holds.
     fn snapshot(&self) -> Result<Snapshot, String> {
         let state = self.shared.state.lock().unwrap();
-        let Some(window) = state.source.as_ref() else {
-            return Err("Pick a window to record first.".into());
+        let Some(source) = state.source.as_ref() else {
+            return Err("Pick something to record first.".into());
         };
-        let run = state.run.as_ref().ok_or_else(|| nothing_recorded(window))?;
+        let run = state.run.as_ref().ok_or_else(|| nothing_recorded(source))?;
         let video = run.video.lock().unwrap().last(self.shared.config.window);
         if video.is_empty() {
-            return Err(nothing_recorded(window));
+            return Err(nothing_recorded(source));
         }
         // Copies pointers to the packets, not the packets: quick, so recording isn't held up.
         let audio = run
@@ -389,18 +398,19 @@ fn supervise(shared: &Arc<Shared>) {
             let state = shared.state.lock().unwrap();
             (state.source.clone(), state.tracks.clone(), state.max_height)
         };
-        let Some(window) = source else {
-            // Nothing to record until set_capture() picks a window.
+        let Some(source) = source else {
+            // Nothing to record until set_capture() picks something.
             while !shared.interrupted() {
                 thread::sleep(Duration::from_millis(50));
             }
             continue;
         };
 
-        let result = if window_exists(&window) {
-            run_once(shared, &window, &tracks, max_height)
-        } else {
-            Err(format!("\"{}\" was closed", window.title))
+        let result = match &source {
+            CaptureSource::Window(window) if !window_exists(window) => {
+                Err(format!("\"{}\" was closed", window.title))
+            }
+            _ => run_once(shared, &source, &tracks, max_height),
         };
         shared.state.lock().unwrap().run = None;
 
@@ -409,11 +419,13 @@ fn supervise(shared: &Arc<Shared>) {
             let mut state = shared.state.lock().unwrap();
             // Asked for something else since this run started: its error is about a capture
             // nobody wants anymore, and the next run starts right away.
-            if !state.wants(&window, &tracks, max_height) {
+            if !state.wants(&source, &tracks, max_height) {
                 continue;
             }
             // A window that's gone won't come back: record nothing until another's picked.
-            if !window_exists(&window) {
+            if let CaptureSource::Window(window) = &source
+                && !window_exists(window)
+            {
                 state.last_error = Some(format!(
                     "\"{}\" was closed, so recording stopped. Pick a window to record.",
                     window.title
@@ -448,28 +460,38 @@ fn keep(frames: Vec<EncodedFrame>, buffer: &Mutex<ReplayBuffer>) {
     }
 }
 
-/// Records until asked to stop or something fails: video on this thread, audio on its own.
+/// Records until asked to stop, something fails, or (for the desktop) the primary monitor
+/// changes: video on this thread, audio on its own.
 fn run_once(
     shared: &Arc<Shared>,
-    window: &WindowInfo,
+    source: &CaptureSource,
     tracks: &[AudioSource],
     max_height: Option<u32>,
 ) -> Result<(), String> {
     let config = &shared.config;
     let fps = config.framerate.max(1);
-    let gpu = d3d::device_for_window(window.hwnd)?;
-    let capture = WindowCapture::start(&gpu, window.hwnd, fps)?;
+    let target = match source {
+        CaptureSource::Window(window) => Target::Window(window.clone()),
+        CaptureSource::Desktop => {
+            Target::Desktop(primary_monitor().ok_or("there's no monitor to record")?)
+        }
+    };
+    let gpu = target.device()?;
+    let capture = target.capture(&gpu, fps)?;
     let input = capture.size();
-    // The window's client area, without its title bar and borders, fixed for the run (a resize
-    // is scaled to fit), scaled down to the resolution asked for.
-    let area = client_area(window.hwnd)
-        .map(|a| {
-            (
-                (a.right - a.left).max(0) as u32,
-                (a.bottom - a.top).max(0) as u32,
-            )
-        })
-        .unwrap_or(input);
+    // A window's client area, without its title bar and borders, or all of the monitor, fixed
+    // for the run (a resize is scaled to fit), scaled down to the resolution asked for.
+    let area = match &target {
+        Target::Window(window) => client_area(window.hwnd)
+            .map(|a| {
+                (
+                    (a.right - a.left).max(0) as u32,
+                    (a.bottom - a.top).max(0) as u32,
+                )
+            })
+            .unwrap_or(input),
+        Target::Desktop(_) => input,
+    };
     let size = output_size(area.0, area.1, max_height);
     let converter = Converter::new(&gpu, size, input)?;
     let encoder_config = EncoderConfig {
@@ -514,7 +536,7 @@ fn run_once(
     };
 
     tracing::info!(
-        ?window,
+        source = ?target,
         ?tracks,
         adapter = gpu.adapter,
         encoder = encoder.name(),
@@ -524,10 +546,10 @@ fn run_once(
     );
     {
         let mut state = shared.state.lock().unwrap();
-        // Only if this run is still what's wanted. set_capture changes the window and clears
+        // Only if this run is still what's wanted. set_capture changes the source and clears
         // `run` under this lock, so a switch while this run was starting can't leave this run's
-        // buffers saveable under the new window's name. (The video loop then ends this run.)
-        if state.wants(window, tracks, max_height) {
+        // buffers saveable under the new source's name. (The video loop then ends this run.)
+        if state.wants(source, tracks, max_height) {
             state.run = Some(Run {
                 video: video.clone(),
                 audio: audio_buffers,
@@ -545,8 +567,8 @@ fn run_once(
 
     let mut recording = VideoRun {
         gpu,
-        window: window.hwnd,
-        source: window.clone(),
+        target,
+        display_changed: false,
         fps,
         encoder_config,
         capture,
@@ -574,15 +596,48 @@ fn run_once(
     audio_result.map_err(|e| format!("audio stopped: {e}"))
 }
 
+/// What a run captures: the window picked, or the primary monitor as it was when the run started.
+#[derive(Debug)]
+enum Target {
+    Window(WindowInfo),
+    Desktop(Monitor),
+}
+
+impl Target {
+    /// A device on the GPU the target is shown by.
+    fn device(&self) -> Result<d3d::Gpu, String> {
+        match self {
+            Self::Window(window) => d3d::device_for_window(window.hwnd),
+            Self::Desktop(monitor) => d3d::device_for_monitor(monitor.handle),
+        }
+    }
+
+    fn capture(&self, gpu: &d3d::Gpu, fps: u32) -> Result<Capture, String> {
+        match self {
+            Self::Window(window) => Capture::start_window(gpu, window.hwnd, fps),
+            Self::Desktop(monitor) => Capture::start_monitor(gpu, monitor.handle, fps),
+        }
+    }
+
+    /// Whether it's a minimized window, which Windows.Graphics.Capture sends no frames for.
+    fn minimized(&self) -> bool {
+        match self {
+            Self::Window(window) => window_minimized(window.hwnd),
+            Self::Desktop(_) => false,
+        }
+    }
+}
+
 /// One run's video: capture to the buffer.
 struct VideoRun {
     gpu: d3d::Gpu,
-    window: u64,
-    /// The window as picked, to tell when it's closed.
-    source: WindowInfo,
+    target: Target,
+    /// Set when the desktop's run should end so the next records the primary monitor as it is
+    /// now: it changed, or was disconnected.
+    display_changed: bool,
     fps: u32,
     encoder_config: EncoderConfig,
-    capture: WindowCapture,
+    capture: Capture,
     converter: Converter,
     encoder: MfEncoder,
     buffer: Arc<Mutex<ReplayBuffer>>,
@@ -590,20 +645,20 @@ struct VideoRun {
 }
 
 impl VideoRun {
-    /// Records until asked to stop, the audio ends (`audio_done`), the window closes, or
-    /// something fails.
+    /// Records until asked to stop, the audio ends (`audio_done`), the window closes, the
+    /// primary monitor changes, or something fails.
     fn record(&mut self, shared: &Shared, audio_done: impl Fn() -> bool) -> Result<(), String> {
         let mut pacer = Pacer::new(self.fps, Timestamp::now());
         // The last frame converted, to repeat.
         let mut last = None;
-        while !shared.interrupted() && !audio_done() {
+        while !shared.interrupted() && !audio_done() && !self.display_changed {
             if let Err(e) = self.step(&mut pacer, &mut last) {
                 if !self.device_lost() {
                     return Err(e);
                 }
                 // The GPU was reset (a driver update or crash, or a GPU switched off): everything
                 // on it is gone, but the buffer isn't. Start the video again on a new device.
-                tracing::warn!(window = self.window, error = %e, "the GPU was reset");
+                tracing::warn!(source = ?self.target, error = %e, "the GPU was reset");
                 *self.state.lock().unwrap() = VideoState::NoFrames;
                 last = None;
                 self.recover(shared, &audio_done)?;
@@ -621,10 +676,25 @@ impl VideoRun {
         pacer: &mut Pacer,
         last: &mut Option<ID3D11Texture2D>,
     ) -> Result<(), String> {
-        // The capture's Closed event doesn't always come (a game's process exiting can take its
-        // window without one), and capture would then go on repeating the last frame for good.
-        if self.capture.closed() || !window_exists(&self.source) {
-            return Err("the window was closed".into());
+        match &self.target {
+            // The capture's Closed event doesn't always come (a game's process exiting can take
+            // its window without one), and capture would then go on repeating the last frame for
+            // good.
+            Target::Window(window) => {
+                if self.capture.closed() || !window_exists(window) {
+                    return Err("the window was closed".into());
+                }
+            }
+            // A video has one size, and the monitor recorded is the primary one: a resolution
+            // change, another monitor made primary, or this one disconnected ends the run, and the
+            // next records the primary monitor as it is now.
+            Target::Desktop(monitor) => {
+                if self.capture.closed() || primary_monitor() != Some(*monitor) {
+                    tracing::info!("the primary monitor changed; recording it again");
+                    self.display_changed = true;
+                    return Ok(());
+                }
+            }
         }
         self.capture.wait(Some(pacer.deadline()))?;
         if let Some(frame) = self.capture.take_frame()?
@@ -635,7 +705,7 @@ impl VideoRun {
             *last = Some(texture);
         }
         let now = Timestamp::now();
-        let minimized = window_minimized(self.window);
+        let minimized = self.target.minimized();
         if let Some((fill, at)) = pacer.fill(now, minimized) {
             let texture = match (fill, &*last) {
                 (Fill::Repeat, Some(texture)) => Some(texture.clone()),
@@ -648,19 +718,21 @@ impl VideoRun {
                 keep(self.encoder.encode(&texture, at)?, &self.buffer);
             }
         }
-        *self.state.lock().unwrap() = pacer.state(now, minimized);
+        let state = match (pacer.state(now, minimized), &self.target) {
+            // A desktop that isn't changing sends no frames: it's still live.
+            (VideoState::NoFrames, Target::Desktop(_)) => VideoState::Live,
+            (state, _) => state,
+        };
+        *self.state.lock().unwrap() = state;
         if pacer.stalled(now, minimized) {
             // Capture can stop for good (a display mode change can do that): start it again,
             // keeping the buffer and the encoder.
-            tracing::warn!(
-                window = self.window,
-                "no frames for a while; capturing again"
-            );
+            tracing::warn!(source = ?self.target, "no frames for a while; capturing again");
             // If it can't start yet, keep the old capture (and the buffer) and try again after
             // the next, longer wait.
-            match WindowCapture::start(&self.gpu, self.window, self.fps) {
+            match self.target.capture(&self.gpu, self.fps) {
                 Ok(capture) => self.capture = capture,
-                Err(e) => tracing::warn!(window = self.window, "couldn't capture again yet: {e}"),
+                Err(e) => tracing::warn!(source = ?self.target, "couldn't capture again yet: {e}"),
             }
             pacer.restarted(now);
         }
@@ -703,8 +775,8 @@ impl VideoRun {
     /// A new device, capture, converter and encoder, the same size and settings as before: the
     /// new encoder's first frame is a keyframe, so the buffer carries on from where it was.
     fn restart_video(&mut self) -> Result<(), String> {
-        let gpu = d3d::device_for_window(self.window)?;
-        let capture = WindowCapture::start(&gpu, self.window, self.fps)?;
+        let gpu = self.target.device()?;
+        let capture = self.target.capture(&gpu, self.fps)?;
         let converter = Converter::new(&gpu, self.converter.size(), capture.size())?;
         let encoder = MfEncoder::new(&gpu, self.encoder_config.clone())?;
         (self.gpu, self.capture, self.converter, self.encoder) = (gpu, capture, converter, encoder);

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use clipper_capture::audio::{self, AudioSource, Levels, TrackStates};
 use clipper_capture::audio_encode::AacSink;
 use clipper_capture::mux::{AudioTrack, VideoTrack, write_mp4};
-use clipper_capture::video::capture::WindowCapture;
+use clipper_capture::video::capture::Capture;
 use clipper_capture::video::convert::{Converter, output_size};
 use clipper_capture::video::encode::{EncodedFrame, EncoderConfig, MfEncoder, VideoEncoder};
 use clipper_capture::video::pacer::{Fill, Pacer};
@@ -59,7 +59,7 @@ fn main() {
         .unwrap_or_else(|| panic!("no window titled like {title:?}"));
 
     let gpu = d3d::device_for_window(window.hwnd).expect("no Direct3D device");
-    let mut capture = WindowCapture::start(&gpu, window.hwnd, fps).expect("couldn't capture");
+    let mut capture = Capture::start_window(&gpu, window.hwnd, fps).expect("couldn't capture");
     let input = capture.size();
     // The window's client area, without its title bar and borders.
     let area = client_area(window.hwnd)
@@ -175,7 +175,7 @@ fn main() {
         if pacer.stalled(now, minimized) {
             println!("no frames for a while: capturing again");
             drop(capture);
-            capture = WindowCapture::start(&gpu, window.hwnd, fps).expect("couldn't capture");
+            capture = Capture::start_window(&gpu, window.hwnd, fps).expect("couldn't capture");
             pacer.restarted(now);
             restarts += 1;
         }

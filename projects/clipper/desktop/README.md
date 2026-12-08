@@ -82,9 +82,13 @@ Starting Clipper again while it's running opens the running one's window
 2 minutes of every stream in memory, encoded (`ReplayBuffer`: about 225 MB a minute of 4K video at
 30 Mbps, 1.4 MB per audio track). Nothing is written to disk until a clip is saved.
 
-- **Video:** the window picked in the app. Nothing is recorded until one is; a closed window stops
-  recording until another is picked, and switching windows starts the buffer over.
-  - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the window's monitor, so frames
+- **Video:** what's picked in the app: one window, or the desktop (the primary monitor, mouse
+  cursor included). Nothing is recorded until one is; a closed window stops recording until
+  something else is picked, and switching starts the buffer over. The desktop is recorded at the
+  primary monitor's size; if that changes (its resolution, or another monitor made primary), the
+  buffer starts over on the primary monitor as it is now. A desktop that isn't changing sends no
+  frames, so it always shows as live.
+  - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the recorded monitor, so frames
     don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks
     another, to compare).
   - **Capture** (`video/capture.rs`): Windows.Graphics.Capture with a free-threaded frame pool
@@ -117,7 +121,9 @@ Starting Clipper again while it's running opens the running one's window
     one, so a clip saved across the change starts where it happened.
 - **Audio tracks** (crates/capture/src/audio.rs), one WASAPI capture each, set in Settings →
   Audio. Any of them can be switched off; with none, there's no audio.
-  - **Game**: the window's process, and its children.
+  - **Game**: the window's process, and its children. On the desktop there's no one process, so
+    it's everything the speakers play instead (`Desktop`); Discord is in that too, so the Mix
+    leaves Discord's own track out rather than have it twice.
   - **Discord**: whichever of `Discord.exe`, `DiscordPTB.exe` or `DiscordCanary.exe` is running,
     from the top of its process tree.
   - **Microphone**: the device chosen in settings, or Windows' default. A chosen device isn't
