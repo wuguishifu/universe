@@ -18,6 +18,29 @@ async function bootstrap() {
     withLoggerOptions(),
   );
 
+  // A body Fastify has no parser for gets a 415, and that includes an empty one a proxy forwarded
+  // chunked with no Content-Type, as from a client that POSTs nothing (complete, process). Take
+  // those as no body; anything with content still gets the 415.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addContentTypeParser(
+      '*',
+      { parseAs: 'buffer' },
+      (request, body: Buffer, done) => {
+        if (body.length === 0 && !request.headers['content-type']) {
+          done(null, undefined);
+          return;
+        }
+        done(
+          Object.assign(new Error('Unsupported Media Type'), {
+            statusCode: 415,
+          }),
+          undefined,
+        );
+      },
+    );
+
   app.enableShutdownHooks();
 
   const port = process.env.PORT || 3008;
