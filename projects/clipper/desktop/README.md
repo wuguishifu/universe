@@ -85,7 +85,7 @@ Starting Clipper again while it's running opens the running one's window
 - **Video:** what's picked in the app: one window, or the desktop (the primary monitor, mouse
   cursor included). Nothing is recorded until one is; a closed window stops recording until
   something else is picked, and switching starts the buffer over. The desktop is recorded at the
-  primary monitor's size; if that changes (its resolution, or another monitor made primary), the
+  primary monitor's size; if that changes (its resolution or refresh rate, or another monitor made primary), the
   buffer starts over on the primary monitor as it is now. A desktop that isn't changing sends no
   frames, so it always shows as live.
   - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the recorded monitor, so frames
