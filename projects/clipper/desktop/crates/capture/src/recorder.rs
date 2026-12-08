@@ -724,7 +724,10 @@ impl VideoRun {
             (state, _) => state,
         };
         *self.state.lock().unwrap() = state;
-        if pacer.stalled(now, minimized) {
+        // Not the desktop's: one that isn't changing sends no frames for as long as it stays
+        // that way, and a display change, which can stop a capture, ends its run anyway.
+        let is_desktop = matches!(self.target, Target::Desktop(_));
+        if !is_desktop && pacer.stalled(now, minimized) {
             // Capture can stop for good (a display mode change can do that): start it again,
             // keeping the buffer and the encoder.
             tracing::warn!(source = ?self.target, "no frames for a while; capturing again");
