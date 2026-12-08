@@ -3,8 +3,10 @@
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+    DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, HMONITOR,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint,
 };
+use windows::core::PCWSTR;
 
 use crate::window_list::WindowInfo;
 
@@ -34,6 +36,8 @@ pub struct Monitor {
     pub handle: HMONITOR,
     /// Where it is on the desktop, and its size.
     pub rect: (i32, i32, i32, i32),
+    /// Its refresh rate, in Hz (0 if it couldn't be read): with `rect`, its display mode.
+    pub refresh_hz: u32,
 }
 
 // An HMONITOR is a plain identifier, usable from any thread.
@@ -47,11 +51,14 @@ pub fn primary_monitor() -> Option<Monitor> {
     if handle.is_invalid() {
         return None;
     }
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
+    let mut info = MONITORINFOEXW {
+        monitorInfo: MONITORINFO {
+            cbSize: size_of::<MONITORINFOEXW>() as u32,
+            ..Default::default()
+        },
         ..Default::default()
     };
-    if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
+    if !unsafe { GetMonitorInfoW(handle, (&raw mut info).cast()) }.as_bool() {
         return None;
     }
     let RECT {
@@ -59,10 +66,28 @@ pub fn primary_monitor() -> Option<Monitor> {
         top,
         right,
         bottom,
-    } = info.rcMonitor;
+    } = info.monitorInfo.rcMonitor;
+    let mut mode = DEVMODEW {
+        dmSize: size_of::<DEVMODEW>() as u16,
+        ..Default::default()
+    };
+    let refresh_hz = if unsafe {
+        EnumDisplaySettingsW(
+            PCWSTR(info.szDevice.as_ptr()),
+            ENUM_CURRENT_SETTINGS,
+            &mut mode,
+        )
+    }
+    .as_bool()
+    {
+        mode.dmDisplayFrequency
+    } else {
+        0
+    };
     Some(Monitor {
         handle,
         rect: (left, top, right, bottom),
+        refresh_hz,
     })
 }
 

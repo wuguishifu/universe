@@ -57,6 +57,8 @@ const RECOVER_AFTER: Duration = Duration::from_secs(1);
 /// The video gets [`RecorderConfig::video_bitrate`] at this many pixels and more, and less, by
 /// pixel count, below it (1440p).
 const FULL_BITRATE_PIXELS: u64 = 2560 * 1440;
+/// How often a desktop run checks whether the primary monitor changed.
+const MONITOR_CHECK: Duration = Duration::from_millis(500);
 /// The least bitrate a smaller video is given, so a small window still looks clean in motion.
 const MIN_VIDEO_BITRATE: u32 = 8_000_000;
 
@@ -569,6 +571,7 @@ fn run_once(
         gpu,
         target,
         display_changed: false,
+        monitor_checked: Instant::now(),
         fps,
         encoder_config,
         capture,
@@ -635,6 +638,8 @@ struct VideoRun {
     /// Set when the desktop's run should end so the next records the primary monitor as it is
     /// now: it changed, or was disconnected.
     display_changed: bool,
+    /// When the primary monitor was last compared with the desktop's.
+    monitor_checked: Instant,
     fps: u32,
     encoder_config: EncoderConfig,
     capture: Capture,
@@ -685,14 +690,22 @@ impl VideoRun {
                     return Err("the window was closed".into());
                 }
             }
-            // A video has one size, and the monitor recorded is the primary one: a resolution
-            // change, another monitor made primary, or this one disconnected ends the run, and the
-            // next records the primary monitor as it is now.
+            // A video has one size, and the monitor recorded is the primary one: a display mode
+            // change (resolution or refresh rate, either of which can stop a capture), another
+            // monitor made primary, or this one disconnected ends the run, and the next records
+            // the primary monitor as it is now. Looked at twice a second, not every frame.
             Target::Desktop(monitor) => {
-                if self.capture.closed() || primary_monitor() != Some(*monitor) {
-                    tracing::info!("the primary monitor changed; recording it again");
-                    self.display_changed = true;
-                    return Ok(());
+                if self.monitor_checked.elapsed() >= MONITOR_CHECK || self.capture.closed() {
+                    self.monitor_checked = Instant::now();
+                    if primary_monitor() != Some(*monitor) {
+                        tracing::info!("the primary monitor changed; recording it again");
+                        self.display_changed = true;
+                        return Ok(());
+                    }
+                }
+                // Closed with the monitor as it was: an error, so the next try waits a moment.
+                if self.capture.closed() {
+                    return Err("the desktop's capture was closed".into());
                 }
             }
         }
@@ -725,7 +738,7 @@ impl VideoRun {
         };
         *self.state.lock().unwrap() = state;
         // Not the desktop's: one that isn't changing sends no frames for as long as it stays
-        // that way, and a display change, which can stop a capture, ends its run anyway.
+        // that way, and a display mode change, which can stop a capture, ends its run anyway.
         let is_desktop = matches!(self.target, Target::Desktop(_));
         if !is_desktop && pacer.stalled(now, minimized) {
             // Capture can stop for good (a display mode change can do that): start it again,
