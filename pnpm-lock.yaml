@@ -1247,24 +1247,6 @@ importers:
         specifier: workspace:*
         version: link:../discord-scraper
 
-  projects/internet-monitor/service:
-    dependencies:
-      '@libs/nest-core':
-        specifier: workspace:*
-        version: link:../../../libs/nest/core
-      '@libs/nest-redis-cache':
-        specifier: workspace:*
-        version: link:../../../libs/nest/redis-cache
-      '@libs/redis-cache':
-        specifier: workspace:*
-        version: link:../../../libs/redis-cache
-      '@platform/analytics-client-nest':
-        specifier: workspace:*
-        version: link:../../../platform/analytics/client-nest
-      tslib:
-        specifier: ^2.3.0
-        version: 2.8.1
-
   projects/jankbot/contracts:
     dependencies:
       '@libs/queue':

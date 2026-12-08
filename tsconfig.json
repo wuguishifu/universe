@@ -85,9 +85,6 @@
       "path": "./platform/transcription/client-nest"
     },
     {
-      "path": "./projects/internet-monitor/service"
-    },
-    {
       "path": "./projects/jankbot/stitcher"
     },
     {
