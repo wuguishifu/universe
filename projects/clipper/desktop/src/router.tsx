@@ -2,6 +2,8 @@ import { Navigate, createHashRouter } from 'react-router';
 
 import { App } from './app';
 import { HomeScreen } from './modules/capture/components/home-screen';
+import { ClipScreen } from './modules/library/components/clip-screen';
+import { LibraryScreen } from './modules/library/components/library-screen';
 import { AccountSettings } from './modules/settings/components/account-settings';
 import { AudioSettings } from './modules/settings/components/audio-settings';
 import { GeneralSettings } from './modules/settings/components/general-settings';
@@ -16,6 +18,8 @@ export const router = createHashRouter([
     element: <App />,
     children: [
       { index: true, element: <HomeScreen /> },
+      { path: 'library', element: <LibraryScreen /> },
+      { path: 'library/:cutId', element: <ClipScreen /> },
       {
         path: 'settings',
         element: <SettingsScreen />,

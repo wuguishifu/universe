@@ -101,6 +101,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-query": "^5.104.3",
     "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-store": "^2.5.0",
     "@ts-rest/core": "3.53.0-rc.1",
     "@ts-rest/nest": "3.53.0-rc.1",

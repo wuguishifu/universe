@@ -3,7 +3,8 @@
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
 clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
-shows what it found as it happens.
+shows what it found as it happens. Its library of cuts is the same one as clipper-web's, from
+[@projects/clipper-ui](../ui/README.md).
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -12,12 +13,13 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 ```plaintext
 desktop/
   src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
-    router.tsx         the routes: home at /, settings pages under /settings
+    router.tsx         the routes: home at /, the library at /library, settings pages under /settings
     modules/           one folder per area, each with its own components/, hooks/, lib/, store/
       store/           the Redux store: combines the slices, persists settings to a Tauri store file
       tauri/           typed wrappers for the Rust commands, and the window's visibility
       capture/         the home screen, its tracks and meters, and the polled capture status
       clips/           the recent clips list and their uploads
+      library/         the shared library and cut pages, their providers, and what refreshes them
       clipper-service/ a typed client for calling clipper-service as the signed-in user
       settings/        the settings pages (a sidebar of pages), and the settings slice
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
@@ -35,7 +37,8 @@ in needs `CLIPPER_CONVEX_URL` when it's built: `nx setup environment` writes the
 into `.env.local`, which src-tauri/build.rs reads (or set it in the environment, e.g. for a release
 build). Setting it when Clipper runs overrides it. Uploads go to `CLIPPER_SERVICE_URL`, read the
 same way (from the environment when it's built or run), or in a debug build to clipper-service
-running locally on :3008.
+running locally on :3008. Share links and **Open in browser** point at `CLIPPER_WEB_URL`, read the
+same way (clipper-web running locally on :4206 in a debug build); without one, they're hidden.
 
 ```bash
 pnpm nx dev clipper-desktop       # tauri dev: Vite on :4212 plus the app, reloading on changes
@@ -51,7 +54,8 @@ Merging a change that affects Clipper to main builds the NSIS installer on Windo
 as a GitHub release tagged `clipper-desktop-vX.Y.Z` (.github/workflows/build-tauri-apps.yml,
 configured by [tauri-app-config.json](tauri-app-config.json)). The workflow sets the Cargo
 workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER_CONVEX_URL` and
-`CLIPPER_SERVICE_URL` are baked in from the repository's Actions variables of the same names. The
+`CLIPPER_SERVICE_URL` and `CLIPPER_WEB_URL` are baked in from the repository's Actions variables
+of the same names. The
 installer isn't code-signed, so SmartScreen warns about it.
 
 ## The window and the tray

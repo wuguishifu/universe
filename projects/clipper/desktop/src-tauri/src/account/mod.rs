@@ -13,8 +13,13 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::async_runtime::Mutex;
+use tauri::{AppHandle, Emitter};
 
 use convex::{CallError, ConvexHttp};
+
+/// Sent with no payload whenever someone signs in or the session ends (signed out here or
+/// elsewhere, or expired), so the UI drops what it loaded as the last account.
+pub const CHANGED_EVENT: &str = "account-changed";
 
 /// A JWT this close to expiring is refreshed before it's used.
 const REFRESH_MARGIN: Duration = Duration::from_secs(60);
@@ -105,17 +110,25 @@ struct Session {
 }
 
 pub struct Account {
+    app: AppHandle,
     convex: Option<ConvexHttp>,
     session: Mutex<Session>,
 }
 
 impl Account {
-    pub fn new() -> Self {
+    pub fn new(app: AppHandle) -> Self {
         let url = convex_url();
         tracing::info!(convex = ?url, "account");
         Self {
+            app,
             convex: url.as_deref().map(ConvexHttp::new),
             session: Mutex::new(Session::default()),
+        }
+    }
+
+    fn changed(&self) {
+        if let Err(error) = self.app.emit(CHANGED_EVENT, ()) {
+            tracing::warn!(%error, "couldn't tell the UI the account changed");
         }
     }
 
@@ -179,6 +192,7 @@ impl Account {
                 if message.contains("Can't parse refresh token") =>
             {
                 clear(&mut session);
+                self.changed();
                 return Ok(None);
             }
             Err(error) => return Err(describe(&error)),
@@ -192,6 +206,7 @@ impl Account {
             // Convex Auth no longer takes it: signed out elsewhere, expired, or the account's gone.
             None => {
                 clear(&mut session);
+                self.changed();
                 Ok(None)
             }
         }
@@ -272,6 +287,7 @@ impl Account {
 
     async fn forget(&self) {
         clear(&mut *self.session.lock().await);
+        self.changed();
     }
 
     /// One `auth:signIn` call with the password provider.
@@ -290,6 +306,8 @@ impl Account {
                 let mut session = self.session.lock().await;
                 session.loaded = true;
                 keep(&mut session, tokens);
+                drop(session);
+                self.changed();
                 Ok(StepResult::SignedIn)
             }
             // A code doesn't sign anyone in without tokens.

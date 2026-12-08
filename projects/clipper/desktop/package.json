@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@libs/web-ui": "workspace:*",
-    "@projects/clipper-contracts": "workspace:*"
+    "@projects/clipper-contracts": "workspace:*",
+    "@projects/clipper-ui": "workspace:*"
   }
 }

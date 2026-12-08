@@ -205,6 +205,19 @@ async fn sign_out(
     Ok(())
 }
 
+/// Where clipper-web is, which share links and Open in browser point at: `CLIPPER_WEB_URL` when
+/// Clipper runs, else when it was built, else (in a debug build) clipper-web running locally.
+/// Without one, the UI hides them.
+#[tauri::command]
+fn get_web_url() -> Option<String> {
+    std::env::var("CLIPPER_WEB_URL")
+        .ok()
+        .or_else(|| option_env!("CLIPPER_WEB_URL").map(str::to_owned))
+        .or_else(|| cfg!(debug_assertions).then(|| "http://localhost:4206".to_owned()))
+        .map(|url| url.trim_end_matches('/').to_owned())
+        .filter(|url| !url.is_empty())
+}
+
 /// Sends a request to clipper-service as the signed-in user, for UI that calls it directly.
 #[tauri::command]
 async fn send_service_request(
@@ -418,6 +431,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(
             // Not its visibility: the window's shown when it's opened, wherever it was left.
             tauri_plugin_window_state::Builder::new()
@@ -471,7 +485,7 @@ pub fn run() {
                 Vec::new(),
                 settings.video.max_height,
             );
-            app.manage(Account::new());
+            app.manage(Account::new(app.handle().clone()));
             app.manage(ServiceProxy::new());
             app.manage(Clips::open(
                 &paths.app_local_data_dir()?.join("clips.sqlite3"),
@@ -532,7 +546,8 @@ pub fn run() {
             request_password_reset,
             reset_password,
             sign_out,
-            send_service_request
+            send_service_request,
+            get_web_url
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clipper");

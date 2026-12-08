@@ -2,6 +2,7 @@ import {
   CircleDot,
   CircleOff,
   EyeOff,
+  Film,
   Pause,
   Scissors,
   Settings,
@@ -65,17 +66,30 @@ export function HomeScreen() {
             Keeps the last few minutes of gameplay so you can save them.
           </p>
         </div>
-        <Button
-          asChild
-          variant="ghost"
-          size="icon-lg"
-          aria-label="Settings"
-          title="Settings"
-        >
-          <Link to="/settings">
-            <Settings aria-hidden />
-          </Link>
-        </Button>
+        <div className="flex gap-1">
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Library"
+            title="Library"
+          >
+            <Link to="/library">
+              <Film aria-hidden />
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Settings"
+            title="Settings"
+          >
+            <Link to="/settings">
+              <Settings aria-hidden />
+            </Link>
+          </Button>
+        </div>
       </header>
 
       <section className="bg-card flex flex-col gap-4 rounded-lg border p-4">

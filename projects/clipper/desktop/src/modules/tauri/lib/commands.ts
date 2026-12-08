@@ -242,6 +242,8 @@ export const commands = {
    */
   sendServiceRequest: (request: ServiceRequest) =>
     invoke<ServiceResponse>('send_service_request', { request }),
+  /** clipper-web's URL, which share links point at; null when this build doesn't know it. */
+  getWebUrl: () => invoke<string | null>('get_web_url'),
 };
 
 /** Calls `handler` for every clip saved or failed, from the button or the shortcut. */
@@ -256,6 +258,15 @@ export function onClip(handler: (event: ClipEvent) => void) {
 /** Calls `handler` whenever a clip is added or its upload moves on. */
 export function onClipsChanged(handler: () => void) {
   const unlisten = listen('clips-changed', handler);
+  return () => void unlisten.then((stop) => stop());
+}
+
+/**
+ * Calls `handler` whenever someone signs in or the session ends (signed out here or elsewhere, or
+ * expired).
+ */
+export function onAccountChanged(handler: () => void) {
+  const unlisten = listen('account-changed', handler);
   return () => void unlisten.then((stop) => stop());
 }
 

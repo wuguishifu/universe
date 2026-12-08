@@ -1,5 +1,7 @@
 @import '@libs/web-ui/styles.css';
 
+@source "../../ui/src/";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

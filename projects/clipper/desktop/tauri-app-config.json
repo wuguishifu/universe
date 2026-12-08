@@ -2,5 +2,9 @@
   "$schema": "../../../.github/config/tauri-app-config.schema.json",
   "releaseName": "clipper-desktop",
   "targetPlatforms": ["windows"],
-  "buildVariables": ["CLIPPER_CONVEX_URL", "CLIPPER_SERVICE_URL"]
+  "buildVariables": [
+    "CLIPPER_CONVEX_URL",
+    "CLIPPER_SERVICE_URL",
+    "CLIPPER_WEB_URL"
+  ]
 }

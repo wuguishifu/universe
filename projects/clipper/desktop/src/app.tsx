@@ -6,14 +6,20 @@ import {
   statusFailed,
   statusReceived,
 } from './modules/capture/store/capture-slice';
+import { useLibraryRefresh } from './modules/library/hooks/use-library-refresh';
+import { ClipperProviders } from './modules/library/lib/clipper-providers';
 import { useAppDispatch } from './modules/store';
 import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
 import { commands, onClip } from './modules/tauri/lib/commands';
 
-/** The root layout: polls the capture status into the store for every screen. */
+/**
+ * The root layout: polls the capture status into the store for every screen, and gives every
+ * screen the shared clipper views' providers.
+ */
 export function App() {
   const dispatch = useAppDispatch();
   const visible = useWindowVisible();
+  useLibraryRefresh();
 
   useEffect(() => {
     // Saved clips show up in the clip list; a save that failed only here.
@@ -33,5 +39,9 @@ export function App() {
     return () => clearInterval(timer);
   }, [dispatch, visible]);
 
-  return <Outlet />;
+  return (
+    <ClipperProviders>
+      <Outlet />
+    </ClipperProviders>
+  );
 }
