@@ -34,7 +34,7 @@ impl CaptureSource {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Monitor {
     pub handle: HMONITOR,
-    /// Where it is on the desktop, and its size.
+    /// Its edges on the virtual desktop, in pixels: left, top, right, bottom.
     pub rect: (i32, i32, i32, i32),
     /// Its refresh rate, in Hz (0 if it couldn't be read): with `rect`, its display mode.
     pub refresh_hz: u32,

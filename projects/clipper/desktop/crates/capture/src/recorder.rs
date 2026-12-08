@@ -732,8 +732,8 @@ impl VideoRun {
             }
         }
         let state = match (pacer.state(now, minimized), &self.target) {
-            // A desktop that isn't changing sends no frames: it's still live.
-            (VideoState::NoFrames, Target::Desktop(_)) => VideoState::Live,
+            // A desktop that isn't changing sends no frames: it's still live, once it's sent one.
+            (VideoState::NoFrames, Target::Desktop(_)) if last.is_some() => VideoState::Live,
             (state, _) => state,
         };
         *self.state.lock().unwrap() = state;
