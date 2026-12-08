@@ -6,6 +6,7 @@ use clipper_contracts::{
     ClipStatus, CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignedParts,
     UploadParts,
 };
+use reqwest::header::CONTENT_LENGTH;
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -138,6 +139,7 @@ impl Service {
         token: &str,
         body: Option<&B>,
     ) -> Result<T, ServiceError> {
+        let empty_post = body.is_none() && method == Method::POST;
         let mut request = self
             .http
             .request(method, format!("{}{path}", self.base))
@@ -145,6 +147,10 @@ impl Service {
             .timeout(Duration::from_secs(60));
         if let Some(body) = body {
             request = request.json(body);
+        } else if empty_post {
+            // Without a length, a proxy on the way may forward the empty body chunked, and
+            // clipper-service then answers 415 for a body with no Content-Type.
+            request = request.header(CONTENT_LENGTH, 0);
         }
         let response = request.send().await.map_err(unreachable)?;
         let status = response.status();
