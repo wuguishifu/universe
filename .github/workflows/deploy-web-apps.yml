@@ -4,8 +4,14 @@ on:
   push:
     branches:
       - main
-  # Deploys every web app regardless of what changed.
+  # Deploys the listed web apps, or every web app when none are listed, regardless of what changed.
   workflow_dispatch:
+    inputs:
+      projects:
+        description: 'Comma-separated nx projects to deploy, e.g. sapphire-web,clipper-web. Empty deploys every web app.'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      apps: ${{ steps.apps.outputs.web }}
+      apps: ${{ steps.selected.outputs.apps }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,6 +66,33 @@ jobs:
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
           all-projects: ${{ github.event_name == 'workflow_dispatch' }}
+
+      - name: Select requested web apps
+        id: selected
+        env:
+          APPS: ${{ steps.apps.outputs.web }}
+          REQUESTED: ${{ inputs.projects }}
+        run: |
+          # Split on commas, trim whitespace and drop empty entries, so "a, b," means [a, b].
+          REQUESTED=$(jq -cn --arg list "$REQUESTED" \
+            '$list | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | unique')
+
+          if [ "$REQUESTED" == "[]" ]; then
+            SELECTED="$APPS"
+          else
+            UNKNOWN=$(jq -rn --argjson apps "$APPS" --argjson requested "$REQUESTED" \
+              '$requested - ($apps | map(.project)) | join(", ")')
+            if [ -n "$UNKNOWN" ]; then
+              KNOWN=$(echo "$APPS" | jq -r 'map(.project) | join(", ")')
+              echo "::error::not web apps: $UNKNOWN (web apps: $KNOWN)"
+              exit 1
+            fi
+            SELECTED=$(jq -cn --argjson apps "$APPS" --argjson requested "$REQUESTED" \
+              '$apps | map(select(.project | IN($requested[])))')
+          fi
+
+          echo "Deploying: $SELECTED"
+          echo "apps=$SELECTED" >> "$GITHUB_OUTPUT"
 
   # Builds each app here instead of on Vercel and deploys it to production as soon as it's built.
   # Web apps don't share contracts the way the server apps do, so they don't wait on each other.
