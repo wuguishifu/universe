@@ -2,8 +2,8 @@ import { useId } from 'react';
 
 import { Switch } from '@libs/web-ui';
 
-import { selectSettings, useAppDispatch, useAppSelector } from '../../store';
-import { setKeepWindowLoaded } from '../../store/settings';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { selectSettings, setKeepWindowLoaded } from '../store/settings-slice';
 
 /** How Clipper's window behaves. Closing it always leaves Clipper running in the tray. */
 export function GeneralSettings() {

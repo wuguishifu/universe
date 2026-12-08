@@ -39,7 +39,8 @@ struct AppState {
     saving: Mutex<bool>,
 }
 
-/// What the UI shows about the capture engine. Mirrored by `CaptureStatus` in src/lib/commands.ts.
+/// What the UI shows about the capture engine. Mirrored by `CaptureStatus` in
+/// src/modules/tauri/lib/commands.ts.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {

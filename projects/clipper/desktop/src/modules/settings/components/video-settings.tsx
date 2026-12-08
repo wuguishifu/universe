@@ -9,8 +9,8 @@ import {
   SelectValue,
 } from '@libs/web-ui';
 
-import { selectSettings, useAppDispatch, useAppSelector } from '../../store';
-import { setMaxHeight } from '../../store/settings';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { selectSettings, setMaxHeight } from '../store/settings-slice';
 
 /** The option for the window's own size. Not '': Radix's Select doesn't allow empty values. */
 const NATIVE = 'native';

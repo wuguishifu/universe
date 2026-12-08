@@ -1,9 +1,10 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-import type { CaptureStatus } from '../lib/commands';
+import type { RootState } from '../../store';
+import type { CaptureStatus } from '../../tauri/lib/commands';
 
 /**
- * What the recorder last reported, polled by the app layout (app.tsx). Not persisted: it's only
+ * What the recorder last reported, polled by the app layout (src/app.tsx). Not persisted: it's only
  * true of the recorder as it is now.
  */
 export type CaptureState = {
@@ -41,3 +42,7 @@ export const captureSlice = createSlice({
 
 export const { statusReceived, statusFailed, saveFinished } =
   captureSlice.actions;
+
+export function selectCapture(state: RootState): CaptureState {
+  return state.capture;
+}

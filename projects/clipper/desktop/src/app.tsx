@@ -1,10 +1,14 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 
-import { commands, onClip } from './lib/commands';
-import { useWindowVisible } from './lib/use-window-visible';
-import { useAppDispatch } from './store';
-import { saveFinished, statusFailed, statusReceived } from './store/capture';
+import {
+  saveFinished,
+  statusFailed,
+  statusReceived,
+} from './modules/capture/store/capture-slice';
+import { useAppDispatch } from './modules/store';
+import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
+import { commands, onClip } from './modules/tauri/lib/commands';
 
 /** The root layout: polls the capture status into the store for every screen. */
 export function App() {

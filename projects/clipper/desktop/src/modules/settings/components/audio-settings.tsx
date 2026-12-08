@@ -12,20 +12,21 @@ import {
   Switch,
 } from '@libs/web-ui';
 
-import { LevelMeter, useLevels } from '../../components/level-meter';
-import { TrackStateNote } from '../../components/track-list';
+import { LevelMeter } from '../../capture/components/level-meter';
+import { TrackStateNote } from '../../capture/components/track-list';
+import { useLevels } from '../../capture/hooks/use-levels';
+import { selectCapture } from '../../capture/store/capture-slice';
+import { useAppDispatch, useAppSelector } from '../../store';
 import {
   type CaptureStatus,
   commands,
   type InputDevice,
-} from '../../lib/commands';
+} from '../../tauri/lib/commands';
 import {
-  selectCapture,
   selectSettings,
-  useAppDispatch,
-  useAppSelector,
-} from '../../store';
-import { setAudioTrack, setMicrophoneDevice } from '../../store/settings';
+  setAudioTrack,
+  setMicrophoneDevice,
+} from '../store/settings-slice';
 
 /** The option for Windows' default device. Not '': Radix's Select doesn't allow empty values. */
 const WINDOWS_DEFAULT = 'windows-default';

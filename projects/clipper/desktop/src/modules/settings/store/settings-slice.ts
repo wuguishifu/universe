@@ -1,8 +1,10 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
+import type { RootState } from '../../store';
+
 /**
- * The user's settings. Persisted (see store/index.ts), and sent to the recorder whenever they
- * change. Mirrored by `Settings` in src-tauri/src/settings.rs, which reads the persisted copy at
+ * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
+ * change (see apply-settings.ts). Mirrored by `Settings` in src-tauri/src/settings.rs, which reads the persisted copy at
  * launch: keep the defaults the same in both.
  */
 export type SettingsState = {
@@ -90,3 +92,7 @@ export const {
   setUploadAutomatically,
   setKeepWindowLoaded,
 } = settingsSlice.actions;
+
+export function selectSettings(state: RootState): SettingsState {
+  return state.settings;
+}

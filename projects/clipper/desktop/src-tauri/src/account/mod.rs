@@ -28,7 +28,8 @@ pub fn convex_url() -> Option<String> {
         .filter(|url| !url.is_empty())
 }
 
-/// What the UI shows about the account. Mirrored by `AccountStatus` in src/lib/commands.ts.
+/// What the UI shows about the account. Mirrored by `AccountStatus` in
+/// src/modules/tauri/lib/commands.ts.
 #[derive(Serialize)]
 #[serde(
     tag = "state",
@@ -50,7 +51,7 @@ pub enum AccountStatus {
     },
 }
 
-/// How a sign-in step ended. Mirrored by `SignInResult` in src/lib/commands.ts.
+/// How a sign-in step ended. Mirrored by `SignInResult` in src/modules/tauri/lib/commands.ts.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StepResult {

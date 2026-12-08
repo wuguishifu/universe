@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { onWindowVisibility } from './commands';
+import { onWindowVisibility } from '../lib/commands';
 
 /**
  * Whether the window is shown: false while it's hidden in the tray, so polling can stop. (A page

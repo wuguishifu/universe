@@ -8,9 +8,14 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import type { AudioSource, CaptureStatus, TrackState } from '../lib/commands';
+import type {
+  AudioSource,
+  CaptureStatus,
+  TrackState,
+} from '../../tauri/lib/commands';
+import { useLevels } from '../hooks/use-levels';
 
-import { LevelMeter, useLevels } from './level-meter';
+import { LevelMeter } from './level-meter';
 
 export function trackLabel(track: AudioSource): string {
   switch (track.kind) {

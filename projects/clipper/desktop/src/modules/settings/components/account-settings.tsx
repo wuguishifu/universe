@@ -9,13 +9,16 @@ import {
 
 import { Badge, Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
 
+import { useAppDispatch, useAppSelector } from '../../store';
 import {
   type AccountStatus,
   commands,
   type StepResult,
-} from '../../lib/commands';
-import { selectSettings, useAppDispatch, useAppSelector } from '../../store';
-import { setUploadAutomatically } from '../../store/settings';
+} from '../../tauri/lib/commands';
+import {
+  selectSettings,
+  setUploadAutomatically,
+} from '../store/settings-slice';
 
 type Step =
   | { kind: 'signIn' }

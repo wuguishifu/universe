@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-import type { SettingsState } from '../store/settings';
+import type { SettingsState } from '../../settings/store/settings-slice';
 
 /** Mirrors `WindowInfo` in crates/capture/src/window_list.rs. */
 export type WindowInfo = {

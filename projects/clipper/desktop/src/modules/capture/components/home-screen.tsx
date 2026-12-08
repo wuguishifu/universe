@@ -11,11 +11,13 @@ import { Link } from 'react-router';
 
 import { Button } from '@libs/web-ui';
 
-import { RecentClips } from '../components/recent-clips';
-import { SourcePicker } from '../components/source-picker';
-import { TrackList } from '../components/track-list';
-import { type VideoState, commands } from '../lib/commands';
-import { selectCapture, useAppSelector } from '../store';
+import { RecentClips } from '../../clips/components/recent-clips';
+import { useAppSelector } from '../../store';
+import { type VideoState, commands } from '../../tauri/lib/commands';
+import { selectCapture } from '../store/capture-slice';
+
+import { SourcePicker } from './source-picker';
+import { TrackList } from './track-list';
 
 function formatSeconds(seconds: number) {
   const s = Math.floor(seconds);
@@ -114,7 +116,7 @@ export function HomeScreen() {
               <dd className="break-all">{status.clipsDir}</dd>
             </dl>
             {status.lastError && (
-              <p className="text-critical text-sm break-words">
+              <p className="text-critical text-sm wrap-break-word">
                 {status.lastError}
               </p>
             )}
@@ -132,7 +134,7 @@ export function HomeScreen() {
               </span>
             </div>
             {saveError && (
-              <p className="text-critical text-sm break-words">
+              <p className="text-critical text-sm wrap-break-word">
                 Couldn't save the clip: {saveError}
               </p>
             )}

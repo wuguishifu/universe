@@ -14,7 +14,7 @@ import {
   onResultsChanged,
   type PipelineStage,
   type Results,
-} from '../lib/commands';
+} from '../../tauri/lib/commands';
 
 const STATE_LABEL: Record<ClipState, string> = {
   saved: 'Not uploaded',

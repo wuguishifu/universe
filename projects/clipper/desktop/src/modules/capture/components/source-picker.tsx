@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@libs/web-ui';
 
-import { commands, type WindowInfo } from '../lib/commands';
+import { commands, type WindowInfo } from '../../tauri/lib/commands';
 
 function label(window: WindowInfo) {
   return window.exe ? `${window.title} (${window.exe})` : window.title;
@@ -40,10 +40,7 @@ export function SourcePicker({ source }: { source: WindowInfo | null }) {
   return (
     <div className="flex items-center gap-2">
       {/* Controlled, so it empties when the recorded window closes. */}
-      <Select
-        value={source ? String(source.hwnd) : ''}
-        onValueChange={choose}
-      >
+      <Select value={source ? String(source.hwnd) : ''} onValueChange={choose}>
         <SelectTrigger className="w-full" onFocus={refresh} size="default">
           <SelectValue placeholder="Pick a window to record" />
         </SelectTrigger>

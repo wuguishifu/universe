@@ -12,11 +12,13 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 ```plaintext
 desktop/
   src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
-    lib/commands.ts    typed wrappers for the Rust commands
     router.tsx         the routes: home at /, settings pages under /settings
-    screens/           the home screen, and settings (a sidebar of pages)
-    store/             Redux: the settings slice, persisted to a Tauri store file, and the polled
-                       capture status, which isn't
+    modules/           one folder per area, each with its own components/, hooks/, lib/, store/
+      store/           the Redux store: combines the slices, persists settings to a Tauri store file
+      tauri/           typed wrappers for the Rust commands, and the window's visibility
+      capture/         the home screen, its tracks and meters, and the polled capture status
+      clips/           the recent clips list and their uploads
+      settings/        the settings pages (a sidebar of pages), and the settings slice
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
                        account, the clip queue, results
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
@@ -144,7 +146,7 @@ Starting Clipper again while it's running opens the running one's window
   toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks: the gain comes down over 5ms
   before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
-- **Settings** are a Redux slice (src/store/settings.ts), persisted by redux-persist into a Tauri
+- **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON
   (`serialize: false`). Rust reads that file at launch (src-tauri/src/settings.rs), so recording
   starts with the right tracks before the UI has loaded, and the UI sends it every change after

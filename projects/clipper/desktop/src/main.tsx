@@ -4,8 +4,8 @@ import { Provider } from 'react-redux';
 import { RouterProvider } from 'react-router';
 import { PersistGate } from 'redux-persist/integration/react';
 
+import { persistor, store } from './modules/store';
 import { router } from './router';
-import { persistor, store } from './store';
 
 import './styles.css';
 

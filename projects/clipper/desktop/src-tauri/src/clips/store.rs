@@ -8,7 +8,7 @@ use serde::Serialize;
 /// Bumped with each change to the tables; `open` brings an older file up to date.
 const VERSION: i32 = 1;
 
-/// Mirrors `ClipState` in src/lib/commands.ts.
+/// Mirrors `ClipState` in src/modules/tauri/lib/commands.ts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipState {
@@ -45,7 +45,7 @@ impl ClipState {
     }
 }
 
-/// One saved clip. Mirrored by `Clip` in src/lib/commands.ts.
+/// One saved clip. Mirrored by `Clip` in src/modules/tauri/lib/commands.ts.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Clip {

@@ -1,12 +1,12 @@
 import { Navigate, createHashRouter } from 'react-router';
 
 import { App } from './app';
-import { HomeScreen } from './screens/home-screen';
-import { AccountSettings } from './screens/settings/account-settings';
-import { AudioSettings } from './screens/settings/audio-settings';
-import { GeneralSettings } from './screens/settings/general-settings';
-import { VideoSettings } from './screens/settings/video-settings';
-import { SettingsScreen } from './screens/settings-screen';
+import { HomeScreen } from './modules/capture/components/home-screen';
+import { AccountSettings } from './modules/settings/components/account-settings';
+import { AudioSettings } from './modules/settings/components/audio-settings';
+import { GeneralSettings } from './modules/settings/components/general-settings';
+import { SettingsScreen } from './modules/settings/components/settings-screen';
+import { VideoSettings } from './modules/settings/components/video-settings';
 
 // Hash routing: the webview loads index.html directly, so a path the asset server doesn't know
 // (on a reload in /settings, say) would never reach the app.
