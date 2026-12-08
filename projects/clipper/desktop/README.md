@@ -18,9 +18,10 @@ desktop/
       tauri/           typed wrappers for the Rust commands, and the window's visibility
       capture/         the home screen, its tracks and meters, and the polled capture status
       clips/           the recent clips list and their uploads
+      clipper-service/ a typed client for calling clipper-service as the signed-in user
       settings/        the settings pages (a sidebar of pages), and the settings slice
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
-                       account, the clip queue, results
+                       account, the clip queue, results, the clipper-service proxy
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
   crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
@@ -169,6 +170,21 @@ token. The JWT stays in memory and is refreshed a minute before it expires; the 
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
 `dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
+
+## Calling clipper-service from the UI
+
+The UI can call clipper-service as the signed-in user without holding their token.
+`clipperService` (src/modules/clipper-service/lib/client.ts) is a ts-rest client for
+clipper-contracts' `clipperRootRouter`, like clipper-web's, and `serviceFetch` is the `fetch` under
+it. Each request goes to the `send_service_request` command (src-tauri/src/service_proxy.rs), which
+adds the session's JWT (none when signed out, for the routes anyone can call) and sends it on.
+
+- Only paths under clipper-service's `/api` are sent, checked after `..` is resolved, and redirects
+  come back to the UI rather than being followed, so the token can't reach another host.
+- The UI can't set `Authorization`, `Cookie` or `Host`.
+- A response comes back whatever its status: 401 signed out, 403 without a `clipper` grant. A call
+  rejects only when the service couldn't be reached. Aborting a call drops its answer.
+- Bodies are text both ways, so it's for the JSON routes. Uploads stay in Rust.
 
 ## Uploading clips
 

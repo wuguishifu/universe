@@ -185,6 +185,22 @@ export type AccountStatus =
  */
 export type StepResult = 'signedIn' | 'codeSent';
 
+/** Mirrors `ServiceRequest` in src-tauri/src/service_proxy.rs. */
+export type ServiceRequest = {
+  method: string;
+  /** The path and query on clipper-service, like `/api/library?page=2`. */
+  path: string;
+  headers: [string, string][];
+  body: string | null;
+};
+
+/** Mirrors `ServiceResponse` in src-tauri/src/service_proxy.rs. */
+export type ServiceResponse = {
+  status: number;
+  headers: [string, string][];
+  body: string;
+};
+
 /** Typed wrappers for the Rust commands registered in src-tauri/src/lib.rs. */
 export const commands = {
   getStatus: () => invoke<CaptureStatus>('get_status'),
@@ -218,6 +234,14 @@ export const commands = {
   resetPassword: (email: string, code: string, newPassword: string) =>
     invoke<StepResult>('reset_password', { email, code, newPassword }),
   signOut: () => invoke<void>('sign_out'),
+
+  /**
+   * Sends a request to clipper-service as the signed-in user, anonymously when signed out. Rejects
+   * only when it couldn't be sent or answered. Use `serviceFetch` or `clipperService` rather than
+   * calling it directly.
+   */
+  sendServiceRequest: (request: ServiceRequest) =>
+    invoke<ServiceResponse>('send_service_request', { request }),
 };
 
 /** Calls `handler` for every clip saved or failed, from the button or the shortcut. */

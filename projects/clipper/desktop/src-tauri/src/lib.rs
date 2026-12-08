@@ -1,6 +1,7 @@
 mod account;
 mod clips;
 mod results;
+mod service_proxy;
 mod settings;
 mod tray;
 
@@ -16,6 +17,7 @@ use clipper_capture::{
 use clips::{ClipList, Clips};
 use results::{Results, ResultsState};
 use serde::Serialize;
+use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
 use settings::{Settings, tracks_for};
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -201,6 +203,16 @@ async fn sign_out(
     account.sign_out().await;
     results.refresh();
     Ok(())
+}
+
+/// Sends a request to clipper-service as the signed-in user, for UI that calls it directly.
+#[tauri::command]
+async fn send_service_request(
+    proxy: tauri::State<'_, ServiceProxy>,
+    account: tauri::State<'_, Account>,
+    request: ServiceRequest,
+) -> Result<ServiceResponse, String> {
+    proxy.send(&account, request).await
 }
 
 /// What clipper-service has made of the clips sent, as last polled.
@@ -460,6 +472,7 @@ pub fn run() {
                 settings.video.max_height,
             );
             app.manage(Account::new());
+            app.manage(ServiceProxy::new());
             app.manage(Clips::open(
                 &paths.app_local_data_dir()?.join("clips.sqlite3"),
             )?);
@@ -518,7 +531,8 @@ pub fn run() {
             verify_email,
             request_password_reset,
             reset_password,
-            sign_out
+            sign_out,
+            send_service_request
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clipper");
