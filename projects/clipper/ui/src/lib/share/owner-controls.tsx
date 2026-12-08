@@ -6,13 +6,16 @@ import { type FormEvent, useEffect, useId, useState } from 'react';
 import { Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
 import { SEGMENT_LIMITS, type Share } from '@projects/clipper-contracts';
 
-import { updateCut } from './actions';
-import { sharePath } from './site';
+import { sharePath } from '../../format';
+import { useClipperUi } from '../providers/clipper-ui-provider';
+
+import { useUpdateCut } from './queries';
 
 const MAX_TITLE_LENGTH = SEGMENT_LIMITS.maxTitleLength;
 
 /** The owner's title (click to rename), who can see the cut, and its share link. */
 export function OwnerControls({ share }: { share: Share }) {
+  const { shareOrigin } = useClipperUi();
   return (
     <div className="flex flex-col gap-3">
       <TitleEditor cutId={share.cutId} title={share.title} />
@@ -21,10 +24,13 @@ export function OwnerControls({ share }: { share: Share }) {
           cutId={share.cutId}
           isPublic={share.visibility === 'public'}
         />
-        <CopyLinkButton
-          cutId={share.cutId}
-          visibilityVersion={share.visibilityVersion}
-        />
+        {shareOrigin !== null && (
+          <CopyLinkButton
+            origin={shareOrigin}
+            cutId={share.cutId}
+            visibilityVersion={share.visibilityVersion}
+          />
+        )}
       </div>
     </div>
   );
@@ -33,8 +39,7 @@ export function OwnerControls({ share }: { share: Share }) {
 function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const update = useUpdateCut(cutId);
 
   if (!editing) {
     return (
@@ -46,7 +51,7 @@ function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
           aria-label="Rename"
           onClick={() => {
             setDraft(title);
-            setError(undefined);
+            update.reset();
             setEditing(true);
           }}
         >
@@ -56,14 +61,9 @@ function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
     );
   }
 
-  const save = async (event: FormEvent) => {
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    setSaving(true);
-    setError(undefined);
-    const result = await updateCut({ cutId, change: { title: draft } });
-    setSaving(false);
-    if (result.ok) setEditing(false);
-    else setError(result.message);
+    update.mutate({ title: draft }, { onSuccess: () => setEditing(false) });
   };
 
   return (
@@ -80,15 +80,17 @@ function TitleEditor({ cutId, title }: { cutId: string; title: string }) {
           }}
           className="text-base"
         />
-        <Button type="submit" disabled={saving || !draft.trim()}>
-          {saving && <Spinner />}
+        <Button type="submit" disabled={update.isPending || !draft.trim()}>
+          {update.isPending && <Spinner />}
           Save
         </Button>
         <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
           Cancel
         </Button>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {update.error && (
+        <p className="text-sm text-destructive">{update.error.message}</p>
+      )}
     </form>
   );
 }
@@ -100,8 +102,7 @@ function VisibilitySwitch({
   cutId: string;
   isPublic: boolean;
 }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const update = useUpdateCut(cutId);
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -109,32 +110,30 @@ function VisibilitySwitch({
         <Switch
           id={id}
           checked={isPublic}
-          disabled={saving}
-          onCheckedChange={async (checked) => {
-            setSaving(true);
-            setError(undefined);
-            const result = await updateCut({
-              cutId,
-              change: { visibility: checked ? 'public' : 'private' },
-            });
-            setSaving(false);
-            if (!result.ok) setError(result.message);
-          }}
+          disabled={update.isPending}
+          onCheckedChange={(checked) =>
+            update.mutate({ visibility: checked ? 'public' : 'private' })
+          }
         />
         <Label htmlFor={id} className="text-sm">
           {isPublic ? 'Public: anyone with the link' : 'Private: only you'}
         </Label>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {update.error && (
+        <p className="text-sm text-destructive">{update.error.message}</p>
+      )}
     </div>
   );
 }
 
 /** Copies the link as it is now: it doesn't change who can see the cut. */
 function CopyLinkButton({
+  origin,
   cutId,
   visibilityVersion,
 }: {
+  /** clipper-web's origin, or undefined for this page's. */
+  origin: string | undefined;
   cutId: string;
   visibilityVersion: number;
 }) {
@@ -156,7 +155,7 @@ function CopyLinkButton({
           try {
             // Undefined outside a secure context, and writeText rejects when permission is denied.
             await navigator.clipboard.writeText(
-              `${window.location.origin}${sharePath(cutId, visibilityVersion)}`,
+              `${origin ?? window.location.origin}${sharePath(cutId, visibilityVersion)}`,
             );
             setCopied(true);
           } catch {

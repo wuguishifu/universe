@@ -2,9 +2,7 @@
 
 import { cn } from 'cn';
 import { FilmIcon, LockIcon } from 'lucide-react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   Button,
@@ -34,36 +32,36 @@ import type {
   LibraryPage,
 } from '@projects/clipper-contracts';
 
-import { formatDuration, formatRecordedDate } from '../share/site';
+import { formatDuration, formatRecordedDate } from '../../format';
+import { useClipperUi, useViewLink } from '../providers/clipper-ui-provider';
 
-import { type LibraryView, libraryHref, pageLinks } from './pages';
+import { type LibraryView, libraryHref, pageLinks } from './view';
 
 /**
- * The user's clips, a page at a time (`?page=`), by recording time (`?sort=oldest`, or newest
- * first), of one game (`?game=`) and/or category (`?category=`) or all of them. The page loads
- * them on the server; moving to another view loads it again, and this keeps showing the last one
- * (dimmed) until it's there.
+ * A page of the user's clips, with pickers for the view (see Library, which loads it). While
+ * another view loads, `pending` dims the last one.
  */
 export function ClipGrid({
   view,
   library,
   filters,
+  pending,
+  onExpired,
 }: {
   view: LibraryView;
   library: LibraryPage;
   filters: LibraryFilters | null;
+  pending: boolean;
+  /** Called when a thumbnail fails, as its signed URL may have expired: loads the page again. */
+  onExpired: () => void;
 }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const navigate = (href: string) =>
-    startTransition(() => {
-      router.push(href);
-      window.scrollTo({ top: 0 });
-    });
+  const { routes, useNavigate } = useClipperUi();
+  const navigate = useNavigate();
   // A new filter or order starts from the first page.
-  const show = (change: Partial<LibraryView>) =>
-    navigate(libraryHref(pathname, { ...view, ...change, page: 1 }));
+  const show = (change: Partial<LibraryView>) => {
+    navigate(libraryHref(routes.library, { ...view, ...change, page: 1 }));
+    window.scrollTo({ top: 0 });
+  };
 
   const filtered = view.game !== undefined || view.category !== undefined;
   if (library.total === 0 && !filtered) {
@@ -119,7 +117,7 @@ export function ClipGrid({
         ) : (
           <Grid>
             {library.cuts.map((cut) => (
-              <ClipCard key={cut.cutId} cut={cut} />
+              <ClipCard key={cut.cutId} cut={cut} onExpired={onExpired} />
             ))}
           </Grid>
         )}
@@ -128,8 +126,7 @@ export function ClipGrid({
         <LibraryPagination
           page={Math.min(view.page, library.pageCount)}
           pageCount={library.pageCount}
-          hrefFor={(page) => libraryHref(pathname, { ...view, page })}
-          onNavigate={navigate}
+          hrefFor={(page) => libraryHref(routes.library, { ...view, page })}
         />
       )}
     </div>
@@ -250,33 +247,14 @@ function LibraryPagination({
   page,
   pageCount,
   hrefFor,
-  onNavigate,
 }: {
   page: number;
   pageCount: number;
   hrefFor: (page: number) => string;
-  onNavigate: (href: string) => void;
 }) {
-  // Real links, so a page can be opened in a new tab, but navigated client-side like next/link.
-  const linkTo = (target: number) => {
-    const href = hrefFor(target);
-    return {
-      href,
-      onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        ) {
-          return;
-        }
-        event.preventDefault();
-        onNavigate(href);
-      },
-    };
-  };
+  // Real links, so a page can be opened in a new tab, that otherwise just change the view.
+  const viewLink = useViewLink();
+  const linkTo = (target: number) => viewLink(hrefFor(target));
   const disabled = 'pointer-events-none opacity-50';
 
   return (
@@ -324,15 +302,22 @@ function Grid({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ClipCard({ cut }: { cut: LibraryCut }) {
+function ClipCard({
+  cut,
+  onExpired,
+}: {
+  cut: LibraryCut;
+  onExpired: () => void;
+}) {
+  const { Link, routes } = useClipperUi();
   const recorded = cut.recordedAt && formatRecordedDate(cut.recordedAt);
   return (
     <Link
-      href={`/clips/${encodeURIComponent(cut.cutId)}`}
+      href={routes.cut(cut.cutId)}
       className="group flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
-        <Thumbnail src={cut.thumbnailUrl} />
+        <Thumbnail src={cut.thumbnailUrl} onExpired={onExpired} />
         {cut.visibility === 'private' && (
           <span
             className="absolute top-2 left-2 rounded-md bg-black/70 p-1 text-white"
@@ -359,10 +344,15 @@ function ClipCard({ cut }: { cut: LibraryCut }) {
   );
 }
 
-/** A cut's thumbnail, or a placeholder where it can't be loaded. */
-function Thumbnail({ src }: { src: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
+/**
+ * A cut's thumbnail. Its URL is signed, so one that fails may just have expired: the page is
+ * loaded again (once per URL) for a fresh one. One that fails again, or comes back the same, shows
+ * a placeholder.
+ */
+function Thumbnail({ src, onExpired }: { src: string; onExpired: () => void }) {
+  const [failed, setFailed] = useState<string>();
+  const retried = useRef(new Set<string>());
+  if (failed === src) {
     return (
       <div className="flex size-full items-center justify-center text-muted-foreground">
         <FilmIcon className="size-8" />
@@ -370,12 +360,16 @@ function Thumbnail({ src }: { src: string }) {
     );
   }
   return (
-    // A plain <img>: next/image would fetch the signed S3 URLs and cache them through the app.
     <img
       src={src}
       alt=""
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(src);
+        if (retried.current.has(src)) return;
+        retried.current.add(src);
+        onExpired();
+      }}
       className="size-full object-cover transition-transform group-hover:scale-[1.02]"
     />
   );

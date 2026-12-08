@@ -1,3 +1,8 @@
+import {
+  CLIP_CATEGORIES,
+  type ClipCategory,
+} from '@projects/clipper-contracts';
+
 /** By recording time: `desc` is newest first, the default. */
 export type LibraryOrder = 'asc' | 'desc';
 
@@ -8,6 +13,37 @@ export type LibraryView = {
   category?: string;
   order: LibraryOrder;
 };
+
+/** A view whose category is one clipper-service knows, so it can be asked for. */
+export type ValidLibraryView = Omit<LibraryView, 'category'> & {
+  category?: ClipCategory;
+};
+
+/** Whether `?category=` names a category; the service refuses any other. */
+export function isCategory(value: string): value is ClipCategory {
+  return CLIP_CATEGORIES.some((category) => category === value);
+}
+
+/**
+ * The view to show for `view`. A category that isn't one (an edited link) is dropped, starting
+ * from the first page, rather than matching nothing; a page past the end (cuts were replaced, or
+ * an old link) is the last one, once `pageCount` is known. Where it differs from `view`, the
+ * library goes there instead.
+ */
+export function normalizeView(
+  view: LibraryView,
+  pageCount?: number,
+): ValidLibraryView {
+  const { category, ...rest } = view;
+  if (category !== undefined && !isCategory(category)) {
+    return { ...rest, page: 1 };
+  }
+  const page =
+    pageCount !== undefined && pageCount > 0
+      ? Math.min(view.page, pageCount)
+      : view.page;
+  return { ...rest, category, page };
+}
 
 /** Reads a view from the library's query string: `?page=`, `?game=`, `?category=`, `?sort=`. */
 export function parseLibraryView(params: {

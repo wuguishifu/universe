@@ -1,0 +1,53 @@
+'use client';
+
+import { useEffect } from 'react';
+
+import { useClipperUi } from '../providers/clipper-ui-provider';
+import { ServiceErrorState } from '../service/service-error-state';
+
+import { ClipGrid, ClipGridSkeleton } from './clip-grid';
+import { useLibraryFilters, useLibraryPage } from './queries';
+import { libraryHref, normalizeView, parseLibraryView } from './view';
+
+/**
+ * The signed-in user's clips, a page at a time (`?page=`), by recording time (`?sort=oldest`, or
+ * newest first), of one game (`?game=`) and/or category (`?category=`) or all of them, as the
+ * URL's query string says. A view that can't be shown (a category that isn't one, a page past the
+ * end) is swapped for the nearest one that can.
+ */
+export function Library() {
+  const { routes, useNavigate, useSearchParams } = useClipperUi();
+  const navigate = useNavigate();
+  const view = parseLibraryView(useSearchParams());
+  const query = normalizeView(view);
+  const page = useLibraryPage(query);
+  const filters = useLibraryFilters(query);
+
+  // The last view's page count says nothing about this one's, so it waits for its own.
+  const pageCount = page.isPlaceholderData ? undefined : page.data?.pageCount;
+  const current = libraryHref(routes.library, view);
+  const shown = libraryHref(routes.library, normalizeView(view, pageCount));
+  useEffect(() => {
+    if (shown !== current) navigate(shown, { replace: true });
+  }, [shown, current, navigate]);
+
+  if (page.isError) {
+    return (
+      <ServiceErrorState
+        error={page.error}
+        title="Couldn't load your clips"
+        onRetry={() => void page.refetch()}
+      />
+    );
+  }
+  if (!page.data) return <ClipGridSkeleton />;
+  return (
+    <ClipGrid
+      view={query}
+      library={page.data}
+      filters={filters.data ?? null}
+      pending={page.isPlaceholderData}
+      onExpired={() => void page.refetch({ cancelRefetch: false })}
+    />
+  );
+}

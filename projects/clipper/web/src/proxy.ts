@@ -2,12 +2,19 @@ import { createAccessProxy } from '@libs/web-auth/server';
 
 /**
  * Everything needs a signed-in user with a `clipper` grant except share pages (`/clips/<id>`),
- * which link previews and people without accounts open. clipper-service decides what each viewer
- * sees of those. Their media links have a dot in them, so they skip this.
+ * which link previews and people without accounts open, and the route the browser reaches
+ * clipper-service through (`/api/clipper/`), which share pages load from too. clipper-service
+ * decides what each viewer sees of those. Share pages' media links have a dot in them, so they
+ * skip this.
  */
 export default createAccessProxy({
   app: 'clipper',
-  protectedRoutes: (request) => !request.nextUrl.pathname.startsWith('/clips/'),
+  protectedRoutes: (request) => {
+    const { pathname } = request.nextUrl;
+    return (
+      !pathname.startsWith('/clips/') && !pathname.startsWith('/api/clipper/')
+    );
+  },
 });
 
 export const config = {

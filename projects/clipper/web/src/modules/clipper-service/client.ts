@@ -43,20 +43,32 @@ export async function withClipperService<T extends object>(
 
 /** A client for clipper-service, as the user `convexToken` belongs to, or anonymous. */
 export function clipperServiceClient(convexToken: string | null) {
+  return initClient(clipperRootRouter, {
+    baseUrl: clipperServiceUrl(),
+    baseHeaders: serviceHeaders(convexToken),
+  });
+}
+
+/** clipper-service's base URL (`CLIPPER_SERVICE_URL`), without a trailing slash. */
+export function clipperServiceUrl(): string {
+  return requireEnv('CLIPPER_SERVICE_URL').replace(/\/+$/, '');
+}
+
+/** The headers every call to clipper-service carries: the user's token, and Access's, if set. */
+export function serviceHeaders(
+  convexToken: string | null,
+): Record<string, string> {
   const cfClientId = process.env.CF_ACCESS_CLIENT_ID;
   const cfClientSecret = process.env.CF_ACCESS_CLIENT_SECRET;
-  return initClient(clipperRootRouter, {
-    baseUrl: requireEnv('CLIPPER_SERVICE_URL').replace(/\/+$/, ''),
-    baseHeaders: {
-      ...(convexToken && { authorization: `Bearer ${convexToken}` }),
-      // Optional Cloudflare Access service token, for a service behind Access.
-      ...(cfClientId &&
-        cfClientSecret && {
-          'CF-Access-Client-Id': cfClientId,
-          'CF-Access-Client-Secret': cfClientSecret,
-        }),
-    },
-  });
+  return {
+    ...(convexToken && { authorization: `Bearer ${convexToken}` }),
+    // Optional Cloudflare Access service token, for a service behind Access.
+    ...(cfClientId &&
+      cfClientSecret && {
+        'CF-Access-Client-Id': cfClientId,
+        'CF-Access-Client-Secret': cfClientSecret,
+      }),
+  };
 }
 
 const errorBodySchema = z.object({ message: z.string() });

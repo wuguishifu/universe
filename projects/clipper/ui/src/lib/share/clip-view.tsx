@@ -1,51 +1,51 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 
 import { Badge } from '@libs/web-ui';
 import type { Share } from '@projects/clipper-contracts';
 
-import { OwnerControls } from './owner-controls';
-import { formatDuration, formatRecordedDate } from './site';
+import { formatDuration, formatRecordedDate } from '../../format';
 
-/** A cut: its video and what's known about it, and for its owner, what they can change. */
-export function ClipView({ share }: { share: Share }) {
-  const router = useRouter();
-  // The URLs the page first loaded with, kept so the URLs a refresh brings don't reload the player.
+import { OwnerControls } from './owner-controls';
+
+/** A cut: its video and what's known about it, and for its owner, what they can change (see Clip). */
+export function ClipView({
+  share,
+  onExpired,
+}: {
+  share: Share;
+  /** Loads the cut again, for fresh URLs; resolves with what it loaded. */
+  onExpired: () => Promise<Share | null | undefined>;
+}) {
+  // The URLs the page first loaded with, kept so the URLs a refetch brings don't reload the player.
   const [media, setMedia] = useState({
     video: share.videoUrl,
     poster: share.thumbnailUrl,
   });
-  // A page left open outlives its URLs, which fail on the next play or seek: the page is loaded
+  // A page left open outlives its URLs, which fail on the next play or seek: the cut is loaded
   // again for fresh ones, and the video picks up where it was.
   const [failed, setFailed] = useState<string>();
   if (failed === media.video && share.videoUrl !== media.video) {
     setMedia({ video: share.videoUrl, poster: share.thumbnailUrl });
   }
-  const [refreshing, startRefresh] = useTransition();
-  const retrying = useRef(false);
   // URLs loaded again since the video last played. One that fails again before it plays can't be
   // played (its file is gone, or the browser can't decode it), so the player is left showing the
   // error. Playing clears it, so a later blip gets its retry too; a reload never plays by itself,
   // so this can't loop.
   const reloaded = useRef(new Set<string>());
   const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (refreshing || !retrying.current) return;
-    retrying.current = false;
-    // The refresh brought the same URL back, so it wasn't the URL that failed (the network, say):
-    // the player gives up on an error, so it's told to try again, once.
-    if (
-      failed !== undefined &&
-      share.videoUrl === failed &&
-      !reloaded.current.has(failed)
-    ) {
-      reloaded.current.add(failed);
+  const resumeAt = useRef<number>(undefined);
+
+  const retry = async (url: string) => {
+    const fresh = await onExpired();
+    // The same URL came back, so it wasn't the URL that failed (the network, say): the player
+    // gives up on an error, so it's told to try again, once.
+    if (fresh?.videoUrl === url && !reloaded.current.has(url)) {
+      reloaded.current.add(url);
       video.current?.load();
     }
-  }, [refreshing, share.videoUrl, failed]);
-  const resumeAt = useRef<number>(undefined);
+  };
 
   const recorded = share.recordedAt && formatRecordedDate(share.recordedAt);
   return (
@@ -60,8 +60,7 @@ export function ClipView({ share }: { share: Share }) {
         onError={(event) => {
           resumeAt.current = event.currentTarget.currentTime;
           setFailed(media.video);
-          retrying.current = true;
-          startRefresh(() => router.refresh());
+          void retry(media.video);
         }}
         onPlaying={() => reloaded.current.clear()}
         onLoadedMetadata={(event) => {

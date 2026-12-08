@@ -1122,6 +1122,15 @@ importers:
         specifier: ^2.3.0
         version: 2.8.1
 
+  projects/clipper/ui:
+    dependencies:
+      '@libs/web-ui':
+        specifier: workspace:*
+        version: link:../../../libs/web/ui
+      '@projects/clipper-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   projects/clipper/web:
     dependencies:
       '@convex-dev/auth':
@@ -1139,6 +1148,9 @@ importers:
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/clipper-ui':
+        specifier: workspace:*
+        version: link:../ui
 
   projects/docs/web:
     dependencies:

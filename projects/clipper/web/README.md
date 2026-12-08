@@ -33,10 +33,14 @@ Discord ─► /clips/<id>                 og:video = $MEDIA_BASE_URL/embeds/cli
                                        (cached until the signing window ends; 404 unless public)
 ```
 
-Pages are server components that load from [clipper-service](../service/README.md) as the
-signed-in user (with their Convex Auth token), or on share pages as whoever's looking, signed in or
-not; the owner's changes are server actions ([actions.ts](src/modules/share/actions.ts)). clipper-service decides what
-anyone can see.
+The library and share page are the shared views from [@projects/clipper-ui](../ui/README.md),
+which load from [clipper-service](../service/README.md) with react-query. Each page loads its data
+on the server first, as the signed-in user (with their Convex Auth token) or, on share pages, as
+whoever's looking, signed in or not, and hands it to the browser to hydrate. After that the browser
+loads through `/api/clipper/*` ([route.ts](src/app/api/clipper/[...path]/route.ts)), which adds the
+user's token on the server so it never reaches the page, refuses anything but the service's `/api`
+routes, and refuses changes from any other site. Moving between library views only changes the URL
+(`history.pushState`). clipper-service decides what anyone can see.
 
 ## Environment
 

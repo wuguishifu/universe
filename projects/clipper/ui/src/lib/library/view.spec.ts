@@ -1,13 +1,14 @@
-// Run with `nx test clipper-web` (Node's built-in test runner).
+// Run with `nx test clipper-ui` (Node's built-in test runner).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
   libraryHref,
+  normalizeView,
   pageLinks,
   parseLibraryView,
   parsePage,
-} from './pages.ts';
+} from './view.ts';
 
 describe('parsePage', () => {
   it('reads a whole page number', () => {
@@ -100,5 +101,37 @@ describe('pageLinks', () => {
   it('starts and ends at the edges', () => {
     assert.deepEqual(pageLinks(1, 42), [1, 2, 'ellipsis', 42]);
     assert.deepEqual(pageLinks(42, 42), [1, 'ellipsis', 41, 42]);
+  });
+});
+
+describe('normalizeView', () => {
+  it('keeps a view that can be shown', () => {
+    const view = {
+      page: 2,
+      game: 'x',
+      category: 'clutch',
+      order: 'asc' as const,
+    };
+    assert.deepEqual(normalizeView(view, 3), view);
+  });
+
+  it("drops a category that isn't one, from the first page", () => {
+    assert.deepEqual(
+      normalizeView({ page: 4, category: 'nope', order: 'desc' }),
+      { page: 1, order: 'desc' },
+    );
+  });
+
+  it('goes to the last page from past the end', () => {
+    assert.deepEqual(normalizeView({ page: 9, order: 'desc' }, 3), {
+      page: 3,
+      order: 'desc',
+      category: undefined,
+    });
+  });
+
+  it("leaves the page alone while there's nothing to count", () => {
+    assert.equal(normalizeView({ page: 9, order: 'desc' }, 0).page, 9);
+    assert.equal(normalizeView({ page: 9, order: 'desc' }).page, 9);
   });
 });

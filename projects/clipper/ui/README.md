@@ -1,0 +1,40 @@
+# clipper-ui
+
+The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../desktop/README.md)
+share: the library (a page of the user's cuts, with game, category and order pickers) and a cut's
+page (its video and, for its owner, renaming, public or private, and its share link). The views
+load from [clipper-service](../service/README.md) themselves, with react-query, so an app only says
+how to reach the service and how it routes.
+
+## Using it
+
+An app wraps the views in three providers:
+
+```tsx
+<QueryClientProvider client={createClipperQueryClient()}>
+  <ClipperUiProvider value={{ Link, useNavigate, useSearchParams, routes, signInHref }}>
+    <ClipperServiceProvider client={clipperClient}>
+      <Library />
+      <Clip cutId={cutId} notFound={<NotFound />} />
+    </ClipperServiceProvider>
+  </ClipperUiProvider>
+</QueryClientProvider>
+```
+
+- [`ClipperUiProvider`](src/lib/providers/clipper-ui-provider.tsx): the app's link, navigate and
+  query string, its routes for the library and a cut, where to sign in, and `shareOrigin`, the
+  clipper-web origin share links point at (leave it out on clipper-web; null hides Copy link).
+- [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): a ts-rest client for
+  `clipperRootRouter`, as the signed-in user.
+- The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take
+  that client, so a server can prefetch with its own and hydrate. `clipperKeys` names their keys,
+  for an app to invalidate when it learns something changed.
+
+`@projects/clipper-ui/format` has the pure helpers (`sharePath`, `formatDuration`, …) on their own,
+for code that can't load React.
+
+An app's CSS needs `@source` for this lib's `src/`, so Tailwind sees its classes.
+
+## Commands
+
+- `nx test clipper-ui`, `nx typecheck clipper-ui`, `nx lint clipper-ui`.

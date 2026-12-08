@@ -7,6 +7,7 @@ import { Geist } from 'next/font/google';
 import { ConvexAuthClientProvider } from '@libs/web-auth';
 import { ConvexAuthNextjsServerProvider } from '@libs/web-auth/server';
 
+import { ClipperProviders } from '../modules/layout/clipper-providers';
 import { SITE_NAME, THEME_COLOR } from '../modules/share/site';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' });
@@ -31,7 +32,9 @@ export default function RootLayout({
     <ConvexAuthNextjsServerProvider>
       <html lang="en" className="dark">
         <body className={cn(geist.variable, 'min-h-svh')}>
-          <ConvexAuthClientProvider>{children}</ConvexAuthClientProvider>
+          <ConvexAuthClientProvider>
+            <ClipperProviders>{children}</ClipperProviders>
+          </ConvexAuthClientProvider>
         </body>
       </html>
     </ConvexAuthNextjsServerProvider>
