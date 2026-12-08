@@ -31,16 +31,19 @@ export function Library() {
     if (shown !== current) navigate(shown, { replace: true });
   }, [shown, current, navigate]);
 
-  if (page.isError) {
-    return (
+  // Only a view that never loaded shows the error: a background refetch that fails (on focus,
+  // say) keeps the clips that are already showing.
+  if (page.data === undefined) {
+    return page.isError ? (
       <ServiceErrorState
         error={page.error}
         title="Couldn't load your clips"
         onRetry={() => void page.refetch()}
       />
+    ) : (
+      <ClipGridSkeleton />
     );
   }
-  if (!page.data) return <ClipGridSkeleton />;
   return (
     <ClipGrid
       view={query}

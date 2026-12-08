@@ -21,16 +21,19 @@ export function Clip({
   notFound: ReactNode;
 }) {
   const share = useShare(cutId);
-  if (share.isError) {
-    return (
+  // Only a first load that failed shows the error: a refetch that fails (for fresh URLs, say)
+  // keeps the cut that's already showing.
+  if (share.data === undefined) {
+    return share.isError ? (
       <ServiceErrorState
         error={share.error}
         title="Couldn't load this clip"
         onRetry={() => void share.refetch()}
       />
+    ) : (
+      <ClipSkeleton />
     );
   }
-  if (share.data === undefined) return <ClipSkeleton />;
   if (share.data === null) return <>{notFound}</>;
   return (
     <ClipView
