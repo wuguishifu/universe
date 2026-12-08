@@ -17,6 +17,7 @@ import {
 
 import { commands } from '../lib/commands';
 
+import { captureSlice, type CaptureState } from './capture';
 import { settingsSlice, type SettingsState } from './settings';
 import { tauriStorage } from './tauri-storage';
 
@@ -31,14 +32,20 @@ const persistConfig = {
   deserialize: false,
 };
 
+// Only the settings are persisted: the capture status is only true of the recorder as it is now.
 const reducer = combineReducers({
   settings: persistReducer(persistConfig, settingsSlice.reducer),
+  capture: captureSlice.reducer,
 });
 
 // Declared before the store: the listener below calls it while persistStore() is loading the
 // settings, which happens as this module is evaluated.
 export function selectSettings(state: RootState): SettingsState {
   return state.settings;
+}
+
+export function selectCapture(state: RootState): CaptureState {
+  return state.capture;
 }
 
 /**

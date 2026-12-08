@@ -165,6 +165,7 @@
     "react-native-worklets": "0.8.3",
     "react-plock": "^3.5.1",
     "react-redux": "^9.3.1",
+    "react-router": "^8.5.3",
     "recharts": "^3.11.3",
     "redis": "^6.2.1",
     "redux-persist": "^6.0.0",

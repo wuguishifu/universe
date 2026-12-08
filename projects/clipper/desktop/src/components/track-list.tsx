@@ -6,6 +6,7 @@ import {
   Monitor,
   TriangleAlert,
 } from 'lucide-react';
+import { Link } from 'react-router';
 
 import type { AudioSource, CaptureStatus, TrackState } from '../lib/commands';
 
@@ -61,13 +62,7 @@ export function TrackStateNote({ state }: { state: TrackState | undefined }) {
 }
 
 /** The tracks being recorded, each with its level and, if it's silent, why. */
-export function TrackList({
-  status,
-  onOpenSettings,
-}: {
-  status: CaptureStatus;
-  onOpenSettings: () => void;
-}) {
+export function TrackList({ status }: { status: CaptureStatus }) {
   const levels = useLevels();
   const { tracks, trackStates } = status;
 
@@ -75,13 +70,12 @@ export function TrackList({
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-medium">Audio tracks</h2>
-        <button
-          type="button"
+        <Link
+          to="/settings/audio"
           className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
-          onClick={onOpenSettings}
         >
           Change in settings
-        </button>
+        </Link>
       </div>
       {tracks.length === 0 ? (
         <p className="text-muted-foreground text-sm">

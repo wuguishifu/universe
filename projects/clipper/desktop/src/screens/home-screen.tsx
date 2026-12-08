@@ -7,13 +7,15 @@ import {
   Settings,
   Video,
 } from 'lucide-react';
+import { Link } from 'react-router';
 
 import { Button } from '@libs/web-ui';
 
 import { RecentClips } from '../components/recent-clips';
 import { SourcePicker } from '../components/source-picker';
 import { TrackList } from '../components/track-list';
-import { type CaptureStatus, type VideoState, commands } from '../lib/commands';
+import { type VideoState, commands } from '../lib/commands';
+import { selectCapture, useAppSelector } from '../store';
 
 function formatSeconds(seconds: number) {
   const s = Math.floor(seconds);
@@ -50,18 +52,8 @@ function VideoStateNote({ state }: { state: VideoState }) {
   }
 }
 
-export function HomeScreen({
-  status,
-  error,
-  saveError,
-  onOpenSettings,
-}: {
-  status: CaptureStatus | undefined;
-  error: string | undefined;
-  /** Why the last save failed, until one succeeds. */
-  saveError: string | undefined;
-  onOpenSettings: () => void;
-}) {
+export function HomeScreen() {
+  const { status, error, saveError } = useAppSelector(selectCapture);
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-6 p-8">
       <header className="flex items-start justify-between gap-4">
@@ -72,13 +64,15 @@ export function HomeScreen({
           </p>
         </div>
         <Button
+          asChild
           variant="ghost"
           size="icon-lg"
           aria-label="Settings"
           title="Settings"
-          onClick={onOpenSettings}
         >
-          <Settings aria-hidden />
+          <Link to="/settings">
+            <Settings aria-hidden />
+          </Link>
         </Button>
       </header>
 
@@ -148,7 +142,7 @@ export function HomeScreen({
 
       {status && (
         <section className="bg-card rounded-lg border p-4">
-          <TrackList status={status} onOpenSettings={onOpenSettings} />
+          <TrackList status={status} />
         </section>
       )}
 

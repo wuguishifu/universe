@@ -1,9 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
+import { RouterProvider } from 'react-router';
 import { PersistGate } from 'redux-persist/integration/react';
 
-import { App } from './app';
+import { router } from './router';
 import { persistor, store } from './store';
 
 import './styles.css';
@@ -22,7 +23,7 @@ if (root) {
       <Provider store={store}>
         {/* Settings load from disk quickly; nothing's shown until they have. */}
         <PersistGate loading={null} persistor={persistor}>
-          <App />
+          <RouterProvider router={router} />
         </PersistGate>
       </Provider>
     </StrictMode>,

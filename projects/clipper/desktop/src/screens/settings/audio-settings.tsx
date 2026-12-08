@@ -19,7 +19,12 @@ import {
   commands,
   type InputDevice,
 } from '../../lib/commands';
-import { selectSettings, useAppDispatch, useAppSelector } from '../../store';
+import {
+  selectCapture,
+  selectSettings,
+  useAppDispatch,
+  useAppSelector,
+} from '../../store';
 import { setAudioTrack, setMicrophoneDevice } from '../../store/settings';
 
 /** The option for Windows' default device. Not '': Radix's Select doesn't allow empty values. */
@@ -171,11 +176,8 @@ function MicrophonePicker({ status }: { status: CaptureStatus | undefined }) {
 }
 
 /** The Audio settings page: which tracks are recorded, and from which microphone. */
-export function AudioSettings({
-  status,
-}: {
-  status: CaptureStatus | undefined;
-}) {
+export function AudioSettings() {
+  const { status } = useAppSelector(selectCapture);
   const dispatch = useAppDispatch();
   const { audio } = useAppSelector(selectSettings);
   const toggle = (track: 'game' | 'discord' | 'microphone') => (on: boolean) =>

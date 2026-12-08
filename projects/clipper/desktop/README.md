@@ -13,8 +13,10 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 desktop/
   src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
     lib/commands.ts    typed wrappers for the Rust commands
+    router.tsx         the routes: home at /, settings pages under /settings
     screens/           the home screen, and settings (a sidebar of pages)
-    store/             Redux: the settings slice, persisted to a Tauri store file
+    store/             Redux: the settings slice, persisted to a Tauri store file, and the polled
+                       capture status, which isn't
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
                        account, the clip queue, results
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
