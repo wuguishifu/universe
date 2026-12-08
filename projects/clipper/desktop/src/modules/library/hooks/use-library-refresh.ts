@@ -24,7 +24,7 @@ export function useLibraryRefresh() {
   useEffect(
     () =>
       onAccountChanged(
-        () => void queryClient.resetQueries({ queryKey: clipperKeys.all }),
+        () => void queryClient.resetQueries({ queryKey: clipperKeys._def }),
       ),
     [queryClient],
   );
@@ -37,7 +37,7 @@ export function useLibraryRefresh() {
         // The first answer is what the library already loaded with.
         if (readyCuts.current !== undefined && next !== readyCuts.current) {
           void queryClient.invalidateQueries({
-            queryKey: clipperKeys.library(),
+            queryKey: clipperKeys.library.queryKey,
           });
         }
         readyCuts.current = next;
@@ -49,7 +49,7 @@ export function useLibraryRefresh() {
   const wasVisible = useRef(visible);
   useEffect(() => {
     if (visible && !wasVisible.current) {
-      void queryClient.invalidateQueries({ queryKey: clipperKeys.all });
+      void queryClient.invalidateQueries({ queryKey: clipperKeys._def });
     }
     wasVisible.current = visible;
   }, [visible, queryClient]);

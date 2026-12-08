@@ -41,7 +41,7 @@ export default async function ClipPage({ params }: Props) {
   // Already loaded for the metadata: handed to the page as it is, so the browser doesn't load it
   // again until it goes stale (or its URLs expire).
   const queryClient = createClipperQueryClient();
-  queryClient.setQueryData(clipperKeys.share(id), await loadShare(id));
+  queryClient.setQueryData(clipperKeys.share(id).queryKey, await loadShare(id));
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader />

@@ -27,7 +27,7 @@ export function libraryPageQuery(
     category: view.category,
   };
   return queryOptions({
-    queryKey: clipperKeys.libraryPage(query),
+    queryKey: clipperKeys.library._ctx.page(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryPage> => {
       const response = await reach(() =>
         client.library.page({ query, fetchOptions: { signal } }),
@@ -45,7 +45,7 @@ export function libraryFiltersQuery(
 ) {
   const query = { game: view.game, category: view.category };
   return queryOptions({
-    queryKey: clipperKeys.libraryFilters(query),
+    queryKey: clipperKeys.library._ctx.filters(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryFilters> => {
       const response = await reach(() =>
         client.library.filters({ query, fetchOptions: { signal } }),

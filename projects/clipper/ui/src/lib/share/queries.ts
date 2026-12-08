@@ -20,7 +20,7 @@ import { clipperKeys } from '../service/keys';
  */
 export function shareQuery(client: ClipperClient, cutId: string) {
   return queryOptions({
-    queryKey: clipperKeys.share(cutId),
+    queryKey: clipperKeys.share(cutId).queryKey,
     queryFn: async ({ signal }): Promise<Share | null> => {
       const response = await reach(() =>
         client.cuts.get({ params: { cutId }, fetchOptions: { signal } }),
@@ -61,10 +61,12 @@ export function useUpdateCut(cutId: string) {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData<Share | null>(
-        clipperKeys.share(cutId),
+        clipperKeys.share(cutId).queryKey,
         (share) => share && { ...share, ...updated },
       );
-      void queryClient.invalidateQueries({ queryKey: clipperKeys.library() });
+      void queryClient.invalidateQueries({
+        queryKey: clipperKeys.library.queryKey,
+      });
     },
   });
 }

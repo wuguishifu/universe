@@ -1,14 +1,19 @@
+import { createQueryKeys } from '@lukemorales/query-key-factory';
+
+import type { LibraryFilter, LibraryQuery } from '@projects/clipper-contracts';
+
 /**
- * The query keys the clipper hooks use. An app invalidates through these when it learns something
- * changed (`clipperKeys.library()` when new cuts are ready, say), or clears `clipperKeys.all`.
+ * The query keys the clipper hooks use, all under `['clipper']`. An app invalidates through these
+ * when it learns something changed (`clipperKeys.library.queryKey` when new cuts are ready, say),
+ * or resets everything with `clipperKeys._def`.
  */
-export const clipperKeys = {
-  all: ['clipper'] as const,
-  library: () => [...clipperKeys.all, 'library'] as const,
-  libraryPage: (query: object) =>
-    [...clipperKeys.library(), 'page', query] as const,
-  libraryFilters: (query: object) =>
-    [...clipperKeys.library(), 'filters', query] as const,
-  shares: () => [...clipperKeys.all, 'share'] as const,
-  share: (cutId: string) => [...clipperKeys.shares(), cutId] as const,
-};
+export const clipperKeys = createQueryKeys('clipper', {
+  library: {
+    queryKey: null,
+    contextQueries: {
+      page: (query: LibraryQuery) => [query],
+      filters: (query: LibraryFilter) => [query],
+    },
+  },
+  share: (cutId: string) => [cutId],
+});
