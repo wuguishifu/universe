@@ -28,7 +28,7 @@ import { parseArgs } from 'node:util';
 import {
   describe,
   fail,
-  LOCAL_HOSTS,
+  isLocal,
   pgRun,
   psqlValue,
   removeOnExit,
@@ -65,7 +65,7 @@ const targetUrl =
     'UNIVERSE_DB_CONNECTION_STRING is not set. Run `nx setup environment` first.',
   );
 const target = new URL(targetUrl);
-if (!LOCAL_HOSTS.includes(target.hostname)) {
+if (!isLocal(targetUrl)) {
   fail(
     `refusing to seed ${target.hostname}: UNIVERSE_DB_CONNECTION_STRING must point at a database on localhost`,
   );
@@ -245,7 +245,7 @@ if (!args.yes) {
 
 rmSync(workDir, { recursive: true, force: true });
 mkdirSync(workDir, { recursive: true });
-// fail() exits the process, which skips `finally`, so the dump is also removed on exit, Ctrl+C
+// fail() exits the process, which skips `finally`, so the dump is also removed on exit, signals
 // included.
 removeOnExit(workDir);
 try {

@@ -40,8 +40,18 @@ export const describe = (url: string) => {
   return `${parsed.hostname}:${parsed.port || '5432'}${parsed.pathname}`;
 };
 
-export const isLocal = (url: string) =>
-  LOCAL_HOSTS.includes(new URL(url).hostname);
+/**
+ * Whether a connection string can only reach this machine. libpq connects to a `host` or
+ * `hostaddr` parameter in place of the URL's host, so a string with either never counts as local.
+ */
+export const isLocal = (url: string) => {
+  const parsed = new URL(url);
+  return (
+    LOCAL_HOSTS.includes(parsed.hostname) &&
+    !parsed.searchParams.has('host') &&
+    !parsed.searchParams.has('hostaddr')
+  );
+};
 
 /**
  * Runs a Postgres client tool in Docker. The connection string goes in through the environment
@@ -123,12 +133,16 @@ export const serverMajor = (url: string) =>
   );
 
 /**
- * Removes `dir` when the process exits, however it exits: `fail` calls `process.exit`, which skips
- * `finally` blocks. Ctrl+C exits through here too rather than killing the process outright.
+ * Removes `dir` when the process exits: `fail` calls `process.exit`, which skips `finally` blocks.
+ * Ctrl+C, `kill` and a closed terminal exit through here too, rather than killing the process
+ * outright. Only SIGKILL (or a crash of Node itself) leaves `dir` behind.
  */
 export const removeOnExit = (dir: string) => {
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+  // 128 + the signal's number, as a shell reports a process the signal killed.
   process.once('SIGINT', () => exit(130));
+  process.once('SIGTERM', () => exit(143));
+  process.once('SIGHUP', () => exit(129));
 };
 
 export const quoteIdentifier = (name: string) =>

@@ -113,16 +113,28 @@ export class ChecksService {
           ),
         ),
       ];
-      await this.alerts.raise(`unclassified:${digest(names)}`, {
-        title: `${names.length} ${names.length === 1 ? "table isn't" : "tables aren't"} in the backup config`,
-        body: `Their rows aren't backed up. Add them to tables.include or tables.exclude: ${listed(names)}.`,
-      });
+      await this.alerts.raise(
+        'unclassified',
+        {
+          title: `${names.length} ${names.length === 1 ? "table isn't" : "tables aren't"} in the backup config`,
+          body: `Their rows aren't backed up. Add them to tables.include or tables.exclude: ${listed(names)}.`,
+        },
+        digest(names),
+      );
+    } else {
+      await this.alerts.clear('unclassified');
     }
     if (selection.problems.length > 0) {
-      await this.alerts.raise(`problems:${digest(selection.problems)}`, {
-        title: 'The backup config has problems',
-        body: listed(selection.problems, ' '),
-      });
+      await this.alerts.raise(
+        'problems',
+        {
+          title: 'The backup config has problems',
+          body: listed(selection.problems, ' '),
+        },
+        digest(selection.problems),
+      );
+    } else {
+      await this.alerts.clear('problems');
     }
   }
 }

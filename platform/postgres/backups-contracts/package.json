@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./format": {
+      "types": "./src/lib/format.ts",
+      "import": "./src/lib/format.ts",
+      "default": "./src/lib/format.ts"
+    },
     "./manifest": {
       "types": "./src/lib/manifest.ts",
       "import": "./src/lib/manifest.ts",

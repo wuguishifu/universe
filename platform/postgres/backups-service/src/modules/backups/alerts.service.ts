@@ -22,32 +22,71 @@ export class AlertsService {
     private readonly configService: BackupConfigService,
   ) {}
 
-  /** Sends the alert `id` unless it was sent within `repeatAfter`. Returns whether it was sent. */
+  /**
+   * Sends the alert `kind` unless it was sent within `repeatAfter`. Returns whether it was sent.
+   *
+   * @param fingerprint What the alert is about, e.g. a hash of the tables it lists: a different
+   * fingerprint is a new alert, sent straight away.
+   */
   public async raise(
-    id: string,
+    kind: string,
     notification: Pick<Notification, 'title' | 'body' | 'priority'>,
+    fingerprint?: string,
   ): Promise<boolean> {
-    const target = { key: POSTGRES_BACKUPS_REDIS.alerted, id };
+    const id = fingerprint ? `${kind}:${fingerprint}` : kind;
+    const ttlSeconds = Math.ceil(
+      this.configService.config.alerts.repeatAfter / 1000,
+    );
+    // Set-if-absent, so two checks running at once send it once.
     const claimed = await this.redis.tryAcquireLock({
-      ...target,
-      ttlSeconds: Math.ceil(
-        this.configService.config.alerts.repeatAfter / 1000,
-      ),
+      key: POSTGRES_BACKUPS_REDIS.alerted,
+      id,
+      ttlSeconds,
     });
     if (!claimed) return false;
+
+    const previous = await this.redis.get({
+      key: POSTGRES_BACKUPS_REDIS.alertedAs,
+      id: kind,
+    });
+    if (previous !== undefined && previous !== id) {
+      // What the alert was about changed: what it was about before can alert again.
+      await this.redis.delete({
+        key: POSTGRES_BACKUPS_REDIS.alerted,
+        id: previous,
+      });
+    }
+    await this.redis.set({
+      key: POSTGRES_BACKUPS_REDIS.alertedAs,
+      id: kind,
+      value: id,
+      ttlSeconds,
+    });
+
     try {
       await this.notifications.send({ channel: 'alerts', ...notification });
     } catch (error) {
       // Not sent, so the next check should try again.
-      await this.redis.delete(target);
+      await this.clear(kind);
       throw error;
     }
     this.logger.warn(`Alerted: ${notification.title}`);
     return true;
   }
 
-  /** The alert `id` no longer holds, so the next time it does it's sent straight away. */
-  public async clear(id: string): Promise<void> {
-    await this.redis.delete({ key: POSTGRES_BACKUPS_REDIS.alerted, id });
+  /** The alert `kind` no longer holds, so the next time it does it's sent straight away. */
+  public async clear(kind: string): Promise<void> {
+    const held = await this.redis.get({
+      key: POSTGRES_BACKUPS_REDIS.alertedAs,
+      id: kind,
+    });
+    await this.redis.delete({
+      key: POSTGRES_BACKUPS_REDIS.alerted,
+      id: held ?? kind,
+    });
+    await this.redis.delete({
+      key: POSTGRES_BACKUPS_REDIS.alertedAs,
+      id: kind,
+    });
   }
 }

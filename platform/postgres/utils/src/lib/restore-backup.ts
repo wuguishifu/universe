@@ -38,6 +38,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
+import { formatBytes } from '@platform/postgres-backups-contracts/format';
 import {
   type BackupManifest,
   backupManifestSchema,
@@ -160,11 +161,6 @@ const readManifest = async (dumpKey: string): Promise<BackupManifest> => {
         `${manifestKeyFor(dumpKey)} isn't a backup manifest:\n${z.prettifyError(parsed.error)}`,
       );
 };
-
-const formatBytes = (bytes: number) =>
-  bytes >= 1e9
-    ? `${(bytes / 1e9).toFixed(2)} GB`
-    : `${(bytes / 1e6).toFixed(1)} MB`;
 
 /** Downloads `key` to `path`, and fails unless it's the SHA-256 the manifest recorded. */
 const download = async (key: string, path: string, sha256: string) => {
@@ -321,7 +317,7 @@ if (!args.yes) {
 
 rmSync(workDir, { recursive: true, force: true });
 mkdirSync(workDir, { recursive: true });
-// fail() exits the process, which skips `finally`, so the dump is also removed on exit, Ctrl+C
+// fail() exits the process, which skips `finally`, so the dump is also removed on exit, signals
 // included.
 removeOnExit(workDir);
 try {
