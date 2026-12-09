@@ -71,7 +71,7 @@ const initialState: SettingsState = {
     microphoneDeviceName: null,
   },
   video: { maxHeight: null },
-  uploads: { automatic: true, deleteAfterUpload: false },
+  uploads: { automatic: true, deleteAfterUpload: true },
   general: { keepWindowLoaded: false },
   games: { list: [], recordDesktop: true },
 };

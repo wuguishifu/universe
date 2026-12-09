@@ -83,7 +83,7 @@ impl Default for UploadSettings {
     fn default() -> Self {
         Self {
             automatic: true,
-            delete_after_upload: false,
+            delete_after_upload: true,
         }
     }
 }
@@ -241,9 +241,9 @@ mod tests {
         assert_eq!(scaled.video.max_height, Some(1080));
         let native = from_store(Some(json!({ "video": { "maxHeight": null } })));
         assert_eq!(native.video.max_height, None);
-        assert!(old.uploads.automatic && !old.uploads.delete_after_upload);
-        let deleting = from_store(Some(json!({ "uploads": { "deleteAfterUpload": true } })));
-        assert!(deleting.uploads.automatic && deleting.uploads.delete_after_upload);
+        assert!(old.uploads.automatic && old.uploads.delete_after_upload);
+        let keeping = from_store(Some(json!({ "uploads": { "deleteAfterUpload": false } })));
+        assert!(keeping.uploads.automatic && !keeping.uploads.delete_after_upload);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
         // No games yet, and the desktop recorded without one.

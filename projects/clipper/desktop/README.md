@@ -233,7 +233,7 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
    at a time, signed (`POST …/parts`, with each part's CRC64-NVME) and PUT straight to storage,
    each retried with backoff. `POST …/complete` checks them against the whole file's checksum.
 4. `POST …/process` sends it to be analyzed and cut. The clip shows as Sent. With **Delete clips
-   from this PC once they're uploaded** on (Settings → Account; off by default), its file is
+   from this PC once they're uploaded** on (Settings → Account; on by default), its file is
    deleted then, since the service keeps the original. A file that won't delete (open in a player,
    say) is left, and logged.
 

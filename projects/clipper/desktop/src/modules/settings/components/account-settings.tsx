@@ -137,7 +137,7 @@ function DeleteAfterUpload() {
         </label>
         <p className="text-muted-foreground text-sm">
           Saves space: each clip's file is deleted once it's sent, and the
-          server keeps the original. Clips sent before you turn this on stay.
+          server keeps the original. Off, clips stay on this PC.
         </p>
       </div>
       <Switch
