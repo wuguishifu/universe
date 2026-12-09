@@ -208,11 +208,7 @@ export function Editor({
       <div className="flex flex-col gap-0.5">
         <h1 className="text-xl font-semibold">Cut a clip</h1>
         <p className="text-sm text-muted-foreground">
-          {[
-            original.game ?? 'No game',
-            recorded,
-            formatDuration(original.durationSec),
-          ]
+          {[original.game ?? 'No game', recorded, formatDuration(durationSec)]
             .filter(Boolean)
             .join(' · ')}
         </p>

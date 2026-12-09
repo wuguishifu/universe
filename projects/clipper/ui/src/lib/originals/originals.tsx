@@ -84,9 +84,14 @@ export function Originals() {
 
   const pageCount = page.isPlaceholderData ? undefined : page.data?.pageCount;
   const current = originalsHref(routes.originals, view);
+  // Past the last page goes to the last one; with nothing uploaded that's page 1, where what's on
+  // the device is listed.
   const shown =
-    pageCount !== undefined && pageCount > 0 && view.page > pageCount
-      ? originalsHref(routes.originals, { ...view, page: pageCount })
+    pageCount !== undefined && view.page > Math.max(pageCount, 1)
+      ? originalsHref(routes.originals, {
+          ...view,
+          page: Math.max(pageCount, 1),
+        })
       : current;
   useEffect(() => {
     if (shown !== current) navigate(shown, { replace: true });

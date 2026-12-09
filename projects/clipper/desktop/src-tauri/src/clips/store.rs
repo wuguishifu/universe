@@ -229,7 +229,7 @@ impl Store {
         Ok(())
     }
 
-    /// Forgets a clip that isn't uploading or sent, once its file's deleted. Whether it did.
+    /// Forgets a clip that isn't uploading or sent (its file's already deleted). Whether it did.
     pub fn remove_unsent(&self, id: i64) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
             "DELETE FROM clips WHERE id = ?1 AND state IN ('saved', 'failed')",

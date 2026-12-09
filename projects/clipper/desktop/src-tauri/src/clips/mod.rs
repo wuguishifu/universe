@@ -219,28 +219,28 @@ impl Clips {
 
     /// Deletes a clip's file from this PC, and forgets it. Not one that's on its way up.
     pub fn delete_local(&self, app: &AppHandle, id: i64) -> Result<(), String> {
-        // Forgotten first, in one step with the check, so an upload can't queue it in between and
-        // then find its file gone.
-        let clip = self.with(|store| {
-            let Some(clip) = store.get(id)? else {
-                return Ok(None);
+        let read = |error: rusqlite::Error| format!("Couldn't read the clip queue: {error}");
+        {
+            // Held from the check until it's forgotten, so an upload can't queue it in between and
+            // then find its file gone. The file goes first: if Windows won't let it go (it's open
+            // somewhere), the clip stays listed, to try again.
+            let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(clip) = store.get(id).map_err(read)? else {
+                return Ok(());
             };
-            Ok(store.remove_unsent(id)?.then_some(clip))
-        })?;
-        let Some(clip) = clip else {
-            return match self.with(|store| store.get(id))? {
-                Some(_) => Err("It's being uploaded, so it can't be deleted now.".into()),
-                None => Ok(()),
-            };
-        };
+            if !matches!(clip.state, ClipState::Saved | ClipState::Failed) {
+                return Err("It's being uploaded, so it can't be deleted now.".into());
+            }
+            match std::fs::remove_file(&clip.path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("Couldn't delete {}: {error}", clip.path)),
+            }
+            store.remove_unsent(id).map_err(read)?;
+            tracing::info!(id, path = clip.path, "deleted a clip from this PC");
+        }
         let _ = std::fs::remove_file(self.thumbnails.join(format!("{id}.jpg")));
         self.changed(app);
-        match std::fs::remove_file(&clip.path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("Couldn't delete {}: {error}", clip.path)),
-        }
-        tracing::info!(id, path = clip.path, "deleted a clip from this PC");
         Ok(())
     }
 
