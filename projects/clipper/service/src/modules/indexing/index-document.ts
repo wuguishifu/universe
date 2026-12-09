@@ -76,6 +76,11 @@ export type IndexState = {
 /**
  * Where a cut is in being indexed. Whether its vector is stale isn't checked: a rename queues a
  * new embedding, so the cut shows as indexing until that's saved.
+ *
+ * A failed transcription counts only for a cut with no transcript. One that was transcribed before
+ * (e.g. its transcription again after a TRANSCRIPT_VERSION bump failed) keeps that transcript and
+ * its vector, so it's still searchable and shows as its embedding is; `index-cuts` still finds the
+ * failure and transcribes it again.
  */
 export function indexStatus({
   transcript,
@@ -83,8 +88,9 @@ export function indexStatus({
 }: IndexState): CutIndexStatus {
   if (!transcript) return 'not_indexed';
   if (transcript.queuedAt) return 'transcribing';
-  if (transcript.failedAt) return 'failed';
-  if (transcript.text === null) return 'not_indexed';
+  if (transcript.text === null) {
+    return transcript.failedAt ? 'failed' : 'not_indexed';
+  }
   if (transcript.embedQueuedAt) return 'indexing';
   if (transcript.embedFailedAt) return 'failed';
   return embedded ? 'ready' : 'not_indexed';

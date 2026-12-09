@@ -106,6 +106,19 @@ describe('indexStatus', () => {
       'failed',
     ],
     [
+      'transcribed again and failed, but its earlier transcript is embedded',
+      { transcript: { ...transcribed, failedAt: at }, embedded: true },
+      'ready',
+    ],
+    [
+      'transcribed again and failed, then renamed',
+      {
+        transcript: { ...transcribed, failedAt: at, embedQueuedAt: at },
+        embedded: true,
+      },
+      'indexing',
+    ],
+    [
       'embedding queued',
       { transcript: { ...transcribed, embedQueuedAt: at }, embedded: false },
       'indexing',
