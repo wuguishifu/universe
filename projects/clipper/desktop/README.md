@@ -54,8 +54,11 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ## Releases
 
 Merging a change that affects Clipper to main builds the NSIS installer on Windows and publishes it
-as a GitHub release tagged `clipper-desktop-vX.Y.Z` (.github/workflows/build-tauri-apps.yml,
-configured by [tauri-app-config.json](tauri-app-config.json)). The workflow sets the Cargo
+as a GitHub prerelease tagged `clipper-desktop-vX.Y.Z`, one patch version up
+(.github/workflows/build-tauri-apps.yml, configured by [tauri-app-config.json](tauri-app-config.json)).
+A stable release is made by running that workflow by hand with `project: clipper-desktop` and a
+bump type. Its notes list the PRs labeled `desktop:clipper-desktop` that were merged since the last
+stable release. The workflow sets the Cargo
 workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER_CONVEX_URL` and
 `CLIPPER_SERVICE_URL` and `CLIPPER_WEB_URL` are baked in from the repository's Actions variables
 of the same names. The
