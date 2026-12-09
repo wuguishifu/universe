@@ -155,7 +155,7 @@ function LibraryFolder() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void open(library.root)}
+                onClick={() => void open(current)}
               >
                 <FolderOpen aria-hidden />
                 Open the new folder
