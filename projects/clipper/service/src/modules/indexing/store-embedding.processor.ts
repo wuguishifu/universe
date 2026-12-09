@@ -15,6 +15,7 @@ import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
 } from '@projects/clipper-contracts';
+import { CLIPPER_EMBEDDING_DIMENSIONS } from '@projects/clipper-db-schema';
 
 import { EnvironmentService } from '../../config/environment';
 import { IndexStore } from '../../store/index.store';
@@ -58,6 +59,14 @@ export class StoreEmbeddingProcessor extends WorkerHost {
     }
     if (isEmbeddingFailure(embedding)) {
       return await this.fail(cutId, attempt, embedding.error.message);
+    }
+    // cut_embeddings holds one size of vector; another model's won't fit, and retrying won't help.
+    if (embedding.vector.length !== CLIPPER_EMBEDDING_DIMENSIONS) {
+      return await this.fail(
+        cutId,
+        attempt,
+        `${result.model} returned ${embedding.vector.length} dimensions; cut_embeddings holds ${CLIPPER_EMBEDDING_DIMENSIONS}`,
+      );
     }
 
     const expected = this.environmentService.environment.clipperEmbeddingModel;
