@@ -12,6 +12,12 @@ describe('formatBytes', () => {
     assert.equal(formatBytes(10_234_000_000), '10.2 GB');
     assert.equal(formatBytes(512_000_000), '512 MB');
   });
+
+  it('moves up a unit when rounding would show 1000', () => {
+    assert.equal(formatBytes(999_999), '1.00 MB');
+    assert.equal(formatBytes(999_499), '999 KB');
+    assert.equal(formatBytes(999_999_999_999), '1.00 TB');
+  });
 });
 
 describe('formatDuration', () => {

@@ -20,7 +20,11 @@ export const environmentSchema = baseEnvironmentSchema
 
     // MARK: backup store
     backupS3Endpoint: z.url(),
-    backupS3Region: z.string().min(1).default('auto'),
+    // Blank (as in .env.example) counts as unset.
+    backupS3Region: z
+      .string()
+      .optional()
+      .transform((value) => value || 'auto'),
     backupS3AccessKeyId: z.string().min(1),
     backupS3SecretAccessKey: z.string().min(1),
     backupS3ForcePathStyle: z.stringbool().default(false),

@@ -122,4 +122,47 @@ describe('selectTables', () => {
     });
     assert.deepEqual(selection.problems, []);
   });
+
+  it('counts every pattern that matches a table as used, not only the first', () => {
+    const selection = selectTables(tables, [], {
+      include: ['finance.*', 'finance.items', '*.*'],
+      exclude: [],
+    });
+    assert.deepEqual(selection.problems, []);
+  });
+
+  it('backs a partition up as its root is', () => {
+    const partition = (name: string, root: string): CatalogTable => {
+      const [rootSchema = '', rootTable = ''] = root.split('.');
+      return {
+        ...table(name),
+        partitionOf: { schema: rootSchema, table: rootTable },
+      };
+    };
+    const selection = selectTables(
+      [
+        table('public.events'),
+        partition('public.events_2026', 'public.events'),
+        partition('public.events_2026_12', 'public.events'),
+        table('insights.message_embeddings'),
+        partition(
+          'insights.message_embeddings_a',
+          'insights.message_embeddings',
+        ),
+      ],
+      [],
+      { include: ['public.events'], exclude: ['insights.*_embeddings'] },
+    );
+    assert.deepEqual(names(selection.withData), [
+      'public.events',
+      'public.events_2026',
+      'public.events_2026_12',
+    ]);
+    assert.deepEqual(names(selection.excluded), [
+      'insights.message_embeddings',
+      'insights.message_embeddings_a',
+    ]);
+    assert.deepEqual(selection.unclassified, []);
+    assert.deepEqual(selection.problems, []);
+  });
 });

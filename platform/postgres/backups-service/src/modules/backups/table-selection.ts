@@ -6,6 +6,11 @@ export type CatalogTable = {
   /** Null if the table has never been analyzed. */
   estimatedRows: number | null;
   sizeBytes: number;
+  /**
+   * For a partition, the root of its partition tree. A partition is backed up as its root is, so
+   * patterns only need to name the table the app uses.
+   */
+  partitionOf?: { schema: string; table: string } | null;
 };
 
 export type NamedTable = Omit<CatalogTable, 'schema' | 'table'> & {
@@ -73,17 +78,22 @@ export function selectTables(
     problems: [],
   };
   const used = new Set<string>();
-  const firstMatch = (patterns: string[], { schema, table }: CatalogTable) => {
-    const pattern = patterns.find((p) => patternMatches(p, schema, table));
-    if (pattern !== undefined) used.add(pattern);
-    return pattern;
+  /** Whether any of `patterns` matches; every one that does counts as used. */
+  const matchesAny = (
+    patterns: string[],
+    { schema, table }: { schema: string; table: string },
+  ) => {
+    const matching = patterns.filter((p) => patternMatches(p, schema, table));
+    for (const pattern of matching) used.add(pattern);
+    return matching.length > 0;
   };
 
   for (const table of tables) {
     const named = { ...table, name: `${table.schema}.${table.table}` };
-    // Both are checked so every pattern that matches something counts as used.
-    const excluded = firstMatch(rules.exclude, table) !== undefined;
-    const included = firstMatch(rules.include, table) !== undefined;
+    const matchedAs = table.partitionOf ?? table;
+    // Both lists are checked, so a pattern counts as used even where the other list wins.
+    const excluded = matchesAny(rules.exclude, matchedAs);
+    const included = matchesAny(rules.include, matchedAs);
     if (excluded) selection.excluded.push(named);
     else if (included) selection.withData.push(named);
     else selection.unclassified.push(named);

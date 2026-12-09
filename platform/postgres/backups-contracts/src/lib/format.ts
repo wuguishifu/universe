@@ -6,13 +6,20 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 1000)
     return `${Math.max(0, Math.round(bytes || 0))} B`;
-  const exponent = Math.min(
-    Math.floor(Math.log10(bytes) / 3),
-    BYTE_UNITS.length - 1,
-  );
-  const value = bytes / 1000 ** exponent;
-  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)} ${BYTE_UNITS[exponent]}`;
+  const last = BYTE_UNITS.length - 1;
+  let exponent = Math.min(Math.floor(Math.log10(bytes) / 3), last);
+  let shown = round(bytes / 1000 ** exponent);
+  // 999_999 B is 999.999 KB, which rounds to 1000: show it in the next unit up instead.
+  if (Number(shown) >= 1000 && exponent < last) {
+    exponent += 1;
+    shown = round(bytes / 1000 ** exponent);
+  }
+  return `${shown} ${BYTE_UNITS[exponent]}`;
+}
+
+/** About three significant digits. */
+function round(value: number): string {
+  return value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2);
 }
 
 /** 93_784_000 → "1d 2h", 150_000 → "2m 30s": the largest unit and the one after it. */

@@ -32,19 +32,26 @@ export class CatalogService {
     if (!server) throw new Error("Couldn't read the server's version");
 
     // Ordinary and partitioned tables, leaving out the system's and those an extension owns (which
-    // pg_dump leaves to the extension's CREATE EXTENSION).
+    // pg_dump leaves to the extension's CREATE EXTENSION). Each partition comes with the root of
+    // its tree, since it's backed up as the root is.
     const tables = await this.db.execute<{
       schema: string;
       table: string;
       estimated_rows: number;
       size_bytes: number;
+      root_schema: string | null;
+      root_table: string | null;
     }>(sql`
       select n.nspname as schema,
              c.relname as "table",
              c.reltuples::float8 as estimated_rows,
-             pg_total_relation_size(c.oid)::float8 as size_bytes
+             pg_total_relation_size(c.oid)::float8 as size_bytes,
+             rn.nspname as root_schema,
+             rc.relname as root_table
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
+      left join pg_class rc on c.relispartition and rc.oid = pg_partition_root(c.oid)
+      left join pg_namespace rn on rn.oid = rc.relnamespace
       where c.relkind in ('r', 'p')
         and n.nspname not in ('pg_catalog', 'information_schema')
         and n.nspname !~ '^pg_(toast|temp)'
@@ -84,6 +91,10 @@ export class CatalogService {
         estimatedRows:
           Number(row.estimated_rows) < 0 ? null : Number(row.estimated_rows),
         sizeBytes: Number(row.size_bytes),
+        partitionOf:
+          row.root_schema && row.root_table
+            ? { schema: row.root_schema, table: row.root_table }
+            : null,
       })),
       foreignKeys: foreignKeys.map(({ name, from, to }) => ({
         name,
