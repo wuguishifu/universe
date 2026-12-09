@@ -7,6 +7,7 @@ mod store;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use clipper_uploader::service::Service;
@@ -55,6 +56,8 @@ pub struct Clips {
     /// Whether a game from the list is being recorded. Uploads wait until it isn't, so they
     /// don't take its bandwidth while it's played.
     playing: watch::Sender<bool>,
+    /// Whether a clip's file is deleted once it's sent (Settings → Account).
+    delete_after_upload: AtomicBool,
 }
 
 impl Clips {
@@ -73,6 +76,7 @@ impl Clips {
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
             playing: watch::Sender::new(false),
+            delete_after_upload: AtomicBool::new(false),
         })
     }
 
@@ -120,6 +124,12 @@ impl Clips {
             );
             self.changed(app);
         }
+    }
+
+    /// Whether to delete each clip's file from this PC once it's been sent. Clips sent before it
+    /// was switched on keep theirs.
+    pub fn set_delete_after_upload(&self, delete: bool) {
+        self.delete_after_upload.store(delete, Ordering::Relaxed);
     }
 
     /// Something worth trying the queue again for, like signing in.
@@ -267,6 +277,9 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
     let (state, error, next) = match result {
         Ok((clip_id, processed)) => {
             tracing::info!(id, clip_id, stage = ?processed.stage, "clip sent");
+            if clips.delete_after_upload.load(Ordering::Relaxed) {
+                delete_file(id, &upload.path);
+            }
             // Follow it through the pipeline from now, rather than from the next poll.
             app.state::<ResultsState>().refresh();
             (ClipState::Sent, None, Next::Go)
@@ -285,6 +298,18 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
     clips.update(|store| store.set_state(id, state, error.as_deref()));
     clips.changed(app);
     next
+}
+
+/// Deletes a sent clip's file. The clip stays listed, as sent: the service has the original, so a
+/// file that won't go (open in a player, say) is only logged, and left for the user.
+fn delete_file(id: i64, path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!(id, path = %path.display(), "deleted the sent clip's file"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(id, %error, path = %path.display(), "couldn't delete the sent clip's file")
+        }
+    }
 }
 
 /// A saved clip's checksum, size and duration.
