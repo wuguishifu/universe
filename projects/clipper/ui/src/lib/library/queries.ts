@@ -25,6 +25,7 @@ export function libraryPageQuery(
     order: view.order,
     game: view.game,
     category: view.category,
+    q: view.q,
   };
   return queryOptions({
     queryKey: clipperKeys.library._ctx.page(query).queryKey,

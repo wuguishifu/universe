@@ -1,17 +1,22 @@
 import {
   CLIP_CATEGORIES,
   type ClipCategory,
+  MAX_LIBRARY_SEARCH_LENGTH,
 } from '@projects/clipper-contracts';
 
 /** By recording time: `desc` is newest first, the default. */
 export type LibraryOrder = 'asc' | 'desc';
 
-/** What the library shows: a page (from 1) of the cuts of one game and/or category, in an order. */
+/**
+ * What the library shows: a page (from 1) of the cuts of one game and/or category, in an order; or
+ * with `q`, the ones that best match a search, best first, on one page.
+ */
 export type LibraryView = {
   page: number;
   game?: string;
   category?: string;
   order: LibraryOrder;
+  q?: string;
 };
 
 /** A view whose category is one clipper-service knows, so it can be asked for. */
@@ -38,6 +43,8 @@ export function normalizeView(
   if (category !== undefined && !isCategory(category)) {
     return { ...rest, page: 1 };
   }
+  // A search has one page.
+  if (view.q !== undefined) return { ...rest, category, page: 1 };
   const page =
     pageCount !== undefined && pageCount > 0
       ? Math.min(view.page, pageCount)
@@ -45,7 +52,10 @@ export function normalizeView(
   return { ...rest, category, page };
 }
 
-/** Reads a view from the library's query string: `?page=`, `?game=`, `?category=`, `?sort=`. */
+/**
+ * Reads a view from the library's query string: `?q=`, `?page=`, `?game=`, `?category=`,
+ * `?sort=`.
+ */
 export function parseLibraryView(params: {
   get(name: string): string | null;
 }): LibraryView {
@@ -54,7 +64,19 @@ export function parseLibraryView(params: {
     game: params.get('game') || undefined,
     category: params.get('category') || undefined,
     order: params.get('sort') === 'oldest' ? 'asc' : 'desc',
+    q: parseSearch(params.get('q')),
   };
+}
+
+/**
+ * A search as the library asks for it: trimmed, and cut to the longest the service takes. Blank
+ * is no search.
+ */
+export function parseSearch(
+  value: string | null | undefined,
+): string | undefined {
+  const q = value?.trim().slice(0, MAX_LIBRARY_SEARCH_LENGTH).trim();
+  return q || undefined;
 }
 
 /** The library page a `?page=` value asks for: a whole number from 1, or 1 for anything else. */
@@ -63,9 +85,13 @@ export function parsePage(value: string | null): number {
   return Number.isSafeInteger(page) && page >= 1 ? page : 1;
 }
 
-/** The link to a view of the library. What it leaves out (page 1, newest first, all) is the default. */
+/**
+ * The link to a view of the library. What it leaves out (no search, page 1, newest first, all) is
+ * the default.
+ */
 export function libraryHref(pathname: string, view: LibraryView): string {
   const params = new URLSearchParams();
+  if (view.q !== undefined) params.set('q', view.q);
   if (view.game !== undefined) params.set('game', view.game);
   if (view.category !== undefined) params.set('category', view.category);
   if (view.order === 'asc') params.set('sort', 'oldest');

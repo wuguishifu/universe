@@ -39,6 +39,15 @@ export class CutsController {
     });
   }
 
+  @UseGuards(ConvexJwtGuard)
+  @TsRestHandler(router.transcript)
+  public transcript(@UserId() userId: string) {
+    return tsRestHandler(router.transcript, async ({ params: { cutId } }) => {
+      const transcript = await this.cutsService.transcript(userId, cutId);
+      return transcript ? { status: 200, body: transcript } : notFound(cutId);
+    });
+  }
+
   @TsRestHandler(router.media)
   public media() {
     return tsRestHandler(router.media, async ({ params: { cutId, file } }) => {

@@ -1,7 +1,9 @@
 export * from './format';
 export * from './lib/library/clip-grid';
+export * from './lib/library/index-status';
 export * from './lib/library/library';
 export * from './lib/library/queries';
+export * from './lib/library/search-box';
 export * from './lib/library/view';
 export * from './lib/providers/clipper-service-provider';
 export * from './lib/providers/clipper-ui-provider';
@@ -12,3 +14,4 @@ export * from './lib/service/service-error-state';
 export * from './lib/share/clip';
 export * from './lib/share/clip-view';
 export * from './lib/share/queries';
+export * from './lib/share/transcript-panel';

@@ -10,6 +10,12 @@ export type CutVisibility = z.infer<typeof cutVisibilitySchema>;
 /** How many cuts a page of the library holds. */
 export const LIBRARY_PAGE_SIZE = 48;
 
+/** How many cuts a search returns, best first. A search has one page. */
+export const LIBRARY_SEARCH_LIMIT = 50;
+
+/** The longest search the library takes. */
+export const MAX_LIBRARY_SEARCH_LENGTH = 200;
+
 /** By recording time: `desc` is newest first. */
 export const libraryOrderSchema = z.enum(['asc', 'desc']);
 export type LibraryOrder = z.infer<typeof libraryOrderSchema>;
@@ -26,6 +32,12 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
   /** From 1. A page past the end has no cuts. */
   page: z.coerce.number().int().min(1).default(1),
   order: libraryOrderSchema.default('desc'),
+  /**
+   * Words to search the cuts' titles and what's said in them for, by both the words themselves and
+   * what they mean. With it, the cuts come best match first (`order` and `page` are ignored), at
+   * most LIBRARY_SEARCH_LIMIT of them.
+   */
+  q: z.string().trim().min(1).max(MAX_LIBRARY_SEARCH_LENGTH).optional(),
 });
 export type LibraryQuery = z.input<typeof libraryQuerySchema>;
 
@@ -44,6 +56,21 @@ export const CUT_INDEX_STATUSES = [
 export const cutIndexStatusSchema = z.enum(CUT_INDEX_STATUSES);
 export type CutIndexStatus = z.infer<typeof cutIndexStatusSchema>;
 
+/** A line of a cut's transcript, in milliseconds from the start of the cut. */
+export const transcriptSegmentSchema = z.object({
+  startMs: z.number(),
+  endMs: z.number(),
+  text: z.string(),
+});
+export type TranscriptSegment = z.infer<typeof transcriptSegmentSchema>;
+
+/** Where a search's words were said in a cut: the line of its transcript that matches best. */
+export const searchMatchSchema = z.object({
+  text: z.string(),
+  startMs: z.number(),
+});
+export type SearchMatch = z.infer<typeof searchMatchSchema>;
+
 /** A cut as the library grid shows it. */
 export const libraryCutSchema = z.object({
   cutId: z.string(),
@@ -58,10 +85,18 @@ export const libraryCutSchema = z.object({
   /** Signed; the same URL all through its signing window, so browsers cache the image. */
   thumbnailUrl: z.string(),
   index: cutIndexStatusSchema,
+  /**
+   * In a search, the line of its transcript where the words were said. Null outside a search, and
+   * for a cut that matched by its title or by meaning.
+   */
+  match: searchMatchSchema.nullable(),
 });
 export type LibraryCut = z.infer<typeof libraryCutSchema>;
 
-/** A page of the user's current cuts (not superseded), and how many match in all. */
+/**
+ * A page of the user's current cuts (not superseded), and how many match in all. A search has one
+ * page, of up to LIBRARY_SEARCH_LIMIT.
+ */
 export const libraryPageSchema = z.object({
   total: z.number().int(),
   pageCount: z.number().int(),
@@ -107,6 +142,19 @@ export const shareSchema = z.object({
   thumbnailUrl: z.string(),
 });
 export type Share = z.infer<typeof shareSchema>;
+
+/** GET /api/cuts/:cutId/transcript: what's said in the owner's cut, once it's transcribed. */
+export const cutTranscriptSchema = z.object({
+  index: cutIndexStatusSchema,
+  /** Null until it's transcribed; no segments when nobody speaks. */
+  transcript: z
+    .object({
+      language: z.string().nullable(),
+      segments: transcriptSegmentSchema.array(),
+    })
+    .nullable(),
+});
+export type CutTranscript = z.infer<typeof cutTranscriptSchema>;
 
 /** PATCH /api/cuts/:cutId: what to change, at least one of them. */
 export const updateCutSchema = z
