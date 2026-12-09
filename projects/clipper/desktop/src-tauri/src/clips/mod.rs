@@ -195,6 +195,15 @@ impl Clips {
                     .map_err(|error| error.to_string())
             });
             let clips = app.state::<Clips>();
+            // Deleted or sent while it was being made: whatever cleared its thumbnail did so before
+            // this one was written, so it's removed here instead of being shown for a later clip.
+            let wanted = matches!(
+                clips.with(|store| store.get(id)),
+                Ok(Some(clip)) if clip.state != ClipState::Sent
+            );
+            if made.is_ok() && !wanted {
+                let _ = std::fs::remove_file(&out);
+            }
             match made {
                 Ok(()) => clips.changed(&app),
                 // Left in the set, so it isn't tried again on every listing: the clip lists without
@@ -210,21 +219,28 @@ impl Clips {
 
     /// Deletes a clip's file from this PC, and forgets it. Not one that's on its way up.
     pub fn delete_local(&self, app: &AppHandle, id: i64) -> Result<(), String> {
-        let Some(clip) = self.with(|store| store.get(id))? else {
-            return Ok(());
+        // Forgotten first, in one step with the check, so an upload can't queue it in between and
+        // then find its file gone.
+        let clip = self.with(|store| {
+            let Some(clip) = store.get(id)? else {
+                return Ok(None);
+            };
+            Ok(store.remove_unsent(id)?.then_some(clip))
+        })?;
+        let Some(clip) = clip else {
+            return match self.with(|store| store.get(id))? {
+                Some(_) => Err("It's being uploaded, so it can't be deleted now.".into()),
+                None => Ok(()),
+            };
         };
-        if !matches!(clip.state, ClipState::Saved | ClipState::Failed) {
-            return Err("It's being uploaded, so it can't be deleted now.".into());
-        }
+        let _ = std::fs::remove_file(self.thumbnails.join(format!("{id}.jpg")));
+        self.changed(app);
         match std::fs::remove_file(&clip.path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("Couldn't delete {}: {error}", clip.path)),
         }
-        let _ = std::fs::remove_file(self.thumbnails.join(format!("{id}.jpg")));
-        self.with(|store| store.remove_unsent(id))?;
         tracing::info!(id, path = clip.path, "deleted a clip from this PC");
-        self.changed(app);
         Ok(())
     }
 

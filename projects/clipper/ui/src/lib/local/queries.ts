@@ -1,35 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 
 import {
-  type ClipperLocalSource,
   type LocalOriginal,
   useClipperLocal,
 } from '../providers/clipper-local-provider';
 import { clipperKeys } from '../service/keys';
 
 /**
- * Loads what's on the device again whenever the app says it changed. Local calls don't go over the
- * network, so they run offline too (`networkMode: 'always'`).
+ * The recordings on the device, newest first; never loads without a local source. Local calls don't
+ * go over the network, so they run offline too (`networkMode: 'always'`).
  */
-function useLocalChanges(local: ClipperLocalSource | null) {
-  const queryClient = useQueryClient();
-  useEffect(
-    () =>
-      local?.subscribe(
-        () =>
-          void queryClient.invalidateQueries({
-            queryKey: clipperKeys.local.queryKey,
-          }),
-      ),
-    [local, queryClient],
-  );
-}
-
-/** The recordings on the device, newest first; never loads without a local source. */
 export function useLocalOriginals() {
   const local = useClipperLocal();
-  useLocalChanges(local);
   return useQuery({
     queryKey: clipperKeys.local._ctx.originals.queryKey,
     queryFn: (): Promise<LocalOriginal[]> =>

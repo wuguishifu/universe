@@ -230,6 +230,10 @@ export function Editor({
               const { duration } = event.currentTarget;
               if (Number.isFinite(duration) && duration > 0) {
                 setDurationSec(duration);
+                // A recording on the device whose length wasn't known yet: the range starts here.
+                if (original.durationSec === 0 && !original.edit) {
+                  setRange(defaultRange(duration));
+                }
               }
               actions.restore();
             }}

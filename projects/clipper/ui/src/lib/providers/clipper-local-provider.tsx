@@ -1,6 +1,9 @@
 'use client';
 
-import { createContext, type ReactNode, useContext } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, type ReactNode, useContext, useEffect } from 'react';
+
+import { clipperKeys } from '../service/keys';
 
 /**
  * A recording kept on the user's device rather than uploaded. Only an app that records (clipper-
@@ -63,6 +66,19 @@ export function ClipperLocalProvider({
   value: ClipperLocalSource;
   children: ReactNode;
 }) {
+  // What's on the device loads again whenever the app says it changed: subscribed once here, not
+  // in every view that lists it.
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      value.subscribe(
+        () =>
+          void queryClient.invalidateQueries({
+            queryKey: clipperKeys.local.queryKey,
+          }),
+      ),
+    [value, queryClient],
+  );
   return (
     <ClipperLocalContext.Provider value={value}>
       {children}

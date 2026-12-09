@@ -56,18 +56,27 @@ export function useLocalSource(): ClipperLocalSource {
 function useCanUpload(): boolean {
   const [canUpload, setCanUpload] = useState(false);
   useEffect(() => {
-    const check = () =>
-      Promise.all([commands.accountStatus(), commands.listClips()]).then(
+    // Only the latest check counts: an older one that answers late is ignored.
+    let latest = 0;
+    const check = () => {
+      const run = ++latest;
+      const set = (can: boolean) => run === latest && setCanUpload(can);
+      return Promise.all([commands.accountStatus(), commands.listClips()]).then(
         ([account, clips]) =>
-          setCanUpload(
+          set(
             clips.uploadsConfigured &&
               account.state === 'signedIn' &&
               account.hasAccess,
           ),
-        () => setCanUpload(false),
+        () => set(false),
       );
+    };
     void check();
-    return onAccountChanged(() => void check());
+    const stop = onAccountChanged(() => void check());
+    return () => {
+      latest = -1;
+      stop();
+    };
   }, []);
   return canUpload;
 }

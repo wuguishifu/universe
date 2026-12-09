@@ -123,10 +123,13 @@ export function Originals() {
     );
   }
 
+  // Only empty once the device has answered too (a failed answer counts as none there).
+  const localAnswered = !hasLocal || local.data !== undefined || local.isError;
   const cloudTotal = page.data?.total ?? 0;
   const total = cloudTotal + localOriginals.length;
   const nothingAnywhere =
     page.data !== undefined &&
+    localAnswered &&
     cloudTotal === 0 &&
     (local.data ?? []).length === 0;
   if (nothingAnywhere && view.game === undefined) {
@@ -174,6 +177,7 @@ export function Originals() {
   const cloudStuck = page.isError || page.fetchStatus === 'paused';
   const nothingOfGame =
     cloudShowing &&
+    localAnswered &&
     page.data.originals.length === 0 &&
     localOriginals.length === 0;
 
