@@ -14,8 +14,10 @@ export type ClipperLinkProps = Omit<
 > & { href: string };
 
 /**
- * Moves to `href`, a path in the app. The shared views load their own data, so this only has to
- * change the URL: an app can do that without a round trip to its server.
+ * Moves to `href`, a path in the app: another view of the same page (only its query string
+ * differs), or another page, which has to show. The shared views load their own data, so a view
+ * of the same page only has to change the URL: an app can do that without a round trip to its
+ * server.
  */
 export type ClipperNavigate = (
   href: string,
