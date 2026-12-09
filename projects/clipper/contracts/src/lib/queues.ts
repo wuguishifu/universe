@@ -40,6 +40,32 @@ export const CLIPPER_QUEUE_CONFIG = {
     jobName: 'finalize-clip',
     jobSchema: z.object({ clipJobId: z.string() }),
   },
+  /**
+   * Indexing a cut for search, after the pipeline: saves its transcript (from the transcription
+   * worker, its child), then queues its embedding. Job ID: `<cutId>-transcript-<attempt>`.
+   */
+  storeTranscript: {
+    queueName: 'store-transcript',
+    jobName: 'store-transcript',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+    }),
+  },
+  /**
+   * Saves a cut's vector (from the embeddings worker, its child). Job ID:
+   * `<cutId>-embed-<attempt>`.
+   */
+  storeEmbedding: {
+    queueName: 'store-embedding',
+    jobName: 'store-embedding',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+      /** The embedded text's hash, saved with the vector. */
+      inputHash: z.string(),
+    }),
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type ClipperQueueConfig = typeof CLIPPER_QUEUE_CONFIG;
@@ -66,8 +92,22 @@ export const CLIPPER_JOB_OPTIONS = {
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
   },
-  // Only Convex can fail it.
+  // Only Postgres can fail it.
   finalize: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Postgres, or Redis when it queues the embedding. A failed transcription doesn't fail it: it's
+  // saved on the cut's transcript row.
+  storeTranscript: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  storeEmbedding: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },

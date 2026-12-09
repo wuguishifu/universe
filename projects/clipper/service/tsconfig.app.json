@@ -32,10 +32,19 @@
       "path": "../contracts/tsconfig.lib.json"
     },
     {
+      "path": "../../../platform/transcription/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/notifications/client-nest/tsconfig.lib.json"
+    },
+    {
       "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/embeddings/client-nest/tsconfig.lib.json"
     },
     {
       "path": "../../../platform/convex/contracts/tsconfig.lib.json"
@@ -51,6 +60,9 @@
     },
     {
       "path": "../../../libs/nest/s3/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/dead-letter/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/nest/core/tsconfig.lib.json"

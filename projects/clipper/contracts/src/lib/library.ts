@@ -29,6 +29,21 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
 });
 export type LibraryQuery = z.input<typeof libraryQuerySchema>;
 
+/**
+ * Where a cut is in being indexed for search, which happens after it's ready and never holds it
+ * up: `not_indexed` (nothing queued yet, e.g. a cut from before indexing), `transcribing`,
+ * `indexing` (transcribed, being embedded), `ready`, or `failed` (either step, for good).
+ */
+export const CUT_INDEX_STATUSES = [
+  'not_indexed',
+  'transcribing',
+  'indexing',
+  'ready',
+  'failed',
+] as const;
+export const cutIndexStatusSchema = z.enum(CUT_INDEX_STATUSES);
+export type CutIndexStatus = z.infer<typeof cutIndexStatusSchema>;
+
 /** A cut as the library grid shows it. */
 export const libraryCutSchema = z.object({
   cutId: z.string(),
@@ -42,6 +57,7 @@ export const libraryCutSchema = z.object({
   visibilityVersion: z.number().int(),
   /** Signed; the same URL all through its signing window, so browsers cache the image. */
   thumbnailUrl: z.string(),
+  index: cutIndexStatusSchema,
 });
 export type LibraryCut = z.infer<typeof libraryCutSchema>;
 
