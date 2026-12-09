@@ -14,11 +14,11 @@ import { MAX_LIBRARY_SEARCH_LENGTH } from '@projects/clipper-contracts';
 import { parseSearch } from './view';
 
 /** How long typing has to pause before the library searches. */
-const SEARCH_DELAY_MS = 300;
+const SEARCH_DELAY_MS = 250;
 
 /**
  * The library's search: it searches once typing pauses, or on Enter, and clears with the X or
- * Escape. `value` is the search the library shows (the URL's), which the box follows when it
+ * Escape. `value` is the search the library shows (the URL's), which the box follows only when it
  * changes some other way, like going back.
  */
 export function SearchBox({
@@ -30,20 +30,24 @@ export function SearchBox({
 }) {
   const [text, setText] = useState(value ?? '');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The search this box last asked for. When the URL comes back with it, that's this box's own
+  // search arriving, maybe after more was typed: taking it would wipe what was typed since.
+  const asked = useRef(value);
 
-  // Follows the URL, but not while the box only differs by what parseSearch trims, so typing a
-  // space doesn't get it taken back.
   useEffect(() => {
-    setText((current) =>
-      parseSearch(current) === value ? current : (value ?? ''),
-    );
+    if (value === asked.current) return;
+    asked.current = value;
+    clearTimeout(timer.current);
+    setText(value ?? '');
   }, [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const search = (next: string) => {
     clearTimeout(timer.current);
     const q = parseSearch(next);
-    if (q !== value) onSearch(q);
+    if (q === asked.current) return;
+    asked.current = q;
+    onSearch(q);
   };
 
   return (
