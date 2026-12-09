@@ -37,8 +37,9 @@ pub mod item {
 pub enum TrayStatus {
     /// Recording the window with this title (if it has one).
     Recording(Option<String>),
-    /// A window's picked, but it isn't being recorded (it's starting, or failed).
+    /// Something's picked, but it isn't being recorded (it's starting, or failed).
     NotRecording,
+    /// Nothing to record: no game is running, and the desktop isn't recorded without one.
     NoWindow,
 }
 
@@ -63,7 +64,7 @@ impl TrayStatus {
             Self::Recording(Some(title)) => format!("Recording · {title}"),
             Self::Recording(None) => "Recording".into(),
             Self::NotRecording => "Not recording".into(),
-            Self::NoWindow => "Not recording: pick what to record".into(),
+            Self::NoWindow => "Not recording: waiting for a game".into(),
         }
     }
 
@@ -72,7 +73,7 @@ impl TrayStatus {
             Self::Recording(Some(title)) => format!("Clipper: recording {title}"),
             Self::Recording(None) => "Clipper: recording".into(),
             Self::NotRecording => "Clipper: not recording".into(),
-            Self::NoWindow => "Clipper: not recording, pick what to record".into(),
+            Self::NoWindow => "Clipper: waiting for a game".into(),
         }
     }
 
@@ -302,7 +303,7 @@ mod tests {
         );
         assert_eq!(
             TrayStatus::new(false, None, false).menu_text(),
-            "Not recording: pick what to record"
+            "Not recording: waiting for a game"
         );
     }
 

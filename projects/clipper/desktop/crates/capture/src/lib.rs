@@ -24,8 +24,11 @@ pub use audio::{
     list_input_devices,
 };
 pub use buffer::{Packet, ReplayBuffer};
+pub use process::process_alive;
 pub use recorder::{Recorder, RecorderConfig, RecorderStatus};
 pub use source::CaptureSource;
 pub use time::Timestamp;
 pub use video::pacer::VideoState;
-pub use window_list::{WindowInfo, client_area, list_windows, window_exists, window_minimized};
+pub use window_list::{
+    WindowInfo, client_area, foreground_pid, list_windows, window_exists, window_minimized,
+};

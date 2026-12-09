@@ -76,18 +76,36 @@ Starting Clipper again while it's running opens the running one's window
   (`tauri-plugin-window-state`), so tauri.conf.json doesn't make the window itself.
 - **A failed save** shows a notification with why, unless the window's in front.
 
+## What's recorded
+
+`src-tauri/src/games.rs` looks at the open windows every second and picks what's recorded:
+
+- **A game** from Settings → Games, matched by its executable's file name (case aside), once one of
+  its windows has been up (shown, not minimized, at least 640×360) for 3 seconds, so launchers and
+  splash screens don't each start the buffer over. Its session lasts until it exits, is taken off
+  the list, or has had no window for 3 seconds: minimizing it or switching away from it doesn't end
+  it (clips show "Window not in focus" while it's minimized). With two games running, the one in
+  front is recorded once it's been there 3 seconds.
+- **Else the desktop**, with Settings → Games → **Record the desktop** on (the default), so a
+  Discord call can be clipped with no game running. Off, Clipper waits for a game.
+- **A pin** overrides both: the home screen's picker pins the desktop or a window until it's
+  unpinned, its window closes, or Clipper restarts.
+
+The home screen and the tray say which of these it is. A game that can't be captured (one running
+as administrator, say) stays picked, with the error shown, rather than the desktop being recorded
+instead.
+
 ## How capture works
 
 `Recorder` (crates/capture/src/recorder.rs) captures and encodes inside Clipper, and keeps the last
 2 minutes of every stream in memory, encoded (`ReplayBuffer`: about 225 MB a minute of 4K video at
 30 Mbps, 1.4 MB per audio track). Nothing is written to disk until a clip is saved.
 
-- **Video:** what's picked in the app: one window, or the desktop (the primary monitor, mouse
-  cursor included). Nothing is recorded until one is; a closed window stops recording until
-  something else is picked, and switching starts the buffer over. The desktop is recorded at the
-  primary monitor's size; if that changes (its resolution or refresh rate, or another monitor made primary), the
-  buffer starts over on the primary monitor as it is now. A desktop that isn't changing sends no
-  frames, so it always shows as live.
+- **Video:** one window, or the desktop (the primary monitor, mouse cursor included), picked as in
+  [What's recorded](#whats-recorded). Switching starts the buffer over. The desktop is recorded at
+  the primary monitor's size; if its display mode changes (resolution or refresh rate) or another
+  monitor is made primary, the buffer starts over on the primary monitor as it is now. A desktop
+  that isn't changing sends no frames, so it shows as live once it's sent one.
   - **Device** (`d3d.rs`): a Direct3D 11 device on the GPU driving the recorded monitor, so frames
     don't cross between a laptop's two GPUs (`CLIPPER_ADAPTER=<part of a GPU's name>` picks
     another, to compare).
@@ -262,4 +280,4 @@ and prints how long conversion and encoding take.
 ## Not built yet
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
-- Game detection, starting with Windows, and starting in the tray.
+- Starting with Windows, and starting in the tray.

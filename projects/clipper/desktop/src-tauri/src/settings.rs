@@ -22,6 +22,35 @@ pub struct Settings {
     pub video: VideoSettings,
     pub uploads: UploadSettings,
     pub general: GeneralSettings,
+    pub games: GameSettings,
+}
+
+/// What's recorded when nothing's pinned: a game from `list` while one's running, else the
+/// desktop if `record_desktop` is on (see crate::games).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameSettings {
+    pub list: Vec<Game>,
+    pub record_desktop: bool,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            record_desktop: true,
+        }
+    }
+}
+
+/// A game to record whenever it's running.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    /// Its executable's file name, e.g. `VALORANT-Win64-Shipping.exe`, matched case aside.
+    pub exe: String,
+    /// What to call it.
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -208,5 +237,21 @@ mod tests {
         assert_eq!(native.video.max_height, None);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
+        // No games yet, and the desktop recorded without one.
+        assert!(old.games.list.is_empty() && old.games.record_desktop);
+        let games = from_store(Some(json!({
+            "games": {
+                "list": [{ "exe": "VALORANT-Win64-Shipping.exe", "name": "VALORANT" }],
+                "recordDesktop": false
+            }
+        })));
+        assert_eq!(
+            games.games.list,
+            [Game {
+                exe: "VALORANT-Win64-Shipping.exe".into(),
+                name: "VALORANT".into()
+            }]
+        );
+        assert!(!games.games.record_desktop);
     }
 }

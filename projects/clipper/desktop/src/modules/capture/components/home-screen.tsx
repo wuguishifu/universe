@@ -99,7 +99,7 @@ export function HomeScreen() {
           <p className="text-muted-foreground text-sm">Connecting…</p>
         ) : (
           <>
-            <SourcePicker source={status.source} />
+            <SourcePicker source={status.source} mode={status.mode} />
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-muted-foreground">Replay buffer</dt>
               <dd className="flex items-center gap-2">

@@ -1,5 +1,6 @@
 mod account;
 mod clips;
+mod games;
 mod results;
 mod service_proxy;
 mod settings;
@@ -7,14 +8,16 @@ mod tray;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
 
 use account::{Account, AccountStatus, StepResult};
 use clipper_capture::{
     AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState,
-    WindowInfo, list_input_devices, list_windows,
+    WindowInfo, list_input_devices, list_windows, process_alive, window_exists,
 };
 use clips::{ClipList, Clips};
+use games::{Detector, Mode};
 use results::{Results, ResultsState};
 use serde::Serialize;
 use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
@@ -32,11 +35,44 @@ const BUFFER: Duration = Duration::from_secs(120);
 const SAVE_SHORTCUT: (Modifiers, Code, &str) = (Modifiers::ALT, Code::F9, "Alt+F9");
 /// How long Quit waits for a clip that's being written, so it isn't left half-written.
 const QUIT_WAIT: Duration = Duration::from_secs(5);
+/// How often the open windows are looked at for games.
+const GAMES_TICK: Duration = Duration::from_secs(1);
+
+/// What's wanted recorded, and why.
+#[derive(Default)]
+struct Targets {
+    /// Picked by hand: recorded whatever else is running, until it's unpinned, its window
+    /// closes, or Clipper restarts.
+    pin: Option<CaptureSource>,
+    /// What the games detector picked, and why: recorded when nothing's pinned.
+    auto: Option<CaptureSource>,
+    auto_mode: Option<Mode>,
+    /// What the recorder was last told to record.
+    applied: Option<CaptureSource>,
+}
+
+impl Targets {
+    fn wanted(&self) -> Option<CaptureSource> {
+        self.pin.clone().or_else(|| self.auto.clone())
+    }
+
+    /// Why what's recorded is recorded; `None` before the detector's first look.
+    fn mode(&self) -> Option<Mode> {
+        if self.pin.is_some() {
+            Some(Mode::Pinned)
+        } else {
+            self.auto_mode.clone()
+        }
+    }
+}
 
 struct AppState {
     recorder: Recorder,
     clips_dir: PathBuf,
     settings: Mutex<Settings>,
+    targets: Mutex<Targets>,
+    /// Wakes the games detector, so a change to the pin or the games list applies now.
+    wake_games: Mutex<Sender<()>>,
     /// Set while a clip is being written, so a second press doesn't start another.
     saving: Mutex<bool>,
 }
@@ -50,6 +86,8 @@ struct Status {
     buffer_seconds: u64,
     recording: bool,
     source: Option<CaptureSource>,
+    /// Why `source` is recorded; `None` before the games detector's first look.
+    mode: Option<Mode>,
     tracks: Vec<AudioSource>,
     /// Each track's state, in the order of `tracks`.
     track_states: Vec<TrackState>,
@@ -77,6 +115,7 @@ fn get_status(state: tauri::State<AppState>) -> Status {
         buffer_seconds: BUFFER.as_secs(),
         recording: recorder.recording,
         source: recorder.source,
+        mode: state.targets.lock().unwrap().mode(),
         tracks: recorder.tracks,
         track_states: recorder.track_states,
         buffered_seconds: recorder.buffered_seconds,
@@ -92,29 +131,80 @@ fn list_capture_windows() -> Vec<WindowInfo> {
     list_windows()
 }
 
-/// Switches what's recorded. The buffer starts over.
-#[tauri::command]
-fn set_source(state: tauri::State<AppState>, source: Option<CaptureSource>) {
-    // Held until the recorder has the new pair, so `apply_settings` can't interleave and leave
-    // it with a stale source or stale tracks.
-    let settings = state.settings.lock().unwrap();
-    let tracks = tracks_for(source.as_ref(), &settings);
+/// Tells the recorder what's wanted now (the pin, or else what the games detector picked), if
+/// that's changed since it was last told, or always if `settings_changed` (the tracks or the
+/// resolution may have). The caller holds the settings, so a settings change and a source change
+/// can't interleave and leave the recorder with a stale source or stale tracks.
+fn apply_capture(state: &AppState, settings: &Settings, settings_changed: bool) {
+    let mut targets = state.targets.lock().unwrap();
+    let wanted = targets.wanted();
+    if !settings_changed && wanted == targets.applied {
+        return;
+    }
+    targets.applied = wanted.clone();
+    let tracks = tracks_for(wanted.as_ref(), settings);
     state
         .recorder
-        .set_capture(source, tracks, settings.video.max_height);
+        .set_capture(wanted, tracks, settings.video.max_height);
+}
+
+/// Pins what's recorded, whatever games are running, or with `None` unpins it so games and the
+/// desktop are picked again. Switching starts the buffer over.
+#[tauri::command]
+fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
+    let settings = state.settings.lock().unwrap();
+    state.targets.lock().unwrap().pin = source;
+    apply_capture(&state, &settings, false);
+    let _ = state.wake_games.lock().unwrap().send(());
 }
 
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
-/// tracks or the resolution, the buffer starts over.
+/// tracks or the resolution, the buffer starts over; a change to the games list applies now.
 #[tauri::command]
 fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
-    // Held while the source is read and the new pair applied: see `set_source`.
     let mut current = state.settings.lock().unwrap();
-    let source = state.recorder.status().source;
-    let tracks = tracks_for(source.as_ref(), &settings);
-    let max_height = settings.video.max_height;
     *current = settings;
-    state.recorder.set_capture(source, tracks, max_height);
+    apply_capture(&state, &current, true);
+    let _ = state.wake_games.lock().unwrap().send(());
+}
+
+/// Looks for games every [`GAMES_TICK`] (or when woken), and records what's wanted: see
+/// [`games`]. Also unpins a pinned window once it's closed.
+fn follow_games(app: AppHandle, wake: Receiver<()>) {
+    std::thread::spawn(move || {
+        let mut detector = Detector::default();
+        loop {
+            let snapshot = games::look();
+            let state = app.state::<AppState>();
+            let settings = state.settings.lock().unwrap();
+            {
+                let mut targets = state.targets.lock().unwrap();
+                if let Some(CaptureSource::Window(window)) = &targets.pin
+                    && !window_exists(window)
+                {
+                    tracing::info!(
+                        title = window.title,
+                        "the pinned window closed; unpinning it"
+                    );
+                    targets.pin = None;
+                }
+                let (auto, mode) =
+                    detector.tick(Instant::now(), &snapshot, &settings.games, process_alive);
+                if targets.auto_mode.as_ref() != Some(&mode) {
+                    tracing::info!(?mode, "recording picked");
+                }
+                targets.auto = auto;
+                targets.auto_mode = Some(mode);
+            }
+            apply_capture(&state, &settings, false);
+            drop(settings);
+            if let Err(mpsc::RecvTimeoutError::Disconnected) = wake.recv_timeout(GAMES_TICK) {
+                return;
+            }
+            // Woken several times at once (settings changing quickly): look once.
+            while wake.try_recv().is_ok() {}
+        }
+    });
 }
 
 /// The input devices a microphone track can record.
@@ -370,7 +460,12 @@ fn follow_recorder(app: AppHandle) {
             // uploads wait until it's closed (or unpicked).
             app.state::<Clips>()
                 .set_recording(&app, status.source.is_some());
-            let title = status.source.as_ref().map(CaptureSource::title);
+            // A game by its name in the list, not its window's title.
+            let mode = app.state::<AppState>().targets.lock().unwrap().mode();
+            let title = match &mode {
+                Some(Mode::Game { name }) => Some(name.as_str()),
+                _ => status.source.as_ref().map(CaptureSource::title),
+            };
             app.state::<Tray>().show(TrayStatus::new(
                 status.recording,
                 title,
@@ -477,13 +572,14 @@ pub fn run() {
             );
             tracing::info!(clips = %clips_dir.display(), ?settings, "starting Clipper");
 
+            let (wake_games, games_woken) = mpsc::channel();
             let recorder = Recorder::start(
                 RecorderConfig {
                     window: BUFFER,
                     framerate: 60,
                     video_bitrate: 30_000_000,
                 },
-                // Nothing until the UI picks a window.
+                // Nothing until the games detector first looks, right after this.
                 None,
                 Vec::new(),
                 settings.video.max_height,
@@ -500,8 +596,11 @@ pub fn run() {
                 recorder,
                 clips_dir,
                 settings: Mutex::new(settings),
+                targets: Mutex::default(),
+                wake_games: Mutex::new(wake_games),
                 saving: Mutex::new(false),
             });
+            follow_games(app.handle().clone(), games_woken);
 
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             if let Err(e) = app.global_shortcut().register(shortcut) {
@@ -534,7 +633,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_status,
             list_capture_windows,
-            set_source,
+            set_pin,
             apply_settings,
             get_levels,
             list_microphones,

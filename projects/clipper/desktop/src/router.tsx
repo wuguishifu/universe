@@ -6,6 +6,7 @@ import { ClipScreen } from './modules/library/components/clip-screen';
 import { LibraryScreen } from './modules/library/components/library-screen';
 import { AccountSettings } from './modules/settings/components/account-settings';
 import { AudioSettings } from './modules/settings/components/audio-settings';
+import { GamesSettings } from './modules/settings/components/games-settings';
 import { GeneralSettings } from './modules/settings/components/general-settings';
 import { SettingsScreen } from './modules/settings/components/settings-screen';
 import { VideoSettings } from './modules/settings/components/video-settings';
@@ -26,6 +27,7 @@ export const router = createHashRouter([
         children: [
           { index: true, element: <Navigate to="general" replace /> },
           { path: 'general', element: <GeneralSettings /> },
+          { path: 'games', element: <GamesSettings /> },
           { path: 'video', element: <VideoSettings /> },
           { path: 'audio', element: <AudioSettings /> },
           { path: 'account', element: <AccountSettings /> },
