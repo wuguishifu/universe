@@ -156,8 +156,10 @@ media-embed-service (API_TOKEN)
   titles and transcripts (English stemming, titles weighted higher), and by meaning, by cosine
   distance from the search's vector to the cuts' (`CLIPPER_EMBEDDING_MODEL`'s, searched exactly).
   A cut whose transcript has the words comes with the line that matches best. If the search
-  can't be embedded (the embeddings worker is slow or down), it goes on by its words alone, as
-  `mode=words` asks it to: then only cuts with its words come back.
+  can't be embedded (the embeddings worker is slow or down), it goes on by its words alone.
+- `mode=words` is find-in-page instead: the cuts whose title or transcript has the search in it as
+  typed, in any case, even inside a word (`ILIKE '%…%'`), title matches first, then the newest,
+  each with the first line that has it.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).

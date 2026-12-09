@@ -17,7 +17,10 @@ export type LibraryView = {
   category?: string;
   order: LibraryOrder;
   q?: string;
-  /** Only the cuts with the search's words, not ones that match by meaning. Needs `q`. */
+  /**
+   * Only the cuts with the search's text in their title or transcript, even inside a word, not
+   * ones that match by meaning. Needs `q`.
+   */
   exact?: boolean;
 };
 

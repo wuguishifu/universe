@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { fuseRankings, toVectorLiteral } from './search.ts';
+import { containsPattern, fuseRankings, toVectorLiteral } from './search.ts';
 
 describe('fuseRankings', () => {
   it('puts what both lists found above what one list ranked first', () => {
@@ -37,5 +37,18 @@ describe('toVectorLiteral', () => {
     assert.throws(() => toVectorLiteral([]));
     assert.throws(() => toVectorLiteral([1, Number.NaN]));
     assert.throws(() => toVectorLiteral([Infinity]));
+  });
+});
+
+describe('containsPattern', () => {
+  it('matches the text anywhere', () => {
+    assert.equal(containsPattern('bri'), '%bri%');
+    assert.equal(containsPattern('that bridge'), '%that bridge%');
+  });
+
+  it("escapes what ILIKE would take as wildcards, so they're matched as typed", () => {
+    assert.equal(containsPattern('100%'), '%100\\%%');
+    assert.equal(containsPattern('a_b'), '%a\\_b%');
+    assert.equal(containsPattern('c:\\x'), '%c:\\\\x%');
   });
 });

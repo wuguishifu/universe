@@ -55,7 +55,7 @@ export class CutsService {
 
   /**
    * A page of the user's library, or with `q`, the cuts that best match it (one page): by words
-   * and meaning, or with `mode: 'words'`, only the ones with its words.
+   * and meaning, or with `mode: 'words'`, only the ones with `q` in their text, as typed.
    */
   async libraryPage(
     userId: string,
@@ -73,14 +73,20 @@ export class CutsService {
     },
   ): Promise<LibraryPage> {
     if (q !== undefined) {
-      const { cuts, matches } = await this.cuts.search(userId, {
-        filter,
-        q,
-        // Matching only by words needs no vector, so it doesn't wait on the embeddings worker.
-        vector: mode === 'words' ? null : await this.queryVector(q),
-        model: this.model,
-        limit: LIBRARY_SEARCH_LIMIT,
-      });
+      const { cuts, matches } =
+        mode === 'words'
+          ? await this.cuts.searchText(userId, {
+              filter,
+              q,
+              limit: LIBRARY_SEARCH_LIMIT,
+            })
+          : await this.cuts.search(userId, {
+              filter,
+              q,
+              vector: await this.queryVector(q),
+              model: this.model,
+              limit: LIBRARY_SEARCH_LIMIT,
+            });
       return {
         total: cuts.length,
         pageCount: cuts.length > 0 ? 1 : 0,

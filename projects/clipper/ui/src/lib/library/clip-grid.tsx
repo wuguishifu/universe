@@ -124,7 +124,7 @@ export function ClipGrid({
                 {!searching
                   ? 'None of your clips are in this game and category.'
                   : view.exact
-                    ? 'None of your clips here have these words in their title or in what’s said.'
+                    ? 'None of your clips here have this text in their title or in what’s said.'
                     : 'None of your clips match this search here.'}
               </EmptyDescription>
             </EmptyHeader>
@@ -214,7 +214,7 @@ function LibraryToolbar({
           variant="outline"
           pressed={view.exact ?? false}
           onPressedChange={(exact) => onChange({ exact: exact || undefined })}
-          title="Only clips with these words in their title or in what's said, not ones that match by meaning"
+          title="Only clips with this text in their title or in what's said, even inside a word, not ones that match by meaning"
         >
           Exact words
         </Toggle>

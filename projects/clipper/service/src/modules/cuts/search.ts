@@ -53,3 +53,11 @@ export function toVectorLiteral(vector: readonly number[]): string {
   }
   return `[${vector.join(',')}]`;
 }
+
+/**
+ * An `ILIKE` pattern that finds `text` anywhere, even inside a word, as find-in-page does. `%`,
+ * `_` and `\` in it are matched as themselves.
+ */
+export function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}

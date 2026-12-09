@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -31,6 +32,7 @@ import {
 
 import {
   CANDIDATES_PER_RESULT,
+  containsPattern,
   fuseRankings,
   toVectorLiteral,
 } from '../modules/cuts/search';
@@ -171,22 +173,58 @@ export class CutsStore {
       cuts: ids.flatMap((id) => byId.get(id) ?? []),
       matches: await this.matchingLines(
         ids.filter((id) => wordHits.has(id)),
-        q,
+        wordsMatch(q),
       ),
     };
   }
 
   /**
-   * For each cut, the line of its transcript that matches `q` best (the earliest of equals). A cut
-   * whose words were only in its title has none.
+   * The user's current cuts (in `filter`) whose title or transcript has `q` in it, as typed in any
+   * case, even inside a word (`ILIKE '%q%'`), as find-in-page does: the ones with it in their
+   * title first, then the newest. Each comes with the first line of its transcript that has it.
+   */
+  async searchText(
+    userId: string,
+    { filter, q, limit }: { filter: LibraryFilter; q: string; limit: number },
+  ): Promise<SearchResults> {
+    const pattern = containsPattern(q);
+    const inTitle = sql`${clipperCuts.title} ilike ${pattern}`;
+    const cuts = await this.joined()
+      .leftJoin(
+        clipperCutTranscripts,
+        eq(clipperCutTranscripts.cutId, clipperCuts.id),
+      )
+      .where(
+        and(
+          filtered(userId, filter),
+          or(inTitle, sql`${clipperCutTranscripts.text} ilike ${pattern}`),
+        ),
+      )
+      .orderBy(
+        sql`${inTitle} desc`,
+        sql`${clipperClips.recordedAt} desc nulls last`,
+        desc(clipperCuts.id),
+      )
+      .limit(limit);
+    const rows = cuts.map(({ cut, clip, segment }) => ({ cut, clip, segment }));
+    return {
+      cuts: rows,
+      matches: await this.matchingLines(
+        rows.map(({ cut }) => cut.id),
+        { matches: sql`line ->> 'text' ilike ${pattern}` },
+      ),
+    };
+  }
+
+  /**
+   * For each cut, the line of its transcript that `match` picks: the best ranked, then the
+   * earliest. A cut whose search was only in its title has none.
    */
   private async matchingLines(
     cutIds: string[],
-    q: string,
+    { matches, rank }: LineMatch,
   ): Promise<Map<string, SearchMatch>> {
     if (cutIds.length === 0) return new Map();
-    const line = sql`to_tsvector('english', line ->> 'text')`;
-    const query = sql`websearch_to_tsquery('english', ${q})`;
     const rows = await this.db.execute<{
       cut_id: string;
       text: string;
@@ -199,9 +237,9 @@ export class CutsStore {
       from ${clipperCutTranscripts},
         jsonb_array_elements(coalesce(${clipperCutTranscripts.segments}, '[]'::jsonb)) as line
       where ${inArray(clipperCutTranscripts.cutId, cutIds)}
-        and ${line} @@ ${query}
+        and ${matches}
       order by ${clipperCutTranscripts.cutId},
-        ts_rank_cd(${line}, ${query}) desc,
+        ${rank ? sql`${rank} desc,` : sql``}
         (line ->> 'startMs')::double precision`);
     return new Map(
       [...rows].map((row) => [
@@ -326,6 +364,19 @@ export class CutsStore {
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
       .$dynamic();
   }
+}
+
+/** Which transcript lines (`line`, one of a transcript's segments) match, and how well. */
+type LineMatch = { matches: SQL; rank?: SQL };
+
+/** Lines with a full-text search's words, best ranked first. */
+function wordsMatch(q: string): LineMatch {
+  const line = sql`to_tsvector('english', line ->> 'text')`;
+  const query = sql`websearch_to_tsquery('english', ${q})`;
+  return {
+    matches: sql`${line} @@ ${query}`,
+    rank: sql`ts_rank_cd(${line}, ${query})`,
+  };
 }
 
 /** The user's current cuts in one game and/or category, or all of them. */

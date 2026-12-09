@@ -28,8 +28,10 @@ export const libraryFilterSchema = z.object({
 export type LibraryFilter = z.infer<typeof libraryFilterSchema>;
 
 /**
- * How a search matches: `best` by its words and by what they mean, fused into one ranking; `words`
- * only the cuts that have its words, in their title or in what's said.
+ * How a search matches: `best` by its words (stemmed, so "jump" finds "jumped") and by what they
+ * mean, fused into one ranking; `words` only the cuts whose title or transcript has the search in
+ * it as typed, in any case, even inside a word ("bri" finds "bridge"), title matches first, then
+ * the newest.
  */
 export const LIBRARY_SEARCH_MODES = ['best', 'words'] as const;
 export const librarySearchModeSchema = z.enum(LIBRARY_SEARCH_MODES);
