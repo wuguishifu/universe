@@ -7,8 +7,9 @@ import {
   createClipSchema,
   createdClipSchema,
   errorSchema,
+  aiDisabledClipSchema,
   MAX_RECENT_CLIPS,
-  processedClipSchema,
+  processingClipSchema,
   signedPartsSchema,
   signPartsSchema,
   uploadPartsSchema,
@@ -121,11 +122,12 @@ export const clipsRouter = c.router(
       method: 'POST',
       path: '/:clipId/process',
       description:
-        "Send a clip whose original is uploaded through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; a clip that's been through with the current options isn't sent again.",
+        "Send a clip whose original is uploaded through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; a clip that's been through with the current options isn't sent again. When its owner has AI clips off, nothing is sent (200, `ai_disabled`) and the original stays, to cut by hand.",
       pathParams: clipParams,
       body: c.noBody(),
       responses: {
-        202: processedClipSchema,
+        200: aiDisabledClipSchema,
+        202: processingClipSchema,
         404: errorSchema,
         /** Its original isn't uploaded, doesn't match the clip, or was cut by hand. */
         409: errorSchema,

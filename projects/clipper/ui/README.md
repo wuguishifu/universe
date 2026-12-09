@@ -4,7 +4,8 @@ The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../
 share: the library (a page of the user's cuts, with a search and game, category and order pickers),
 a cut's page (its video and, for its owner, renaming, public or private, its share link, and
 its transcript, whose lines seek the video), the user's originals (their uploaded recordings, to
-download or delete) and the editor, which makes one cut of an original by hand. The views
+download or delete), the editor, which makes one cut of an original by hand, and the user's
+settings (finding clips with AI, indexing for search, what new cuts start as). The views
 load from [clipper-service](../service/README.md) themselves, with react-query, so an app only says
 how to reach the service and how it routes.
 
@@ -20,6 +21,7 @@ An app wraps the views in three providers:
       <Clip cutId={cutId} notFound={<NotFound />} />
       <Originals />
       <OriginalEditor clipId={clipId} />
+      <ClipperSettingsView />
     </ClipperServiceProvider>
   </ClipperUiProvider>
 </QueryClientProvider>

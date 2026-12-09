@@ -25,6 +25,7 @@ import { EnvironmentService } from '../../config/environment';
 import { type CutWith, CutsStore } from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
 import { IndexStore } from '../../store/index.store';
+import { SettingsStore } from '../../store/settings.store';
 import { ConvexUsersService } from '../common/convex-users.service';
 import {
   MediaSigner,
@@ -50,6 +51,7 @@ export class CutsService {
     private readonly users: ConvexUsersService,
     private readonly indexStore: IndexStore,
     private readonly indexing: IndexingService,
+    private readonly settings: SettingsStore,
     private readonly environmentService: EnvironmentService,
     private readonly embeddings: EmbeddingsClient,
     private readonly s3: S3Service,
@@ -259,7 +261,9 @@ export class CutsService {
     const updated = await this.cuts.update(userId, cutId, change);
     if (!updated) return null;
     const { renamed, ...cut } = updated;
-    if (renamed) await this.reembed(cutId);
+    if (renamed && (await this.settings.get(userId)).indexing) {
+      await this.reembed(cutId);
+    }
     return cut;
   }
 
@@ -281,7 +285,10 @@ export class CutsService {
     return await this.cuts.delete(userId, cutId);
   }
 
-  /** Search embeds the title, so a renamed cut is embedded again. A rename never fails on it. */
+  /**
+   * Search embeds the title, so a renamed cut is embedded again, unless its owner has indexing off.
+   * A rename never fails on it.
+   */
   private async reembed(cutId: string): Promise<void> {
     try {
       await this.indexing.reembed(cutId);

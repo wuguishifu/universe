@@ -19,6 +19,7 @@ import {
 import { EnvironmentService } from '../../config/environment';
 import type { ClipRow } from '../../store/db';
 import { PipelineStore } from '../../store/pipeline.store';
+import { SettingsStore } from '../../store/settings.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
 import { isClipOriginal } from '../common/original';
 
@@ -31,6 +32,7 @@ import { proxyRequest } from './pipeline-requests';
 export const PIPELINE_OPTIONS: RunOptionsInput = {};
 
 export type Processed = {
+  status: 'processing';
   clipJobId: string;
   runId: string;
   stage: PipelineStage;
@@ -39,13 +41,19 @@ export type Processed = {
 
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
+  /**
+   * Its original is uploaded and matches, but its owner has AI clips off: nothing's saved, and
+   * the original stays to cut by hand.
+   */
+  | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }
   | { status: 'not_original' }
   | { status: 'edited' }
   | { status: 'too_long'; message: string };
 
 /**
- * Sends recordings through the pipeline, as one flow per clip whose jobs run in turn:
+ * Sends recordings through the pipeline, when their owner has AI clips on, as one flow per clip
+ * whose jobs run in turn:
  *
  *   1. ffmpeg: proxy        the original → the proxy Gemini sees
  *   2. analyze (clipper)    Gemini; returns the cut's request, or a skip
@@ -58,6 +66,7 @@ export class PipelineService {
 
   constructor(
     private readonly pipelineStore: PipelineStore,
+    private readonly settings: SettingsStore,
     private readonly s3: S3Service,
     private readonly flows: FlowClient,
     private readonly ffmpeg: FfmpegClient,
@@ -75,6 +84,11 @@ export class PipelineService {
     const head = await this.s3.headObject(raw);
     if (!head) return { status: 'not_uploaded' };
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
+    // After the checks above, so 'sent' still means the service holds a good original, which the
+    // desktop may delete its copy of.
+    if (!(await this.settings.get(clip.userId)).aiClips) {
+      return { status: 'ai_disabled' };
+    }
     // Checked before anything's saved.
     let proxyJob: ReturnType<typeof proxyRequest>;
     try {
@@ -151,7 +165,13 @@ export class PipelineService {
     }
     return {
       status: 'processing',
-      processed: { clipJobId, runId, stage: added.stage, queued: added.queue },
+      processed: {
+        status: 'processing',
+        clipJobId,
+        runId,
+        stage: added.stage,
+        queued: added.queue,
+      },
     };
   }
 }
