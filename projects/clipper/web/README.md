@@ -7,6 +7,10 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   recording first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category
   (`?category=`) or all of them. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
+- **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
+  its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,
+  and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). Needs a
+  `clipper` grant, like the library.
 - **Share page** (`/clips/<cutId>`): public. A public cut shows to anyone with the link; a private
   one only to its owner, and to everyone else it looks like a cut that doesn't exist ("This clip is
   private"). The owner can rename it, make it public or private, and copy its link. Copying never
@@ -45,7 +49,8 @@ routes, and refuses changes from any other site. Moving between library views on
 ## Environment
 
 `NEXT_PUBLIC_CONVEX_URL` (sign-in), `CLIPPER_SERVICE_URL` (and `CF_ACCESS_CLIENT_*` if the service
-is behind Cloudflare Access), and `MEDIA_BASE_URL`: see [.env.example](.env.example).
+is behind Cloudflare Access), `MEDIA_BASE_URL`, and optionally `GITHUB_TOKEN` (for the downloads
+page): see [.env.example](.env.example).
 
 ## Commands
 
