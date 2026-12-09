@@ -3,17 +3,29 @@ import type { LibraryFilters } from '@projects/clipper-contracts';
 import type { ValidLibraryView } from '../library/view';
 import type { LocalCut } from '../providers/clipper-local-provider';
 
-/** The cuts on the device that `view` shows: on its first page, of its game and category. */
-export function localCutsFor(
+/**
+ * The cuts on the device that match `view`, of its game and category, on any page. A search
+ * matches none: the device's cuts aren't indexed.
+ */
+export function localCutsMatching(
   cuts: LocalCut[],
   view: ValidLibraryView,
 ): LocalCut[] {
-  if (view.q !== undefined || view.page !== 1) return [];
-  const shown = cuts.filter(
+  if (view.q !== undefined) return [];
+  return cuts.filter(
     (cut) =>
       (view.game === undefined || cut.game === view.game) &&
       (view.category === undefined || cut.category === view.category),
   );
+}
+
+/** The cuts on the device that `view` shows: the ones it matches, on its first page. */
+export function localCutsFor(
+  cuts: LocalCut[],
+  view: ValidLibraryView,
+): LocalCut[] {
+  if (view.page !== 1) return [];
+  const shown = localCutsMatching(cuts, view);
   // Newest first, as they come.
   return view.order === 'asc' ? shown.reverse() : shown;
 }

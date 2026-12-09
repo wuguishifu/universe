@@ -5,7 +5,8 @@
 //! before the start (recordings have one every second: see crate::video::encode), and its edit
 //! list skips to the start, so players decode the frames before it without showing them. Each
 //! audio track is copied from the packet before the one the start falls in (AAC needs the packet
-//! before to decode one cleanly) and trimmed the same way. Every track is kept, titled as it was.
+//! before to decode one cleanly) and trimmed the same way. Each audio track keeps its title; one
+//! with no sound in the cut (it starts after the cut ends, or ends before it starts) is left out.
 //!
 //! It reads MP4s as [`crate::mux`] writes them: frames decoded in the order they're shown (no
 //! composition offsets), each track with at most one edit that plays its media.
@@ -19,9 +20,12 @@ use crate::mux::{self, Kind, Sample, Track};
 /// What was cut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cut {
+    /// Where in the recording it starts, in seconds: the start of the frame showing at the start
+    /// asked for, so up to a frame before it.
+    pub start_sec: f64,
     /// How long the cut plays, in seconds.
     pub duration_sec: f64,
-    /// How many audio tracks it has.
+    /// How many audio tracks it has: the recording's with sound in the cut.
     pub audio_tracks: usize,
 }
 
@@ -83,6 +87,7 @@ pub fn cut(input: &Path, output: &Path, start_sec: f64, end_sec: f64) -> Result<
         return Err(format!("Couldn't write the cut: {error}"));
     }
     Ok(Cut {
+        start_sec,
         duration_sec: end_sec - start_sec,
         audio_tracks,
     })

@@ -56,6 +56,7 @@ export function ClipGrid({
   pending,
   onExpired,
   localCuts,
+  localTotal,
   notice,
 }: {
   view: LibraryView;
@@ -69,6 +70,8 @@ export function ClipGrid({
    * by where it is. Left out where there's no local source (clipper-web).
    */
   localCuts?: LocalCut[];
+  /** How many cuts on the device match the view on any page, for the count. */
+  localTotal?: number;
   /** Shown above the clips, like why the uploaded ones aren't listed. */
   notice?: ReactNode;
 }) {
@@ -89,7 +92,8 @@ export function ClipGrid({
   const filtered =
     searching || view.game !== undefined || view.category !== undefined;
   const local = localCuts ?? [];
-  const total = library.total + local.length;
+  // Counted the same on every page, though they're only listed on the first.
+  const total = library.total + (localTotal ?? local.length);
   if (total === 0 && !filtered && !notice) {
     return (
       <Empty className="min-h-[60svh]">

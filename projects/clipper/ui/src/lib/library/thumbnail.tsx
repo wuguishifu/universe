@@ -4,9 +4,9 @@ import { FilmIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 /**
- * A cut's thumbnail. Its URL is signed, so one that fails may just have expired: the page is
- * loaded again (once per URL) for a fresh one. One that fails again, or comes back the same, shows
- * a placeholder.
+ * A cut's thumbnail. An uploaded one's URL is signed, so one that fails may just have expired: the
+ * page is loaded again (once per URL) for a fresh one. One that fails again, or comes back the same
+ * (as a file on the device does), shows a placeholder.
  */
 export function Thumbnail({
   src,

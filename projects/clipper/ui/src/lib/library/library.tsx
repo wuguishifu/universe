@@ -3,7 +3,11 @@
 import { useEffect } from 'react';
 
 import { useLocalCuts } from '../local/queries';
-import { localCutsFor, withLocalCounts } from '../local/view';
+import {
+  localCutsFor,
+  localCutsMatching,
+  withLocalCounts,
+} from '../local/view';
 import { useClipperLocal } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 import { CloudUnavailable } from '../service/cloud-unavailable';
@@ -84,6 +88,7 @@ export function Library() {
       pending={page.isPlaceholderData}
       onExpired={() => void page.refetch({ cancelRefetch: false })}
       localCuts={local}
+      localTotal={localCutsMatching(onDevice, query).length}
       notice={
         cloudStuck && (
           <CloudUnavailable
