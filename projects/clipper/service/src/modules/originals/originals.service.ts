@@ -231,8 +231,11 @@ export class OriginalsService {
           }[started.reason],
         };
       case 'existing':
-        // A retried request: its flow may not have been added. Adding it again is a no-op.
-        if (started.queued) await this.queueDetect(started, row.clip, proxy);
+        // A retried request: its flow may not have been added. Adding it again is a no-op. If
+        // that fails, the first add may still have worked and be running, so it's left be.
+        if (started.queued) {
+          await this.queueDetect(started, row.clip, proxy, { retry: true });
+        }
         break;
       case 'start':
         await this.queueDetect(started, started.clip, proxy);
@@ -305,12 +308,14 @@ export class OriginalsService {
 
   /**
    * Adds an auto detect's flow. If it can't be added, the detect fails, so it doesn't look like
-   * it's looking forever; asking again starts another.
+   * it's looking forever; asking again starts another. Not when retrying: its first add may have
+   * worked.
    */
   private async queueDetect(
     { clipJobId, runId }: Extract<StartedDetect, { clipJobId: string }>,
     clip: ClipRow,
     proxy: { bucket: string; key: string },
+    { retry = false }: { retry?: boolean } = {},
   ): Promise<void> {
     try {
       if (!clip.rawBucket || !clip.rawKey) {
@@ -353,6 +358,7 @@ export class OriginalsService {
         `Clip ${clip.id}: auto detecting, clip job ${clipJobId} in run ${runId}`,
       );
     } catch (error) {
+      if (retry) throw error;
       const { run } = await this.store.failDetect(
         clipJobId,
         `Couldn't queue auto detect: ${messageOf(error)}`,
