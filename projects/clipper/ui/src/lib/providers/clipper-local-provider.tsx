@@ -1,0 +1,76 @@
+'use client';
+
+import { createContext, type ReactNode, useContext } from 'react';
+
+/**
+ * A recording kept on the user's device rather than uploaded. Only an app that records (clipper-
+ * desktop) has these.
+ */
+export type LocalOriginal = {
+  /** The app's own ID for it, in its routes. */
+  id: string;
+  game: string | null;
+  /** The recording device's local time, with no offset. */
+  recordedAt: string | null;
+  /** Null until the app's read it from the file. */
+  durationSec: number | null;
+  sizeBytes: number | null;
+  /** A frame of it, or null when there isn't one (yet). */
+  thumbnailUrl: string | null;
+  /** Where the video plays from. */
+  videoUrl: string;
+  /** Where its upload is, once one's asked for: it isn't to be cut or deleted meanwhile. */
+  upload: 'queued' | 'uploading' | null;
+  /** Why its last upload didn't go through, if it didn't. */
+  uploadError: string | null;
+};
+
+/**
+ * Where an app keeps recordings on the user's device, for the shared views to list alongside the
+ * ones uploaded. Each call rejects with a message fit to show.
+ */
+export type ClipperLocalSource = {
+  originals: {
+    /** Every recording on the device, newest first. */
+    list: () => Promise<LocalOriginal[]>;
+    /** Deletes the recording's file from the device. */
+    delete: (id: string) => Promise<void>;
+    /**
+     * Uploads it (after which it's deleted from the device). Left out when it can't be uploaded
+     * now, like when nobody's signed in.
+     */
+    upload?: (id: string) => Promise<void>;
+  };
+  routes: {
+    /** A recording on the device's editor. */
+    original: (id: string) => string;
+  };
+  /** Calls `onChange` whenever what's on the device changes. Returns a function that stops it. */
+  subscribe: (onChange: () => void) => () => void;
+};
+
+const ClipperLocalContext = createContext<ClipperLocalSource | null>(null);
+
+/**
+ * Gives the shared clipper views below it the recordings on this device, listed with the uploaded
+ * ones, and still there when the service can't be reached or nobody's signed in. Without it (on
+ * clipper-web), the views show only what's uploaded.
+ */
+export function ClipperLocalProvider({
+  value,
+  children,
+}: {
+  value: ClipperLocalSource;
+  children: ReactNode;
+}) {
+  return (
+    <ClipperLocalContext.Provider value={value}>
+      {children}
+    </ClipperLocalContext.Provider>
+  );
+}
+
+/** The app's local source, or null when it has none. */
+export function useClipperLocal(): ClipperLocalSource | null {
+  return useContext(ClipperLocalContext);
+}

@@ -2,6 +2,7 @@
 
 import { cn } from 'cn';
 import {
+  CloudOffIcon,
   DownloadIcon,
   FilmIcon,
   MoreHorizontalIcon,
@@ -12,6 +13,9 @@ import {
 import { useEffect, useState } from 'react';
 
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Button,
   DropdownMenu,
@@ -35,7 +39,11 @@ import type { Original } from '@projects/clipper-contracts';
 
 import { formatDuration } from '../../format';
 import { Grid, LibraryPagination, Thumbnail } from '../library/clip-grid';
+import { LocalOriginalCard, LocationBadge } from '../local/local-original-card';
+import { useLocalOriginals } from '../local/queries';
+import { useClipperLocal } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
+import { ClipperServiceError } from '../service/errors';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { DeleteOriginalDialog, useSaveOriginal } from './original-actions';
@@ -60,6 +68,10 @@ const ALL = '__all__';
  * The signed-in user's originals that are still uploaded, newest recording first, a page at a time
  * (`?page=`), of one game (`?game=`) or all of them. Each opens the editor, which cuts it by hand.
  * A page past the end is swapped for the last one.
+ *
+ * With a local source (see ClipperLocalProvider), the recordings on this device are listed first,
+ * each marked as on this device and the uploaded ones as uploaded, and they're still listed when
+ * the service can't be reached, the device is offline, or nobody's signed in.
  */
 export function Originals() {
   const { routes, useNavigate, useSearchParams } = useClipperUi();
@@ -67,6 +79,8 @@ export function Originals() {
   const view = parseOriginalsView(useSearchParams());
   const page = useOriginalsPage(view);
   const games = useOriginalGames();
+  const hasLocal = useClipperLocal() !== null;
+  const local = useLocalOriginals();
 
   const pageCount = page.isPlaceholderData ? undefined : page.data?.pageCount;
   const current = originalsHref(routes.originals, view);
@@ -78,7 +92,15 @@ export function Originals() {
     if (shown !== current) navigate(shown, { replace: true });
   }, [shown, current, navigate]);
 
-  if (page.data === undefined) {
+  const localOriginals = (local.data ?? []).filter(
+    (original) => view.game === undefined || original.game === view.game,
+  );
+  const localGames = new Map<string, number>();
+  for (const { game } of local.data ?? []) {
+    if (game !== null) localGames.set(game, (localGames.get(game) ?? 0) + 1);
+  }
+
+  if (!hasLocal && page.data === undefined) {
     return page.isError ? (
       <ServiceErrorState
         error={page.error}
@@ -89,9 +111,25 @@ export function Originals() {
       <OriginalsSkeleton />
     );
   }
+  if (hasLocal && local.data === undefined && page.data === undefined) {
+    return local.isError && page.isError ? (
+      <ServiceErrorState
+        error={page.error}
+        title="Couldn't load your originals"
+        onRetry={() => void page.refetch()}
+      />
+    ) : (
+      <OriginalsSkeleton />
+    );
+  }
 
-  const { total, originals } = page.data;
-  if (total === 0 && view.game === undefined) {
+  const cloudTotal = page.data?.total ?? 0;
+  const total = cloudTotal + localOriginals.length;
+  const nothingAnywhere =
+    page.data !== undefined &&
+    cloudTotal === 0 &&
+    (local.data ?? []).length === 0;
+  if (nothingAnywhere && view.game === undefined) {
     return (
       <Empty className="min-h-[60svh]">
         <EmptyHeader>
@@ -100,7 +138,9 @@ export function Originals() {
           </EmptyMedia>
           <EmptyTitle>No originals</EmptyTitle>
           <EmptyDescription>
-            Recordings Clipper uploads show up here, to cut by hand.
+            {hasLocal
+              ? 'Recordings you save show up here, to cut by hand.'
+              : 'Recordings Clipper uploads show up here, to cut by hand.'}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -111,26 +151,46 @@ export function Originals() {
     navigate(originalsHref(routes.originals, { ...view, ...change, page: 1 }));
     window.scrollTo({ top: 0 });
   };
-  // A game from an old link that has no originals left stays listed, so the picker can show it.
-  const gameOptions = [...(games.data?.games ?? [])];
+  // The service's games, in its order, with how many of each are on the device added, then games
+  // only on the device. A game from an old link that has no originals left stays listed, so the
+  // picker can show it.
+  const gameOptions = (games.data?.games ?? []).map(({ game, count }) => ({
+    game,
+    count: count + (localGames.get(game) ?? 0),
+  }));
+  for (const [game, count] of localGames) {
+    if (!gameOptions.some((g) => g.game === game)) {
+      gameOptions.push({ game, count });
+    }
+  }
   if (
     view.game !== undefined &&
     !gameOptions.some((g) => g.game === view.game)
   ) {
     gameOptions.push({ game: view.game, count: 0 });
   }
+  const cloudShowing = page.data !== undefined;
+  // Failed, or waiting for the network to come back (react-query pauses while offline).
+  const cloudStuck = page.isError || page.fetchStatus === 'paused';
+  const nothingOfGame =
+    cloudShowing &&
+    page.data.originals.length === 0 &&
+    localOriginals.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline justify-between gap-4">
         <h1 className="text-xl font-semibold">Originals</h1>
-        <span className="text-sm text-muted-foreground tabular-nums">
-          {total.toLocaleString()} {total === 1 ? 'recording' : 'recordings'}
-        </span>
+        {(cloudShowing || !hasLocal) && (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {total.toLocaleString()} {total === 1 ? 'recording' : 'recordings'}
+          </span>
+        )}
       </div>
       <p className="-mt-4 text-sm text-muted-foreground">
-        The recordings you uploaded. Cut one by hand, and it&apos;s deleted once
-        its cut is up.
+        {hasLocal
+          ? 'Your recordings, on this device and uploaded. Cut one by hand: an uploaded one is deleted once its cut is up.'
+          : "The recordings you uploaded. Cut one by hand, and it's deleted once its cut is up."}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Select
@@ -155,6 +215,12 @@ export function Originals() {
           </SelectContent>
         </Select>
       </div>
+      {hasLocal && page.data === undefined && cloudStuck && (
+        <CloudUnavailable
+          error={page.error}
+          onRetry={() => void page.refetch()}
+        />
+      )}
       <div
         className={cn(
           'transition-opacity',
@@ -162,7 +228,7 @@ export function Originals() {
         )}
         aria-busy={page.isPlaceholderData}
       >
-        {originals.length === 0 ? (
+        {nothingOfGame ? (
           <Empty className="min-h-[40svh]">
             <EmptyHeader>
               <EmptyTitle>No originals of this game</EmptyTitle>
@@ -173,17 +239,28 @@ export function Originals() {
           </Empty>
         ) : (
           <Grid>
-            {originals.map((original) => (
+            {/* On the device first: they're the newest, and the first page has them all. */}
+            {view.page === 1 &&
+              localOriginals.map((original) => (
+                <LocalOriginalCard key={original.id} original={original} />
+              ))}
+            {page.data?.originals.map((original) => (
               <OriginalCard
                 key={original.clipId}
                 original={original}
+                showLocation={hasLocal}
                 onExpired={() => void page.refetch({ cancelRefetch: false })}
               />
             ))}
           </Grid>
         )}
+        {hasLocal && page.data === undefined && !cloudStuck && (
+          <div className="mt-6">
+            <OriginalsSkeleton />
+          </div>
+        )}
       </div>
-      {page.data.pageCount > 1 && (
+      {page.data !== undefined && page.data.pageCount > 1 && (
         <LibraryPagination
           page={Math.min(view.page, page.data.pageCount)}
           pageCount={page.data.pageCount}
@@ -193,6 +270,54 @@ export function Originals() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Why the uploaded originals aren't listed, when the ones on this device are: signed out, without
+ * access, or the service couldn't be reached.
+ */
+function CloudUnavailable({
+  error,
+  onRetry,
+}: {
+  /** Null while offline. */
+  error: Error | null;
+  onRetry: () => void;
+}) {
+  const { Link, signInHref } = useClipperUi();
+  const kind =
+    error === null
+      ? 'unreachable'
+      : error instanceof ClipperServiceError
+        ? error.kind
+        : 'failed';
+  const message = error?.message ?? "You're offline.";
+  return (
+    <Alert>
+      <CloudOffIcon />
+      <AlertTitle>
+        {kind === 'signedOut'
+          ? 'Sign in to see the recordings you uploaded'
+          : "Your uploaded recordings can't be shown"}
+      </AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-2">
+        {kind === 'signedOut'
+          ? 'The ones on this device are below.'
+          : `${message} The ones on this device are below.`}
+        {kind === 'signedOut' ? (
+          <Button asChild variant="outline" size="sm">
+            <Link href={signInHref}>Sign in</Link>
+          </Button>
+        ) : (
+          kind !== 'noAccess' && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          )
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -215,9 +340,12 @@ export function OriginalsSkeleton() {
  */
 function OriginalCard({
   original,
+  showLocation,
   onExpired,
 }: {
   original: Original;
+  /** Marks it as uploaded, where it's listed with recordings on the device. */
+  showLocation: boolean;
   onExpired: () => void;
 }) {
   const { Link, routes } = useClipperUi();
@@ -239,6 +367,7 @@ function OriginalCard({
         </div>
       )}
       <StatusBadge original={original} />
+      {showLocation && <LocationBadge where="cloud" />}
       <span className="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">
         {formatDuration(original.durationSec)}
       </span>

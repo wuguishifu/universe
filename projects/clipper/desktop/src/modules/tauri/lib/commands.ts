@@ -129,6 +129,22 @@ export type Clip = {
   clipId: string | null;
 };
 
+/** Mirrors `LocalClip` in src-tauri/src/clips/mod.rs: a clip on this PC that hasn't been sent. */
+export type LocalClip = {
+  id: number;
+  path: string;
+  /** Local time with no offset, like `2026-12-05T21:04:11`. */
+  savedAt: string;
+  game: string | null;
+  durationSec: number | null;
+  sizeBytes: number;
+  /** A JPEG of a frame from its middle, once one's been made. */
+  thumbnail: string | null;
+  /** `queued` or `uploading` while it's on its way up (after which it's deleted). */
+  state: ClipState;
+  error: string | null;
+};
+
 /** Mirrors `ClipList` in src-tauri/src/clips/mod.rs. */
 export type ClipList = {
   /** False when the build doesn't know where to upload (no CLIPPER_SERVICE_URL). */
@@ -250,6 +266,10 @@ export const commands = {
   /** Starts saving; the result arrives as a clip event. */
   saveClip: () => invoke<void>('save_clip'),
   listClips: () => invoke<ClipList>('list_clips'),
+  /** The clips on this PC that haven't been uploaded, newest first. */
+  listLocalClips: () => invoke<LocalClip[]>('list_local_clips'),
+  /** Deletes a clip that hasn't been uploaded from this PC. */
+  deleteLocalClip: (id: number) => invoke<void>('delete_local_clip', { id }),
   /** Queues a clip to upload: one that wasn't, or whose upload failed. */
   uploadClip: (id: number) => invoke<void>('upload_clip', { id }),
   getResults: () => invoke<Results>('get_results'),

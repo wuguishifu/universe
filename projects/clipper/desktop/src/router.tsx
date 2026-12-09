@@ -27,6 +27,11 @@ export const router = createHashRouter([
       { path: 'originals', element: <OriginalsScreen /> },
       { path: 'originals/:clipId', element: <OriginalScreen /> },
       {
+        // An ID here, not clipper-service's: see local-source.ts.
+        path: 'originals/local/:clipId',
+        element: <OriginalScreen local />,
+      },
+      {
         path: 'settings',
         element: <SettingsScreen />,
         children: [

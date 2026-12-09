@@ -202,6 +202,42 @@ impl Store {
         Ok(())
     }
 
+    /// The clips that haven't been sent, newest first: the ones whose files should still be on
+    /// this PC (unless they were deleted or moved outside Clipper).
+    pub fn unsent(&self) -> rusqlite::Result<Vec<Clip>> {
+        let mut query = self.db.prepare(&format!(
+            "SELECT {COLUMNS} FROM clips WHERE state != 'sent' ORDER BY id DESC"
+        ))?;
+        query.query_map([], clip)?.collect()
+    }
+
+    pub fn get(&self, id: i64) -> rusqlite::Result<Option<Clip>> {
+        self.db
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM clips WHERE id = ?1"),
+                [id],
+                clip,
+            )
+            .optional()
+    }
+
+    pub fn set_duration(&self, id: i64, duration_sec: f64) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE clips SET duration_sec = ?2 WHERE id = ?1",
+            params![id, duration_sec],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets a clip that isn't uploading or sent, once its file's deleted. Whether it did.
+    pub fn remove_unsent(&self, id: i64) -> rusqlite::Result<bool> {
+        let changed = self.db.execute(
+            "DELETE FROM clips WHERE id = ?1 AND state IN ('saved', 'failed')",
+            [id],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn set_clip_id(&self, id: i64, clip_id: &str) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE clips SET clip_id = ?2 WHERE id = ?1",
@@ -277,6 +313,35 @@ mod tests {
             (Some(13), Some(12.5), 13)
         );
         assert_eq!(clip.clip_id.as_deref(), Some("k17abc"));
+    }
+
+    #[test]
+    fn lists_and_forgets_the_clips_on_this_pc() {
+        let store = Store::in_memory().unwrap();
+        let sent = store
+            .add("a.mp4", "2026-12-05T20:00:00", None, true)
+            .unwrap();
+        let saved = store
+            .add("b.mp4", "2026-12-05T20:01:00", None, false)
+            .unwrap();
+        let queued = store
+            .add("c.mp4", "2026-12-05T20:02:00", None, true)
+            .unwrap();
+        store.set_state(sent, ClipState::Sent, None).unwrap();
+        store.set_duration(saved, 30.5).unwrap();
+        let unsent = store.unsent().unwrap();
+        assert_eq!(
+            unsent.iter().map(|clip| clip.id).collect::<Vec<_>>(),
+            [queued, saved]
+        );
+        assert_eq!(unsent[1].duration_sec, Some(30.5));
+        assert_eq!(store.get(saved).unwrap().unwrap().path, "b.mp4");
+        assert!(store.get(999).unwrap().is_none());
+
+        assert!(!store.remove_unsent(queued).unwrap(), "it's uploading");
+        assert!(!store.remove_unsent(sent).unwrap());
+        assert!(store.remove_unsent(saved).unwrap());
+        assert!(store.get(saved).unwrap().is_none());
     }
 
     #[test]

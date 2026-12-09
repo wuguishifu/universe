@@ -12,7 +12,7 @@ how to reach the service and how it routes.
 
 ## Using it
 
-An app wraps the views in three providers:
+An app wraps the views in three providers (and an app that records, a fourth):
 
 ```tsx
 <QueryClientProvider client={createClipperQueryClient()}>
@@ -35,6 +35,12 @@ An app wraps the views in three providers:
   (left out, the page goes to it).
 - [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): a ts-rest client for
   `clipperRootRouter`, as the signed-in user.
+- [`ClipperLocalProvider`](src/lib/providers/clipper-local-provider.tsx) (optional): the
+  recordings an app keeps on the user's device. With it, Originals lists them first, each marked as
+  on this device (and the uploaded ones as uploaded), with Upload and Delete, and still lists them
+  when the service can't be reached, the device is offline, or nobody's signed in.
+  `LocalOriginalEditor` opens one in the editor, played from the device. clipper-web leaves it
+  out, and shows only what's uploaded.
 - The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take
   that client, so a server can prefetch with its own and hydrate. `clipperKeys` names their keys,
   for an app to invalidate when it learns something changed.

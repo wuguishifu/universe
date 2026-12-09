@@ -50,6 +50,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { formatDuration } from '../../format';
+import { DeleteLocalOriginalDialog } from '../local/local-original-card';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
 import { DeleteOriginalDialog } from './original-actions';
@@ -82,11 +83,17 @@ export function Editor({
   original,
   videoUrl,
   onVideoError,
+  local,
 }: {
   original: OriginalDetail;
   videoUrl: string;
   /** The video didn't load: its URL may have expired. */
   onVideoError: () => void;
+  /**
+   * A recording on this device (see ClipperLocalProvider), by its local ID: it's deleted there
+   * rather than from the service.
+   */
+  local?: { id: string };
 }) {
   const { routes, useNavigate } = useClipperUi();
   const navigate = useNavigate();
@@ -307,6 +314,7 @@ export function Editor({
           visibility={visibility}
           onVisibility={setVisibility}
           busy={detecting}
+          local={local !== undefined}
           onCut={() => {
             actions.pause();
             setConfirming(true);
@@ -314,19 +322,30 @@ export function Editor({
           onDelete={() => setDeleting(true)}
         />
       </div>
-      <ConfirmCutDialog
-        clipId={original.clipId}
-        open={confirming}
-        onOpenChange={setConfirming}
-        edit={{ ...range, title: title.trim(), category, visibility }}
-      />
-      <DeleteOriginalDialog
-        clipId={original.clipId}
-        aiCutCount={original.aiCutCount}
-        open={deleting}
-        onOpenChange={setDeleting}
-        onDeleted={() => navigate(routes.originals, { replace: true })}
-      />
+      {!local && (
+        <ConfirmCutDialog
+          clipId={original.clipId}
+          open={confirming}
+          onOpenChange={setConfirming}
+          edit={{ ...range, title: title.trim(), category, visibility }}
+        />
+      )}
+      {local ? (
+        <DeleteLocalOriginalDialog
+          id={local.id}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDeleted={() => navigate(routes.originals, { replace: true })}
+        />
+      ) : (
+        <DeleteOriginalDialog
+          clipId={original.clipId}
+          aiCutCount={original.aiCutCount}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDeleted={() => navigate(routes.originals, { replace: true })}
+        />
+      )}
     </div>
   );
 }
@@ -342,6 +361,7 @@ function CutPanel({
   visibility,
   onVisibility,
   busy,
+  local,
   onCut,
   onDelete,
 }: {
@@ -355,6 +375,8 @@ function CutPanel({
   onVisibility: (visibility: CutVisibility) => void;
   /** Auto detect is looking: the original can't be cut or deleted until it's done. */
   busy: boolean;
+  /** A recording on this device: its cut isn't shared, so it has no visibility. */
+  local: boolean;
   onCut: () => void;
   onDelete: () => void;
 }) {
@@ -407,21 +429,31 @@ function CutPanel({
           </SelectContent>
         </Select>
       </div>
-      <div className="flex items-center gap-2">
-        <Switch
-          id={visibilityId}
-          checked={visibility === 'public'}
-          onCheckedChange={(checked) =>
-            onVisibility(checked ? 'public' : 'private')
-          }
-        />
-        <Label htmlFor={visibilityId} className="text-sm">
-          {visibility === 'public'
-            ? 'Public: anyone with the link'
-            : 'Private: only you'}
-        </Label>
-      </div>
-      <Button onClick={onCut} disabled={busy || !title.trim()}>
+      {!local && (
+        <div className="flex items-center gap-2">
+          <Switch
+            id={visibilityId}
+            checked={visibility === 'public'}
+            onCheckedChange={(checked) =>
+              onVisibility(checked ? 'public' : 'private')
+            }
+          />
+          <Label htmlFor={visibilityId} className="text-sm">
+            {visibility === 'public'
+              ? 'Public: anyone with the link'
+              : 'Private: only you'}
+          </Label>
+        </div>
+      )}
+      <Button
+        onClick={onCut}
+        disabled={busy || !title.trim() || local}
+        title={
+          local
+            ? "This version of Clipper can't cut a recording on this device yet. Upload it to cut it."
+            : undefined
+        }
+      >
         <ScissorsIcon />
         Make cut
       </Button>
@@ -432,7 +464,7 @@ function CutPanel({
         onClick={onDelete}
       >
         <Trash2Icon />
-        Delete original
+        {local ? 'Delete recording' : 'Delete original'}
       </Button>
     </aside>
   );
