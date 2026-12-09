@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import {
+  originalStatusSchema,
+  signedThumbnailSchema,
+  signThumbnailSchema,
+} from './originals';
+import {
   clipStatusSchema,
   createClipSchema,
   createdClipSchema,
@@ -20,8 +25,11 @@ const DESKTOP_SCHEMAS = {
   UploadParts: uploadPartsSchema,
   SignParts: signPartsSchema,
   SignedParts: signedPartsSchema,
+  SignThumbnail: signThumbnailSchema,
+  SignedThumbnail: signedThumbnailSchema,
   ProcessedClip: processedClipSchema,
   ClipStatus: clipStatusSchema,
+  OriginalStatus: originalStatusSchema,
   Cut: cutSchema,
   PipelineStage: pipelineStageSchema,
   ErrorBody: errorSchema,

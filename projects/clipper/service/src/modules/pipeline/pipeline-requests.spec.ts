@@ -151,6 +151,21 @@ describe('cutRequest', () => {
     assert.deepEqual(range(1), ['99.500', '120.000']);
   });
 
+  it('cuts exactly the moment without padding, as a cut by hand asks', () => {
+    const exact = cutRequest({
+      raw,
+      durationSec: 120,
+      segments: [{ startSec: 12.25, endSec: 30.5 }],
+      padSec: 0,
+      output: () => ({ video: raw, embed: raw, thumbnail: raw }),
+    });
+    const args = stepArgs(exact);
+    assert.deepEqual(
+      [argAfter(args, '-ss'), argAfter(args, '-to')],
+      ['12.250', '30.500'],
+    );
+  });
+
   it('keeps every audio track in the cut', () => {
     const cutArgs = outputArgs(0, cutOutputName(0), 'none');
     assert.ok(cutArgs.includes('0:a?'));

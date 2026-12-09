@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { crc64nvmeSchema, RAW } from './clips';
+import { originalStatusSchema } from './originals';
 import { CLIP_CATEGORIES } from './outcome';
 
 /**
@@ -157,6 +158,8 @@ export const clipStatusSchema = z.object({
   durationSec: z.number(),
   game: z.string().optional(),
   recordedAt: z.string().optional(),
+  /** Where its original is, for the editor; missing until it's uploaded. */
+  original: originalStatusSchema.optional(),
   /** Missing for clips that were only ever in manual runs. */
   pipeline: z
     .object({

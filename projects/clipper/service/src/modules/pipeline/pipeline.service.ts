@@ -41,6 +41,7 @@ export type ProcessResult =
   | { status: 'processing'; processed: Processed }
   | { status: 'not_uploaded' }
   | { status: 'not_original' }
+  | { status: 'edited' }
   | { status: 'too_long'; message: string };
 
 /**
@@ -65,6 +66,9 @@ export class PipelineService {
   ) {}
 
   async process(clip: ClipRow): Promise<ProcessResult> {
+    // Its cut by hand deletes the original, which the pipeline reads, and the pipeline's new cuts
+    // would join the one its owner chose.
+    if (clip.editClipJobId !== null) return { status: 'edited' };
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const raw = { bucket, key: createRawS3Key(clip.id) };
     const proxy = { bucket, key: createProxyS3Key(clip.id) };

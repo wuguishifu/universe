@@ -14,7 +14,9 @@ client (e.g. clipper-desktop)
      and a multipart upload of s3://clipper/raw/<clipId>.mp4 started unless it's already there
   2. GET /api/clips/:clipId/parts ─► the parts S3 already has (after a restart)
      POST /api/clips/:clipId/parts (part numbers + each part's CRC64-NVME) ─► URLs to PUT them to
-     POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME
+     POST /api/clips/:clipId/thumbnail (its size) ─► a URL to PUT a JPEG frame of the original to
+     POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME,
+     and the thumbnail is recorded if it's there
   3. POST /api/clips/:clipId/process ─► a clip job in the latest 'auto' run if it has
      PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then a pipe
      (a flow whose jobs run in turn):
@@ -40,7 +42,8 @@ client (e.g. clipper-desktop)
   file's against the clip's (422, and the upload is discarded, if they differ). `abort` discards
   an upload.
 - `process` answers 409 if the original isn't uploaded (or doesn't match the clip's size and
-  checksum) and 422 if it's too long to proxy, before anything is saved.
+  checksum) or was cut by hand, and 422 if it's too long to proxy, before anything is saved.
+- A clip's status has `original`, where its original is for the editor (see Originals).
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → `cutting` → `ready`, `nothing_found`,
   `failed` (with `failedAt`, the stage it failed in) or `cancelled`. Finalize is the only job that
@@ -122,7 +125,8 @@ the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other o
   so their runs can finish.
 - **Analytics** (`clipper_job-completed`, `clipper_job-failed`, `clipper_run-created`,
   `clipper_run-finished`, `clipper_spend_cap-hit`, `clipper_pipeline-finished`) keep the history
-  for comparing cost and results over time. Indexing sends `clipper_cut-transcribed`,
+  for comparing cost and results over time. The editor sends `clipper_edit-started`,
+  `clipper_edit-finished` and `clipper_original-deleted`. Indexing sends `clipper_cut-transcribed`,
   `clipper_cut-embedded`, `clipper_index-failed` and `clipper_index-enqueue-failed`.
 - A run's options are stored with every default filled in, plus the prompt version
   (`PROMPT_VERSION` in [prompt.ts](src/modules/analysis/prompt.ts)), so runs can be compared.
@@ -170,6 +174,50 @@ media-embed-service (API_TOKEN)
   leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up,
   and a clip sent through the pipeline again with other options can cut the same moment again.
 
+## Originals
+
+The owner's originals, and an editor that cuts one by hand, once. Once the cut is uploaded, the
+original, its proxy and its thumbnail are deleted; the clip and its cuts stay.
+
+```plaintext
+clipper-web or clipper-desktop (as the signed-in user)
+  GET    /api/originals?game&page        ─► a page of the originals still uploaded (48), newest first
+  GET    /api/originals/games            ─► the games they're of
+  GET    /api/originals/:clipId          ─► one, with its cut by hand and the pipeline's cuts in it
+  GET    /api/originals/:clipId/url      ─► a URL to play it from (?download=true: to save it)
+  POST   /api/originals/:clipId/edit     ─► cut it (start, end, title, category, visibility), then
+                                            a pipe:
+
+         1. ffmpeg-worker: cut     original ─► the cut, its embed and its thumbnail, no padding
+         2. finalizeEdit (clipper) checks each file is in S3 at its uploaded size, saves the cut,
+                                   queues its indexing, then deletes the original
+
+  DELETE /api/originals/:clipId          ─► delete the original without cutting it
+```
+
+- An original's `status` is `processing` while the pipeline has it (it can't be cut or deleted
+  then), `ready`, `cutting` while its cut is made, or `deleted`.
+- Each edit is a clip job in an `edit` run of its own, with one segment (the cut, `confidence` 1),
+  so its cut joins the library like any other. The run's `options` hold what the segment can't
+  (`visibility`). A newer pipeline run never supersedes it. Its clip job stays `queued` until the
+  cut is saved, so the sweeper that fails clip jobs left processing never takes one waiting on a
+  busy ffmpeg worker for lost.
+- Each try is an attempt (`clip_job_attempts`, with no cost), and its jobs' IDs end with it. A
+  failed edit keeps the original; asking for the cut again, with the same range or another,
+  starts a new attempt. While it's being cut, asking again finds it.
+- Deleting an original without a cut first sets `raw_deleted_at` under the same locks an edit
+  takes, so no cut starts on it while its files go. If deleting them fails, the claim is given
+  back, so the original is listed again to be deleted again. Asking again once it's deleted does
+  nothing.
+- If deleting the original fails after the cut is saved, finalizeEdit is retried for just that;
+  past its retries the original stays listed, and can be deleted on its own.
+- The original's URL lasts 6 hours, long enough to play it all through an edit. Downloads are
+  named by game and recording time.
+- The recorder uploads a frame of the original to `raw/<clipId>.jpg`. The list shows it, or for
+  originals without one, their first AI cut's thumbnail. `thumbnail-originals` makes them for
+  originals uploaded before that, with ffmpeg where it's run.
+- An original uploaded again after it was deleted is back, and can be cut again.
+
 ## Run options
 
 All optional; see `runOptionsSchema` in [the contracts](../contracts/src/lib/options.ts).
@@ -201,10 +249,13 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 
 ```sh
 pnpm nx serve clipper-service
-pnpm nx test clipper-service     # the pipeline's ffmpeg requests, and what indexing embeds and queues
+pnpm nx test clipper-service     # the ffmpeg requests, what indexing embeds and queues, the editor's rules
 pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
 pnpm nx index-cuts clipper-service --args="--dry-run"   # count what needs indexing; --limit=<n>,
                                                         # --user=<id>, --requeue; without --dry-run, queue it
+pnpm nx thumbnail-originals clipper-service --args="--dry-run"   # list originals without a thumbnail;
+                                                                 # --limit=<n>, --no-hwaccel; without
+                                                                 # --dry-run, make them
 ```

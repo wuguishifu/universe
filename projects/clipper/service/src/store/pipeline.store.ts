@@ -19,7 +19,7 @@ import {
 } from '@projects/clipper-db-schema';
 
 import type { S3Object } from './clips.store';
-import { type ClipRow, isUuid, type RunRow, type Tx } from './db';
+import { type ClipRow, type Db, isUuid, type RunRow, type Tx } from './db';
 import {
   FINAL_STAGES,
   lockClipJob,
@@ -212,12 +212,16 @@ export class PipelineStore {
       }
 
       if (finished.stage === 'ready' || finished.stage === 'nothing_found') {
+        // A cut its owner made by hand isn't the pipeline's to replace.
         await tx.execute(sql`
           update ${clipperCuts} set superseded_at = now()
-          from ${clipperSegments}
+          from ${clipperSegments}, ${clipperClipJobs}, ${clipperRuns}
           where ${clipperCuts.segmentId} = ${clipperSegments.id}
+            and ${clipperSegments.clipJobId} = ${clipperClipJobs.id}
+            and ${clipperClipJobs.runId} = ${clipperRuns.id}
             and ${clipperCuts.clipId} = ${clip.id}
             and ${clipperSegments.clipJobId} <> ${job.id}
+            and ${clipperRuns.source} <> 'edit'
             and ${clipperCuts.supersededAt} is null`);
       }
       await tx
@@ -312,13 +316,17 @@ function canonical(options: Record<string, unknown>): string {
   );
 }
 
-/** Inserts the cuts a clip job doesn't have yet (one per segment), so a retry adds nothing. */
-async function insertCuts(
+/**
+ * Inserts the cuts a clip job doesn't have yet (one per segment), so a retry adds nothing. They
+ * start as `visibility`, or without it, as the owner's settings say.
+ */
+export async function insertCuts(
   tx: Tx,
   clip: ClipRow,
   clipJobId: string,
   runId: string,
   files: CutFile[],
+  visibility?: CutVisibility,
 ): Promise<void> {
   const segments = await tx
     .select({
@@ -329,11 +337,7 @@ async function insertCuts(
     .from(clipperSegments)
     .where(eq(clipperSegments.clipJobId, clipJobId));
   const byIndex = new Map(segments.map((segment) => [segment.index, segment]));
-  const [settings] = await tx
-    .select({ visibility: clipperSettings.defaultCutVisibility })
-    .from(clipperSettings)
-    .where(eq(clipperSettings.userId, clip.userId));
-  const visibility = settings?.visibility ?? DEFAULT_CUT_VISIBILITY;
+  const startsAs = visibility ?? (await defaultVisibility(tx, clip.userId));
 
   const rows = files.flatMap((file) => {
     const segment = byIndex.get(file.index);
@@ -360,7 +364,7 @@ async function insertCuts(
         embedSizeBytes: file.embed?.sizeBytes ?? null,
         embedWidth: file.embed?.width ?? null,
         embedHeight: file.embed?.height ?? null,
-        visibility,
+        visibility: startsAs,
       },
     ];
   });
@@ -369,6 +373,18 @@ async function insertCuts(
     .insert(clipperCuts)
     .values(rows)
     .onConflictDoNothing({ target: clipperCuts.segmentId });
+}
+
+/** What the user's new cuts start as. */
+export async function defaultVisibility(
+  db: Db,
+  userId: string,
+): Promise<CutVisibility> {
+  const [settings] = await db
+    .select({ visibility: clipperSettings.defaultCutVisibility })
+    .from(clipperSettings)
+    .where(eq(clipperSettings.userId, userId));
+  return settings?.visibility ?? DEFAULT_CUT_VISIBILITY;
 }
 
 export function rawOf(clip: ClipRow): S3Object | undefined {

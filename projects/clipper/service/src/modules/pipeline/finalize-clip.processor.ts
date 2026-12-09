@@ -4,7 +4,6 @@ import { Logger } from '@nestjs/common';
 import { UniverseProcessor } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
-import type { FfmpegOutputResult } from '@platform/ffmpeg-contracts';
 import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
@@ -13,11 +12,7 @@ import {
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
 import { IndexingService, messageOf } from '../indexing/indexing.service';
 
-import {
-  cutIndex,
-  embedOutputName,
-  thumbnailOutputName,
-} from './pipeline-requests';
+import { cutFilesOf } from './cut-files';
 
 /**
  * The pipeline's last job. Its cut child is set to let it run whatever happened, so the clip's
@@ -43,50 +38,7 @@ export class FinalizeClipProcessor extends WorkerHost {
       const cut = await this.ffmpeg.getResult(job);
       result = cut.skipped
         ? { kind: 'skipped' as const }
-        : {
-            kind: 'cut' as const,
-            cuts: Object.entries(cut.outputs).flatMap(([name, output]) => {
-              const index = cutIndex(name);
-              if (index === undefined) return [];
-              const thumbnail = cut.outputs[thumbnailOutputName(index)];
-              const embed = cut.outputs[embedOutputName(index)];
-              const durationMs = output.probe?.durationMs;
-              const video = videoStream(output);
-              const embedVideo = embed && videoStream(embed);
-              return [
-                {
-                  index,
-                  bucket: output.bucket,
-                  key: output.key,
-                  sizeBytes: output.sizeBytes,
-                  ...(durationMs !== undefined && {
-                    durationSec: durationMs / 1000,
-                  }),
-                  ...(video?.width !== undefined && { width: video.width }),
-                  ...(video?.height !== undefined && {
-                    height: video.height,
-                  }),
-                  // A cut requested before cuts had thumbnails has none.
-                  ...(thumbnail && {
-                    thumbnail: { bucket: thumbnail.bucket, key: thumbnail.key },
-                  }),
-                  // A cut requested before cuts had embeds has none. One whose size probing
-                  // didn't find isn't saved either, so previews play the cut, at the cut's size.
-                  ...(embed &&
-                    embedVideo?.width !== undefined &&
-                    embedVideo.height !== undefined && {
-                      embed: {
-                        bucket: embed.bucket,
-                        key: embed.key,
-                        sizeBytes: embed.sizeBytes,
-                        width: embedVideo.width,
-                        height: embedVideo.height,
-                      },
-                    }),
-                },
-              ];
-            }),
-          };
+        : { kind: 'cut' as const, cuts: cutFilesOf(cut.outputs) };
     } catch (error) {
       // The cut failed, or before it the analysis or the proxy did: the error says which.
       if (!(error instanceof FfmpegFailedError)) throw error;
@@ -140,8 +92,4 @@ export class FinalizeClipProcessor extends WorkerHost {
       extra: { error },
     });
   }
-}
-
-function videoStream(output: FfmpegOutputResult) {
-  return output.probe?.streams.find((stream) => stream.type === 'video');
 }

@@ -39,8 +39,11 @@ export const clipperPipelineStage = clipperPgSchema.enum(
   CLIPPER_PIPELINE_STAGES,
 );
 
-/** 'auto' runs are the pipeline's, one per set of options; 'manual' ones rerun a run's clips. */
-export const CLIPPER_RUN_SOURCES = ['manual', 'auto'] as const;
+/**
+ * 'auto' runs are the pipeline's, one per set of options; 'manual' ones rerun a run's clips; an
+ * 'edit' run is one owner's cut, made by hand from one original in the editor.
+ */
+export const CLIPPER_RUN_SOURCES = ['manual', 'auto', 'edit'] as const;
 export const clipperRunSource = clipperPgSchema.enum(
   'run_source',
   CLIPPER_RUN_SOURCES,
@@ -97,6 +100,10 @@ const id = () =>
  * A recording: its original, uploaded as a multipart upload, and its proxy. Clips from before
  * originals were uploaded have only a proxy. The pipeline columns are its latest time through
  * the pipeline (`pipeline_clip_job_id`'s), unset for clips only ever in manual runs.
+ *
+ * Its owner can cut it by hand once (`edit_clip_job_id`). Once that cut is uploaded, or when the
+ * owner deletes the original without one, the original, its proxy and its thumbnail are deleted
+ * and `raw_deleted_at` is set; the clip and its cuts stay.
  */
 export const clipperClips = clipperPgSchema.table(
   'clips',
@@ -118,6 +125,11 @@ export const clipperClips = clipperPgSchema.table(
     rawSizeBytes: bigint('raw_size_bytes', { mode: 'number' }),
     proxyBucket: text('proxy_bucket'),
     proxyKey: text('proxy_key'),
+    /** A frame of the original, which the recorder uploads with it, for the list of originals. */
+    thumbnailBucket: text('thumbnail_bucket'),
+    thumbnailKey: text('thumbnail_key'),
+    /** When the original, proxy and thumbnail were deleted, after a cut by hand or on their own. */
+    rawDeletedAt: timestamp('raw_deleted_at', { withTimezone: true }),
     /** S3's ID for the original's multipart upload, while it's going. */
     uploadId: text('upload_id'),
     uploadStartedAt: timestamp('upload_started_at', { withTimezone: true }),
@@ -131,6 +143,10 @@ export const clipperClips = clipperPgSchema.table(
     pipelineUpdatedAt: timestamp('pipeline_updated_at', {
       withTimezone: true,
     }),
+    /** The owner's cut by hand: its clip job, in its own 'edit' run. */
+    editClipJobId: uuid('edit_clip_job_id').references(
+      (): AnyPgColumn => clipperClipJobs.id,
+    ),
     createdAt: createdAt(),
   },
   (table) => [
@@ -152,7 +168,10 @@ export const clipperRuns = clipperPgSchema.table(
     id: id(),
     label: text('label'),
     source: clipperRunSource('source').notNull(),
-    /** RunOptions with every default filled in, so runs can be compared on any option. */
+    /**
+     * RunOptions with every default filled in, so runs can be compared on any option. An 'edit'
+     * run's are its EditOptions instead: what its owner chose for the cut.
+     */
     options: jsonb('options').$type<Record<string, unknown>>().notNull(),
     /** clipper-service's PROMPT_VERSION when the run was created. */
     promptVersion: integer('prompt_version').notNull(),

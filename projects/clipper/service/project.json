@@ -45,6 +45,14 @@
       "options": {
         "command": "node dist/projects/clipper/service/index-cuts.js"
       }
+    },
+    "thumbnail-originals": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/clipper/service/thumbnail-originals.js"
+      }
     }
   }
 }

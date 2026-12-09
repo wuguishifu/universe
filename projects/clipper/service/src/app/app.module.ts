@@ -21,6 +21,7 @@ import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
 import { CutsModule } from '../modules/cuts/cuts.module';
 import { IndexingWorkersModule } from '../modules/indexing/indexing-workers.module';
+import { OriginalsModule } from '../modules/originals/originals.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
 import { RunsModule } from '../modules/runs/runs.module';
 import { QueueModule } from '../queues/queue.module';
@@ -88,6 +89,7 @@ import { AppController } from './app.controller';
     CutsModule,
     AnalysisModule,
     PipelineModule,
+    OriginalsModule,
     IndexingWorkersModule,
   ],
   controllers: [AppController],

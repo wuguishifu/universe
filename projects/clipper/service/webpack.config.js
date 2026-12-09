@@ -15,9 +15,13 @@ module.exports = {
       target: 'node',
       compiler: 'tsc',
       main: './src/main.ts',
-      // Run locally with `nx index-cuts clipper-service`; it ships in the image too.
+      // Run locally with `nx index-cuts clipper-service` (and so on); they ship in the image too.
       additionalEntryPoints: [
         { entryName: 'index-cuts', entryPath: './src/scripts/index-cuts.ts' },
+        {
+          entryName: 'thumbnail-originals',
+          entryPath: './src/scripts/thumbnail-originals.ts',
+        },
       ],
       tsConfig: './tsconfig.app.json',
       assets: [],
