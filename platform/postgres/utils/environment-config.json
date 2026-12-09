@@ -1,4 +1,4 @@
 {
   "$schema": "../../../tools/environment/environment-config.schema.json",
-  "secretsPaths": ["platform/postgres"]
+  "secretsPaths": ["platform/postgres", "platform/postgres/backups"]
 }

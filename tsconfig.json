@@ -193,6 +193,12 @@
       "path": "./platform/backups/worker"
     },
     {
+      "path": "./platform/postgres/backups-contracts"
+    },
+    {
+      "path": "./platform/postgres/backups-service"
+    },
+    {
       "path": "./libs/nest/dead-letter"
     },
     {
@@ -236,6 +242,9 @@
     },
     {
       "path": "./projects/clipper/db-schema"
+    },
+    {
+      "path": "./platform/postgres/backups-web"
     }
   ],
   "compilerOptions": {

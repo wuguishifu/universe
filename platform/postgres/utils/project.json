@@ -71,6 +71,14 @@
         "command": "bash platform/postgres/utils/scripts/restore.sh"
       }
     },
+    "db:restore-backup": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "platform/postgres/utils",
+        "command": "tsx ./src/lib/restore-backup.ts"
+      }
+    },
     "docker": {
       "executor": "nx:run-commands",
       "options": {

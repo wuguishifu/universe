@@ -1,0 +1,44 @@
+# The tables whose rows are backed up, when, and what to alert on. The service reads this from
+# BACKUP_CONFIG_PATH at startup; restart it after changing this file.
+
+tables:
+  # Each pattern is schema.table, where * matches any run of characters within its part.
+  # Every backup holds the whole schema; only these tables' rows are in it.
+  include:
+    # drizzle's migrations table, so a restored database knows which migrations it has.
+    - drizzle.*
+    - finance.*
+    - clipper.*
+    - insights.*
+    - thermo.*
+  # Rows left out on purpose. Wins over include. A table in neither list is left out too, but
+  # shows as unclassified on the page and is alerted on, so a new table isn't missed silently.
+  exclude:
+    - insights.*_embeddings
+    - clipper.cut_embeddings
+    - queue.*
+    - public.events
+
+# Cron expressions are read in this time zone. Defaults to UTC.
+timezone: UTC
+
+schedules:
+  # Names are lowercase letters, digits and dashes. Each schedule writes under its own prefix,
+  # so a bucket lifecycle rule on that prefix decides how long its backups are kept. Prefixes
+  # can't overlap.
+  hourly:
+    cron: '0 * * * *'
+    prefix: hourly/
+    # Alert when the latest backup is older than this. Optional.
+    alertAfter: 3h
+  daily:
+    cron: '30 3 * * *'
+    prefix: daily/
+    alertAfter: 26h
+
+alerts:
+  # Alert when everything in the bucket (not only these backups) adds up to this. Optional.
+  # KB/MB/GB/TB are powers of 1000; KiB/MiB/GiB/TiB powers of 1024.
+  totalSizeWarning: 5GB
+  # How soon the same alert can be sent again while it still holds. Defaults to 12h.
+  repeatAfter: 12h

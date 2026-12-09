@@ -1,0 +1,10 @@
+{
+  "name": "@platform/postgres-backups-web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libs/web-ui": "workspace:*",
+    "@platform/postgres-backups-contracts": "workspace:*"
+  }
+}

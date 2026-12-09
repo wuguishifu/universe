@@ -1,0 +1,86 @@
+@import '@libs/web-ui/styles.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  /* Status colors: always shown with an icon and a label, never alone. */
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-critical: var(--critical);
+}
+
+@layer base {
+  :root {
+    --background: hsl(220 20% 97%);
+    --foreground: hsl(222 47% 11%);
+    --card: hsl(0 0% 100%);
+    --card-foreground: hsl(222 47% 11%);
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(222 47% 11%);
+    --primary: hsl(211 90% 42%);
+    --primary-foreground: hsl(210 40% 98%);
+    --secondary: hsl(214 32% 93%);
+    --secondary-foreground: hsl(222 47% 11%);
+    --muted: hsl(214 32% 93%);
+    --muted-foreground: hsl(215 16% 40%);
+    --accent: hsl(214 32% 93%);
+    --accent-foreground: hsl(222 47% 11%);
+    --destructive: hsl(0 72% 46%);
+    --destructive-foreground: hsl(210 40% 98%);
+    --border: hsl(214 32% 88%);
+    --input: hsl(214 32% 85%);
+    --ring: hsl(211 90% 42%);
+    --radius: 0.75rem;
+
+    --good: hsl(152 62% 32%);
+    --warning: hsl(35 92% 38%);
+    --critical: hsl(0 72% 46%);
+  }
+
+  .dark {
+    --background: hsl(224 24% 6%);
+    --foreground: hsl(210 30% 96%);
+    --card: hsl(224 20% 10%);
+    --card-foreground: hsl(210 30% 96%);
+    --popover: hsl(224 20% 10%);
+    --popover-foreground: hsl(210 30% 96%);
+    --primary: hsl(208 90% 64%);
+    --primary-foreground: hsl(222 47% 11%);
+    --secondary: hsl(222 18% 17%);
+    --secondary-foreground: hsl(210 30% 96%);
+    --muted: hsl(222 18% 17%);
+    --muted-foreground: hsl(215 18% 66%);
+    --accent: hsl(222 18% 17%);
+    --accent-foreground: hsl(210 30% 96%);
+    --destructive: hsl(0 70% 52%);
+    --destructive-foreground: hsl(210 40% 98%);
+    --border: hsl(222 18% 18%);
+    --input: hsl(222 18% 22%);
+    --ring: hsl(208 90% 64%);
+
+    --good: hsl(150 55% 52%);
+    --warning: hsl(38 92% 58%);
+    --critical: hsl(0 85% 66%);
+  }
+
+  html {
+    font-family:
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply antialiased;
+  }
+}

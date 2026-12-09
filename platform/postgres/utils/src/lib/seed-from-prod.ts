@@ -18,26 +18,28 @@
 import chalk from 'chalk';
 import z from 'zod';
 
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { exit, loadEnvFile, stdin, stdout } from 'node:process';
+import { loadEnvFile, stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
+
+import {
+  describe,
+  fail,
+  LOCAL_HOSTS,
+  pgRun,
+  psqlValue,
+  serverMajor,
+  step,
+  withDatabase,
+} from './pg-docker';
 
 const projectDir = resolve(import.meta.dirname, '..', '..');
 const repoRoot = resolve(projectDir, '..', '..', '..');
 // Under the gitignored tmp/, and removed when the seed ends: it holds production data.
 const workDir = join(repoRoot, 'tmp', 'postgres-seed');
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
-
-const fail = (message: string): never => {
-  console.error(chalk.red(`error: ${message}`));
-  exit(1);
-};
-
-const step = (message: string) =>
-  console.log(`\n${chalk.cyan(`▶ ${message}`)}`);
 
 // MARK: arguments and target
 
@@ -73,108 +75,6 @@ if (!targetDb || targetDb === 'postgres') {
     'UNIVERSE_DB_CONNECTION_STRING must name the database to replace, e.g. /universe',
   );
 }
-
-// MARK: docker
-
-/** Inside a container localhost is the container, so local servers are reached via the host. */
-const forDocker = (url: string) => {
-  const parsed = new URL(url);
-  if (LOCAL_HOSTS.includes(parsed.hostname)) {
-    parsed.hostname = 'host.docker.internal';
-  }
-  return parsed.toString();
-};
-
-const withDatabase = (url: string, database: string) => {
-  const parsed = new URL(url);
-  parsed.pathname = `/${database}`;
-  return parsed.toString();
-};
-
-/**
- * Runs a Postgres client tool in Docker. The connection string goes in through the environment
- * rather than argv so the password doesn't show up in `ps`. Runs as us, so files it writes in
- * workDir are ours.
- */
-const pgRun = (
-  image: string,
-  url: string,
-  command: string,
-  extraArgs: string[],
-  options: { capture?: boolean; mountWorkDir?: boolean } = {},
-) => {
-  // Mounted only when needed: Docker recreates a missing mount source, which would bring the
-  // dump directory back after it's been removed.
-  const mount = options.mountWorkDir ? ['-v', `${workDir}:/work`] : [];
-  const uid = process.getuid?.() ?? 0;
-  const gid = process.getgid?.() ?? 0;
-  const spawnOptions: SpawnSyncOptions = {
-    env: { ...process.env, SEED_DB_URL: forDocker(url) },
-    stdio: options.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
-    encoding: 'utf8',
-  };
-  const result = spawnSync(
-    'docker',
-    [
-      'run',
-      '--rm',
-      '--user',
-      `${uid}:${gid}`,
-      '--add-host=host.docker.internal:host-gateway',
-      '-e',
-      'SEED_DB_URL',
-      // psql wants a writable HOME for its history under an arbitrary uid.
-      '-e',
-      'HOME=/tmp',
-      ...mount,
-      image,
-      'sh',
-      '-c',
-      `exec ${command} --dbname="$SEED_DB_URL" "$@"`,
-      'sh',
-      ...extraArgs,
-    ],
-    spawnOptions,
-  );
-  if (result.error) fail(`couldn't run docker: ${result.error.message}`);
-  if (result.status !== 0) {
-    const stderr = String(result.stderr ?? '').trim();
-    fail(
-      `${command} exited with ${result.status}${stderr ? `\n${stderr}` : ''}`,
-    );
-  }
-  return String(result.stdout ?? '').trim();
-};
-
-const psqlValue = (image: string, url: string, sql: string) =>
-  pgRun(
-    image,
-    url,
-    'psql',
-    [
-      '--no-psqlrc',
-      '--quiet',
-      '--tuples-only',
-      '--no-align',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-c',
-      sql,
-    ],
-    { capture: true },
-  );
-
-const serverMajor = (url: string) =>
-  Math.floor(
-    Number(psqlValue('postgres:alpine', url, 'show server_version_num')) /
-      10000,
-  );
-
-/** Only the host and database, for printing. */
-const describe = (url: string) => {
-  const parsed = new URL(url);
-  return `${parsed.hostname}:${parsed.port || '5432'}${parsed.pathname}`;
-};
 
 // MARK: source
 
@@ -351,7 +251,7 @@ try {
     sourceUrl,
     'pg_dump',
     ['--format=directory', '--jobs=4', '--file=/work/dump'],
-    { mountWorkDir: true },
+    { mount: workDir },
   );
 
   step(`Recreating ${targetDb}`);
@@ -380,7 +280,7 @@ try {
       '--jobs=4',
       '/work/dump',
     ],
-    { mountWorkDir: true },
+    { mount: workDir },
   );
 } finally {
   rmSync(workDir, { recursive: true, force: true });
