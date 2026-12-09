@@ -9,6 +9,12 @@ export const ORIGINALS_PAGE_SIZE = 48;
 /** The shortest cut the editor makes. */
 export const MIN_EDIT_SEC = 1;
 
+/**
+ * How far under MIN_EDIT_SEC a cut may measure and still count: an editor that puts the end a
+ * second after the start can get 0.9999999999999999 back (1.9 - 0.9).
+ */
+export const EDIT_LENGTH_SLACK_SEC = 1e-6;
+
 /** The most a thumbnail of an original can weigh. */
 export const MAX_ORIGINAL_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 
@@ -36,9 +42,11 @@ export const createEditSchema = z
     category: z.enum(CLIP_CATEGORIES),
     visibility: cutVisibilitySchema,
   })
-  .refine((edit) => edit.endSec - edit.startSec >= MIN_EDIT_SEC, {
-    message: `A cut is at least ${MIN_EDIT_SEC}s long`,
-  });
+  .refine(
+    (edit) =>
+      edit.endSec - edit.startSec >= MIN_EDIT_SEC - EDIT_LENGTH_SLACK_SEC,
+    { message: `A cut is at least ${MIN_EDIT_SEC}s long` },
+  );
 export type CreateEdit = z.infer<typeof createEditSchema>;
 
 /**

@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { createEditSchema } from '@projects/clipper-contracts';
+
 import {
   defaultRange,
   defaultTitle,
@@ -69,6 +71,18 @@ describe('moveHandle', () => {
   it('keeps the cut at least a second long', () => {
     assert.equal(moveHandle(range, 'start', 25, 60).startSec, 19);
     assert.equal(moveHandle(range, 'end', 3, 60).endSec, 11);
+  });
+
+  it('makes a shortest cut the service takes, whatever the rounding', () => {
+    // 1.9 - 0.9 is 0.9999999999999999.
+    const shortest = moveHandle({ startSec: 0.9, endSec: 5 }, 'end', 0, 60);
+    const edit = {
+      ...shortest,
+      title: 'Clip',
+      category: 'other',
+      visibility: 'private',
+    };
+    assert.equal(createEditSchema.safeParse(edit).success, true);
   });
 });
 

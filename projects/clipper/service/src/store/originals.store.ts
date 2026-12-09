@@ -18,6 +18,7 @@ import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
   type CreateEdit,
   type CutVisibility,
+  EDIT_LENGTH_SLACK_SEC,
   type EditOptions,
   editOptionsSchema,
   MIN_EDIT_SEC,
@@ -196,7 +197,11 @@ export class OriginalsStore {
           locked ? editStateOf(locked.job.state) : null,
         );
         if (decision.kind !== 'start') return decision;
-        const segment = fitEdit(edit, clip.durationSec, MIN_EDIT_SEC);
+        const segment = fitEdit(
+          edit,
+          clip.durationSec,
+          MIN_EDIT_SEC - EDIT_LENGTH_SLACK_SEC,
+        );
         if (!segment) return { kind: 'out_of_range' };
 
         const options: EditOptions = { visibility: edit.visibility };
