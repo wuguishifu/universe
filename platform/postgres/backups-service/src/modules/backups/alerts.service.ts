@@ -45,29 +45,31 @@ export class AlertsService {
     });
     if (!claimed) return false;
 
-    const previous = await this.redis.get({
-      key: POSTGRES_BACKUPS_REDIS.alertedAs,
-      id: kind,
-    });
-    if (previous !== undefined && previous !== id) {
-      // What the alert was about changed: what it was about before can alert again.
-      await this.redis.delete({
-        key: POSTGRES_BACKUPS_REDIS.alerted,
-        id: previous,
-      });
-    }
-    await this.redis.set({
-      key: POSTGRES_BACKUPS_REDIS.alertedAs,
-      id: kind,
-      value: id,
-      ttlSeconds,
-    });
-
     try {
+      const previous = await this.redis.get({
+        key: POSTGRES_BACKUPS_REDIS.alertedAs,
+        id: kind,
+      });
+      if (previous !== undefined && previous !== id) {
+        // What the alert was about changed: what it was about before can alert again.
+        await this.redis.delete({
+          key: POSTGRES_BACKUPS_REDIS.alerted,
+          id: previous,
+        });
+      }
+      await this.redis.set({
+        key: POSTGRES_BACKUPS_REDIS.alertedAs,
+        id: kind,
+        value: id,
+        ttlSeconds,
+      });
       await this.notifications.send({ channel: 'alerts', ...notification });
     } catch (error) {
-      // Not sent, so the next check should try again.
-      await this.clear(kind);
+      // Not sent, so the next check should try again: release what this call claimed. If Redis
+      // is what failed, that may fail too, and the lock expires on its own after repeatAfter.
+      await this.redis
+        .delete({ key: POSTGRES_BACKUPS_REDIS.alerted, id })
+        .catch(() => undefined);
       throw error;
     }
     this.logger.warn(`Alerted: ${notification.title}`);

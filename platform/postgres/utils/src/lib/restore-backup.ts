@@ -216,8 +216,8 @@ const manifest = await readManifest(chosen.key);
 const explicitTarget =
   process.env.RESTORE_TARGET_DB_CONNECTION_STRING || undefined;
 const targetUrl =
-  explicitTarget ??
-  process.env.UNIVERSE_DB_CONNECTION_STRING ??
+  explicitTarget ||
+  process.env.UNIVERSE_DB_CONNECTION_STRING ||
   fail(
     'set RESTORE_TARGET_DB_CONNECTION_STRING, or UNIVERSE_DB_CONNECTION_STRING in .env.local (`nx setup environment`)',
   );

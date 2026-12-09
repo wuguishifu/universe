@@ -60,7 +60,7 @@ if (process.env.ENVIRONMENT === 'production') {
   fail('ENVIRONMENT is production; the seed only writes to a local database');
 }
 const targetUrl =
-  process.env.UNIVERSE_DB_CONNECTION_STRING ??
+  process.env.UNIVERSE_DB_CONNECTION_STRING ||
   fail(
     'UNIVERSE_DB_CONNECTION_STRING is not set. Run `nx setup environment` first.',
   );
