@@ -7,8 +7,9 @@ export type CatalogTable = {
   estimatedRows: number | null;
   sizeBytes: number;
   /**
-   * For a partition, the root of its partition tree. A partition is backed up as its root is, so
-   * patterns only need to name the table the app uses.
+   * For a partition, the root of its partition tree. A pattern matches a partition by its own name
+   * or by its root's, so naming the table the app uses covers every partition, and a single
+   * partition can still be named (e.g. excluded) on its own.
    */
   partitionOf?: { schema: string; table: string } | null;
 };
@@ -90,10 +91,16 @@ export function selectTables(
 
   for (const table of tables) {
     const named = { ...table, name: `${table.schema}.${table.table}` };
-    const matchedAs = table.partitionOf ?? table;
-    // Both lists are checked, so a pattern counts as used even where the other list wins.
-    const excluded = matchesAny(rules.exclude, matchedAs);
-    const included = matchesAny(rules.include, matchedAs);
+    // A partition answers to its own name and to its root's, so a pattern can name either.
+    const names = table.partitionOf ? [table, table.partitionOf] : [table];
+    // Every name and both lists are checked (map, not some), so a pattern counts as used even
+    // where another one decides.
+    const excluded = names
+      .map((n) => matchesAny(rules.exclude, n))
+      .some(Boolean);
+    const included = names
+      .map((n) => matchesAny(rules.include, n))
+      .some(Boolean);
     if (excluded) selection.excluded.push(named);
     else if (included) selection.withData.push(named);
     else selection.unclassified.push(named);

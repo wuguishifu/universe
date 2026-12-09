@@ -104,7 +104,15 @@ export class ChecksService {
     );
 
     if (selection.unclassified.length > 0) {
-      const names = selection.unclassified.map(({ name }) => name);
+      // A partition is only unclassified if its root is, so name the root: one pattern for it
+      // covers every partition.
+      const names = [
+        ...new Set(
+          selection.unclassified.map(({ name, partitionOf }) =>
+            partitionOf ? `${partitionOf.schema}.${partitionOf.table}` : name,
+          ),
+        ),
+      ];
       await this.alerts.raise(`unclassified:${digest(names)}`, {
         title: `${names.length} ${names.length === 1 ? "table isn't" : "tables aren't"} in the backup config`,
         body: `Their rows aren't backed up. Add them to tables.include or tables.exclude: ${listed(names)}.`,

@@ -131,14 +131,15 @@ describe('selectTables', () => {
     assert.deepEqual(selection.problems, []);
   });
 
-  it('backs a partition up as its root is', () => {
-    const partition = (name: string, root: string): CatalogTable => {
-      const [rootSchema = '', rootTable = ''] = root.split('.');
-      return {
-        ...table(name),
-        partitionOf: { schema: rootSchema, table: rootTable },
-      };
+  const partition = (name: string, root: string): CatalogTable => {
+    const [rootSchema = '', rootTable = ''] = root.split('.');
+    return {
+      ...table(name),
+      partitionOf: { schema: rootSchema, table: rootTable },
     };
+  };
+
+  it('backs a partition up as its root is', () => {
     const selection = selectTables(
       [
         table('public.events'),
@@ -163,6 +164,24 @@ describe('selectTables', () => {
       'insights.message_embeddings_a',
     ]);
     assert.deepEqual(selection.unclassified, []);
+    assert.deepEqual(selection.problems, []);
+  });
+
+  it('lets a pattern name a single partition', () => {
+    const selection = selectTables(
+      [
+        table('public.events'),
+        partition('public.events_2025', 'public.events'),
+        partition('public.events_2026', 'public.events'),
+      ],
+      [],
+      { include: ['public.events'], exclude: ['public.events_2025'] },
+    );
+    assert.deepEqual(names(selection.withData), [
+      'public.events',
+      'public.events_2026',
+    ]);
+    assert.deepEqual(names(selection.excluded), ['public.events_2025']);
     assert.deepEqual(selection.problems, []);
   });
 });

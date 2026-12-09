@@ -31,6 +31,7 @@ import {
   LOCAL_HOSTS,
   pgRun,
   psqlValue,
+  removeOnExit,
   serverMajor,
   step,
   withDatabase,
@@ -244,6 +245,9 @@ if (!args.yes) {
 
 rmSync(workDir, { recursive: true, force: true });
 mkdirSync(workDir, { recursive: true });
+// fail() exits the process, which skips `finally`, so the dump is also removed on exit, Ctrl+C
+// included.
+removeOnExit(workDir);
 try {
   step('Dumping production');
   pgRun(

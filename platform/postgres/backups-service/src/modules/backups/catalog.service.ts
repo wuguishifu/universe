@@ -71,7 +71,8 @@ export class CatalogService {
       join pg_namespace fn on fn.oid = fc.relnamespace
       join pg_class tc on tc.oid = con.confrelid
       join pg_namespace tn on tn.oid = tc.relnamespace
-      where con.contype = 'f'
+      -- Leaves out the copies Postgres makes of a partitioned table's key on each partition.
+      where con.contype = 'f' and con.conparentid = 0
       order by 2, 1
     `);
 

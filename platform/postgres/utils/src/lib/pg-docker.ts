@@ -6,6 +6,7 @@
 import chalk from 'chalk';
 
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { exit } from 'node:process';
 
 export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
@@ -120,6 +121,15 @@ export const serverMajor = (url: string) =>
     Number(psqlValue('postgres:alpine', url, 'show server_version_num')) /
       10000,
   );
+
+/**
+ * Removes `dir` when the process exits, however it exits: `fail` calls `process.exit`, which skips
+ * `finally` blocks. Ctrl+C exits through here too rather than killing the process outright.
+ */
+export const removeOnExit = (dir: string) => {
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+  process.once('SIGINT', () => exit(130));
+};
 
 export const quoteIdentifier = (name: string) =>
   `"${name.replaceAll('"', '""')}"`;
