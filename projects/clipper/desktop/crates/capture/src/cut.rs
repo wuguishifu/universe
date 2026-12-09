@@ -46,7 +46,12 @@ pub fn cut(input: &Path, output: &Path, start_sec: f64, end_sec: f64) -> Result<
     } else {
         start_sec
     };
-    let end_sec = end_sec.min(length);
+    // `min` would turn a NaN end into the recording's length, so a NaN is left to be refused.
+    let end_sec = if end_sec.is_nan() {
+        end_sec
+    } else {
+        end_sec.min(length)
+    };
     if !start_sec.is_finite() || !end_sec.is_finite() || end_sec <= start_sec {
         return Err(format!(
             "The cut ({start_sec:.2}s to {end_sec:.2}s) isn't inside the recording ({length:.2}s long)"
@@ -138,13 +143,13 @@ fn pick_audio(
 ) -> Result<Option<Picked>, String> {
     let (from, to) = (track.media_time(movie, start), track.media_time(movie, end));
     let samples = &track.samples;
-    let first = samples
-        .partition_point(|s| s.time + i64::from(s.duration) <= from)
-        .saturating_sub(1);
+    // The packets that play in the cut, then the one before them too.
+    let inside = samples.partition_point(|s| s.time + i64::from(s.duration) <= from);
     let end = samples.partition_point(|s| s.time < to);
-    if first >= end {
+    if inside >= end {
         return Ok(None);
     }
+    let first = inside.saturating_sub(1);
     Ok(Some(Picked {
         first,
         end,
@@ -733,6 +738,43 @@ mod tests {
     }
 
     #[test]
+    fn leaves_out_an_audio_track_that_ends_before_the_cut() {
+        let dir = dir("short-track");
+        let input = dir.join("recording.mp4");
+        let (frames, audio) = (frames(), audio());
+        let tracks = [
+            AudioTrack {
+                title: "Mix",
+                config: &[0x11, 0x90],
+                packets: &audio,
+            },
+            // About a second long.
+            AudioTrack {
+                title: "Discord",
+                config: &[0x11, 0x90],
+                packets: &audio[..50],
+            },
+        ];
+        write_mp4(
+            &mut File::create(&input).unwrap(),
+            &VideoTrack {
+                size: (1280, 720),
+                frames: &frames,
+                last_duration: Duration::from_millis(16),
+            },
+            &tracks,
+        )
+        .unwrap();
+        let output = dir.join("cut.mp4");
+        let cut = cut(&input, &output, 2.0, 3.0).unwrap();
+        assert_eq!(cut.audio_tracks, 1);
+        let movie = read_movie(&mut File::open(&output).unwrap()).unwrap();
+        let titles: Vec<&str> = movie.tracks[1..].iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["Mix"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn refuses_a_cut_outside_the_recording() {
         let dir = dir("outside");
         let input = recording(&dir);
@@ -740,6 +782,7 @@ mod tests {
         assert!(cut(&input, &output, 5.0, 6.0).is_err());
         assert!(cut(&input, &output, 2.0, 2.0).is_err());
         assert!(cut(&input, &output, f64::NAN, 2.0).is_err());
+        assert!(cut(&input, &output, 1.0, f64::NAN).is_err());
         assert!(!output.exists());
         assert!(cut(&dir.join("missing.mp4"), &output, 0.0, 1.0).is_err());
         let _ = std::fs::remove_dir_all(&dir);
