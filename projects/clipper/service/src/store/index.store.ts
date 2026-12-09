@@ -187,23 +187,29 @@ export class IndexStore {
     });
   }
 
-  /** Records that the latest transcription failed for good. False when it isn't the latest. */
+  /**
+   * Records that the latest transcription failed for good. `latest` is false when it isn't the
+   * latest. A cut transcribed before keeps that transcript, and its embedding is queued again
+   * with its text as it is now: a rename while it was being transcribed queued none, so its
+   * vector may have the old title.
+   */
   async failTranscript(
     cutId: string,
     attempt: number,
     error: string,
-  ): Promise<boolean> {
-    const updated = await this.db
-      .update(clipperCutTranscripts)
-      .set({ queuedAt: null, failedAt: new Date(), error })
-      .where(
-        and(
-          eq(clipperCutTranscripts.cutId, cutId),
-          eq(clipperCutTranscripts.attempt, attempt),
-        ),
-      )
-      .returning({ cutId: clipperCutTranscripts.cutId });
-    return updated.length > 0;
+  ): Promise<{ latest: boolean; embedding: EmbeddingClaim | null }> {
+    return await this.db.transaction(async (tx) => {
+      const row = await lockTranscript(tx, cutId);
+      if (row?.attempt !== attempt) return { latest: false, embedding: null };
+      await tx
+        .update(clipperCutTranscripts)
+        .set({ queuedAt: null, failedAt: new Date(), error })
+        .where(eq(clipperCutTranscripts.cutId, cutId));
+      return {
+        latest: true,
+        embedding: row.text === null ? null : await claimEmbedding(tx, cutId),
+      };
+    });
   }
 
   /**

@@ -49,7 +49,7 @@ export class StoreTranscriptProcessor extends WorkerHost {
       result = await this.transcription.getResult(job);
     } catch (error) {
       if (!(error instanceof TranscriptionFailedError)) throw error;
-      const latest = await this.store.failTranscript(
+      const { latest, embedding } = await this.store.failTranscript(
         cutId,
         attempt,
         error.message,
@@ -61,6 +61,8 @@ export class StoreTranscriptProcessor extends WorkerHost {
         properties: { cutId, step: 'transcribe' },
         extra: { error: error.message },
       });
+      // It keeps its earlier transcript, embedded with its title as it is now.
+      if (embedding) await this.indexing.embed(embedding);
       return;
     }
 
