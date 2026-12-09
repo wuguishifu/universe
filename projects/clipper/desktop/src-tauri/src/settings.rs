@@ -74,11 +74,17 @@ pub struct VideoSettings {
 pub struct UploadSettings {
     /// Queues each clip to upload as it's saved. Off, clips upload when asked.
     pub automatic: bool,
+    /// Deletes a clip's file from this PC once it's uploaded and sent to be processed, to save
+    /// space. The service keeps the original.
+    pub delete_after_upload: bool,
 }
 
 impl Default for UploadSettings {
     fn default() -> Self {
-        Self { automatic: true }
+        Self {
+            automatic: true,
+            delete_after_upload: false,
+        }
     }
 }
 
@@ -235,6 +241,9 @@ mod tests {
         assert_eq!(scaled.video.max_height, Some(1080));
         let native = from_store(Some(json!({ "video": { "maxHeight": null } })));
         assert_eq!(native.video.max_height, None);
+        assert!(old.uploads.automatic && !old.uploads.delete_after_upload);
+        let deleting = from_store(Some(json!({ "uploads": { "deleteAfterUpload": true } })));
+        assert!(deleting.uploads.automatic && deleting.uploads.delete_after_upload);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
         // No games yet, and the desktop recorded without one.

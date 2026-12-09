@@ -29,6 +29,11 @@ export type SettingsState = {
   uploads: {
     /** Queues each clip to upload to clipper-service as it's saved. Off, clips upload when asked. */
     automatic: boolean;
+    /**
+     * Deletes each clip's file from this PC once it's uploaded and sent to be processed, to save
+     * space. The service keeps the original.
+     */
+    deleteAfterUpload: boolean;
   };
   general: {
     /**
@@ -66,7 +71,7 @@ const initialState: SettingsState = {
     microphoneDeviceName: null,
   },
   video: { maxHeight: null },
-  uploads: { automatic: true },
+  uploads: { automatic: true, deleteAfterUpload: false },
   general: { keepWindowLoaded: false },
   games: { list: [], recordDesktop: true },
 };
@@ -97,6 +102,9 @@ export const settingsSlice = createSlice({
     },
     setUploadAutomatically(state, action: PayloadAction<boolean>) {
       state.uploads.automatic = action.payload;
+    },
+    setDeleteAfterUpload(state, action: PayloadAction<boolean>) {
+      state.uploads.deleteAfterUpload = action.payload;
     },
     setKeepWindowLoaded(state, action: PayloadAction<boolean>) {
       state.general.keepWindowLoaded = action.payload;
@@ -129,6 +137,7 @@ export const {
   setMicrophoneDevice,
   setMaxHeight,
   setUploadAutomatically,
+  setDeleteAfterUpload,
   setKeepWindowLoaded,
   addGame,
   removeGame,

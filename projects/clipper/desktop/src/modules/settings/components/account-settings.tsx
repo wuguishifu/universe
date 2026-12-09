@@ -17,6 +17,7 @@ import {
 } from '../../tauri/lib/commands';
 import {
   selectSettings,
+  setDeleteAfterUpload,
   setUploadAutomatically,
 } from '../store/settings-slice';
 
@@ -94,6 +95,7 @@ export function AccountSettings() {
         )}
       </div>
       <UploadAutomatically />
+      <DeleteAfterUpload />
     </section>
   );
 }
@@ -118,6 +120,31 @@ function UploadAutomatically() {
         className="mt-0.5"
         checked={uploads.automatic}
         onCheckedChange={(on) => dispatch(setUploadAutomatically(on))}
+      />
+    </div>
+  );
+}
+
+function DeleteAfterUpload() {
+  const id = useId();
+  const dispatch = useAppDispatch();
+  const { uploads } = useAppSelector(selectSettings);
+  return (
+    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          Delete clips from this PC once they're uploaded
+        </label>
+        <p className="text-muted-foreground text-sm">
+          Saves space: each clip's file is deleted once it's sent, and the
+          server keeps the original. Clips sent before you turn this on stay.
+        </p>
+      </div>
+      <Switch
+        id={id}
+        className="mt-0.5"
+        checked={uploads.deleteAfterUpload}
+        onCheckedChange={(on) => dispatch(setDeleteAfterUpload(on))}
       />
     </div>
   );

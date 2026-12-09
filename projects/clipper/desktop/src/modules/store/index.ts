@@ -4,28 +4,36 @@ import {
   FLUSH,
   PAUSE,
   PERSIST,
+  type PersistConfig,
   persistReducer,
   persistStore,
   PURGE,
   REGISTER,
   REHYDRATE,
 } from 'redux-persist';
+import autoMergeLevel2 from 'redux-persist/lib/stateReconciler/autoMergeLevel2';
 
 import { captureSlice } from '../capture/store/capture-slice';
 import { applySettingsListener } from '../settings/store/apply-settings';
-import { settingsSlice } from '../settings/store/settings-slice';
+import {
+  settingsSlice,
+  type SettingsState,
+} from '../settings/store/settings-slice';
 
 import { tauriStorage } from './tauri-storage';
 
 // `deserialize` isn't in redux-persist's types, but it's read: false keeps what's stored as it is,
 // to match `serialize: false`. (This is a variable rather than an inline object so the extra
-// field type-checks.)
-const persistConfig = {
+// field type-checks.) Typed, so the reconciler below is checked against the settings.
+const persistConfig: PersistConfig<SettingsState> & { deserialize: false } = {
   key: 'settings',
   version: 1,
   storage: tauriStorage,
   serialize: false,
   deserialize: false,
+  // Merges each group of settings into its defaults, so a setting added to a group later (missing
+  // from what's stored) takes its default rather than being undefined.
+  stateReconciler: autoMergeLevel2,
 };
 
 // Only the settings are persisted: the capture status is only true of the recorder as it is now.
