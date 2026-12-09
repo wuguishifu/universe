@@ -29,20 +29,32 @@ import {
 } from '@libs/web-ui';
 
 import { loadClipperReleases } from '../../modules/downloads/load';
+import { PrereleaseToggle } from '../../modules/downloads/prerelease-toggle';
 import {
   type ClipperRelease,
   formatSize,
+  PRERELEASES_PARAM,
   RELEASES_PAGE_URL,
+  wantsPrereleases,
 } from '../../modules/downloads/releases';
 import { AppHeader } from '../../modules/layout/app-header';
 
 export const metadata: Metadata = { title: 'Download Clipper' };
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
 /**
  * clipper-desktop's installers, straight from its GitHub releases: the latest version up top, the
- * ones before it below.
+ * ones before it below. Only stable releases, unless the switch adds every merge's prerelease.
  */
-export default function DownloadsPage() {
+export default async function DownloadsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const includePrereleases = wantsPrereleases(
+    (await searchParams)[PRERELEASES_PARAM],
+  );
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader />
@@ -54,16 +66,21 @@ export default function DownloadsPage() {
             as clips, which show up here once they&apos;re uploaded.
           </p>
         </div>
-        <Releases />
+        <PrereleaseToggle checked={includePrereleases} />
+        <Releases includePrereleases={includePrereleases} />
       </main>
     </div>
   );
 }
 
-async function Releases() {
+async function Releases({
+  includePrereleases,
+}: {
+  includePrereleases: boolean;
+}) {
   let releases: ClipperRelease[];
   try {
-    releases = await loadClipperReleases();
+    releases = await loadClipperReleases(includePrereleases);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Loading clipper-desktop releases failed', error);
@@ -89,10 +106,22 @@ async function Releases() {
     return (
       <Empty className="border">
         <EmptyHeader>
-          <EmptyTitle>No releases yet</EmptyTitle>
-          <EmptyDescription>
-            Clipper hasn&apos;t been released yet.
-          </EmptyDescription>
+          {includePrereleases ? (
+            <>
+              <EmptyTitle>No releases yet</EmptyTitle>
+              <EmptyDescription>
+                Clipper hasn&apos;t been released yet.
+              </EmptyDescription>
+            </>
+          ) : (
+            <>
+              <EmptyTitle>No stable release yet</EmptyTitle>
+              <EmptyDescription>
+                Turn on <strong>Show prereleases</strong> to get the latest
+                build.
+              </EmptyDescription>
+            </>
+          )}
         </EmptyHeader>
       </Empty>
     );
@@ -133,6 +162,7 @@ function LatestRelease({ release }: { release: ClipperRelease }) {
         <div className="flex items-center gap-2">
           <CardTitle className="text-xl">Clipper {release.version}</CardTitle>
           <Badge>Latest</Badge>
+          {release.prerelease && <PrereleaseBadge />}
         </div>
         <CardDescription>
           <ReleaseDate release={release} />
@@ -174,7 +204,10 @@ function PreviousRelease({ release }: { release: ClipperRelease }) {
   return (
     <Item variant="outline" size="sm">
       <ItemContent>
-        <ItemTitle>{release.version}</ItemTitle>
+        <ItemTitle>
+          {release.version}
+          {release.prerelease && <PrereleaseBadge />}
+        </ItemTitle>
         <ItemDescription>
           <ReleaseDate release={release} />
         </ItemDescription>
@@ -191,6 +224,10 @@ function PreviousRelease({ release }: { release: ClipperRelease }) {
       </ItemActions>
     </Item>
   );
+}
+
+function PrereleaseBadge() {
+  return <Badge variant="outline">Prerelease</Badge>;
 }
 
 function ReleaseDate({ release }: { release: ClipperRelease }) {

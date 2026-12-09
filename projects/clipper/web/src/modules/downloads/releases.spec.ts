@@ -7,8 +7,9 @@ import {
   clipperVersion,
   formatSize,
   type GithubRelease,
-  isPublishedClipperRelease,
+  isListedClipperRelease,
   toClipperReleases,
+  wantsPrereleases,
 } from './releases.ts';
 
 function release(
@@ -27,35 +28,51 @@ function release(
 }
 
 describe('toClipperReleases', () => {
-  it("keeps only clipper-desktop's published releases, newest version first", () => {
-    const releases = toClipperReleases([
-      release('clipper-desktop-v0.0.9'),
-      release('ffmpeg-worker-v0.0.20'),
-      release('clipper-desktop-v0.0.11'),
-      release('clipper-desktop-v0.1.0', { draft: true }),
-      release('clipper-desktop-v0.0.12-beta', {}),
-      release('clipper-desktop-v1.0.0', { prerelease: true }),
-      release('clipper-desktop-v0.0.10'),
-      release('clipper-desktop-admin-v9.9.9'),
-    ]);
+  const mixed = [
+    release('clipper-desktop-v0.0.9'),
+    release('ffmpeg-worker-v0.0.20'),
+    release('clipper-desktop-v0.0.11'),
+    release('clipper-desktop-v0.1.0', { draft: true }),
+    release('clipper-desktop-v0.0.12-beta', {}),
+    release('clipper-desktop-v1.0.1', { prerelease: true }),
+    release('clipper-desktop-v0.0.10'),
+    release('clipper-desktop-admin-v9.9.9'),
+  ];
+
+  it("keeps only clipper-desktop's stable releases, newest version first", () => {
     assert.deepEqual(
-      releases.map((r) => r.version),
+      toClipperReleases(mixed, false).map((r) => r.version),
       ['0.0.11', '0.0.10', '0.0.9'],
     );
   });
 
+  it('keeps prereleases too when asked, and marks them', () => {
+    assert.deepEqual(
+      toClipperReleases(mixed, true).map((r) => [r.version, r.prerelease]),
+      [
+        ['1.0.1', true],
+        ['0.0.11', false],
+        ['0.0.10', false],
+        ['0.0.9', false],
+      ],
+    );
+  });
+
   it('labels each download', () => {
-    const [latest] = toClipperReleases([
-      release('clipper-desktop-v0.0.12', {
-        assets: [
-          {
-            name: 'Clipper_0.0.12_x64-setup.exe',
-            size: 5643944,
-            browser_download_url: 'https://example.com/setup.exe',
-          },
-        ],
-      }),
-    ]);
+    const [latest] = toClipperReleases(
+      [
+        release('clipper-desktop-v0.0.12', {
+          assets: [
+            {
+              name: 'Clipper_0.0.12_x64-setup.exe',
+              size: 5643944,
+              browser_download_url: 'https://example.com/setup.exe',
+            },
+          ],
+        }),
+      ],
+      false,
+    );
     assert.deepEqual(latest?.assets, [
       {
         name: 'Clipper_0.0.12_x64-setup.exe',
@@ -67,28 +84,47 @@ describe('toClipperReleases', () => {
   });
 });
 
-describe('isPublishedClipperRelease', () => {
+describe('isListedClipperRelease', () => {
   it("is true only for clipper-desktop's published releases", () => {
-    assert.equal(
-      isPublishedClipperRelease(release('clipper-desktop-v1.0.0')),
-      true,
-    );
-    assert.equal(
-      isPublishedClipperRelease(
-        release('clipper-desktop-v1.0.0', { draft: true }),
-      ),
-      false,
-    );
-    assert.equal(
-      isPublishedClipperRelease(
-        release('clipper-desktop-v1.0.0', { prerelease: true }),
-      ),
-      false,
-    );
-    assert.equal(
-      isPublishedClipperRelease(release('mcp-service-v1.0.0')),
-      false,
-    );
+    for (const includePrereleases of [false, true]) {
+      assert.equal(
+        isListedClipperRelease(
+          release('clipper-desktop-v1.0.0'),
+          includePrereleases,
+        ),
+        true,
+      );
+      assert.equal(
+        isListedClipperRelease(
+          release('clipper-desktop-v1.0.0', { draft: true }),
+          includePrereleases,
+        ),
+        false,
+      );
+      assert.equal(
+        isListedClipperRelease(
+          release('mcp-service-v1.0.0'),
+          includePrereleases,
+        ),
+        false,
+      );
+    }
+  });
+
+  it('lists prereleases only when asked', () => {
+    const prerelease = release('clipper-desktop-v1.0.1', { prerelease: true });
+    assert.equal(isListedClipperRelease(prerelease, false), false);
+    assert.equal(isListedClipperRelease(prerelease, true), true);
+  });
+});
+
+describe('wantsPrereleases', () => {
+  it('is true only for 1', () => {
+    assert.equal(wantsPrereleases('1'), true);
+    assert.equal(wantsPrereleases(['1', '0']), true);
+    assert.equal(wantsPrereleases('0'), false);
+    assert.equal(wantsPrereleases(''), false);
+    assert.equal(wantsPrereleases(undefined), false);
   });
 });
 
