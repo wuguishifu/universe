@@ -113,6 +113,13 @@
       "when": 1796847934965,
       "tag": "0015_clipper_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796848682960,
+      "tag": "0016_clipper_detect",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  clipOriginalStatus,
+  decideDetect,
   decideEdit,
+  detectStateOf,
   editStateOf,
   fitEdit,
   originalFilename,
@@ -139,5 +142,102 @@ describe('originalFilename', () => {
 
   it('replaces what file systems refuse', () => {
     assert.equal(originalFilename('A/B: "C"?', null), 'A_B_ _C__.mp4');
+  });
+});
+
+describe('detectStateOf', () => {
+  it('is detecting until analyze ends it, and failed if it was cancelled', () => {
+    assert.equal(detectStateOf('queued'), 'detecting');
+    assert.equal(detectStateOf('processing'), 'detecting');
+    assert.equal(detectStateOf('done'), 'done');
+    assert.equal(detectStateOf('failed'), 'failed');
+    assert.equal(detectStateOf('cancelled'), 'failed');
+  });
+});
+
+describe('originalStatus with auto detect', () => {
+  it('is detecting while it looks, and ready once it is done or failed', () => {
+    assert.equal(originalStatus(uploaded, null, 'detecting'), 'detecting');
+    assert.equal(originalStatus(uploaded, null, 'done'), 'ready');
+    assert.equal(originalStatus(uploaded, null, 'failed'), 'ready');
+  });
+
+  it('is processing, not detecting, for clipper-desktop', () => {
+    assert.equal(clipOriginalStatus('detecting'), 'processing');
+    assert.equal(clipOriginalStatus('cutting'), 'cutting');
+  });
+});
+
+describe('decideEdit with auto detect', () => {
+  it('refuses a cut while auto detect looks, and allows one after', () => {
+    assert.deepEqual(decideEdit(uploaded, null, 'detecting'), {
+      kind: 'refuse',
+      reason: 'detecting',
+    });
+    assert.deepEqual(decideEdit(uploaded, null, 'done'), { kind: 'start' });
+  });
+});
+
+describe('decideDetect', () => {
+  it('starts a first detect, and starts again after one failed', () => {
+    assert.deepEqual(decideDetect(uploaded, null, null), { kind: 'start' });
+    assert.deepEqual(decideDetect(uploaded, null, 'failed'), {
+      kind: 'start',
+    });
+    assert.deepEqual(decideDetect(uploaded, 'failed', null), {
+      kind: 'start',
+    });
+  });
+
+  it('finds the one looking or done rather than paying for another', () => {
+    assert.deepEqual(decideDetect(uploaded, null, 'detecting'), {
+      kind: 'existing',
+    });
+    assert.deepEqual(decideDetect(uploaded, null, 'done'), {
+      kind: 'existing',
+    });
+  });
+
+  it('refuses an original that is deleted, being cut, or still in the pipeline', () => {
+    assert.deepEqual(
+      decideDetect({ ...uploaded, rawDeletedAt: new Date() }, null, null),
+      { kind: 'refuse', reason: 'deleted' },
+    );
+    assert.deepEqual(decideDetect(uploaded, 'cutting', null), {
+      kind: 'refuse',
+      reason: 'cutting',
+    });
+    assert.deepEqual(
+      decideDetect({ ...uploaded, pipelineStage: 'analyzing' }, null, null),
+      { kind: 'refuse', reason: 'processing' },
+    );
+  });
+
+  it('refuses an original already cut whose delete is still to finish', () => {
+    assert.deepEqual(decideDetect(uploaded, 'done', null), {
+      kind: 'refuse',
+      reason: 'already_cut',
+    });
+  });
+
+  it('refuses one too long to proxy, but only once nothing else refuses it', () => {
+    assert.deepEqual(decideDetect(uploaded, null, null, true), {
+      kind: 'refuse',
+      reason: 'too_long',
+    });
+    assert.deepEqual(decideDetect(uploaded, 'cutting', null, true), {
+      kind: 'refuse',
+      reason: 'cutting',
+    });
+    assert.deepEqual(decideDetect(uploaded, null, 'done', true), {
+      kind: 'existing',
+    });
+  });
+
+  it('is allowed whatever the pipeline found, once it is over', () => {
+    assert.deepEqual(
+      decideDetect({ ...uploaded, pipelineStage: 'nothing_found' }, null, null),
+      { kind: 'start' },
+    );
   });
 });

@@ -16,6 +16,7 @@ import {
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
+  type ClipJobState,
   type CreateEdit,
   type CutVisibility,
   EDIT_LENGTH_SLACK_SEC,
@@ -23,6 +24,7 @@ import {
   editOptionsSchema,
   MIN_EDIT_SEC,
   type OriginalGames,
+  type RunOptions,
 } from '@projects/clipper-contracts';
 import {
   clipperClipJobAttempts,
@@ -34,7 +36,10 @@ import {
 } from '@projects/clipper-db-schema';
 
 import {
+  decideDetect,
   decideEdit,
+  type DetectDecision,
+  detectStateOf,
   type EditDecision,
   editStateOf,
   fitEdit,
@@ -50,7 +55,12 @@ import {
   type Tx,
 } from './db';
 import { type CutFile, defaultVisibility, insertCuts } from './pipeline.store';
-import { lockClipJob, moveClipJob } from './shared';
+import {
+  lockClipJob,
+  moveClipJob,
+  runSummary,
+  type RunSummary,
+} from './shared';
 
 /** An original's cut by hand: its clip job, the segment it cuts, and the cut once it's made. */
 export type EditRow = {
@@ -60,12 +70,29 @@ export type EditRow = {
   cutId: string | null;
 };
 
-/** An original with its cut by hand and the pipeline's current cuts, in order. */
+/** An original's latest auto detect: its clip job, and what it found, in order. */
+export type DetectRow = {
+  job: ClipJobRow;
+  segments: SegmentRow[];
+};
+
+/**
+ * An original with its cut by hand, its latest auto detect and the pipeline's current cuts, in
+ * order.
+ */
 export type OriginalRow = {
   clip: ClipRow;
   edit: EditRow | null;
+  detect: DetectRow | null;
   aiCuts: { cut: CutRow; segment: SegmentRow }[];
 };
+
+/** What asking to auto detect an original did. */
+export type StartedDetect =
+  | { kind: 'start'; clipJobId: string; runId: string; clip: ClipRow }
+  /** Looking or done; `queued` while its flow may still need adding. */
+  | { kind: 'existing'; clipJobId: string; runId: string; queued: boolean }
+  | Exclude<DetectDecision, { kind: 'start' } | { kind: 'existing' }>;
 
 /** What starting a cut by hand did. */
 export type StartedEdit =
@@ -195,6 +222,7 @@ export class OriginalsStore {
         const decision = decideEdit(
           clip,
           locked ? editStateOf(locked.job.state) : null,
+          await detectStateIn(tx, clip),
         );
         if (decision.kind !== 'start') return decision;
         const segment = fitEdit(
@@ -326,6 +354,127 @@ export class OriginalsStore {
   }
 
   /**
+   * Starts the user's auto detect of an original, or starts it again after it failed: a new
+   * 'detect' run of its own with these options, whose one clip job analyze takes, set as the
+   * clip's detect. Finds the one looking or done rather than starting another. `tooLong` refuses
+   * one that would start (see decideDetect). Null for a clip that isn't theirs.
+   */
+  async startDetect(
+    userId: string,
+    clipId: string,
+    run: {
+      options: RunOptions;
+      promptVersion: number;
+      proxy: { bucket: string; key: string };
+      tooLong: boolean;
+    },
+  ): Promise<StartedDetect | null> {
+    if (!isUuid(clipId)) return null;
+    return await this.db.transaction(
+      async (tx): Promise<StartedDetect | null> => {
+        const [peek] = await tx
+          .select({
+            userId: clipperClips.userId,
+            editClipJobId: clipperClips.editClipJobId,
+          })
+          .from(clipperClips)
+          .where(eq(clipperClips.id, clipId));
+        if (!peek || peek.userId !== userId) return null;
+        // Locked in the stores' order: run, clip job, then clip. The edit's, so no cut starts
+        // meanwhile; a cut starting waits for this, then sees the detect.
+        const locked = peek.editClipJobId
+          ? await lockClipJob(tx, peek.editClipJobId)
+          : null;
+        const [clip] = await tx
+          .select()
+          .from(clipperClips)
+          .where(eq(clipperClips.id, clipId))
+          .for('no key update');
+        if (!clip) return null;
+        if (clip.editClipJobId !== peek.editClipJobId) {
+          return { kind: 'refuse', reason: 'cutting' };
+        }
+        const detect = await detectJobIn(tx, clip);
+        const decision = decideDetect(
+          clip,
+          locked ? editStateOf(locked.job.state) : null,
+          detect ? detectStateOf(detect.state) : null,
+          run.tooLong,
+        );
+        if (decision.kind === 'refuse') return decision;
+        if (decision.kind === 'existing' && detect) {
+          return {
+            kind: 'existing',
+            clipJobId: detect.id,
+            runId: detect.runId,
+            queued: detect.state === 'queued',
+          };
+        }
+
+        const [created] = await tx
+          .insert(clipperRuns)
+          .values({
+            label: 'detect',
+            source: 'detect',
+            options: run.options,
+            promptVersion: run.promptVersion,
+          })
+          .returning();
+        if (!created) throw new Error('Inserting a run returned nothing');
+        const [job] = await tx
+          .insert(clipperClipJobs)
+          .values({ runId: created.id, clipId: clip.id })
+          .returning();
+        if (!job) throw new Error('Inserting a clip job returned nothing');
+        const [updated] = await tx
+          .update(clipperClips)
+          .set({
+            detectClipJobId: job.id,
+            // Where analyze reads the proxy from, once the flow's ffmpeg job has made it.
+            proxyBucket: run.proxy.bucket,
+            proxyKey: run.proxy.key,
+          })
+          .where(eq(clipperClips.id, clip.id))
+          .returning();
+        if (!updated) throw new Error(`Clip ${clip.id} vanished`);
+        return {
+          kind: 'start',
+          clipJobId: job.id,
+          runId: created.id,
+          clip: updated,
+        };
+      },
+    );
+  }
+
+  /**
+   * Ends an auto detect failed, if analyze didn't end it: its proxy failed, analyze gave up before
+   * it started, or its flow couldn't be added. Returns the state it ends in, and its run's summary if
+   * this ended the run.
+   */
+  async failDetect(
+    clipJobId: string,
+    error: string,
+  ): Promise<{ state: ClipJobState; run: RunSummary | null }> {
+    return await this.db.transaction(async (tx) => {
+      const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
+      if (!locked) throw new Error(`No clip job ${clipJobId}`);
+      const { run, job } = locked;
+      if (job.state !== 'queued' && job.state !== 'processing') {
+        return { state: job.state, run: null };
+      }
+      const { runFinished } = await moveClipJob(tx, run, job, 'failed', {
+        error,
+        finishedAt: new Date(),
+      });
+      return {
+        state: 'failed',
+        run: runFinished ? await runSummary(tx, run.id) : null,
+      };
+    });
+  }
+
+  /**
    * Claims the user's original for deleting without a cut: under the locks startEdit takes, checks
    * that neither the pipeline nor a cut has it, and sets `raw_deleted_at`, so no cut can start on
    * it while its files go. Its locations stay until markDeleted, so asking again finishes one that
@@ -369,8 +518,16 @@ export class OriginalsStore {
       const status = originalStatus(
         clip,
         locked ? editStateOf(locked.job.state) : null,
+        await detectStateIn(tx, clip),
       );
-      if (status === 'processing' || status === 'cutting') return 'busy';
+      // A claim that didn't finish is 'deleted', and is finished again.
+      if (
+        status === 'processing' ||
+        status === 'cutting' ||
+        status === 'detecting'
+      ) {
+        return 'busy';
+      }
       const [claimed] = await tx
         .update(clipperClips)
         .set({
@@ -461,6 +618,9 @@ export class OriginalsStore {
     const pipelineIds = clips.flatMap((clip) =>
       clip.pipelineClipJobId ? [clip.pipelineClipJobId] : [],
     );
+    const detectIds = clips.flatMap((clip) =>
+      clip.detectClipJobId ? [clip.detectClipJobId] : [],
+    );
 
     const edits = new Map<string, EditRow>();
     if (editIds.length > 0) {
@@ -493,6 +653,23 @@ export class OriginalsStore {
       }
     }
 
+    const detects = new Map<string, DetectRow>();
+    if (detectIds.length > 0) {
+      const jobs = await this.db
+        .select()
+        .from(clipperClipJobs)
+        .where(inArray(clipperClipJobs.id, detectIds));
+      for (const job of jobs) detects.set(job.id, { job, segments: [] });
+      const segments = await this.db
+        .select()
+        .from(clipperSegments)
+        .where(inArray(clipperSegments.clipJobId, detectIds))
+        .orderBy(asc(clipperSegments.index));
+      for (const segment of segments) {
+        detects.get(segment.clipJobId)?.segments.push(segment);
+      }
+    }
+
     const aiCuts = new Map<string, OriginalRow['aiCuts']>();
     if (pipelineIds.length > 0) {
       const rows = await this.db
@@ -519,6 +696,8 @@ export class OriginalsStore {
     return clips.map((clip) => ({
       clip,
       edit: (clip.editClipJobId && edits.get(clip.editClipJobId)) || null,
+      detect:
+        (clip.detectClipJobId && detects.get(clip.detectClipJobId)) || null,
       aiCuts: aiCuts.get(clip.id) ?? [],
     }));
   }
@@ -563,6 +742,21 @@ async function createEdit(
     .set({ editClipJobId: job.id })
     .where(eq(clipperClips.id, clip.id));
   return { clipJobId: job.id, runId: run.id };
+}
+
+/** The clip's latest auto detect's clip job, if it has one. */
+async function detectJobIn(tx: Tx, clip: ClipRow): Promise<ClipJobRow | null> {
+  if (!clip.detectClipJobId) return null;
+  const [job] = await tx
+    .select()
+    .from(clipperClipJobs)
+    .where(eq(clipperClipJobs.id, clip.detectClipJobId));
+  return job ?? null;
+}
+
+async function detectStateIn(tx: Tx, clip: ClipRow) {
+  const job = await detectJobIn(tx, clip);
+  return job ? detectStateOf(job.state) : null;
 }
 
 async function latestAttempt(db: UniverseDb | Tx, clipJobId: string) {

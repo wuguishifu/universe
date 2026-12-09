@@ -27,6 +27,11 @@ export const CLIPPER_QUEUE_CONFIG = {
       clipJobId: z.string(),
       runId: z.string(),
       pipeline: z.literal(true).optional(),
+      /**
+       * In an auto detect: the proxy is made by its ffmpeg child first, like the pipeline's, but
+       * nothing is cut, so it returns nothing.
+       */
+      detect: z.literal(true).optional(),
     }),
     /** Nothing outside the pipeline. */
     resultsSchema: ffmpegRequestOrSkipSchema.optional(),
@@ -52,6 +57,15 @@ export const CLIPPER_QUEUE_CONFIG = {
       clipJobId: z.string(),
       attempt: z.number().int().positive(),
     }),
+  },
+  /**
+   * The last job of an auto detect, after analyze (its child), which saves what it found: ends the
+   * detect failed if analyze didn't finish it. Job ID: the clip job's.
+   */
+  finalizeDetect: {
+    queueName: 'finalize-detect',
+    jobName: 'finalize-detect',
+    jobSchema: z.object({ clipJobId: z.string() }),
   },
   /**
    * Indexing a cut for search, after the pipeline: saves its transcript (from the transcription
@@ -114,6 +128,13 @@ export const CLIPPER_JOB_OPTIONS = {
   },
   // Postgres and S3. A failed cut doesn't fail it: it's saved on the clip job.
   finalizeEdit: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Only Postgres can fail it.
+  finalizeDetect: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },

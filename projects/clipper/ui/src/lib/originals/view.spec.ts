@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { createEditSchema } from '@projects/clipper-contracts';
 
 import {
+  canAutoDetect,
   defaultRange,
   defaultTitle,
   formatRecordedAt,
@@ -14,6 +15,7 @@ import {
   nudgeHandle,
   originalsHref,
   parseOriginalsView,
+  suggestionRange,
 } from './view.ts';
 
 const params = (query: string) => new URLSearchParams(query);
@@ -124,5 +126,52 @@ describe('formatting', () => {
     assert.equal(formatSize(2.4 * 1024 ** 3), '2.4 GB');
     assert.equal(formatSize(812 * 1024 ** 2), '812 MB');
     assert.equal(formatSize(10), '1 MB');
+  });
+});
+
+describe('suggestionRange', () => {
+  it('takes a suggestion within the original as it is', () => {
+    assert.deepEqual(suggestionRange({ startSec: 12, endSec: 20 }, 60), {
+      startSec: 12,
+      endSec: 20,
+    });
+  });
+
+  it('pulls a suggestion past the end back into the original', () => {
+    assert.deepEqual(suggestionRange({ startSec: 50, endSec: 70 }, 60), {
+      startSec: 50,
+      endSec: 60,
+    });
+  });
+
+  it('makes a too-short suggestion a cut the editor can make', () => {
+    assert.deepEqual(suggestionRange({ startSec: 10, endSec: 10.2 }, 60), {
+      startSec: 10,
+      endSec: 11,
+    });
+    assert.deepEqual(suggestionRange({ startSec: 59.8, endSec: 60 }, 60), {
+      startSec: 59,
+      endSec: 60,
+    });
+  });
+});
+
+describe('canAutoDetect', () => {
+  const original = {
+    status: 'ready',
+    aiCutCount: 0,
+    detectState: null,
+  } as const;
+
+  it('is for originals the pipeline cut nothing from, not yet detected or failed', () => {
+    assert.equal(canAutoDetect(original), true);
+    assert.equal(canAutoDetect({ ...original, detectState: 'failed' }), true);
+  });
+
+  it('is not for one already detected, being detected, cut by the pipeline, or busy', () => {
+    assert.equal(canAutoDetect({ ...original, detectState: 'done' }), false);
+    assert.equal(canAutoDetect({ ...original, status: 'detecting' }), false);
+    assert.equal(canAutoDetect({ ...original, aiCutCount: 2 }), false);
+    assert.equal(canAutoDetect({ ...original, status: 'processing' }), false);
   });
 });

@@ -4,6 +4,7 @@ import {
   PauseIcon,
   PlayIcon,
   ScissorsIcon,
+  SparklesIcon,
   Trash2Icon,
   Volume2Icon,
   VolumeXIcon,
@@ -45,15 +46,17 @@ import {
   type CutVisibility,
   type OriginalDetail,
   SEGMENT_LIMITS,
+  type Suggestion,
 } from '@projects/clipper-contracts';
 
 import { formatDuration } from '../../format';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
 import { DeleteOriginalDialog } from './original-actions';
-import { useEditOriginal } from './queries';
+import { useDetectOriginal, useEditOriginal } from './queries';
 import { Timeline } from './timeline';
 import {
+  canAutoDetect,
   type CutRange,
   defaultRange,
   defaultTitle,
@@ -62,6 +65,7 @@ import {
   type Handle,
   moveHandle,
   nudgeHandle,
+  suggestionRange,
 } from './view';
 
 /** A frame's length until the video's own frames say otherwise. */
@@ -70,7 +74,9 @@ const DEFAULT_FRAME_SEC = 1 / 60;
 /**
  * Cuts an original by hand: the video, a timeline to pick the cut on, and what the cut is called,
  * what it's about and who sees it. Making the cut asks first, since the original is deleted once
- * the cut's uploaded.
+ * the cut's uploaded. Auto detect can suggest moments first: picking one sets the range, title and
+ * category, and nothing is cut until the cut is made. While it looks, the original can't be cut or
+ * deleted.
  */
 export function Editor({
   original,
@@ -106,6 +112,9 @@ export function Editor({
   const [deleting, setDeleting] = useState(false);
   const player = usePlayer(video);
   const { actions } = player;
+  const detecting = original.status === 'detecting';
+  const suggestions =
+    original.detect?.state === 'done' ? original.detect.suggestions : [];
 
   // The handlers below read these through refs, so the keys always act on what's showing.
   const rangeRef = useRef(range);
@@ -131,6 +140,15 @@ export function Editor({
       ),
     [setHandle],
   );
+  const pickSuggestion = (suggestion: Suggestion) => {
+    const next = suggestionRange(suggestion, durationRef.current);
+    rangeRef.current = next;
+    setRange(next);
+    setTitle(suggestion.title);
+    setCategory(suggestion.category);
+    actions.pause();
+    actions.seek(next.startSec);
+  };
   const nudge = useCallback(
     (handle: Handle, deltaSec: number) =>
       setHandle(
@@ -258,11 +276,17 @@ export function Editor({
               />
             </div>
           </div>
+          <AutoDetect original={original} onPick={pickSuggestion} />
           <Timeline
             durationSec={durationSec}
             range={range}
             currentSec={player.currentSec}
             aiCuts={original.aiCuts}
+            suggestions={suggestions}
+            onPickSuggestion={(index) => {
+              const suggestion = suggestions[index];
+              if (suggestion) pickSuggestion(suggestion);
+            }}
             frameSec={actions.frameSec()}
             onMoveHandle={moveTo}
             onNudgeHandle={nudge}
@@ -282,6 +306,7 @@ export function Editor({
           onCategory={setCategory}
           visibility={visibility}
           onVisibility={setVisibility}
+          busy={detecting}
           onCut={() => {
             actions.pause();
             setConfirming(true);
@@ -316,6 +341,7 @@ function CutPanel({
   onCategory,
   visibility,
   onVisibility,
+  busy,
   onCut,
   onDelete,
 }: {
@@ -327,6 +353,8 @@ function CutPanel({
   onCategory: (category: ClipCategory) => void;
   visibility: CutVisibility;
   onVisibility: (visibility: CutVisibility) => void;
+  /** Auto detect is looking: the original can't be cut or deleted until it's done. */
+  busy: boolean;
   onCut: () => void;
   onDelete: () => void;
 }) {
@@ -393,15 +421,122 @@ function CutPanel({
             : 'Private: only you'}
         </Label>
       </div>
-      <Button onClick={onCut} disabled={!title.trim()}>
+      <Button onClick={onCut} disabled={busy || !title.trim()}>
         <ScissorsIcon />
         Make cut
       </Button>
-      <Button variant="outline" className="text-destructive" onClick={onDelete}>
+      <Button
+        variant="outline"
+        className="text-destructive"
+        disabled={busy}
+        onClick={onDelete}
+      >
         <Trash2Icon />
         Delete original
       </Button>
     </aside>
+  );
+}
+
+/**
+ * Auto detect: a button to ask AI where the original's moments are (for one the pipeline cut
+ * nothing from), how that's going, and what it found, each picking its moment. They're marked on
+ * the timeline too.
+ */
+function AutoDetect({
+  original,
+  onPick,
+}: {
+  original: OriginalDetail;
+  onPick: (suggestion: Suggestion) => void;
+}) {
+  const detect = useDetectOriginal(original.clipId);
+  const state = original.detect?.state;
+
+  if (state === 'detecting' || original.status === 'detecting') {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+        <Spinner />
+        <span>
+          Finding the moments worth posting… You can leave this page; they show
+          up here when it&apos;s done.
+        </span>
+      </div>
+    );
+  }
+
+  if (state === 'done' && original.detect) {
+    const { suggestions, notFoundReason } = original.detect;
+    if (suggestions.length === 0) {
+      return (
+        <p className="rounded-lg border p-3 text-sm text-muted-foreground">
+          Auto detect found nothing worth posting
+          {notFoundReason ? `: ${notFoundReason}` : '.'}
+        </p>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border p-3">
+        <p className="text-sm text-muted-foreground">
+          {suggestions.length === 1
+            ? 'Auto detect suggests a moment.'
+            : `Auto detect suggests ${suggestions.length} moments.`}{' '}
+          Pick one to set the cut to it; nothing is cut until you make it.
+        </p>
+        <ul className="flex flex-col gap-1">
+          {suggestions.map((suggestion, index) => (
+            <li key={`${suggestion.startSec}-${suggestion.endSec}-${index}`}>
+              <button
+                type="button"
+                className="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+                title={suggestion.reasoning}
+                onMouseDown={keepFocus}
+                onClick={() => onPick(suggestion)}
+              >
+                <span className="text-muted-foreground tabular-nums">
+                  {formatTimecode(suggestion.startSec)}–
+                  {formatTimecode(suggestion.endSec)}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {suggestion.title}
+                </span>
+                <span className="text-xs text-muted-foreground capitalize">
+                  {suggestion.category} ·{' '}
+                  {Math.round(suggestion.confidence * 100)}%
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (!canAutoDetect(original)) return null;
+  const failed = state === 'failed';
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        {failed
+          ? `Auto detect didn't work: ${original.detect?.error ?? 'something went wrong'}.`
+          : 'Not sure where the moment is? AI can suggest where to cut. Nothing is cut until you make the cut.'}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={detect.isPending}
+        onMouseDown={keepFocus}
+        onClick={() => detect.mutate()}
+      >
+        {detect.isPending ? <Spinner /> : <SparklesIcon />}
+        {failed ? 'Try again' : 'Auto detect'}
+      </Button>
+      {detect.error && (
+        <p className="w-full text-sm text-destructive">
+          {detect.error.message}
+        </p>
+      )}
+    </div>
   );
 }
 

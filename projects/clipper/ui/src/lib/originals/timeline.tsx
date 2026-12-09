@@ -3,20 +3,28 @@
 import { cn } from 'cn';
 import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
 
-import type { OriginalDetail } from '@projects/clipper-contracts';
+import type { OriginalDetail, Suggestion } from '@projects/clipper-contracts';
 
-import { type CutRange, formatTimecode, type Handle } from './view';
+import {
+  type CutRange,
+  formatTimecode,
+  type Handle,
+  suggestionRange,
+} from './view';
 
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by
  * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts Clipper made of
- * it as read-only bands, and the playhead. Pressing anywhere else seeks there.
+ * it as read-only bands, auto detect's suggestions as bands that pick their moment, and the
+ * playhead. Pressing anywhere else seeks there.
  */
 export function Timeline({
   durationSec,
   range,
   currentSec,
   aiCuts,
+  suggestions = [],
+  onPickSuggestion,
   frameSec,
   onMoveHandle,
   onNudgeHandle,
@@ -26,6 +34,8 @@ export function Timeline({
   range: CutRange;
   currentSec: number;
   aiCuts: OriginalDetail['aiCuts'];
+  suggestions?: Suggestion[];
+  onPickSuggestion?: (index: number) => void;
   /** How long a frame of the original lasts, for ←/→. */
   frameSec: number;
   onMoveHandle: (handle: Handle, toSec: number) => void;
@@ -120,6 +130,25 @@ export function Timeline({
             title={`Clipper's cut: ${cut.title}`}
           />
         ))}
+        {suggestions.map((suggestion, index) => {
+          // Drawn as the range picking it sets, which a too-short or overlong one isn't.
+          const band = suggestionRange(suggestion, durationSec);
+          return (
+            <button
+              key={`${suggestion.startSec}-${suggestion.endSec}-${index}`}
+              type="button"
+              className="absolute top-1.5 z-10 h-3 cursor-pointer rounded-sm bg-sky-400/80 outline-none hover:bg-sky-300 focus-visible:ring-3 focus-visible:ring-ring/60"
+              style={{
+                left: at(band.startSec),
+                width: `calc(${at(band.endSec)} - ${at(band.startSec)})`,
+              }}
+              title={`Suggested: ${suggestion.title}`}
+              aria-label={`Use the suggested moment: ${suggestion.title}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onPickSuggestion?.(index)}
+            />
+          );
+        })}
         <div
           className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-white shadow"
           style={{ left: at(currentSec) }}

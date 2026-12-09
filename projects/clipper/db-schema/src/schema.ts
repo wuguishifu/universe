@@ -41,9 +41,11 @@ export const clipperPipelineStage = clipperPgSchema.enum(
 
 /**
  * 'auto' runs are the pipeline's, one per set of options; 'manual' ones rerun a run's clips; an
- * 'edit' run is one owner's cut, made by hand from one original in the editor.
+ * 'edit' run is one owner's cut, made by hand from one original in the editor; a 'detect' run is
+ * one owner's ask, from the editor, for where the moments in an original are, without cutting
+ * them.
  */
-export const CLIPPER_RUN_SOURCES = ['manual', 'auto', 'edit'] as const;
+export const CLIPPER_RUN_SOURCES = ['manual', 'auto', 'edit', 'detect'] as const;
 export const clipperRunSource = clipperPgSchema.enum(
   'run_source',
   CLIPPER_RUN_SOURCES,
@@ -101,7 +103,8 @@ const id = () =>
  * originals were uploaded have only a proxy. The pipeline columns are its latest time through
  * the pipeline (`pipeline_clip_job_id`'s), unset for clips only ever in manual runs.
  *
- * Its owner can cut it by hand once (`edit_clip_job_id`). Once that cut is uploaded, or when the
+ * Its owner can cut it by hand once (`edit_clip_job_id`), and ask where its moments are first
+ * (`detect_clip_job_id`, the latest ask). Once that cut is uploaded, or when the
  * owner deletes the original without one, the original, its proxy and its thumbnail are deleted
  * and `raw_deleted_at` is set; the clip and its cuts stay.
  */
@@ -145,6 +148,10 @@ export const clipperClips = clipperPgSchema.table(
     }),
     /** The owner's cut by hand: its clip job, in its own 'edit' run. */
     editClipJobId: uuid('edit_clip_job_id').references(
+      (): AnyPgColumn => clipperClipJobs.id,
+    ),
+    /** The latest auto detect: its clip job, in its own 'detect' run, whose segments are hints. */
+    detectClipJobId: uuid('detect_clip_job_id').references(
       (): AnyPgColumn => clipperClipJobs.id,
     ),
     createdAt: createdAt(),

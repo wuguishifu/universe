@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { InjectS3, S3Service } from '@libs/nest-s3';
-import { FlowClient, pipeEnd } from '@libs/queue';
+import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { FfmpegClient } from '@platform/ffmpeg-client-nest';
 import {
   CLIPPER_JOB_OPTIONS,
+  CLIPPER_PRIORITY,
   CLIPPER_QUEUE_CONFIG,
   type CreateEdit,
   type CutVisibility,
@@ -15,6 +16,7 @@ import {
   createProxyS3Key,
   createRawS3Key,
   createRawThumbnailS3Key,
+  type Detect,
   type Edit,
   type Original,
   type OriginalDetail,
@@ -22,16 +24,29 @@ import {
   ORIGINALS_PAGE_SIZE,
   type OriginalsPage,
   type OriginalUrl,
+  runOptionsSchema,
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService, PUBLIC_S3_STORE } from '../../config/environment';
 import { type ClipRow, formatRecordedAt } from '../../store/db';
-import { type OriginalRow, OriginalsStore } from '../../store/originals.store';
+import {
+  type OriginalRow,
+  OriginalsStore,
+  type StartedDetect,
+} from '../../store/originals.store';
+import { PROMPT_VERSION } from '../analysis/prompt';
+import { reportRunFinished } from '../analysis/run-finished';
 import { MediaSigner } from '../common/media-signer.service';
 import { messageOf } from '../indexing/indexing.service';
-import { cutRequest } from '../pipeline/pipeline-requests';
+import { cutRequest, proxyRequest } from '../pipeline/pipeline-requests';
+import { PIPELINE_OPTIONS } from '../pipeline/pipeline.service';
 
-import { editStateOf, originalFilename, originalStatus } from './originals';
+import {
+  detectStateOf,
+  editStateOf,
+  originalFilename,
+  originalStatus,
+} from './originals';
 
 /** An original's URL lasts this long: long enough to play it all through an edit. */
 const ORIGINAL_URL_TTL_SEC = 6 * 60 * 60;
@@ -42,6 +57,11 @@ export type EditResult =
   | { kind: 'refused'; message: string }
   | { kind: 'out_of_range'; message: string };
 
+export type DetectResult =
+  | { kind: 'ok'; original: OriginalDetail }
+  | { kind: 'not_found' }
+  | { kind: 'refused'; message: string };
+
 /**
  * The originals users uploaded, and cutting one by hand: one flow per attempt, whose jobs run in
  * turn.
@@ -50,6 +70,13 @@ export type EditResult =
  *   2. finalizeEdit         checks they're in S3, saves the cut, then deletes the original
  *
  * The original goes only once its cut is saved, so a failed cut leaves it to try again.
+ *
+ * Before cutting, its owner can ask where its moments are (auto detect): the pipeline's analysis,
+ * without the cut, as one flow per detect.
+ *
+ *   1. ffmpeg: proxy        the original → the proxy Gemini sees
+ *   2. analyze              Gemini; saves the moments as the detect's segments
+ *   3. finalizeDetect       ends the detect failed if analyze didn't end it
  */
 @Injectable()
 export class OriginalsService {
@@ -135,6 +162,7 @@ export class OriginalsService {
           message: {
             deleted: `Original ${clipId} has been deleted`,
             processing: `Original ${clipId} is still in the pipeline; cut it once it's done`,
+            detecting: `Original ${clipId} is being auto detected; cut it once that's done`,
             already_cut: `Original ${clipId} has already been cut`,
           }[started.reason],
         };
@@ -154,6 +182,63 @@ export class OriginalsService {
             attempt: started.attempt,
             durationSec: started.segment.endSec - started.segment.startSec,
           },
+        });
+        break;
+    }
+    const original = await this.get(userId, clipId);
+    if (!original) return { kind: 'not_found' };
+    return { kind: 'ok', original };
+  }
+
+  /**
+   * Starts the user's auto detect of an original (see OriginalsStore.startDetect), and queues it.
+   * It's analyzed with the pipeline's options, whether or not the user has AI clips on.
+   */
+  async detect(userId: string, clipId: string): Promise<DetectResult> {
+    const row = await this.store.find(userId, clipId);
+    if (!row) return { kind: 'not_found' };
+    const bucket = this.environmentService.environment.clipperS3Bucket;
+    const proxy = { bucket, key: createProxyS3Key(clipId) };
+    // As the pipeline does: one too long to proxy can't be analyzed, and would only fail, so it's
+    // refused before anything's saved. Only its length matters here, so the proxy stands in for its
+    // original.
+    let tooLong: string | null = null;
+    try {
+      proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
+    } catch (error) {
+      tooLong = messageOf(error);
+    }
+    const started = await this.store.startDetect(userId, clipId, {
+      options: runOptionsSchema.parse(PIPELINE_OPTIONS),
+      promptVersion: PROMPT_VERSION,
+      proxy,
+      tooLong: tooLong !== null,
+    });
+    if (!started) return { kind: 'not_found' };
+    switch (started.kind) {
+      case 'refuse':
+        return {
+          kind: 'refused',
+          message: {
+            deleted: `Original ${clipId} has been deleted`,
+            processing: `Original ${clipId} is still in the pipeline`,
+            cutting: `Original ${clipId} is being cut`,
+            too_long: `Original ${clipId} is too long to auto detect: ${tooLong}`,
+            already_cut: `Original ${clipId} has already been cut`,
+          }[started.reason],
+        };
+      case 'existing':
+        // A retried request: its flow may not have been added. Adding it again is a no-op. If
+        // that fails, the first add may still have worked and be running, so it's left be.
+        if (started.queued) {
+          await this.queueDetect(started, row.clip, proxy, { retry: true });
+        }
+        break;
+      case 'start':
+        await this.queueDetect(started, started.clip, proxy);
+        this.trackingService.trackEvent({
+          name: 'clipper_detect-started',
+          properties: { clipJobId: started.clipJobId, runId: started.runId },
         });
         break;
     }
@@ -216,6 +301,68 @@ export class OriginalsService {
     }
     await this.store.markDeleted(clip.id);
     this.logger.log(`Clip ${clip.id}: deleted its original`);
+  }
+
+  /**
+   * Adds an auto detect's flow. If it can't be added, the detect fails, so it doesn't look like
+   * it's looking forever; asking again starts another. Not when retrying: its first add may have
+   * worked.
+   */
+  private async queueDetect(
+    { clipJobId, runId }: Extract<StartedDetect, { clipJobId: string }>,
+    clip: ClipRow,
+    proxy: { bucket: string; key: string },
+    { retry = false }: { retry?: boolean } = {},
+  ): Promise<void> {
+    try {
+      if (!clip.rawBucket || !clip.rawKey) {
+        throw new Error(`Clip ${clip.id} has no original`);
+      }
+      const proxyJob = proxyRequest({
+        raw: { bucket: clip.rawBucket, key: clip.rawKey },
+        proxy,
+        durationSec: clip.durationSec,
+      });
+      // Every job's ID is the clip job's, so a retried request adds nothing twice; the proxy's
+      // ffmpeg job gets its own.
+      await this.flows.addPipe({
+        idempotencyKey: clipJobId,
+        steps: [
+          this.ffmpeg.step(proxyJob, {
+            jobId: `${clipJobId}-proxy`,
+            onFailure: 'run-parent',
+          }),
+          jobStep(
+            CLIPPER_QUEUE_CONFIG,
+            'analyze',
+            { clipJobId, runId, detect: true },
+            {
+              ...CLIPPER_JOB_OPTIONS.analyze,
+              // Its owner is waiting in the editor.
+              priority: CLIPPER_PRIORITY.auto,
+              onFailure: 'run-parent',
+            },
+          ),
+          pipeEnd(
+            CLIPPER_QUEUE_CONFIG,
+            'finalizeDetect',
+            { clipJobId },
+            CLIPPER_JOB_OPTIONS.finalizeDetect,
+          ),
+        ],
+      });
+      this.logger.log(
+        `Clip ${clip.id}: auto detecting, clip job ${clipJobId} in run ${runId}`,
+      );
+    } catch (error) {
+      if (retry) throw error;
+      const { run } = await this.store.failDetect(
+        clipJobId,
+        `Couldn't queue auto detect: ${messageOf(error)}`,
+      );
+      if (run) reportRunFinished(this.logger, this.trackingService, run);
+      throw error;
+    }
   }
 
   /**
@@ -288,7 +435,8 @@ export class OriginalsService {
   }
 
   private async toOriginal(row: OriginalRow, now: number): Promise<Original> {
-    const { clip, edit, aiCuts } = row;
+    const { clip, edit, detect, aiCuts } = row;
+    const detectState = detect && detectStateOf(detect.job.state);
     const [firstAiCut] = aiCuts;
     const thumbnail =
       clip.thumbnailBucket && clip.thumbnailKey
@@ -306,7 +454,8 @@ export class OriginalsService {
       sizeBytes: clip.rawSizeBytes ?? clip.sizeBytes,
       thumbnailUrl: thumbnail ? await this.signer.sign(thumbnail, now) : null,
       aiCutCount: aiCuts.length,
-      status: originalStatus(clip, editState),
+      status: originalStatus(clip, editState, detectState),
+      detectState,
       edit:
         edit && editState
           ? ({
@@ -330,6 +479,7 @@ export class OriginalsService {
     return {
       ...(await this.toOriginal(row, Date.now())),
       defaultVisibility,
+      detect: row.detect && toDetect(row.detect),
       aiCuts: row.aiCuts.map(({ cut, segment }) => ({
         cutId: cut.id,
         title: cut.title,
@@ -338,4 +488,30 @@ export class OriginalsService {
       })),
     };
   }
+}
+
+function toDetect({
+  job,
+  segments,
+}: NonNullable<OriginalRow['detect']>): Detect {
+  const state = detectStateOf(job.state);
+  return {
+    state,
+    error: state === 'failed' ? (job.error ?? 'Auto detect failed') : null,
+    notFoundReason:
+      state === 'done' && job.outcome === 'not_found'
+        ? job.notFoundReason
+        : null,
+    suggestions:
+      state === 'done'
+        ? segments.map((segment) => ({
+            startSec: segment.startSec,
+            endSec: segment.endSec,
+            title: segment.title,
+            category: segment.category,
+            confidence: segment.confidence,
+            reasoning: segment.reasoning,
+          }))
+        : [],
+  };
 }

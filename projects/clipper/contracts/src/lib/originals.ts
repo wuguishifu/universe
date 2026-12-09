@@ -72,9 +72,10 @@ export const editSchema = z.object({
 export type Edit = z.infer<typeof editSchema>;
 
 /**
- * Where an original is, for the editor: `processing` (still in the pipeline, so not to be cut
- * yet), `ready` (still here, to be cut or to be deleted without a cut), `cutting` (its cut by hand
- * is being made) or `deleted` (gone, after its cut or on its own).
+ * Where a clip's original is, as GET /api/clips/:clipId has it: `processing` (still in the
+ * pipeline, or being auto detected, so not to be cut yet), `ready` (still here, to be cut or to be
+ * deleted without a cut), `cutting` (its cut by hand is being made) or `deleted` (gone, after its
+ * cut or on its own). clipper-desktop reads it, so a new value needs a desktop that knows it.
  */
 export const ORIGINAL_STATUSES = [
   'processing',
@@ -84,6 +85,50 @@ export const ORIGINAL_STATUSES = [
 ] as const;
 export const originalStatusSchema = z.enum(ORIGINAL_STATUSES);
 export type OriginalStatus = z.infer<typeof originalStatusSchema>;
+
+/**
+ * Where an original is, for the list of them and the editor: as ORIGINAL_STATUSES, and
+ * `detecting` while auto detect looks for its moments (it can't be cut or deleted then).
+ */
+export const ORIGINAL_VIEW_STATUSES = [
+  ...ORIGINAL_STATUSES,
+  'detecting',
+] as const;
+export const originalViewStatusSchema = z.enum(ORIGINAL_VIEW_STATUSES);
+export type OriginalViewStatus = z.infer<typeof originalViewStatusSchema>;
+
+/**
+ * Where an original's latest auto detect is: looking (`detecting`), `done` (with what it found,
+ * maybe nothing) or `failed` (asking again tries again).
+ */
+export const DETECT_STATES = ['detecting', 'done', 'failed'] as const;
+export const detectStateSchema = z.enum(DETECT_STATES);
+export type DetectState = z.infer<typeof detectStateSchema>;
+
+/** A moment auto detect found: a hint for the editor, which cuts nothing. */
+export const suggestionSchema = z.object({
+  /** Seconds into the original. */
+  startSec: z.number(),
+  endSec: z.number(),
+  title: z.string(),
+  category: z.enum(CLIP_CATEGORIES),
+  /** 0 to 1: how sure the model is that it's worth posting. */
+  confidence: z.number(),
+  reasoning: z.string(),
+});
+export type Suggestion = z.infer<typeof suggestionSchema>;
+
+/** An original's latest auto detect, with what it found once it's done. */
+export const detectSchema = z.object({
+  state: detectStateSchema,
+  /** Why it failed, when it has; null otherwise. */
+  error: z.string().nullable(),
+  /** Why it found nothing, when it's done and found nothing; null otherwise. */
+  notFoundReason: z.string().nullable(),
+  /** In the order they happen; empty until it's done. */
+  suggestions: suggestionSchema.array(),
+});
+export type Detect = z.infer<typeof detectSchema>;
 
 /** An original as the list of them shows it. */
 export const originalSchema = z.object({
@@ -100,7 +145,9 @@ export const originalSchema = z.object({
   thumbnailUrl: z.string().nullable(),
   /** How many current cuts the pipeline made of it. */
   aiCutCount: z.number().int(),
-  status: originalStatusSchema,
+  status: originalViewStatusSchema,
+  /** Where its latest auto detect is; null if it's never been asked for. */
+  detectState: detectStateSchema.nullable(),
   /** Its cut by hand, once one's been asked for. */
   edit: editSchema.nullable(),
 });
@@ -113,6 +160,8 @@ export type Original = z.infer<typeof originalSchema>;
 export const originalDetailSchema = originalSchema.extend({
   /** The owner's setting for new cuts, which the editor's Public/Private starts at. */
   defaultVisibility: cutVisibilitySchema,
+  /** Its latest auto detect, with what it found; null if it's never been asked for. */
+  detect: detectSchema.nullable(),
   aiCuts: z
     .object({
       cutId: z.string(),

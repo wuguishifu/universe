@@ -6,6 +6,7 @@ import {
   FilmIcon,
   MoreHorizontalIcon,
   ScissorsIcon,
+  SparklesIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -38,8 +39,13 @@ import { useClipperUi } from '../providers/clipper-ui-provider';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { DeleteOriginalDialog, useSaveOriginal } from './original-actions';
-import { useOriginalGames, useOriginalsPage } from './queries';
 import {
+  useDetectOriginal,
+  useOriginalGames,
+  useOriginalsPage,
+} from './queries';
+import {
+  canAutoDetect,
   formatRecordedAt,
   formatSize,
   type OriginalsView,
@@ -289,6 +295,22 @@ function StatusBadge({ original }: { original: Original }) {
       </Badge>
     );
   }
+  if (original.status === 'detecting') {
+    return (
+      <Badge variant="secondary" className="absolute top-2 left-2">
+        <Spinner />
+        Detecting…
+      </Badge>
+    );
+  }
+  if (original.detectState === 'done' && original.aiCutCount === 0) {
+    return (
+      <Badge variant="secondary" className="absolute top-2 left-2">
+        <SparklesIcon />
+        Detected
+      </Badge>
+    );
+  }
   if (failed) {
     return (
       <Badge variant="destructive" className="absolute top-2 left-2">
@@ -300,14 +322,18 @@ function StatusBadge({ original }: { original: Original }) {
 }
 
 /**
- * Download and Delete original. One in the pipeline or being cut can't be deleted until that's
- * done (the service would refuse).
+ * Download, Auto detect (for one the pipeline cut nothing from) and Delete original. One in the
+ * pipeline, being cut or being auto detected can't be deleted until that's done (the service would
+ * refuse).
  */
 function OriginalMenu({ original }: { original: Original }) {
   const download = useSaveOriginal(original.clipId);
+  const detect = useDetectOriginal(original.clipId);
   const [deleting, setDeleting] = useState(false);
   const busy =
-    original.status === 'processing' || original.status === 'cutting';
+    original.status === 'processing' ||
+    original.status === 'cutting' ||
+    original.status === 'detecting';
   return (
     <div className="flex flex-col items-end gap-1">
       <DropdownMenu>
@@ -324,6 +350,15 @@ function OriginalMenu({ original }: { original: Original }) {
             <DownloadIcon />
             Download
           </DropdownMenuItem>
+          {canAutoDetect(original) && (
+            <DropdownMenuItem
+              disabled={detect.isPending}
+              onSelect={() => detect.mutate()}
+            >
+              <SparklesIcon />
+              Auto detect
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             disabled={busy}
@@ -342,6 +377,9 @@ function OriginalMenu({ original }: { original: Original }) {
       />
       {download.error && (
         <p className="text-xs text-destructive">{download.error.message}</p>
+      )}
+      {detect.error && (
+        <p className="text-xs text-destructive">{detect.error.message}</p>
       )}
     </div>
   );
