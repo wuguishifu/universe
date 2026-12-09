@@ -161,7 +161,11 @@ impl Detector {
 
         if let Some(session) = &mut self.session {
             let game = find(games, &session.exe);
-            let has_window = snapshot.windows.iter().any(|w| w.window.pid == session.pid);
+            // Its windows, by exe as well as pid: a pid can be reused once the game exits.
+            let theirs = |w: &&Seen| {
+                w.window.pid == session.pid && w.window.exe.eq_ignore_ascii_case(&session.exe)
+            };
+            let has_window = snapshot.windows.iter().any(|w| theirs(&w));
             let gone_for = if has_window {
                 session.gone_since = None;
                 Duration::ZERO
@@ -173,11 +177,19 @@ impl Detector {
                 self.session = None;
             } else {
                 session.name = game.map_or_else(|| session.name.clone(), |g| g.name.clone());
-                // Its window was replaced by another (a game making its window again, say).
-                if !snapshot.windows.iter().any(|w| w.window == session.window)
-                    && let Some((seen, _)) = up.get(&session.pid)
-                {
-                    session.window = seen.window.clone();
+                // Its window was replaced by another (a game making its window again, say): the
+                // biggest that's up, else its biggest, even if minimized or small.
+                if !snapshot.windows.iter().any(|w| w.window == session.window) {
+                    let replacement = up.get(&session.pid).map(|(seen, _)| *seen).or_else(|| {
+                        snapshot
+                            .windows
+                            .iter()
+                            .filter(theirs)
+                            .max_by_key(|w| area(w))
+                    });
+                    if let Some(seen) = replacement {
+                        session.window = seen.window.clone();
+                    }
                 }
             }
         }
@@ -443,6 +455,55 @@ mod tests {
         );
         assert_eq!(mode, game("League"));
         assert!(matches!(source, Some(CaptureSource::Window(w)) if w.hwnd == 2));
+    }
+
+    #[test]
+    fn ends_the_session_when_its_pid_is_reused() {
+        let mut detector = Detector::default();
+        let start = Instant::now();
+        let games = games(true);
+        run(
+            &mut detector,
+            start,
+            (0, 3),
+            &snapshot(&[window(1, 10, VALORANT)], Some(10)),
+            &games,
+        );
+        // The game exited, and another app got its pid.
+        let reused = snapshot(&[window(2, 10, "notepad.exe")], Some(10));
+        assert_eq!(
+            run(&mut detector, start, (4, 6), &reused, &games).1,
+            game("VALORANT")
+        );
+        assert_eq!(
+            run(&mut detector, start, (7, 7), &reused, &games).1,
+            Mode::Desktop
+        );
+    }
+
+    #[test]
+    fn follows_a_game_whose_new_window_is_minimized() {
+        let mut detector = Detector::default();
+        let start = Instant::now();
+        let games = games(true);
+        run(
+            &mut detector,
+            start,
+            (0, 3),
+            &snapshot(&[window(1, 10, VALORANT)], Some(10)),
+            &games,
+        );
+        let mut minimized = window(5, 10, VALORANT);
+        minimized.minimized = true;
+        let (source, mode) = run(
+            &mut detector,
+            start,
+            (4, 4),
+            &snapshot(&[minimized], None),
+            &games,
+        );
+        assert_eq!(mode, game("VALORANT"));
+        assert!(matches!(source, Some(CaptureSource::Window(w)) if w.hwnd == 5));
     }
 
     #[test]
