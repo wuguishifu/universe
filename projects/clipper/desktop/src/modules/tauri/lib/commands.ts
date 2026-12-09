@@ -123,8 +123,8 @@ export type Clip = {
 export type ClipList = {
   /** False when the build doesn't know where to upload (no CLIPPER_SERVICE_URL). */
   uploadsConfigured: boolean;
-  /** True while a window's being recorded: queued clips wait until it's closed. */
-  waitingForRecording: boolean;
+  /** True while a game from the list is being recorded: queued clips wait until it isn't. */
+  waitingForGame: boolean;
   /** The most recent first. */
   clips: Clip[];
 };
