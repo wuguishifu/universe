@@ -435,10 +435,8 @@ function ConfirmCutDialog({
           <AlertDialogTitle>Make this cut?</AlertDialogTitle>
           <AlertDialogDescription>
             &ldquo;{edit.title}&rdquo;,{' '}
-            {formatTimecode(edit.endSec - edit.startSec)} long, goes in your
-            library. Once it&apos;s uploaded, the original recording is deleted
-            from Clips, so this is the only cut you can make of it by hand. The
-            clips Clipper already cut from it stay.
+            {formatTimecode(edit.endSec - edit.startSec)} long. Once it&apos;s
+            uploaded, the original recording will be deleted.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {cut.error && (
