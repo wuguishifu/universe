@@ -455,13 +455,19 @@ fn save_clip_in_background(app: &AppHandle) {
 fn follow_recorder(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
-            let status = app.state::<AppState>().recorder.status();
-            // A window picked is a game being played, even between runs (a retry after an error):
-            // uploads wait until it's closed (or unpicked).
-            app.state::<Clips>()
-                .set_recording(&app, status.source.is_some());
+            let state = app.state::<AppState>();
+            let status = state.recorder.status();
+            // A listed game picked (or pinned) is being played, even between runs (a retry after
+            // an error): uploads wait until it's no longer recorded. The desktop or any other
+            // window doesn't hold them up. Settings before targets, as everywhere.
+            let (mode, playing) = {
+                let settings = state.settings.lock().unwrap();
+                let targets = state.targets.lock().unwrap();
+                let playing = games::is_game(targets.wanted().as_ref(), &settings.games);
+                (targets.mode(), playing)
+            };
+            app.state::<Clips>().set_playing(&app, playing);
             // A game by its name in the list, not its window's title.
-            let mode = app.state::<AppState>().targets.lock().unwrap().mode();
             let title = match &mode {
                 Some(Mode::Game { name }) => Some(name.as_str()),
                 _ => status.source.as_ref().map(CaptureSource::title),

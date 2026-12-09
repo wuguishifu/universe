@@ -42,8 +42,8 @@ pub fn service_url() -> Option<String> {
 pub struct ClipList {
     /// False when the build doesn't know where to upload.
     pub uploads_configured: bool,
-    /// True while a window's being recorded: queued clips wait until it's closed.
-    pub waiting_for_recording: bool,
+    /// True while a game from the list is being recorded: queued clips wait until it isn't.
+    pub waiting_for_game: bool,
     pub clips: Vec<Clip>,
 }
 
@@ -52,9 +52,9 @@ pub struct Clips {
     service: Option<Service>,
     /// Woken when there may be something new to upload: a clip queued, or a sign-in.
     wake: Notify,
-    /// Whether a window's being recorded. Uploads wait until it isn't, so they don't take a
-    /// game's bandwidth while it's played.
-    recording: watch::Sender<bool>,
+    /// Whether a game from the list is being recorded. Uploads wait until it isn't, so they
+    /// don't take its bandwidth while it's played.
+    playing: watch::Sender<bool>,
 }
 
 impl Clips {
@@ -72,14 +72,14 @@ impl Clips {
             store: Mutex::new(store),
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
-            recording: watch::Sender::new(false),
+            playing: watch::Sender::new(false),
         })
     }
 
     pub fn list(&self) -> Result<ClipList, String> {
         Ok(ClipList {
             uploads_configured: self.service.is_some(),
-            waiting_for_recording: *self.recording.borrow(),
+            waiting_for_game: *self.playing.borrow(),
             clips: self.with(|store| store.recent(RECENT))?,
         })
     }
@@ -106,17 +106,17 @@ impl Clips {
         Ok(())
     }
 
-    /// Whether a window's being recorded: uploading stops while one is, and starts again (from
-    /// the parts the service has) once it isn't.
-    pub fn set_recording(&self, app: &AppHandle, recording: bool) {
+    /// Whether a game from the list is being recorded: uploading stops while one is, and starts
+    /// again (from the parts the service has) once it isn't.
+    pub fn set_playing(&self, app: &AppHandle, playing: bool) {
         if self
-            .recording
-            .send_if_modified(|current| std::mem::replace(current, recording) != recording)
+            .playing
+            .send_if_modified(|current| std::mem::replace(current, playing) != playing)
         {
             tracing::info!(
-                recording,
+                playing,
                 "uploads {}",
-                if recording { "wait" } else { "resume" }
+                if playing { "wait" } else { "resume" }
             );
             self.changed(app);
         }
@@ -158,11 +158,11 @@ pub fn start_worker(app: AppHandle) {
             tracing::warn!("no CLIPPER_SERVICE_URL, so clips aren't uploaded");
             return;
         };
-        let mut recording = clips.recording.subscribe();
+        let mut playing = clips.playing.subscribe();
         let mut failures = 0u32;
         loop {
             // Holds a lock on the value, so it's dropped (`let _`) right away.
-            let _ = recording.wait_for(|recording| !recording).await;
+            let _ = playing.wait_for(|playing| !playing).await;
             let next = match clips.with(|store| store.next_to_upload()) {
                 Ok(next) => next,
                 Err(error) => {
@@ -179,8 +179,8 @@ pub fn start_worker(app: AppHandle) {
                 next = upload_clip(&app, &clips, &service, clip) => next,
                 // Dropping the upload cancels the parts in flight; the next try starts from the
                 // parts the service has.
-                _ = recording.wait_for(|recording| *recording) => {
-                    tracing::info!(id, "recording started, so the upload waits until it stops");
+                _ = playing.wait_for(|playing| *playing) => {
+                    tracing::info!(id, "a game's being recorded, so the upload waits until it isn't");
                     clips.update(|store| store.set_state(id, ClipState::Queued, None));
                     clips.changed(&app);
                     continue;

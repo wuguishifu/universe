@@ -90,10 +90,9 @@ export function RecentClips() {
           CLIPPER_SERVICE_URL).
         </p>
       )}
-      {list.uploadsConfigured && list.waitingForRecording && anyQueued && (
+      {list.uploadsConfigured && list.waitingForGame && anyQueued && (
         <p className="text-muted-foreground text-sm">
-          Clips upload once the window being recorded is closed, so they don't
-          slow your game down.
+          Clips upload once your game is closed, so they don't slow it down.
         </p>
       )}
       {anySent && note && (

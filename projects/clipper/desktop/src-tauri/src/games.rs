@@ -119,6 +119,13 @@ fn find<'a>(games: &'a GameSettings, exe: &str) -> Option<&'a Game> {
     games.list.iter().find(|g| g.exe.eq_ignore_ascii_case(exe))
 }
 
+/// Whether `source` is a game from the list: a window of a listed exe, picked by the detector or
+/// pinned. Uploads wait while one is recorded, so they don't take its bandwidth; the desktop or
+/// any other window doesn't hold them up.
+pub fn is_game(source: Option<&CaptureSource>, games: &GameSettings) -> bool {
+    matches!(source, Some(CaptureSource::Window(w)) if find(games, &w.exe).is_some())
+}
+
 fn area(seen: &Seen) -> u64 {
     u64::from(seen.size.0) * u64::from(seen.size.1)
 }
@@ -306,6 +313,17 @@ mod tests {
 
     fn game(name: &str) -> Mode {
         Mode::Game { name: name.into() }
+    }
+
+    #[test]
+    fn only_a_listed_game_counts_as_a_game() {
+        let games = games(true);
+        let window = |exe: &str| Some(CaptureSource::Window(window(1, 10, exe).window));
+        assert!(is_game(window(VALORANT).as_ref(), &games));
+        assert!(is_game(window(&VALORANT.to_uppercase()).as_ref(), &games));
+        assert!(!is_game(window("Discord.exe").as_ref(), &games));
+        assert!(!is_game(Some(&CaptureSource::Desktop), &games));
+        assert!(!is_game(None, &games));
     }
 
     #[test]
