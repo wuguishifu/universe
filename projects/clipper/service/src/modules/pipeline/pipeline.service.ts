@@ -41,7 +41,10 @@ export type Processed = {
 
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
-  /** Its owner has AI clips off: nothing's saved, and the original stays to cut by hand. */
+  /**
+   * Its original is uploaded and matches, but its owner has AI clips off: nothing's saved, and
+   * the original stays to cut by hand.
+   */
   | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }
   | { status: 'not_original' }
@@ -75,15 +78,17 @@ export class PipelineService {
     // Its cut by hand deletes the original, which the pipeline reads, and the pipeline's new cuts
     // would join the one its owner chose.
     if (clip.editClipJobId !== null) return { status: 'edited' };
-    if (!(await this.settings.get(clip.userId)).aiClips) {
-      return { status: 'ai_disabled' };
-    }
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const raw = { bucket, key: createRawS3Key(clip.id) };
     const proxy = { bucket, key: createProxyS3Key(clip.id) };
     const head = await this.s3.headObject(raw);
     if (!head) return { status: 'not_uploaded' };
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
+    // After the checks above, so 'sent' still means the service holds a good original, which the
+    // desktop may delete its copy of.
+    if (!(await this.settings.get(clip.userId)).aiClips) {
+      return { status: 'ai_disabled' };
+    }
     // Checked before anything's saved.
     let proxyJob: ReturnType<typeof proxyRequest>;
     try {
