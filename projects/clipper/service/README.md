@@ -42,12 +42,12 @@ client (e.g. clipper-desktop)
   file's against the clip's (422, and the upload is discarded, if they differ). `abort` discards
   an upload.
 - `process` answers 409 if the original isn't uploaded (or doesn't match the clip's size and
-  checksum) or was cut by hand, and 422 if it's too long to proxy, before anything is saved.
+  checksum) or was cut by hand, and, with AI clips on, 422 if it's too long to proxy, before
+  anything is saved.
 - Users choose whether their uploads go through the pipeline (Settings: `aiClips`, off by
   default). With it off, `process` answers 200 `{ status: 'ai_disabled' }` once the original is
   uploaded and matches, and saves nothing: the original stays `ready` in the user's originals, to
-  cut by hand. Otherwise it's 202
-  `{ status: 'processing', ... }`.
+  cut by hand. Otherwise it's 202 `{ status: 'processing', ... }`.
 - A clip's status has `original`, where its original is for the editor (see Originals).
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → `cutting` → `ready`, `nothing_found`,
