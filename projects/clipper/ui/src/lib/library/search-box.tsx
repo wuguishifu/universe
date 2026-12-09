@@ -33,6 +33,12 @@ export function SearchBox({
   // The search this box last asked for. When the URL comes back with it, that's this box's own
   // search arriving, maybe after more was typed: taking it would wipe what was typed since.
   const asked = useRef(value);
+  // The latest onSearch, for a search that fires after a pause: the one from the keystroke's render
+  // holds the library's view from then, so a filter picked since would be undone.
+  const latestOnSearch = useRef(onSearch);
+  useEffect(() => {
+    latestOnSearch.current = onSearch;
+  });
 
   useEffect(() => {
     if (value === asked.current) return;
@@ -47,7 +53,7 @@ export function SearchBox({
     const q = parseSearch(next);
     if (q === asked.current) return;
     asked.current = q;
-    onSearch(q);
+    latestOnSearch.current(q);
   };
 
   return (
