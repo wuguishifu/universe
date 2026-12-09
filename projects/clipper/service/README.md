@@ -136,10 +136,13 @@ the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other o
 clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), each with
                                                  its index status, and the total
+  GET  /api/library?q&mode&game&category      ─► the 50 current cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
   PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
+  GET  /api/cuts/:cutId/transcript            ─► the owner's cut's transcript, line by line, and
+                                                 its index status
   GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
 media-embed-service (API_TOKEN)
   GET  /api/cuts/:cutId/embed-object          ─► where a public cut's embed is stored
@@ -148,6 +151,15 @@ media-embed-service (API_TOKEN)
 - The library is one query over cuts joined to their clips (owner, game, recording time) and
   segments (category), so filtering and sorting on anything they hold is a `WHERE` and an
   `ORDER BY`.
+- A search (`q`) ranks the cuts twice and fuses the rankings (reciprocal rank fusion,
+  [search.ts](src/modules/cuts/search.ts)): by its words, with Postgres full-text search over
+  titles and transcripts (English stemming, titles weighted higher), and by meaning, by cosine
+  distance from the search's vector to the cuts' (`CLIPPER_EMBEDDING_MODEL`'s, searched exactly).
+  A cut whose transcript has the words comes with the line that matches best. If the search
+  can't be embedded (the embeddings worker is slow or down), it goes on by its words alone.
+- `mode=words` is find-in-page instead: the cuts whose title or transcript has the search in it as
+  typed, in any case, even inside a word (`ILIKE '%…%'`), title matches first, then the newest,
+  each with the first line that has it.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).

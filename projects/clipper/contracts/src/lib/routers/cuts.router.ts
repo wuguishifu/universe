@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { c } from '../contract';
 import {
   cutFileSchema,
+  cutTranscriptSchema,
   cutVisibilitySchema,
   shareSchema,
   updateCutSchema,
@@ -38,6 +39,18 @@ export const cutsRouter = c.router(
           visibility: cutVisibilitySchema,
           visibilityVersion: z.number().int(),
         }),
+        403: errorSchema,
+        404: errorSchema,
+      },
+    },
+    transcript: {
+      method: 'GET',
+      path: '/:cutId/transcript',
+      description:
+        "What's said in the signed-in user's cut, line by line, and where indexing it for search is. Anyone else's cut is a 404.",
+      pathParams: cutParams,
+      responses: {
+        200: cutTranscriptSchema,
         403: errorSchema,
         404: errorSchema,
       },

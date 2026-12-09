@@ -8,6 +8,7 @@ import {
   pageLinks,
   parseLibraryView,
   parsePage,
+  parseSearch,
 } from './view.ts';
 
 describe('parsePage', () => {
@@ -29,6 +30,8 @@ describe('parseLibraryView', () => {
       game: undefined,
       category: undefined,
       order: 'desc',
+      q: undefined,
+      exact: undefined,
     });
   });
 
@@ -39,15 +42,62 @@ describe('parseLibraryView', () => {
           'game=Rocket+League&category=clutch&sort=oldest&page=3',
         ),
       ),
-      { page: 3, game: 'Rocket League', category: 'clutch', order: 'asc' },
+      {
+        page: 3,
+        game: 'Rocket League',
+        category: 'clutch',
+        order: 'asc',
+        q: undefined,
+        exact: undefined,
+      },
+    );
+  });
+
+  it('reads a search, trimmed', () => {
+    assert.equal(
+      parseLibraryView(new URLSearchParams('q=++that+bridge++')).q,
+      'that bridge',
     );
   });
 
   it('treats an empty filter or an unknown sort as none', () => {
     assert.deepEqual(
       parseLibraryView(new URLSearchParams('game=&category=&sort=sideways')),
-      { page: 1, game: undefined, category: undefined, order: 'desc' },
+      {
+        page: 1,
+        game: undefined,
+        category: undefined,
+        order: 'desc',
+        q: undefined,
+        exact: undefined,
+      },
     );
+  });
+});
+
+describe('parseSearch', () => {
+  it('treats a blank search as none', () => {
+    for (const value of [null, undefined, '', '   ']) {
+      assert.equal(parseSearch(value), undefined, String(value));
+    }
+  });
+
+  it('cuts a long search to what the service takes', () => {
+    assert.equal(parseSearch('a'.repeat(500))?.length, 200);
+  });
+});
+
+describe('normalizeView', () => {
+  it('shows a search on its one page', () => {
+    assert.equal(
+      normalizeView({ page: 4, order: 'desc', q: 'bridge' }).page,
+      1,
+    );
+  });
+
+  it('keeps a page past the end for later, and caps it once the count is known', () => {
+    assert.equal(normalizeView({ page: 9, order: 'desc' }).page, 9);
+    assert.equal(normalizeView({ page: 9, order: 'desc' }, 3).page, 3);
   });
 });
 
@@ -56,17 +106,26 @@ describe('libraryHref', () => {
     assert.equal(libraryHref('/', { page: 1, order: 'desc' }), '/');
   });
 
+  it('leaves out exact without a search, since only a search can be exact', () => {
+    assert.equal(
+      libraryHref('/', { page: 1, order: 'desc', exact: true }),
+      '/',
+    );
+  });
+
   it('round-trips through parseLibraryView', () => {
     const view = {
       page: 2,
       game: 'Counter-Strike & co',
       category: 'fail',
       order: 'asc' as const,
+      q: 'that bridge',
+      exact: true,
     };
     const href = libraryHref('/', view);
     assert.equal(
       href,
-      '/?game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
+      '/?q=that+bridge&exact=1&game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
     );
     assert.deepEqual(
       parseLibraryView(new URLSearchParams(href.split('?')[1])),

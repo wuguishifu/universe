@@ -5,7 +5,11 @@ and share them. Each cut has a share page whose link plays inline in Discord.
 
 - **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest
   recording first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category
-  (`?category=`) or all of them. Needs a `clipper` grant (shared invite-only Convex Auth from
+  (`?category=`) or all of them. A search (`?q=`) shows the 50 that best match it instead, each
+  with the line of its transcript where the words were said, which opens the cut there (`?t=`).
+  Exact words (`?exact=1`) finds the search as typed, even inside a word, like find-in-page,
+  and leaves out cuts that only match by meaning.
+  Cards show cuts that aren't indexed for search yet. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,

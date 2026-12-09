@@ -5,7 +5,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import type { Share, UpdateCut } from '@projects/clipper-contracts';
+import type {
+  CutTranscript,
+  Share,
+  UpdateCut,
+} from '@projects/clipper-contracts';
 
 import {
   type ClipperClient,
@@ -37,6 +41,33 @@ export function useShare(cutId: string) {
   return useQuery(shareQuery(client, cutId));
 }
 
+/** While it's being indexed, the transcript is asked for again this often, to show it once it's in. */
+const INDEXING_REFRESH_MS = 15_000;
+
+/**
+ * What's said in the signed-in user's cut, and where indexing it is: null for a cut that isn't
+ * theirs. Asked for again every so often while it's being transcribed.
+ */
+export function useCutTranscript(cutId: string) {
+  const client = useClipperClient();
+  return useQuery({
+    queryKey: clipperKeys.transcript(cutId).queryKey,
+    queryFn: async ({ signal }): Promise<CutTranscript | null> => {
+      const response = await reach(() =>
+        client.cuts.transcript({ params: { cutId }, fetchOptions: { signal } }),
+      );
+      if (response.status === 200) return response.body;
+      if (response.status === 404) return null;
+      throw responseError(response);
+    },
+    refetchInterval: (query) =>
+      query.state.data?.index === 'transcribing' ||
+      query.state.data?.index === 'indexing'
+        ? INDEXING_REFRESH_MS
+        : false,
+  });
+}
+
 /**
  * Renames the cut, or makes it public or private. The cut's page shows the change at once, and the
  * library (whose cards show both) loads again.
@@ -66,6 +97,10 @@ export function useUpdateCut(cutId: string) {
       );
       void queryClient.invalidateQueries({
         queryKey: clipperKeys.library.queryKey,
+      });
+      // A rename embeds the cut again, which its index status shows.
+      void queryClient.invalidateQueries({
+        queryKey: clipperKeys.transcript(cutId).queryKey,
       });
     },
   });

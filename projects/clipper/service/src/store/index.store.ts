@@ -295,6 +295,24 @@ export class IndexStore {
     return updated.length > 0;
   }
 
+  /** A cut's transcript, line by line, once it's transcribed; null before. */
+  async transcript(cutId: string): Promise<{
+    language: string | null;
+    segments: ClipperTranscriptSpan[];
+  } | null> {
+    if (!isUuid(cutId)) return null;
+    const [row] = await this.db
+      .select({
+        text: clipperCutTranscripts.text,
+        language: clipperCutTranscripts.language,
+        segments: clipperCutTranscripts.segments,
+      })
+      .from(clipperCutTranscripts)
+      .where(eq(clipperCutTranscripts.cutId, cutId));
+    if (!row || row.text === null) return null;
+    return { language: row.language, segments: row.segments ?? [] };
+  }
+
   /** What `indexStatus` needs for each of these cuts, with vectors from `model`. */
   async indexStates(
     cutIds: string[],

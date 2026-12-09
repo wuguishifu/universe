@@ -1,8 +1,9 @@
 # clipper-ui
 
 The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../desktop/README.md)
-share: the library (a page of the user's cuts, with game, category and order pickers) and a cut's
-page (its video and, for its owner, renaming, public or private, and its share link). The views
+share: the library (a page of the user's cuts, with a search and game, category and order pickers)
+and a cut's page (its video and, for its owner, renaming, public or private, its share link, and
+its transcript, whose lines seek the video). The views
 load from [clipper-service](../service/README.md) themselves, with react-query, so an app only says
 how to reach the service and how it routes.
 

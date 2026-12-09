@@ -5,8 +5,10 @@ import {
   count,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -17,18 +19,34 @@ import type {
   LibraryFilter,
   LibraryFilters,
   LibraryOrder,
+  SearchMatch,
   UpdateCut,
 } from '@projects/clipper-contracts';
 import {
   clipperClips,
+  clipperCutEmbeddings,
   clipperCuts,
+  clipperCutTranscripts,
   clipperSegments,
 } from '@projects/clipper-db-schema';
+
+import {
+  CANDIDATES_PER_RESULT,
+  containsPattern,
+  fuseRankings,
+  toVectorLiteral,
+} from '../modules/cuts/search';
 
 import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
 
 /** A cut with its clip and the segment it's of. */
 export type CutWith = { cut: CutRow; clip: ClipRow; segment: SegmentRow };
+
+/** A search's results, best first, with where its words were said in the cuts they were. */
+export type SearchResults = {
+  cuts: CutWith[];
+  matches: Map<string, SearchMatch>;
+};
 
 /** Cuts: users' libraries, and share pages. */
 @Injectable()
@@ -59,15 +77,7 @@ export class CutsStore {
       pageSize: number;
     },
   ): Promise<{ total: number; cuts: CutWith[] }> {
-    const where = and(
-      library(userId),
-      filter.game !== undefined
-        ? eq(clipperClips.game, filter.game)
-        : undefined,
-      filter.category !== undefined
-        ? eq(clipperSegments.category, filter.category)
-        : undefined,
-    );
+    const where = filtered(userId, filter);
     const [counted] = await this.db
       .select({ total: count() })
       .from(clipperCuts)
@@ -86,6 +96,157 @@ export class CutsStore {
       .limit(pageSize)
       .offset((page - 1) * pageSize);
     return { total: counted?.total ?? 0, cuts };
+  }
+
+  /**
+   * The user's current cuts (in `filter`) that best match `q`, best first: by its words, in their
+   * titles and transcripts (Postgres full-text search, English stemming, titles weighted above
+   * transcripts), and with `vector`, by meaning (exact cosine distance to their vectors from
+   * `model`). The two rankings are fused. A cut whose transcript has the words gets the line that
+   * matches best.
+   */
+  async search(
+    userId: string,
+    {
+      filter,
+      q,
+      vector,
+      model,
+      limit,
+    }: {
+      filter: LibraryFilter;
+      q: string;
+      vector: number[] | null;
+      model: string;
+      limit: number;
+    },
+  ): Promise<SearchResults> {
+    const where = filtered(userId, filter);
+    const candidates = limit * CANDIDATES_PER_RESULT;
+    const query = sql`websearch_to_tsquery('english', ${q})`;
+    const document = sql`(setweight(to_tsvector('english', ${clipperCuts.title}), 'A') || setweight(to_tsvector('english', coalesce(${clipperCutTranscripts.text}, '')), 'B'))`;
+    const byWords = await this.db
+      .select({ id: clipperCuts.id })
+      .from(clipperCuts)
+      .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
+      .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .leftJoin(
+        clipperCutTranscripts,
+        eq(clipperCutTranscripts.cutId, clipperCuts.id),
+      )
+      .where(and(where, sql`${document} @@ ${query}`))
+      .orderBy(
+        sql`ts_rank_cd(${document}, ${query}) desc`,
+        desc(clipperCuts.id),
+      )
+      .limit(candidates);
+    const byMeaning = vector
+      ? await this.db
+          .select({ id: clipperCuts.id })
+          .from(clipperCutEmbeddings)
+          .innerJoin(
+            clipperCuts,
+            eq(clipperCutEmbeddings.cutId, clipperCuts.id),
+          )
+          .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
+          .innerJoin(
+            clipperSegments,
+            eq(clipperCuts.segmentId, clipperSegments.id),
+          )
+          .where(and(where, eq(clipperCutEmbeddings.model, model)))
+          // No index on purpose (see cut_embeddings): exact, so a filter never hides a match.
+          .orderBy(
+            sql`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`,
+          )
+          .limit(candidates)
+      : [];
+
+    const ids = fuseRankings(
+      [byWords.map((row) => row.id), byMeaning.map((row) => row.id)],
+      limit,
+    );
+    if (ids.length === 0) return { cuts: [], matches: new Map() };
+    const rows = await this.joined().where(inArray(clipperCuts.id, ids));
+    const byId = new Map(rows.map((row) => [row.cut.id, row]));
+    const wordHits = new Set(byWords.map((row) => row.id));
+    return {
+      cuts: ids.flatMap((id) => byId.get(id) ?? []),
+      matches: await this.matchingLines(
+        ids.filter((id) => wordHits.has(id)),
+        wordsMatch(q),
+      ),
+    };
+  }
+
+  /**
+   * The user's current cuts (in `filter`) whose title or transcript has `q` in it, as typed in any
+   * case, even inside a word (`ILIKE '%q%'`), as find-in-page does: the ones with it in their
+   * title first, then the newest. Each comes with the first line of its transcript that has it.
+   */
+  async searchText(
+    userId: string,
+    { filter, q, limit }: { filter: LibraryFilter; q: string; limit: number },
+  ): Promise<SearchResults> {
+    const pattern = containsPattern(q);
+    const inTitle = sql`${clipperCuts.title} ilike ${pattern}`;
+    const cuts = await this.joined()
+      .leftJoin(
+        clipperCutTranscripts,
+        eq(clipperCutTranscripts.cutId, clipperCuts.id),
+      )
+      .where(
+        and(
+          filtered(userId, filter),
+          or(inTitle, sql`${clipperCutTranscripts.text} ilike ${pattern}`),
+        ),
+      )
+      .orderBy(
+        sql`${inTitle} desc`,
+        sql`${clipperClips.recordedAt} desc nulls last`,
+        desc(clipperCuts.id),
+      )
+      .limit(limit);
+    const rows = cuts.map(({ cut, clip, segment }) => ({ cut, clip, segment }));
+    return {
+      cuts: rows,
+      matches: await this.matchingLines(
+        rows.map(({ cut }) => cut.id),
+        { matches: sql`line ->> 'text' ilike ${pattern}` },
+      ),
+    };
+  }
+
+  /**
+   * For each cut, the line of its transcript that `match` picks: the best ranked, then the
+   * earliest. A cut whose search was only in its title has none.
+   */
+  private async matchingLines(
+    cutIds: string[],
+    { matches, rank }: LineMatch,
+  ): Promise<Map<string, SearchMatch>> {
+    if (cutIds.length === 0) return new Map();
+    const rows = await this.db.execute<{
+      cut_id: string;
+      text: string;
+      start_ms: number;
+    }>(sql`
+      select distinct on (${clipperCutTranscripts.cutId})
+        ${clipperCutTranscripts.cutId} as cut_id,
+        line ->> 'text' as text,
+        (line ->> 'startMs')::double precision as start_ms
+      from ${clipperCutTranscripts},
+        jsonb_array_elements(coalesce(${clipperCutTranscripts.segments}, '[]'::jsonb)) as line
+      where ${inArray(clipperCutTranscripts.cutId, cutIds)}
+        and ${matches}
+      order by ${clipperCutTranscripts.cutId},
+        ${rank ? sql`${rank} desc,` : sql``}
+        (line ->> 'startMs')::double precision`);
+    return new Map(
+      [...rows].map((row) => [
+        row.cut_id,
+        { text: row.text.trim(), startMs: Number(row.start_ms) },
+      ]),
+    );
   }
 
   /**
@@ -203,6 +364,30 @@ export class CutsStore {
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
       .$dynamic();
   }
+}
+
+/** Which transcript lines (`line`, one of a transcript's segments) match, and how well. */
+type LineMatch = { matches: SQL; rank?: SQL };
+
+/** Lines with a full-text search's words, best ranked first. */
+function wordsMatch(q: string): LineMatch {
+  const line = sql`to_tsvector('english', line ->> 'text')`;
+  const query = sql`websearch_to_tsquery('english', ${q})`;
+  return {
+    matches: sql`${line} @@ ${query}`,
+    rank: sql`ts_rank_cd(${line}, ${query})`,
+  };
+}
+
+/** The user's current cuts in one game and/or category, or all of them. */
+function filtered(userId: string, filter: LibraryFilter): SQL | undefined {
+  return and(
+    library(userId),
+    filter.game !== undefined ? eq(clipperClips.game, filter.game) : undefined,
+    filter.category !== undefined
+      ? eq(clipperSegments.category, filter.category)
+      : undefined,
+  );
 }
 
 /** A user's library: their cuts that a newer clip job hasn't replaced. */
