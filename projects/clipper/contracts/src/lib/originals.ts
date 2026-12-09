@@ -51,7 +51,7 @@ export type EditState = z.infer<typeof editStateSchema>;
 
 export const editSchema = z.object({
   state: editStateSchema,
-  /** When it failed. */
+  /** Why its latest attempt failed, when it has; null otherwise. */
   error: z.string().nullable(),
   /** The cut, once it's done. */
   cutId: z.string().nullable(),

@@ -172,11 +172,20 @@ export class OriginalsService {
     const claimed = await this.store.claimDelete(userId, clipId);
     if (!claimed) return 'not_found';
     if (claimed === 'busy') return 'busy';
-    await this.deleteOriginal(claimed.clip);
-    this.trackingService.trackEvent({
-      name: 'clipper_original-deleted',
-      properties: { clipId, cut: claimed.cut },
-    });
+    if (claimed.kind === 'done') return 'deleted';
+    try {
+      await this.deleteOriginal(claimed.clip);
+    } catch (error) {
+      // Listed again, to be deleted again, rather than looking deleted with files left behind.
+      await this.store.unclaimDelete(clipId);
+      throw error;
+    }
+    if (claimed.first) {
+      this.trackingService.trackEvent({
+        name: 'clipper_original-deleted',
+        properties: { clipId, cut: claimed.cut },
+      });
+    }
     return 'deleted';
   }
 

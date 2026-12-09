@@ -322,13 +322,19 @@ export class OriginalsStore {
   /**
    * Claims the user's original for deleting without a cut: under the locks startEdit takes, checks
    * that neither the pipeline nor a cut has it, and sets `raw_deleted_at`, so no cut can start on
-   * it while its files go. Its locations stay until markDeleted, so asking again finishes it. Null
-   * for a clip that isn't theirs or was never uploaded.
+   * it while its files go. Its locations stay until markDeleted, so asking again finishes one that
+   * was claimed but not finished; `first` says whether this claimed it. `done` for one already
+   * deleted, and null for a clip that isn't theirs or was never uploaded.
    */
   async claimDelete(
     userId: string,
     clipId: string,
-  ): Promise<{ clip: ClipRow; cut: boolean } | 'busy' | null> {
+  ): Promise<
+    | { kind: 'claimed'; clip: ClipRow; cut: boolean; first: boolean }
+    | { kind: 'done' }
+    | 'busy'
+    | null
+  > {
     if (!isUuid(clipId)) return null;
     return await this.db.transaction(async (tx) => {
       const [peek] = await tx
@@ -351,6 +357,7 @@ export class OriginalsStore {
       if (!clip || (clip.rawKey === null && clip.rawDeletedAt === null)) {
         return null;
       }
+      if (clip.rawKey === null) return { kind: 'done' };
       // An edit started between the two reads is being cut.
       if (clip.editClipJobId !== peek.editClipJobId) return 'busy';
       const status = originalStatus(
@@ -366,8 +373,24 @@ export class OriginalsStore {
         .where(eq(clipperClips.id, clipId))
         .returning();
       if (!claimed) return null;
-      return { clip: claimed, cut: locked?.job.state === 'done' };
+      return {
+        kind: 'claimed',
+        clip: claimed,
+        cut: locked?.job.state === 'done',
+        first: clip.rawDeletedAt === null,
+      };
     });
+  }
+
+  /**
+   * Gives back a claim whose files couldn't all be deleted, so the original is listed again and
+   * can be deleted again, rather than looking deleted with its files left in S3.
+   */
+  async unclaimDelete(clipId: string): Promise<void> {
+    await this.db
+      .update(clipperClips)
+      .set({ rawDeletedAt: null })
+      .where(and(eq(clipperClips.id, clipId), isNotNull(clipperClips.rawKey)));
   }
 
   /** Records that the clip's original, proxy and thumbnail are deleted. */

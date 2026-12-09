@@ -206,8 +206,9 @@ clipper-web or clipper-desktop (as the signed-in user)
   failed edit keeps the original; asking for the cut again, with the same range or another,
   starts a new attempt. While it's being cut, asking again finds it.
 - Deleting an original without a cut first sets `raw_deleted_at` under the same locks an edit
-  takes, so no cut starts on it while its files go; asking again finishes a delete that failed
-  partway.
+  takes, so no cut starts on it while its files go. If deleting them fails, the claim is given
+  back, so the original is listed again to be deleted again. Asking again once it's deleted does
+  nothing.
 - If deleting the original fails after the cut is saved, finalizeEdit is retried for just that;
   past its retries the original stays listed, and can be deleted on its own.
 - The original's URL lasts 6 hours, long enough to play it all through an edit. Downloads are
