@@ -1,16 +1,37 @@
 name: Build Tauri Apps
 
+# Two tracks share this workflow. Every merge that affects an app releases a patch version, marked
+# as a prerelease. Running it by hand releases one app as a stable release, bumped by the amount
+# chosen, with notes listing the PRs merged since its last stable release.
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      project:
+        description: The Tauri app's nx project, e.g. clipper-desktop
+        required: true
+        type: string
+      bump-type:
+        description: How far to bump from the app's latest release
+        required: true
+        type: choice
+        default: minor
+        options:
+          - major
+          - minor
+          - patch
 
 permissions:
   # write: creating a release also creates the <releaseName>-vX.Y.Z tag that the version bump counts from
   contents: write
   # nx-set-shas reads past runs of this workflow to find the last successful build
   actions: read
+  # a stable release's notes list the PRs merged since the last one
+  pull-requests: read
 
+# Manual runs share the group too: two runs computing versions at once would pick the same one.
 concurrency:
   group: build-tauri-apps
   # Never cancel halfway through releasing; queue the next run instead.
@@ -27,10 +48,11 @@ jobs:
     # Put "skip-tauri-builds" in the PR title or merge commit message to skip this merge's release,
     # or "no-deploy" to skip it along with every other deploy workflow. The run is then marked
     # skipped rather than successful, so nx-set-shas keeps the last real release as the base and
-    # the next merge picks up these changes too.
+    # the next merge picks up these changes too. Manual runs ignore both.
     if: >-
-      ${{ !contains(github.event.head_commit.message, 'skip-tauri-builds')
-      && !contains(github.event.head_commit.message, 'no-deploy') }}
+      ${{ github.event_name == 'workflow_dispatch'
+      || (!contains(github.event.head_commit.message, 'skip-tauri-builds')
+      && !contains(github.event.head_commit.message, 'no-deploy')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -38,12 +60,22 @@ jobs:
       targets: ${{ steps.targets.outputs.targets }}
       # The apps with at least one platform that's built, so there's something to release
       releases: ${{ steps.targets.outputs.releases }}
-      bump-type: ${{ steps.bump.outputs.bump-type }}
+      # Merges always release a patch; a manual run bumps by the amount it was given.
+      bump-type: ${{ github.event_name == 'workflow_dispatch' && inputs.bump-type || 'patch' }}
+      # 'true' for a manual run's stable release, 'false' for a merge's prerelease
+      stable: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
+      # A stable release's notes count PRs merged into main, so it has to be built from main.
+      - name: Check branch
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::stable releases are made from main, not $GITHUB_REF_NAME"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # nx affected and the bump type both need the history between the base and head commits
+          # nx affected needs the history between the base and head commits
           fetch-depth: 0
 
       - name: Install packages
@@ -53,41 +85,38 @@ jobs:
       # failed run get rebuilt on the next merge instead of being skipped. That includes apps the
       # failed run did release, which then get another patch release of the same changes. That's
       # harmless, and "Re-run failed jobs" avoids it: once the run succeeds, the base moves past it.
+      # Only push runs count, so a manual release doesn't move the base.
       - name: Derive base and head SHAs
+        if: github.event_name == 'push'
         uses: nrwl/nx-set-shas@v4
         with:
           main-branch-name: main
 
-      # Every app is bumped by the same amount: the largest [major] / [minor] / [patch] marker found
-      # in any commit message since the base, defaulting to patch.
-      - name: Determine bump type
-        id: bump
-        run: |
-          LOG=$(git log --format=%B "$NX_BASE..$NX_HEAD")
-          if echo "$LOG" | grep -qiF '[major]'; then
-            BUMP_TYPE=major
-          elif echo "$LOG" | grep -qiF '[minor]'; then
-            BUMP_TYPE=minor
-          else
-            BUMP_TYPE=patch
-          fi
-
-          echo "Bump type: $BUMP_TYPE"
-          echo "bump-type=$BUMP_TYPE" >> "$GITHUB_OUTPUT"
-
+      # A manual run lists every Tauri app, to pick the one it was given out of them.
       - name: Find affected Tauri apps
         id: apps
         uses: ./.github/actions/affected-projects
         with:
           type: tauri
-          base: ${{ env.NX_BASE }}
-          head: ${{ env.NX_HEAD }}
+          base: ${{ env.NX_BASE || github.sha }}
+          head: ${{ env.NX_HEAD || github.sha }}
+          all-projects: ${{ github.event_name == 'workflow_dispatch' }}
 
       - name: Expand platforms
         id: targets
         env:
           APPS: ${{ steps.apps.outputs.tauri }}
+          # Only set on a manual run
+          PROJECT: ${{ inputs.project }}
         run: |
+          if [ -n "$PROJECT" ]; then
+            APPS=$(echo "$APPS" | jq -c --arg project "$PROJECT" 'map(select(.project == $project))')
+            if [ "$APPS" == "[]" ]; then
+              echo "::error::$PROJECT isn't a Tauri app (a project with a tauri-app-config.json)"
+              exit 1
+            fi
+          fi
+
           TARGETS=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" '[
             .[] | . as $app | .targetPlatforms[]
               | {project: $app.project, root: $app.root, releaseName: $app.releaseName,
@@ -95,6 +124,10 @@ jobs:
           ]')
           RELEASES=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" \
             '[.[] | select(any(.targetPlatforms[]; IN($built[]))) | {project, releaseName}]')
+          if [ -n "$PROJECT" ] && [ "$RELEASES" == "[]" ]; then
+            echo "::error::none of $PROJECT's platforms are built yet (see BUILT_PLATFORMS)"
+            exit 1
+          fi
 
           echo "Targets: $TARGETS"
           echo "Releases: $RELEASES"
@@ -300,7 +333,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          # A stable release's notes need the history back to the app's last stable release.
+          fetch-depth: ${{ needs.plan.outputs.stable == 'true' && '0' || '1' }}
 
       # The same version every build of this app computed.
       - name: Bump version
@@ -320,20 +354,88 @@ jobs:
           path: out
           merge-multiple: true
 
+      # A stable release lists the PRs merged since the app's last stable release that carry its
+      # app-labeler.yml label. Its first stable release has nothing to compare against.
+      - name: Write release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          STABLE: ${{ needs.plan.outputs.stable }}
+          TAG_PREFIX: ${{ matrix.app.releaseName }}-v
+          LABEL: desktop:${{ matrix.app.project }}
+        run: |
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          if [ "$STABLE" != "true" ]; then
+            echo "Built from $GITHUB_SHA." > "$NOTES"
+            exit 0
+          fi
+
+          # Every app releases in this repo, so all its releases are read and this app's picked out:
+          # exact <prefix>X.Y.Z tags only, as the version bump counts them.
+          PREVIOUS=$(
+            gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+              --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' |
+              while read -r TAG; do
+                if [[ "$TAG" == "$TAG_PREFIX"* && "${TAG#"$TAG_PREFIX"}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                  echo "${TAG#"$TAG_PREFIX"}"
+                fi
+              done |
+              sort -t. -k1,1nr -k2,2nr -k3,3nr |
+              head -1
+          )
+
+          if [ -z "$PREVIOUS" ]; then
+            echo "Previous stable release: none"
+            printf 'First stable release.\n\nBuilt from %s.\n' "$GITHUB_SHA" > "$NOTES"
+            exit 0
+          fi
+          PREVIOUS_TAG="$TAG_PREFIX$PREVIOUS"
+          echo "Previous stable release: $PREVIOUS_TAG"
+
+          # A PR is in this release when the commit it merged as is. PRs are listed by label rather
+          # than by commit, which would take a request per commit.
+          COMMITS="$RUNNER_TEMP/commits"
+          git rev-list "$PREVIOUS_TAG..$GITHUB_SHA" > "$COMMITS"
+          CHANGES=$(
+            gh pr list --state merged --base main --label "$LABEL" --limit 1000 \
+              --json number,title,mergeCommit |
+              jq -r --rawfile commits "$COMMITS" '
+                ($commits | split("\n") | map(select(. != "") | {(.): true}) | add // {}) as $in
+                | map(select($in[.mergeCommit.oid // ""])) | sort_by(.number)
+                | .[] | "- \(.title) (#\(.number))"'
+          )
+
+          {
+            echo "## Changes since $PREVIOUS_TAG"
+            echo
+            echo "${CHANGES:-No PRs labeled $LABEL were merged.}"
+            echo
+            echo "Built from $GITHUB_SHA."
+          } > "$NOTES"
+          cat "$NOTES"
+
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.version.outputs.tag }}
+          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           ls -l out
+          # Merges release prereleases, which consumers like clipper-web's downloads page can hide.
+          FLAGS=()
+          if [ "$STABLE" != "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
           # --latest=false: releases from different apps share this repo, so "latest" would be
           # meaningless. Consumers look up releases by tag.
           gh release create "$TAG" out/* \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
-            --notes "Built from $GITHUB_SHA." \
-            --latest=false
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest=false \
+            "${FLAGS[@]}"
 
   # The artifacts only carry installers from build to release, so delete them once everything has
   # shipped. They're kept (until retention expires) when anything fails, so "Re-run failed jobs"
