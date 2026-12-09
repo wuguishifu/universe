@@ -112,9 +112,10 @@ export type DetectDecision =
   | { kind: 'existing' }
   | {
       kind: 'refuse';
-      reason: 'deleted' | 'processing' | 'cutting' | 'already_cut';
+      reason: 'deleted' | 'processing' | 'cutting' | 'already_cut' | 'too_long';
     };
 
+/** `tooLong`: it's too long to proxy, so it can't be analyzed. Checked last, as only it can start. */
 export function decideDetect(
   clip: {
     rawDeletedAt: Date | null;
@@ -123,6 +124,7 @@ export function decideDetect(
   },
   edit: EditState | null,
   detect: DetectState | null,
+  tooLong = false,
 ): DetectDecision {
   if (clip.rawDeletedAt !== null || clip.rawKey === null) {
     return { kind: 'refuse', reason: 'deleted' };
@@ -134,6 +136,7 @@ export function decideDetect(
   }
   // Cut, with its original still here only because deleting it failed: it's on its way out.
   if (edit === 'done') return { kind: 'refuse', reason: 'already_cut' };
+  if (tooLong) return { kind: 'refuse', reason: 'too_long' };
   return { kind: 'start' };
 }
 

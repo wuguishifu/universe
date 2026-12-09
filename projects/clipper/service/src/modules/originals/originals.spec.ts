@@ -220,6 +220,20 @@ describe('decideDetect', () => {
     });
   });
 
+  it('refuses one too long to proxy, but only once nothing else refuses it', () => {
+    assert.deepEqual(decideDetect(uploaded, null, null, true), {
+      kind: 'refuse',
+      reason: 'too_long',
+    });
+    assert.deepEqual(decideDetect(uploaded, 'cutting', null, true), {
+      kind: 'refuse',
+      reason: 'cutting',
+    });
+    assert.deepEqual(decideDetect(uploaded, null, 'done', true), {
+      kind: 'existing',
+    });
+  });
+
   it('is allowed whatever the pipeline found, once it is over', () => {
     assert.deepEqual(
       decideDetect({ ...uploaded, pipelineStage: 'nothing_found' }, null, null),

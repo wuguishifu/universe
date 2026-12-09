@@ -356,8 +356,8 @@ export class OriginalsStore {
   /**
    * Starts the user's auto detect of an original, or starts it again after it failed: a new
    * 'detect' run of its own with these options, whose one clip job analyze takes, set as the
-   * clip's detect. Finds the one looking or done rather than starting another. Null for a clip
-   * that isn't theirs.
+   * clip's detect. Finds the one looking or done rather than starting another. `tooLong` refuses
+   * one that would start (see decideDetect). Null for a clip that isn't theirs.
    */
   async startDetect(
     userId: string,
@@ -366,6 +366,7 @@ export class OriginalsStore {
       options: RunOptions;
       promptVersion: number;
       proxy: { bucket: string; key: string };
+      tooLong: boolean;
     },
   ): Promise<StartedDetect | null> {
     if (!isUuid(clipId)) return null;
@@ -398,6 +399,7 @@ export class OriginalsStore {
           clip,
           locked ? editStateOf(locked.job.state) : null,
           detect ? detectStateOf(detect.state) : null,
+          run.tooLong,
         );
         if (decision.kind === 'refuse') return decision;
         if (decision.kind === 'existing' && detect) {

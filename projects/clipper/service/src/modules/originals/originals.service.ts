@@ -199,24 +199,20 @@ export class OriginalsService {
     if (!row) return { kind: 'not_found' };
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const proxy = { bucket, key: createProxyS3Key(clipId) };
-    // Checked before anything's saved, as the pipeline does: one too long to proxy can't be
-    // analyzed, and would only fail. Only its length matters here, so the proxy stands in for its
-    // original. A deleted one is left to startDetect, which refuses it as deleted.
-    const deleted = row.clip.rawDeletedAt !== null || row.clip.rawKey === null;
-    if (!deleted) {
-      try {
-        proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
-      } catch (error) {
-        return {
-          kind: 'refused',
-          message: `Original ${clipId} is too long to auto detect: ${messageOf(error)}`,
-        };
-      }
+    // As the pipeline does: one too long to proxy can't be analyzed, and would only fail, so it's
+    // refused before anything's saved. Only its length matters here, so the proxy stands in for its
+    // original.
+    let tooLong: string | null = null;
+    try {
+      proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
+    } catch (error) {
+      tooLong = messageOf(error);
     }
     const started = await this.store.startDetect(userId, clipId, {
       options: runOptionsSchema.parse(PIPELINE_OPTIONS),
       promptVersion: PROMPT_VERSION,
       proxy,
+      tooLong: tooLong !== null,
     });
     if (!started) return { kind: 'not_found' };
     switch (started.kind) {
@@ -227,6 +223,7 @@ export class OriginalsService {
             deleted: `Original ${clipId} has been deleted`,
             processing: `Original ${clipId} is still in the pipeline`,
             cutting: `Original ${clipId} is being cut`,
+            too_long: `Original ${clipId} is too long to auto detect: ${tooLong}`,
             already_cut: `Original ${clipId} has already been cut`,
           }[started.reason],
         };
