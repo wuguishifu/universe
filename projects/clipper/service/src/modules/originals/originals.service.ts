@@ -201,14 +201,17 @@ export class OriginalsService {
     const proxy = { bucket, key: createProxyS3Key(clipId) };
     // Checked before anything's saved, as the pipeline does: one too long to proxy can't be
     // analyzed, and would only fail. Only its length matters here, so the proxy stands in for its
-    // original.
-    try {
-      proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
-    } catch (error) {
-      return {
-        kind: 'refused',
-        message: `Original ${clipId} is too long to auto detect: ${messageOf(error)}`,
-      };
+    // original. A deleted one is left to startDetect, which refuses it as deleted.
+    const deleted = row.clip.rawDeletedAt !== null || row.clip.rawKey === null;
+    if (!deleted) {
+      try {
+        proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
+      } catch (error) {
+        return {
+          kind: 'refused',
+          message: `Original ${clipId} is too long to auto detect: ${messageOf(error)}`,
+        };
+      }
     }
     const started = await this.store.startDetect(userId, clipId, {
       options: runOptionsSchema.parse(PIPELINE_OPTIONS),
