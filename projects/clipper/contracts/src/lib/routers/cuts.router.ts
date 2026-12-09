@@ -43,6 +43,15 @@ export const cutsRouter = c.router(
         404: errorSchema,
       },
     },
+    delete: {
+      method: 'DELETE',
+      path: '/:cutId',
+      description:
+        "Deletes the signed-in user's cut for good: its video, thumbnail and embed, its transcript and its vectors. What it cost to find stays in its clip job. Its share link is a 404 from then on. If it fails partway, asking again finishes it.",
+      pathParams: cutParams,
+      body: c.noBody(),
+      responses: { 204: c.noBody(), 403: errorSchema, 404: errorSchema },
+    },
     transcript: {
       method: 'GET',
       path: '/:cutId/transcript',

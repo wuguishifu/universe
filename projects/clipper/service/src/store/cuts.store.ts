@@ -352,6 +352,42 @@ export class CutsStore {
     });
   }
 
+  /**
+   * Deletes the user's cut with its transcript and vectors. Its segment, clip job and their costs
+   * stay. False for a cut that isn't theirs, the same as one that doesn't exist.
+   */
+  async delete(userId: string, cutId: string): Promise<boolean> {
+    if (!isUuid(cutId)) return false;
+    return await this.db.transaction(async (tx) => {
+      // The transcript first, then the cut: storing a vector locks them in that order (its row,
+      // then the cut its foreign key points at), so the two never wait on each other.
+      await tx
+        .select({ cutId: clipperCutTranscripts.cutId })
+        .from(clipperCutTranscripts)
+        .where(eq(clipperCutTranscripts.cutId, cutId))
+        .for('update');
+      const [cut] = await tx
+        .select({ clipId: clipperCuts.clipId })
+        .from(clipperCuts)
+        .where(eq(clipperCuts.id, cutId))
+        .for('update');
+      if (!cut) return false;
+      const [clip] = await tx
+        .select({ userId: clipperClips.userId })
+        .from(clipperClips)
+        .where(eq(clipperClips.id, cut.clipId));
+      if (clip?.userId !== userId) return false;
+      await tx
+        .delete(clipperCutEmbeddings)
+        .where(eq(clipperCutEmbeddings.cutId, cutId));
+      await tx
+        .delete(clipperCutTranscripts)
+        .where(eq(clipperCutTranscripts.cutId, cutId));
+      await tx.delete(clipperCuts).where(eq(clipperCuts.id, cutId));
+      return true;
+    });
+  }
+
   private joined() {
     return this.db
       .select({

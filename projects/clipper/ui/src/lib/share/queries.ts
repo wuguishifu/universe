@@ -105,3 +105,33 @@ export function useUpdateCut(cutId: string) {
     },
   });
 }
+
+/**
+ * Deletes the cut for good. The library loads again without it. The cut's own page isn't loaded
+ * again while it's showing (whoever deleted it is about to leave it), only the next time it opens.
+ */
+export function useDeleteCut(cutId: string) {
+  const client = useClipperClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await reach(() =>
+        client.cuts.delete({ params: { cutId } }),
+      );
+      // Already gone (deleted in another window, say) is what was asked for.
+      if (response.status === 204 || response.status === 404) return;
+      throw responseError(response);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: clipperKeys.library.queryKey,
+      });
+      for (const { queryKey } of [
+        clipperKeys.share(cutId),
+        clipperKeys.transcript(cutId),
+      ]) {
+        void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+      }
+    },
+  });
+}

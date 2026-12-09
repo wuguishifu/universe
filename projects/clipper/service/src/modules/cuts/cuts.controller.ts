@@ -40,6 +40,15 @@ export class CutsController {
   }
 
   @UseGuards(ConvexJwtGuard)
+  @TsRestHandler(router.delete)
+  public delete(@UserId() userId: string) {
+    return tsRestHandler(router.delete, async ({ params: { cutId } }) => {
+      const deleted = await this.cutsService.delete(userId, cutId);
+      return deleted ? { status: 204, body: undefined } : notFound(cutId);
+    });
+  }
+
+  @UseGuards(ConvexJwtGuard)
   @TsRestHandler(router.transcript)
   public transcript(@UserId() userId: string) {
     return tsRestHandler(router.transcript, async ({ params: { cutId } }) => {
