@@ -55,7 +55,12 @@ import {
   type Tx,
 } from './db';
 import { type CutFile, defaultVisibility, insertCuts } from './pipeline.store';
-import { lockClipJob, moveClipJob } from './shared';
+import {
+  lockClipJob,
+  moveClipJob,
+  runSummary,
+  type RunSummary,
+} from './shared';
 
 /** An original's cut by hand: its clip job, the segment it cuts, and the cut once it's made. */
 export type EditRow = {
@@ -442,21 +447,28 @@ export class OriginalsStore {
 
   /**
    * Ends an auto detect failed, if analyze didn't end it: its proxy failed, analyze gave up before
-   * it started, or its flow couldn't be added. Returns the state it ends in.
+   * it started, or its flow couldn't be added. Returns the state it ends in, and its run's summary if
+   * this ended the run.
    */
-  async failDetect(clipJobId: string, error: string): Promise<ClipJobState> {
+  async failDetect(
+    clipJobId: string,
+    error: string,
+  ): Promise<{ state: ClipJobState; run: RunSummary | null }> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
       const { run, job } = locked;
       if (job.state !== 'queued' && job.state !== 'processing') {
-        return job.state;
+        return { state: job.state, run: null };
       }
-      await moveClipJob(tx, run, job, 'failed', {
+      const { runFinished } = await moveClipJob(tx, run, job, 'failed', {
         error,
         finishedAt: new Date(),
       });
-      return 'failed';
+      return {
+        state: 'failed',
+        run: runFinished ? await runSummary(tx, run.id) : null,
+      };
     });
   }
 

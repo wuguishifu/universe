@@ -9,6 +9,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { OriginalsStore } from '../../store/originals.store';
+import { reportRunFinished } from '../analysis/run-finished';
 
 /**
  * The last job of an auto detect. Analyze saves what it found and ends the detect itself; its
@@ -34,7 +35,8 @@ export class FinalizeDetectProcessor extends WorkerHost {
       (await job.getIgnoredChildrenFailures()) ?? {},
     );
     const error = failure ?? "Auto detect didn't finish";
-    const state = await this.store.failDetect(clipJobId, error);
+    const { state, run } = await this.store.failDetect(clipJobId, error);
+    if (run) reportRunFinished(this.logger, this.trackingService, run);
     this.trackingService.trackEvent({
       name: 'clipper_detect-finished',
       properties: { clipJobId, state },

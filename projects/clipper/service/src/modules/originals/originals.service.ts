@@ -35,6 +35,7 @@ import {
   type StartedDetect,
 } from '../../store/originals.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
+import { reportRunFinished } from '../analysis/run-finished';
 import { MediaSigner } from '../common/media-signer.service';
 import { messageOf } from '../indexing/indexing.service';
 import { cutRequest, proxyRequest } from '../pipeline/pipeline-requests';
@@ -338,10 +339,11 @@ export class OriginalsService {
         `Clip ${clip.id}: auto detecting, clip job ${clipJobId} in run ${runId}`,
       );
     } catch (error) {
-      await this.store.failDetect(
+      const { run } = await this.store.failDetect(
         clipJobId,
         `Couldn't queue auto detect: ${messageOf(error)}`,
       );
+      if (run) reportRunFinished(this.logger, this.trackingService, run);
       throw error;
     }
   }

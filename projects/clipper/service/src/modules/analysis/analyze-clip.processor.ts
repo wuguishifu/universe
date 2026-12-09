@@ -27,10 +27,10 @@ import {
   type Started as StartResult,
 } from '../../store/clip-jobs.store';
 import { PipelineStore } from '../../store/pipeline.store';
-import type { RunSummary } from '../../store/shared';
 import { cutRequest } from '../pipeline/pipeline-requests';
 
 import { AnalysisError, AnalysisService } from './analysis.service';
+import { optionLabels, reportRunFinished } from './run-finished';
 
 /**
  * Clips analyzed at once. Each is mostly waiting on Gemini (10-30s), so this sets the pace: about
@@ -171,7 +171,8 @@ export class AnalyzeClipProcessor
         topConfidence: Math.max(0, ...segments.map((s) => s.confidence)),
       },
     });
-    if (runFinished && run) this.reportRunFinished(run);
+    if (runFinished && run)
+      reportRunFinished(this.logger, this.trackingService, run);
 
     if (!pipeline) return undefined;
     return outcome.status === 'found'
@@ -289,36 +290,8 @@ export class AnalyzeClipProcessor
         costUsd,
       },
     });
-    if (ended.runFinished && ended.run) this.reportRunFinished(ended.run);
-  }
-
-  private reportRunFinished({
-    run,
-    counts,
-    found,
-    spendUsd,
-    finishedAt,
-  }: RunSummary) {
-    this.logger.log(
-      `Run ${run.id}${run.label ? ` (${run.label})` : ''} finished: ${found}/${counts.done} found something, ${counts.failed} failed, $${spendUsd.toFixed(2)}`,
-    );
-    this.trackingService.trackEvent({
-      name: 'clipper_run-finished',
-      properties: {
-        runId: run.id,
-        source: run.source,
-        ...optionLabels(run.options),
-      },
-      extra: {
-        label: run.label,
-        counts,
-        found,
-        spendUsd,
-        durationMs:
-          (finishedAt?.getTime() ?? Date.now()) - run.createdAt.getTime(),
-        promptVersion: run.promptVersion,
-      },
-    });
+    if (ended.runFinished && ended.run)
+      reportRunFinished(this.logger, this.trackingService, ended.run);
   }
 
   private reportSpendCap(spentUsd: number, limitUsd: number) {
@@ -337,13 +310,6 @@ export class AnalyzeClipProcessor
 }
 
 /** A run's model and media, for analytics, from its options as stored (which may no longer parse). */
-function optionLabels(options: Record<string, unknown>): {
-  model: string;
-  media: string;
-} {
-  return { model: String(options['model']), media: String(options['media']) };
-}
-
 /** Network errors (e.g. S3 refusing connections) can be AggregateErrors with no message of their own. */
 function describeError(error: unknown): string {
   if (error instanceof AggregateError && error.errors.length > 0) {
