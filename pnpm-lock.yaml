@@ -1100,6 +1100,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-dead-letter':
+        specifier: workspace:*
+        version: link:../../../libs/nest/dead-letter
       '@libs/nest-s3':
         specifier: workspace:*
         version: link:../../../libs/nest/s3
@@ -1115,12 +1118,21 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@platform/embeddings-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/embeddings/client-nest
       '@platform/ffmpeg-client-nest':
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/client-nest
       '@platform/ffmpeg-contracts':
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/contracts
+      '@platform/notifications-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/notifications/client-nest
+      '@platform/transcription-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/transcription/client-nest
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts

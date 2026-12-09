@@ -37,6 +37,14 @@
         "command": "tsx src/scripts/import-convex.ts",
         "cwd": "projects/clipper/service"
       }
+    },
+    "index-cuts": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/clipper/service/index-cuts.js"
+      }
     }
   }
 }

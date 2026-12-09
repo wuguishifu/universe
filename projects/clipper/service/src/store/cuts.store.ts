@@ -137,7 +137,8 @@ export class CutsStore {
   /**
    * Renames the user's cut, or makes it public or private. A visibility change moves
    * `visibilityVersion` on, so a link copied afterwards is new to link previews. Null for a cut
-   * that isn't theirs, the same as one that doesn't exist.
+   * that isn't theirs, the same as one that doesn't exist. `renamed` says whether the title
+   * changed, which changes what search embeds.
    */
   async update(
     userId: string,
@@ -147,6 +148,7 @@ export class CutsStore {
     title: string;
     visibility: CutVisibility;
     visibilityVersion: number;
+    renamed: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -163,7 +165,8 @@ export class CutsStore {
         .where(eq(clipperClips.id, cut.clipId));
       if (clip?.userId !== userId) return null;
       const changes = {
-        ...(change.title !== undefined && { title: change.title }),
+        ...(change.title !== undefined &&
+          change.title !== cut.title && { title: change.title }),
         ...(change.visibility !== undefined &&
           change.visibility !== cut.visibility && {
             visibility: change.visibility,
@@ -173,7 +176,7 @@ export class CutsStore {
       // Asking for what it already is (making a public cut public) changes nothing.
       if (Object.keys(changes).length === 0) {
         const { title, visibility, visibilityVersion } = cut;
-        return { title, visibility, visibilityVersion };
+        return { title, visibility, visibilityVersion, renamed: false };
       }
       const [updated] = await tx
         .update(clipperCuts)
@@ -184,7 +187,7 @@ export class CutsStore {
           visibility: clipperCuts.visibility,
           visibilityVersion: clipperCuts.visibilityVersion,
         });
-      return updated ?? null;
+      return updated ? { ...updated, renamed: 'title' in changes } : null;
     });
   }
 

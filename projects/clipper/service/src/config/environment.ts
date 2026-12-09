@@ -50,6 +50,12 @@ export const environmentSchema = baseEnvironmentSchema
     clipperS3Bucket: z.string().min(1).default('clipper'),
 
     ffmpegPath: z.string().default('ffmpeg'),
+
+    /**
+     * The embeddings worker's model, as it reports it. Cuts are searched with this model's
+     * vectors, and `index-cuts` embeds the cuts that have none from it.
+     */
+    clipperEmbeddingModel: z.string().min(1),
   })
   .transform(s3EnvAdapter);
 

@@ -10,13 +10,17 @@ import {
   type UpdateCut,
 } from '@projects/clipper-contracts';
 
+import { EnvironmentService } from '../../config/environment';
 import { type CutWith, CutsStore } from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
+import { IndexStore } from '../../store/index.store';
 import { ConvexUsersService } from '../common/convex-users.service';
 import {
   MediaSigner,
   secondsLeftInWindow,
 } from '../common/media-signer.service';
+import { indexStatus } from '../indexing/index-document';
+import { IndexingService, messageOf } from '../indexing/indexing.service';
 
 /**
  * Cuts as people see them: the owner's library, and share pages. A public cut is anyone's to see
@@ -31,6 +35,9 @@ export class CutsService {
     private readonly cuts: CutsStore,
     private readonly signer: MediaSigner,
     private readonly users: ConvexUsersService,
+    private readonly indexStore: IndexStore,
+    private readonly indexing: IndexingService,
+    private readonly environmentService: EnvironmentService,
   ) {}
 
   async libraryPage(
@@ -47,6 +54,10 @@ export class CutsService {
       page,
       pageSize: LIBRARY_PAGE_SIZE,
     });
+    const indexStates = await this.indexStore.indexStates(
+      cuts.map(({ cut }) => cut.id),
+      this.environmentService.environment.clipperEmbeddingModel,
+    );
     const now = Date.now();
     return {
       total,
@@ -62,6 +73,9 @@ export class CutsService {
           visibility: cut.visibility,
           visibilityVersion: cut.visibilityVersion,
           thumbnailUrl: await this.signer.sign(thumbnailOf(cut), now),
+          index: indexStatus(
+            indexStates.get(cut.id) ?? { transcript: null, embedded: false },
+          ),
         })),
       ),
     };
@@ -137,7 +151,22 @@ export class CutsService {
   }
 
   async update(userId: string, cutId: string, change: UpdateCut) {
-    return await this.cuts.update(userId, cutId, change);
+    const updated = await this.cuts.update(userId, cutId, change);
+    if (!updated) return null;
+    const { renamed, ...cut } = updated;
+    if (renamed) await this.reembed(cutId);
+    return cut;
+  }
+
+  /** Search embeds the title, so a renamed cut is embedded again. A rename never fails on it. */
+  private async reembed(cutId: string): Promise<void> {
+    try {
+      await this.indexing.reembed(cutId);
+    } catch (error) {
+      this.logger.warn(
+        `Couldn't queue renamed cut ${cutId}'s embedding: ${messageOf(error)}`,
+      );
+    }
   }
 
   private async publicObject(

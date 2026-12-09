@@ -2,10 +2,14 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
+import { DeadLetterModule } from '@libs/nest-dead-letter';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
+import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
+import { NotificationsClientModule } from '@platform/notifications-client-nest';
+import { TranscriptionClientModule } from '@platform/transcription-client-nest';
 
 import {
   EnvironmentModule,
@@ -16,6 +20,7 @@ import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
 import { CutsModule } from '../modules/cuts/cuts.module';
+import { IndexingWorkersModule } from '../modules/indexing/indexing-workers.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
 import { RunsModule } from '../modules/runs/runs.module';
 import { QueueModule } from '../queues/queue.module';
@@ -36,6 +41,16 @@ import { AppController } from './app.controller';
     QueueModule,
     // Pipeline flows: the ffmpeg worker's jobs as children of clipper's.
     FfmpegClientModule.forRoot(),
+    // Indexing cuts for search, after the pipeline.
+    TranscriptionClientModule.forRoot(),
+    EmbeddingsClientModule.forRoot(),
+    // Indexing's own jobs that fail for good are kept in Postgres, with a notification sent through
+    // notifications-service's queue on the same Redis.
+    NotificationsClientModule.forRoot({
+      transport: 'queue',
+      serviceName: 'clipper-service',
+    }),
+    DeadLetterModule.forRoot({ source: 'clipper-service' }),
     TrackingModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (environmentService: EnvironmentService) => ({
@@ -73,6 +88,7 @@ import { AppController } from './app.controller';
     CutsModule,
     AnalysisModule,
     PipelineModule,
+    IndexingWorkersModule,
   ],
   controllers: [AppController],
 })

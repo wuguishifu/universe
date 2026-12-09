@@ -13,6 +13,8 @@ import { BullOptionsFactory, registerQueue } from './queue';
     }),
     registerQueue('analyze'),
     registerQueue('finalize'),
+    registerQueue('storeTranscript'),
+    registerQueue('storeEmbedding'),
   ],
 })
 export class QueueModule {}

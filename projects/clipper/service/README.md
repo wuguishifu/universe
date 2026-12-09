@@ -65,6 +65,35 @@ client (e.g. clipper-desktop)
   or `PROMPT_VERSION` starts a new auto run, and sends a clip through again.
 - Needs the [ffmpeg worker](../../../platform/ffmpeg/worker) on the same Redis, with VideoToolbox.
 
+## Indexing
+
+Once a clip is ready, finalize queues its cuts' indexing for search, which never holds up viewing
+or sharing them. Each cut gets two pipes, one after the other
+([indexing.service.ts](src/modules/indexing/indexing.service.ts)):
+
+```plaintext
+1. transcription-worker: transcribe   the cut, with word timings and the game's name as the prompt
+   storeTranscript (clipper)          saves it to cut_transcripts, then queues 2
+2. embeddings-worker: embed           the cut's game, title, analysis reasoning and transcript
+   storeEmbedding (clipper)           saves the vector to cut_embeddings, per model
+```
+
+- Whisper hears the cut's first audio track, the recorder's mix of every source.
+- `cut_transcripts` also holds where indexing is: a cut without a row hasn't been queued. The
+  library shows it as `index`: `not_indexed`, `transcribing`, `indexing`, `ready` or `failed`.
+- Every time a cut is queued its attempt goes up, and its jobs' IDs end with it, so queueing it
+  again makes new jobs. A result from an attempt that isn't the latest is dropped.
+- A failed transcription or embedding is saved on the cut's row (`failed_at`, `error`). A store
+  job that fails for good (Postgres or Redis down) is kept in `queue.dead_letter_jobs`, with a
+  notification.
+- Renaming a cut embeds it again, since its title is part of the embedded text.
+- `index-cuts` queues whatever needs it: cuts never indexed, failed ones, transcripts from before
+  `TRANSCRIPT_VERSION` ([index-document.ts](src/modules/indexing/index-document.ts)), and vectors
+  that are missing for `CLIPPER_EMBEDDING_MODEL` or whose text has changed. Something already
+  queued is left alone unless `--requeue`, for jobs that were lost (e.g. finalize couldn't reach
+  Redis). Transcription shares its worker with everything else that uses it, so run a big
+  backlog when nothing else needs it.
+
 ## Runs
 
 ```plaintext
@@ -93,7 +122,8 @@ the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other o
   so their runs can finish.
 - **Analytics** (`clipper_job-completed`, `clipper_job-failed`, `clipper_run-created`,
   `clipper_run-finished`, `clipper_spend_cap-hit`, `clipper_pipeline-finished`) keep the history
-  for comparing cost and results over time.
+  for comparing cost and results over time. Indexing sends `clipper_cut-transcribed`,
+  `clipper_cut-embedded`, `clipper_index-failed` and `clipper_index-enqueue-failed`.
 - A run's options are stored with every default filled in, plus the prompt version
   (`PROMPT_VERSION` in [prompt.ts](src/modules/analysis/prompt.ts)), so runs can be compared.
 - Each clip is analyzed once per run; adding it again is a no-op, so requests are safe to retry.
@@ -104,7 +134,8 @@ the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other o
 
 ```plaintext
 clipper-web (as the signed-in user, or anonymous on share pages)
-  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and the total
+  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), each with
+                                                 its index status, and the total
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
@@ -147,11 +178,16 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service and the ffmpeg worker can read and
    write.
 3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
+4. The [transcription worker](../../../platform/transcription/worker) and the
+   [embeddings worker](../../../platform/embeddings/worker) (text role) on the same Redis, for
+   indexing. `CLIPPER_EMBEDDING_MODEL` has to match the embeddings worker's `EMBEDDING_MODEL`.
 
 ```sh
 pnpm nx serve clipper-service
-pnpm nx test clipper-service     # the pipeline's ffmpeg requests
+pnpm nx test clipper-service     # the pipeline's ffmpeg requests, and what indexing embeds and queues
 pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
+pnpm nx index-cuts clipper-service --args="--dry-run"   # count what needs indexing; --limit=<n>,
+                                                        # --user=<id>, --requeue; without --dry-run, queue it
 ```
