@@ -74,7 +74,7 @@ Starting Clipper again while it's running opens the running one's window
 
 - **The icon:** a left click opens the window. It's greyed out while nothing's recording, and its
   tooltip says what is.
-- **The menu:** what's recording, **Save clip**, **Open clips folder**, **Show Clipper** and
+- **The menu:** what's recording, **Save clip**, **Open originals folder**, **Show Clipper** and
   **Quit Clipper**.
 - **Closing the window** frees its webview, and the UI loads again when it's opened. With Settings
   → General → **Keep Clipper's window loaded** on, it's only hidden, so it opens as it was, and
@@ -169,7 +169,8 @@ instead.
   within about 5ms, and a flash-and-beep test measures audio and video within a frame.
 
 - **Alt+F9** (or the button) saves the last 2 minutes (or since recording started) into
-  `Videos\Clipper\<window title or "Clipper"> <date> <time>.mp4` and beeps. Clipper writes the
+  `<library>\originals\<window title or "Clipper"> <date> <time>.mp4` and beeps (see
+  [Where clips go](#where-clips-go)). Clipper writes the
   buffers out as an MP4 (`mux.rs`: header first, the tracks interleaved a second at a time, each
   frame at its own time on a 90 kHz clock, each audio track titled and lined up with the video by
   an edit list), the Mix first. Two minutes with a Mix takes under a second.
@@ -188,6 +189,14 @@ instead.
   that (`apply_settings`), once the saved settings have loaded.
 - If anything else fails (the encoder, audio, or a GPU that doesn't come back), recording starts
   over after 2s with empty buffers, and the home screen says why. Changing the window or tracks starts the buffers over.
+
+## Where clips go
+
+The library folder (Settings → General; `Videos\Clipper` unless another's picked) holds
+`originals`, the recordings Alt+F9 saves, and `cuts`, the cuts made from them
+(src-tauri/src/library.rs). Changing it only changes where new files go: the ones saved until then
+stay where they are, and the settings page says so, with buttons to open the old and new folders.
+The home screen's **Open originals folder** and the tray's open the current `originals`.
 
 `crates/contracts` has clipper-service's request and response types, generated at compile time
 (typify) from the JSON Schema the clipper contracts write (`nx generate-schemas clipper-contracts`),

@@ -4,6 +4,7 @@ import {
   EyeOff,
   Film,
   FileVideo,
+  FolderOpen,
   Pause,
   Scissors,
   Settings,
@@ -139,7 +140,7 @@ export function HomeScreen() {
                 {formatSeconds(status.bufferSeconds)}
               </dd>
               <dt className="text-muted-foreground">Saves to</dt>
-              <dd className="break-all">{status.clipsDir}</dd>
+              <dd className="break-all">{status.library.originals}</dd>
             </dl>
             {status.lastError && (
               <p className="text-critical text-sm wrap-break-word">
@@ -158,6 +159,16 @@ export function HomeScreen() {
                 or press <kbd className="font-mono">{status.shortcut}</kbd> in
                 game
               </span>
+              <Button
+                variant="outline"
+                className="ml-auto"
+                onClick={() =>
+                  void commands.openFolder(status.library.originals)
+                }
+              >
+                <FolderOpen aria-hidden />
+                Open originals folder
+              </Button>
             </div>
             {saveError && (
               <p className="text-critical text-sm wrap-break-word">

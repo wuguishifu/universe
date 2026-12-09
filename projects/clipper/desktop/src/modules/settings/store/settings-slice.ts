@@ -47,6 +47,13 @@ export type SettingsState = {
     /** With no game running, records the desktop (the primary monitor); off, records nothing. */
     recordDesktop: boolean;
   };
+  library: {
+    /**
+     * The library folder, with `originals` (saved clips) and `cuts` in it; null for
+     * `Videos\Clipper`. Changing it only changes where new files go.
+     */
+    folder: string | null;
+  };
 };
 
 /** A game to record whenever it's running. */
@@ -73,6 +80,7 @@ const initialState: SettingsState = {
   uploads: { enabled: false },
   general: { keepWindowLoaded: false },
   games: { list: [], recordDesktop: true },
+  library: { folder: null },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -125,6 +133,10 @@ export const settingsSlice = createSlice({
     setRecordDesktop(state, action: PayloadAction<boolean>) {
       state.games.recordDesktop = action.payload;
     },
+    /** Null for the default, `Videos\Clipper`. */
+    setLibraryFolder(state, action: PayloadAction<string | null>) {
+      state.library.folder = action.payload;
+    },
   },
 });
 
@@ -138,6 +150,7 @@ export const {
   removeGame,
   renameGame,
   setRecordDesktop,
+  setLibraryFolder,
 } = settingsSlice.actions;
 
 export function selectSettings(state: RootState): SettingsState {
