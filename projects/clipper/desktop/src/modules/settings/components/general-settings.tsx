@@ -68,15 +68,21 @@ function LibraryFolder() {
   const dispatch = useAppDispatch();
   const library = useAppSelector(selectCapture).status?.library;
   const { library: setting } = useAppSelector(selectSettings);
-  /** The folder being left at the last change here, where the clips saved until then are. */
-  const [previous, setPrevious] = useState<string>();
+  /** Each folder left by a change here, oldest first: clips saved until then are still there. */
+  const [previous, setPrevious] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   if (!library) return null;
+  // From the setting rather than the status, which only catches up on its next poll.
+  const current = setting.folder ?? library.defaultRoot;
 
   const change = (folder: string | null) => {
     const next = folder ?? library.defaultRoot;
-    if (sameFolder(next, library.root)) return;
-    setPrevious(library.root);
+    if (sameFolder(next, current)) return;
+    setPrevious((before) =>
+      [...before.filter((f) => !sameFolder(f, current)), current].filter(
+        (f) => !sameFolder(f, next),
+      ),
+    );
     dispatch(
       setLibraryFolder(
         folder && !sameFolder(folder, library.defaultRoot) ? folder : null,
@@ -99,7 +105,7 @@ function LibraryFolder() {
             <span className="font-mono">originals</span> folder, and cuts you
             make from them in <span className="font-mono">cuts</span>.
           </p>
-          <p className="text-sm break-all">{library.root}</p>
+          <p className="text-sm break-all">{current}</p>
         </div>
         <div className="flex shrink-0 gap-2">
           <Button
@@ -107,7 +113,7 @@ function LibraryFolder() {
             size="sm"
             onClick={() =>
               void commands
-                .pickFolder(library.root)
+                .pickFolder(current)
                 .then((folder) => folder && change(folder))
             }
           >
@@ -120,27 +126,32 @@ function LibraryFolder() {
           )}
         </div>
       </div>
-      {previous && (
+      {previous.length > 0 && (
         <Alert>
           <Info aria-hidden />
           <AlertTitle>Clips already saved weren't moved</AlertTitle>
           <AlertDescription>
             <p>
               New clips and cuts go in the new folder. The ones saved until now
-              are still in <span className="break-all">{previous}</span>: move
-              its <span className="font-mono">originals</span> and{' '}
-              <span className="font-mono">cuts</span> folders into the new one
-              if you want them there.
+              are still where they were: move the{' '}
+              <span className="font-mono">originals</span> and{' '}
+              <span className="font-mono">cuts</span> folders of{' '}
+              {previous.length === 1 ? 'the old one' : 'the old ones'} into the
+              new one if you want them there.
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void open(previous)}
-              >
-                <FolderOpen aria-hidden />
-                Open the old folder
-              </Button>
+            <div className="mt-2 flex flex-col items-start gap-2">
+              {previous.map((folder) => (
+                <Button
+                  key={folder}
+                  variant="outline"
+                  size="sm"
+                  className="h-auto max-w-full text-left break-all whitespace-normal"
+                  onClick={() => void open(folder)}
+                >
+                  <FolderOpen aria-hidden />
+                  Open {folder}
+                </Button>
+              ))}
               <Button
                 variant="outline"
                 size="sm"
