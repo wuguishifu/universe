@@ -9,6 +9,19 @@ export const TAG_PREFIX = 'clipper-desktop-v';
 /** All of clipper-desktop's releases on GitHub, for when they can't be listed here. */
 export const RELEASES_PAGE_URL = `https://github.com/${RELEASES_REPO}/releases?q=${TAG_PREFIX}&expanded=true`;
 
+/**
+ * The downloads page's search param that lists prereleases too: `?prereleases=1`. Every merge
+ * releases a prerelease; only releases made by hand are stable.
+ */
+export const PRERELEASES_PARAM = 'prereleases';
+
+/** Whether a value of {@link PRERELEASES_PARAM} asks for prereleases. */
+export function wantsPrereleases(
+  value: string | string[] | undefined,
+): boolean {
+  return (Array.isArray(value) ? value[0] : value) === '1';
+}
+
 /** The fields read from GitHub's release objects. */
 export type GithubRelease = {
   tag_name: string;
@@ -31,18 +44,25 @@ export type ClipperRelease = {
   version: string;
   publishedAt: string | null;
   url: string;
+  /** A merge's automatic build rather than a stable release. */
+  prerelease: boolean;
   assets: ReleaseAsset[];
 };
 
 /**
- * clipper-desktop's published releases, newest version first. Every app in the repo releases with
- * --latest=false, so GitHub's own "latest" means nothing here: the first one is the latest.
+ * clipper-desktop's published releases, newest version first, with its prereleases only when
+ * asked for. Every app in the repo releases with --latest=false, so GitHub's own "latest" means
+ * nothing here: the first one is the latest.
  */
-export function toClipperReleases(releases: GithubRelease[]): ClipperRelease[] {
+export function toClipperReleases(
+  releases: GithubRelease[],
+  includePrereleases: boolean,
+): ClipperRelease[] {
   return releases
     .flatMap((release) => {
       const version = clipperVersion(release.tag_name);
-      if (!version || !isPublishedClipperRelease(release)) return [];
+      if (!version || !isListedClipperRelease(release, includePrereleases))
+        return [];
       return [{ release, version, parts: versionParts(version) }];
     })
     .sort((a, b) => compareParts(b.parts, a.parts))
@@ -50,6 +70,7 @@ export function toClipperReleases(releases: GithubRelease[]): ClipperRelease[] {
       version,
       publishedAt: release.published_at,
       url: release.html_url,
+      prerelease: release.prerelease,
       assets: release.assets.map((asset) => ({
         name: asset.name,
         label: assetLabel(asset.name),
@@ -59,12 +80,18 @@ export function toClipperReleases(releases: GithubRelease[]): ClipperRelease[] {
     }));
 }
 
-/** Whether the downloads page lists this release: clipper-desktop's, and neither draft nor prerelease. */
-export function isPublishedClipperRelease(release: GithubRelease): boolean {
+/**
+ * Whether the downloads page lists this release: clipper-desktop's, not a draft, and stable unless
+ * prereleases are included.
+ */
+export function isListedClipperRelease(
+  release: GithubRelease,
+  includePrereleases: boolean,
+): boolean {
   return (
     clipperVersion(release.tag_name) !== null &&
     !release.draft &&
-    !release.prerelease
+    (includePrereleases || !release.prerelease)
   );
 }
 

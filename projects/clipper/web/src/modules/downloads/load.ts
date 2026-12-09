@@ -5,7 +5,7 @@ import { z } from 'zod';
 import {
   type ClipperRelease,
   type GithubRelease,
-  isPublishedClipperRelease,
+  isListedClipperRelease,
   RELEASES_REPO,
   toClipperReleases,
 } from './releases';
@@ -36,7 +36,8 @@ const PAGE_SIZE = 100;
 
 /**
  * Every app in the repo releases there, so clipper-desktop's releases are spread thin through the
- * list. This bounds how far back it's searched.
+ * list, and its stable ones thinner still. This bounds how far back it's searched, so the oldest
+ * stable releases can drop off the list.
  */
 const MAX_PAGES = 10;
 
@@ -44,18 +45,25 @@ const MAX_PAGES = 10;
 const REVALIDATE_SECONDS = 600;
 
 /**
- * clipper-desktop's latest releases, newest version first. GitHub lists releases newest first, so
- * this reads pages until it has enough of them. Throws if GitHub can't be read.
+ * clipper-desktop's latest releases, newest version first, with its prereleases only when asked
+ * for. GitHub lists releases newest first, so this reads pages until it has enough of them. Throws
+ * if GitHub can't be read.
  */
-export async function loadClipperReleases(): Promise<ClipperRelease[]> {
+export async function loadClipperReleases(
+  includePrereleases: boolean,
+): Promise<ClipperRelease[]> {
   const found: GithubRelease[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const releases = await fetchReleasesPage(page);
-    // Counts only releases the page lists, so drafts and prereleases don't end the search early.
-    found.push(...releases.filter(isPublishedClipperRelease));
+    // Counts only releases the page lists, so drafts and hidden prereleases don't end the search early.
+    found.push(
+      ...releases.filter((release) =>
+        isListedClipperRelease(release, includePrereleases),
+      ),
+    );
     if (found.length >= RELEASE_COUNT || releases.length < PAGE_SIZE) break;
   }
-  return toClipperReleases(found).slice(0, RELEASE_COUNT);
+  return toClipperReleases(found, includePrereleases).slice(0, RELEASE_COUNT);
 }
 
 async function fetchReleasesPage(page: number): Promise<GithubRelease[]> {
