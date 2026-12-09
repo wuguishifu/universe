@@ -75,8 +75,9 @@ pub struct Clips {
     store: Mutex<Store>,
     /// Where the frames clips on this PC are listed by are kept, by clip.
     thumbnails: PathBuf,
-    /// The clips whose thumbnails are being made, so each is made once.
-    making_thumbnails: Mutex<HashSet<i64>>,
+    /// The files whose thumbnails are being made (or failed), so each is made once. By file
+    /// rather than id: a later clip can be given a deleted one's id.
+    making_thumbnails: Mutex<HashSet<PathBuf>>,
     service: Option<Service>,
     /// Woken when there may be something new to upload: a clip queued, or a sign-in.
     wake: Notify,
@@ -175,7 +176,12 @@ impl Clips {
 
     /// Makes a clip's thumbnail in the background, unless it's already being made.
     fn make_thumbnail(&self, app: &AppHandle, id: i64, path: &Path, duration_sec: f64) {
-        if !self.making_thumbnails.lock().unwrap().insert(id) {
+        if !self
+            .making_thumbnails
+            .lock()
+            .unwrap()
+            .insert(path.to_owned())
+        {
             return;
         }
         let (app, path, out) = (
@@ -214,7 +220,7 @@ impl Clips {
                     return;
                 }
             }
-            clips.making_thumbnails.lock().unwrap().remove(&id);
+            clips.making_thumbnails.lock().unwrap().remove(&path);
         });
     }
 
