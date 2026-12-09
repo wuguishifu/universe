@@ -41,6 +41,7 @@ export const clipperKeys = createQueryKeys('clipper', {
     queryKey: null,
     contextQueries: {
       originals: null,
+      cuts: null,
     },
   },
 });

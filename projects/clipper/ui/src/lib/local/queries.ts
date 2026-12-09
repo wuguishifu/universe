@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  type LocalCut,
+  type LocalEdit,
   type LocalOriginal,
   useClipperLocal,
 } from '../providers/clipper-local-provider';
@@ -83,4 +85,86 @@ export function useUploadLocalOriginal(id: string) {
       }),
   });
   return { ...mutation, available: upload !== undefined };
+}
+
+/** Cuts part of a recording on the device; the cuts load again with it. */
+export function useCutLocalOriginal(id: string) {
+  const local = useClipperLocal();
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async (edit: LocalEdit): Promise<LocalCut> => {
+      if (!local) throw new Error('There are no recordings on this device.');
+      try {
+        return await local.originals.cut(id, edit);
+      } catch (error) {
+        throw new Error(String(error));
+      }
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: clipperKeys.local.queryKey,
+      }),
+  });
+}
+
+/** The cuts on the device, newest first; never loads without a local source. */
+export function useLocalCuts() {
+  const local = useClipperLocal();
+  return useQuery({
+    queryKey: clipperKeys.local._ctx.cuts.queryKey,
+    queryFn: (): Promise<LocalCut[]> =>
+      local ? local.cuts.list() : Promise.resolve([]),
+    enabled: local !== null,
+    networkMode: 'always',
+    retry: false,
+  });
+}
+
+/** One cut on the device: undefined while loading, null when it isn't there. */
+export function useLocalCut(id: string) {
+  const list = useLocalCuts();
+  return {
+    ...list,
+    data:
+      list.data === undefined
+        ? undefined
+        : (list.data.find((cut) => cut.id === id) ?? null),
+  };
+}
+
+/** Deletes a cut from the device; the cuts load again without it. */
+export function useDeleteLocalCut(id: string) {
+  const local = useClipperLocal();
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      if (!local) throw new Error('There are no cuts on this device.');
+      try {
+        await local.cuts.delete(id);
+      } catch (error) {
+        throw new Error(String(error));
+      }
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: clipperKeys.local.queryKey,
+      }),
+  });
+}
+
+/** Shows a cut's file where it is on the device. */
+export function useRevealLocalCut(id: string) {
+  const local = useClipperLocal();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      try {
+        await local?.cuts.reveal(id);
+      } catch (error) {
+        throw new Error(String(error));
+      }
+    },
+  });
 }

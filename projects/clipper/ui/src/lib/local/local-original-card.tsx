@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import {
   CloudIcon,
   FilmIcon,
@@ -29,7 +30,7 @@ import {
 } from '@libs/web-ui';
 
 import { formatDuration } from '../../format';
-import { Thumbnail } from '../library/clip-grid';
+import { Thumbnail } from '../library/thumbnail';
 import { formatRecordedAt, formatSize } from '../originals/view';
 import {
   type LocalOriginal,
@@ -47,12 +48,22 @@ import {
  * Where something is: uploaded, or only on this device. Shown only where the two are listed
  * together (an app with a local source).
  */
-export function LocationBadge({ where }: { where: 'cloud' | 'local' }) {
+export function LocationBadge({
+  where,
+  corner = 'top-right',
+}: {
+  where: 'cloud' | 'local';
+  /** Where on the thumbnail: the library keeps the top right for a cut's index status. */
+  corner?: 'top-right' | 'bottom-left';
+}) {
   const label = where === 'cloud' ? 'Uploaded' : 'On this device';
   const Icon = where === 'cloud' ? CloudIcon : HardDriveIcon;
   return (
     <span
-      className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-md bg-black/70 text-white"
+      className={cn(
+        'absolute flex size-6 items-center justify-center rounded-md bg-black/70 text-white',
+        corner === 'top-right' ? 'top-2 right-2' : 'bottom-2 left-2',
+      )}
       title={label}
     >
       <Icon className="size-3.5" aria-hidden />

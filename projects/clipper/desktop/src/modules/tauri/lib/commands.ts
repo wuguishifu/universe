@@ -148,6 +148,34 @@ export type LocalClip = {
   error: string | null;
 };
 
+/** Mirrors `LocalCut` in src-tauri/src/clips/store.rs: a cut made on this PC. */
+export type LocalCut = {
+  id: number;
+  path: string;
+  title: string;
+  /** One of clipper-service's categories. */
+  category: string;
+  game: string | null;
+  /** When the clip it's from was recorded, like `Clip.savedAt`. */
+  recordedAt: string | null;
+  /** The clip it's from, which may since have been deleted or uploaded. */
+  sourceClipId: number | null;
+  sourcePath: string;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
+  thumbnail: string | null;
+  createdAt: string;
+};
+
+/** Mirrors `LocalEdit` in src-tauri/src/clips/cuts.rs: a cut to make of a clip on this PC. */
+export type LocalEdit = {
+  startSec: number;
+  endSec: number;
+  title: string;
+  category: string;
+};
+
 /** Mirrors `ClipList` in src-tauri/src/clips/mod.rs. */
 export type ClipList = {
   /** False when the build doesn't know where to upload (no CLIPPER_SERVICE_URL). */
@@ -273,6 +301,14 @@ export const commands = {
   listLocalClips: () => invoke<LocalClip[]>('list_local_clips'),
   /** Deletes a clip that hasn't been uploaded from this PC. */
   deleteLocalClip: (id: number) => invoke<void>('delete_local_clip', { id }),
+  /** Cuts part of a clip on this PC into the library's `cuts` folder, keeping the clip. */
+  cutLocalClip: (id: number, edit: LocalEdit) =>
+    invoke<LocalCut>('cut_local_clip', { id, edit }),
+  /** The cuts made on this PC whose files are still there, newest first. */
+  listLocalCuts: () => invoke<LocalCut[]>('list_local_cuts'),
+  deleteLocalCut: (id: number) => invoke<void>('delete_local_cut', { id }),
+  /** Shows a cut made on this PC in Explorer. */
+  revealLocalCut: (id: number) => invoke<void>('reveal_local_cut', { id }),
   /** Queues a clip to upload: one that wasn't, or whose upload failed. */
   uploadClip: (id: number) => invoke<void>('upload_clip', { id }),
   getResults: () => invoke<Results>('get_results'),

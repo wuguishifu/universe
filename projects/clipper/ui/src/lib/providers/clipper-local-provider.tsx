@@ -5,6 +5,8 @@ import { createContext, type ReactNode, useContext, useEffect } from 'react';
 
 import { clipperKeys } from '../service/keys';
 
+import type { ClipCategory } from '@projects/clipper-contracts';
+
 /**
  * A recording kept on the user's device rather than uploaded. Only an app that records (clipper-
  * desktop) has these.
@@ -29,6 +31,30 @@ export type LocalOriginal = {
 };
 
 /**
+ * A cut made on the user's device from a recording there. It isn't uploaded, so it has no share
+ * link.
+ */
+export type LocalCut = {
+  id: string;
+  title: string;
+  category: ClipCategory;
+  game: string | null;
+  /** When the recording it's from was made: the device's local time, with no offset. */
+  recordedAt: string | null;
+  durationSec: number;
+  thumbnailUrl: string | null;
+  videoUrl: string;
+};
+
+/** A cut to make of a recording on the device. */
+export type LocalEdit = {
+  startSec: number;
+  endSec: number;
+  title: string;
+  category: ClipCategory;
+};
+
+/**
  * Where an app keeps recordings on the user's device, for the shared views to list alongside the
  * ones uploaded. Each call rejects with a message fit to show.
  */
@@ -43,10 +69,22 @@ export type ClipperLocalSource = {
      * now, like when nobody's signed in.
      */
     upload?: (id: string) => Promise<void>;
+    /** Cuts part of it into a new file on the device, keeping the recording. */
+    cut: (id: string, edit: LocalEdit) => Promise<LocalCut>;
+  };
+  cuts: {
+    /** Every cut on the device, newest first. */
+    list: () => Promise<LocalCut[]>;
+    /** Deletes the cut's file from the device. */
+    delete: (id: string) => Promise<void>;
+    /** Shows the cut's file where it is (in Explorer, say). */
+    reveal: (id: string) => Promise<void>;
   };
   routes: {
     /** A recording on the device's editor. */
     original: (id: string) => string;
+    /** A cut on the device's page. */
+    cut: (id: string) => string;
   };
   /** Calls `onChange` whenever what's on the device changes. Returns a function that stops it. */
   subscribe: (onChange: () => void) => () => void;

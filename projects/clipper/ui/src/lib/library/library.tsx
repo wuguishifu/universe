@@ -2,7 +2,11 @@
 
 import { useEffect } from 'react';
 
+import { useLocalCuts } from '../local/queries';
+import { localCutsFor, withLocalCounts } from '../local/view';
+import { useClipperLocal } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
+import { CloudUnavailable } from '../service/cloud-unavailable';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { ClipGrid, ClipGridSkeleton } from './clip-grid';
@@ -14,6 +18,11 @@ import { libraryHref, normalizeView, parseLibraryView } from './view';
  * newest first), of one game (`?game=`) and/or category (`?category=`) or all of them, as the
  * URL's query string says. A view that can't be shown (a category that isn't one, a page past the
  * end) is swapped for the nearest one that can.
+ *
+ * With a local source (see ClipperLocalProvider), the cuts on this device of the view's game and
+ * category come first on its first page (a search covers only uploaded clips), each marked as on
+ * this device and the uploaded ones as uploaded, and they're still listed when the service can't
+ * be reached, the device is offline, or nobody's signed in.
  */
 export function Library() {
   const { routes, useNavigate, useSearchParams } = useClipperUi();
@@ -22,6 +31,8 @@ export function Library() {
   const query = normalizeView(view);
   const page = useLibraryPage(query);
   const filters = useLibraryFilters(query);
+  const hasLocal = useClipperLocal() !== null;
+  const localCuts = useLocalCuts();
 
   // The last view's page count says nothing about this one's, so it waits for its own.
   const pageCount = page.isPlaceholderData ? undefined : page.data?.pageCount;
@@ -33,24 +44,56 @@ export function Library() {
 
   // Only a view that never loaded shows the error: a background refetch that fails (on focus,
   // say) keeps the clips that are already showing.
-  if (page.data === undefined) {
-    return page.isError ? (
-      <ServiceErrorState
-        error={page.error}
-        title="Couldn't load your clips"
-        onRetry={() => void page.refetch()}
+  if (!hasLocal) {
+    if (page.data === undefined) {
+      return page.isError ? (
+        <ServiceErrorState
+          error={page.error}
+          title="Couldn't load your clips"
+          onRetry={() => void page.refetch()}
+        />
+      ) : (
+        <ClipGridSkeleton />
+      );
+    }
+    return (
+      <ClipGrid
+        view={query}
+        library={page.data}
+        filters={filters.data ?? null}
+        pending={page.isPlaceholderData}
+        onExpired={() => void page.refetch({ cancelRefetch: false })}
       />
-    ) : (
-      <ClipGridSkeleton />
     );
   }
+
+  // Failed, or waiting for the network to come back (react-query pauses while offline).
+  const cloudStuck =
+    page.data === undefined && (page.isError || page.fetchStatus === 'paused');
+  if (
+    (page.data === undefined && !cloudStuck) ||
+    localCuts.data === undefined
+  ) {
+    return <ClipGridSkeleton />;
+  }
+  const local = localCutsFor(localCuts.data, query);
   return (
     <ClipGrid
       view={query}
-      library={page.data}
-      filters={filters.data ?? null}
+      library={page.data ?? { total: 0, pageCount: 0, cuts: [] }}
+      filters={withLocalCounts(filters.data ?? null, localCuts.data, query)}
       pending={page.isPlaceholderData}
       onExpired={() => void page.refetch({ cancelRefetch: false })}
+      localCuts={local}
+      notice={
+        cloudStuck && (
+          <CloudUnavailable
+            what="the clips you uploaded"
+            error={page.error}
+            onRetry={() => void page.refetch()}
+          />
+        )
+      }
     />
   );
 }

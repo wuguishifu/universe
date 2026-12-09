@@ -202,6 +202,23 @@ its middle (crates/capture/src/video/thumbnail.rs) is made in the background the
 listed and kept in `thumbnails` next to the database. The UI's side is
 src/modules/library/lib/local-source.ts.
 
+The editor's **Make cut** on one of these cuts it on this PC, keeping the recording
+(crates/capture/src/cut.rs, about a tenth of a second for a cut of a minute, nothing installed):
+
+- **Video** is copied as it is from the keyframe at or before the start (there's one every second),
+  and an MP4 edit list skips to the start, so players decode the frames before it without showing
+  them. The cut starts at the start of the frame showing at the start the editor picked, because a
+  player drops a frame that starts even a millisecond before the edit.
+- **Every audio track** is copied from the packet before the one the start falls in (AAC needs it
+  to decode the first one cleanly), trimmed the same way, and titled as it was.
+- It's written by `mux.rs`'s writer (header first), next to the cut and then moved into place, into
+  `<library>\cuts\<title> <date> <time>.mp4`, with a thumbnail, and recorded in the `local_cuts`
+  table (its title, category, game, the clip and range it's from, and how long it is).
+
+The library lists these cuts first on its first page (not in a search), with the uploaded ones, by
+the same game and category pickers. A cut on this PC has no share link, so its **Share** is greyed
+out, saying why; it has **Show in folder** and **Delete** instead.
+
 ## Where clips go
 
 The library folder (Settings → General; `Videos\Clipper` unless another's picked) holds
@@ -315,6 +332,9 @@ cargo run -p clipper-capture --example capture-frames -- 10 --window VALORANT   
 cargo run --release -p clipper-capture --example record-video -- 10 --window VALORANT out.mp4 --desktop --mic
 ```
 
+`cargo run -p clipper-capture --example cut -- <in.mp4> <out.mp4> <start> <end>` cuts a clip as
+the editor does.
+
 `capture-frames` reports what Windows.Graphics.Capture delivers and what the pacer would send,
 without encoding; `record-video` runs the video and audio pipeline without the recorder around it
 and prints how long conversion and encoding take.
@@ -323,3 +343,4 @@ and prints how long conversion and encoding take.
 
 - Watching or downloading a cut (clipper-service would sign a download URL for it).
 - Starting with Windows, and starting in the tray.
+- Uploading a cut made on this PC.

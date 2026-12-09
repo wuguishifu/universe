@@ -9,14 +9,17 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@libs/web-ui';
-import { Clip, sharePath, useShare } from '@projects/clipper-ui';
+import { Clip, LocalClip, sharePath, useShare } from '@projects/clipper-ui';
 
 import { useWebUrl } from '../lib/clipper-providers';
 
 import { BackButton } from './library-screen';
 
-/** A cut from the library: its video and, since it's the user's, what they can change. */
-export function ClipScreen() {
+/**
+ * A cut from the library: its video and, since it's the user's, what they can change. With
+ * `local`, a cut made on this PC, by its ID here.
+ */
+export function ClipScreen({ local = false }: { local?: boolean }) {
   const { cutId = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -31,21 +34,25 @@ export function ClipScreen() {
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-4 p-8">
       <div className="flex items-center justify-between gap-2">
         <BackButton to={back} />
-        <OpenInBrowser cutId={cutId} />
+        {!local && <OpenInBrowser cutId={cutId} />}
       </div>
-      <Clip
-        cutId={cutId}
-        notFound={
-          <Empty className="min-h-[60svh]">
-            <EmptyHeader>
-              <EmptyTitle>This clip is gone</EmptyTitle>
-              <EmptyDescription>
-                It isn&apos;t yours, or it doesn&apos;t exist anymore.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        }
-      />
+      {local ? (
+        <LocalClip id={cutId} />
+      ) : (
+        <Clip
+          cutId={cutId}
+          notFound={
+            <Empty className="min-h-[60svh]">
+              <EmptyHeader>
+                <EmptyTitle>This clip is gone</EmptyTitle>
+                <EmptyDescription>
+                  It isn&apos;t yours, or it doesn&apos;t exist anymore.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          }
+        />
+      )}
     </main>
   );
 }

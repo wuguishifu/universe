@@ -50,6 +50,33 @@ pub fn folders(default_root: &Path, settings: &Settings) -> LibraryFolders {
     }
 }
 
+/// `title` made fit for a file name: without the characters Windows doesn't allow, at most 60
+/// characters, or `fallback` if that leaves nothing.
+pub fn file_stem(title: &str, fallback: &str) -> String {
+    let name: String = title
+        .chars()
+        .filter(|c| !"<>:\"/\\|?*".contains(*c) && !c.is_control())
+        .take(60)
+        .collect();
+    // Windows drops trailing dots and spaces from a name.
+    match name.trim().trim_end_matches('.') {
+        "" => fallback.into(),
+        name => name.into(),
+    }
+}
+
+/// `<stem>.mp4` in `dir`, or `<stem> (2).mp4`, `<stem> (3).mp4`… if it's taken, so a file saved
+/// in the same second as the last one doesn't overwrite it.
+pub fn unused_path(dir: &Path, stem: &str) -> PathBuf {
+    let mut path = dir.join(format!("{stem}.mp4"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).mp4"));
+        n += 1;
+    }
+    path
+}
+
 /// Opens `dir` in Explorer, making it first if it isn't there yet (nothing's been saved).
 pub fn open_in_explorer(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir)
@@ -66,6 +93,32 @@ mod tests {
         let mut settings = Settings::default();
         settings.library.folder = folder.map(str::to_owned);
         settings
+    }
+
+    #[test]
+    fn names_files_windows_allows() {
+        assert_eq!(file_stem("VALORANT", "Clipper"), "VALORANT");
+        assert_eq!(file_stem("a: b/c?", "Clipper"), "a bc");
+        assert_eq!(file_stem("  ...", "Clipper"), "Clipper");
+        assert_eq!(file_stem("Wait...", "Clip"), "Wait");
+        assert_eq!(file_stem(&"x".repeat(100), "Clip").len(), 60);
+    }
+
+    #[test]
+    fn never_reuses_a_file_name() {
+        let dir = std::env::temp_dir().join(format!("clipper-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(first, dir.join("Clipper 2026-12-05 20-00-00.mp4"));
+        std::fs::write(&first, b"").unwrap();
+        let second = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
+        assert_eq!(second, dir.join("Clipper 2026-12-05 20-00-00 (2).mp4"));
+        std::fs::write(&second, b"").unwrap();
+        assert_eq!(
+            unused_path(&dir, "Clipper 2026-12-05 20-00-00"),
+            dir.join("Clipper 2026-12-05 20-00-00 (3).mp4")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

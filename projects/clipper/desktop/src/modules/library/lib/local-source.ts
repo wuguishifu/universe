@@ -1,11 +1,17 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { ClipperLocalSource, LocalOriginal } from '@projects/clipper-ui';
+import { CLIP_CATEGORIES } from '@projects/clipper-contracts';
+import type {
+  ClipperLocalSource,
+  LocalCut,
+  LocalOriginal,
+} from '@projects/clipper-ui';
 
 import {
   commands,
   type LocalClip,
+  type LocalCut as SavedCut,
   onAccountChanged,
   onClipsChanged,
 } from '../../tauri/lib/commands';
@@ -13,6 +19,25 @@ import {
 /** The route of a recording on this PC's editor. */
 export function localOriginalRoute(id: string) {
   return `/originals/local/${encodeURIComponent(id)}`;
+}
+
+/** The route of a cut made on this PC's page. */
+export function localCutRoute(id: string) {
+  return `/library/local/${encodeURIComponent(id)}`;
+}
+
+function asLocalCut(cut: SavedCut): LocalCut {
+  return {
+    id: String(cut.id),
+    title: cut.title,
+    // Rust only takes clipper-service's categories.
+    category: CLIP_CATEGORIES.find((c) => c === cut.category) ?? 'other',
+    game: cut.game,
+    recordedAt: cut.recordedAt,
+    durationSec: cut.durationSec,
+    thumbnailUrl: cut.thumbnail && convertFileSrc(cut.thumbnail),
+    videoUrl: convertFileSrc(cut.path),
+  };
 }
 
 function asLocalOriginal(clip: LocalClip): LocalOriginal {
@@ -32,8 +57,9 @@ function asLocalOriginal(clip: LocalClip): LocalOriginal {
 }
 
 /**
- * The clips on this PC that haven't been uploaded, for the shared views to list with the uploaded
- * ones. They can be uploaded while someone with access to Clipper is signed in.
+ * The clips on this PC that haven't been uploaded, and the cuts made from them here, for the
+ * shared views to list with the uploaded ones. Clips can be uploaded while someone with access to
+ * Clipper is signed in.
  */
 export function useLocalSource(): ClipperLocalSource {
   const canUpload = useCanUpload();
@@ -44,8 +70,16 @@ export function useLocalSource(): ClipperLocalSource {
           commands.listLocalClips().then((clips) => clips.map(asLocalOriginal)),
         delete: (id) => commands.deleteLocalClip(Number(id)),
         upload: canUpload ? (id) => commands.uploadClip(Number(id)) : undefined,
+        cut: (id, edit) =>
+          commands.cutLocalClip(Number(id), edit).then(asLocalCut),
       },
-      routes: { original: localOriginalRoute },
+      cuts: {
+        list: () =>
+          commands.listLocalCuts().then((cuts) => cuts.map(asLocalCut)),
+        delete: (id) => commands.deleteLocalCut(Number(id)),
+        reveal: (id) => commands.revealLocalCut(Number(id)),
+      },
+      routes: { original: localOriginalRoute, cut: localCutRoute },
       subscribe: onClipsChanged,
     }),
     [canUpload],

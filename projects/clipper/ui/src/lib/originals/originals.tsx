@@ -2,7 +2,6 @@
 
 import { cn } from 'cn';
 import {
-  CloudOffIcon,
   DownloadIcon,
   FilmIcon,
   MoreHorizontalIcon,
@@ -13,9 +12,6 @@ import {
 import { useEffect, useState } from 'react';
 
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Badge,
   Button,
   DropdownMenu,
@@ -38,12 +34,13 @@ import {
 import type { Original } from '@projects/clipper-contracts';
 
 import { formatDuration } from '../../format';
-import { Grid, LibraryPagination, Thumbnail } from '../library/clip-grid';
+import { Grid, LibraryPagination } from '../library/clip-grid';
+import { Thumbnail } from '../library/thumbnail';
 import { LocalOriginalCard, LocationBadge } from '../local/local-original-card';
 import { useLocalOriginals } from '../local/queries';
 import { useClipperLocal } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
-import { ClipperServiceError } from '../service/errors';
+import { CloudUnavailable } from '../service/cloud-unavailable';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { DeleteOriginalDialog, useSaveOriginal } from './original-actions';
@@ -235,6 +232,7 @@ export function Originals() {
       </div>
       {hasLocal && page.data === undefined && cloudStuck && (
         <CloudUnavailable
+          what="the recordings you uploaded"
           error={page.error}
           onRetry={() => void page.refetch()}
         />
@@ -288,54 +286,6 @@ export function Originals() {
         />
       )}
     </div>
-  );
-}
-
-/**
- * Why the uploaded originals aren't listed, when the ones on this device are: signed out, without
- * access, or the service couldn't be reached.
- */
-function CloudUnavailable({
-  error,
-  onRetry,
-}: {
-  /** Null while offline. */
-  error: Error | null;
-  onRetry: () => void;
-}) {
-  const { Link, signInHref } = useClipperUi();
-  const kind =
-    error === null
-      ? 'unreachable'
-      : error instanceof ClipperServiceError
-        ? error.kind
-        : 'failed';
-  const message = error?.message ?? "You're offline.";
-  return (
-    <Alert>
-      <CloudOffIcon />
-      <AlertTitle>
-        {kind === 'signedOut'
-          ? 'Sign in to see the recordings you uploaded'
-          : "Your uploaded recordings can't be shown"}
-      </AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-2">
-        {kind === 'signedOut'
-          ? 'The ones on this device are below.'
-          : `${message} The ones on this device are below.`}
-        {kind === 'signedOut' ? (
-          <Button asChild variant="outline" size="sm">
-            <Link href={signInHref}>Sign in</Link>
-          </Button>
-        ) : (
-          kind !== 'noAccess' && (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              Try again
-            </Button>
-          )
-        )}
-      </AlertDescription>
-    </Alert>
   );
 }
 
