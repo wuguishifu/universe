@@ -179,7 +179,12 @@ impl Detector {
                 session.name = game.map_or_else(|| session.name.clone(), |g| g.name.clone());
                 // Its window was replaced by another (a game making its window again, say): the
                 // biggest that's up, else its biggest, even if minimized or small.
-                if !snapshot.windows.iter().any(|w| w.window == session.window) {
+                // By handle, not title: a game retitling its window (a match's name, say) is the
+                // same window, and recording it again would start the buffer over.
+                let same = |w: &Seen| {
+                    w.window.hwnd == session.window.hwnd && w.window.pid == session.window.pid
+                };
+                if !snapshot.windows.iter().any(same) {
                     let replacement = up.get(&session.pid).map(|(seen, _)| *seen).or_else(|| {
                         snapshot
                             .windows
@@ -504,6 +509,31 @@ mod tests {
         );
         assert_eq!(mode, game("VALORANT"));
         assert!(matches!(source, Some(CaptureSource::Window(w)) if w.hwnd == 5));
+    }
+
+    #[test]
+    fn keeps_the_same_window_when_a_game_retitles_it() {
+        let mut detector = Detector::default();
+        let start = Instant::now();
+        let games = games(true);
+        let first = run(
+            &mut detector,
+            start,
+            (0, 3),
+            &snapshot(&[window(1, 10, VALORANT)], Some(10)),
+            &games,
+        );
+        let mut retitled = window(1, 10, VALORANT);
+        retitled.window.title = "VALORANT - Ascent".into();
+        let after = run(
+            &mut detector,
+            start,
+            (4, 4),
+            &snapshot(&[retitled], Some(10)),
+            &games,
+        );
+        // The same source, so the recorder carries on.
+        assert_eq!(after, first);
     }
 
     #[test]
