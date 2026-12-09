@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { S3Service } from '@libs/nest-s3';
 import {
   EmbeddingRequestError,
   EmbeddingsClient,
@@ -51,6 +52,7 @@ export class CutsService {
     private readonly indexing: IndexingService,
     private readonly environmentService: EnvironmentService,
     private readonly embeddings: EmbeddingsClient,
+    private readonly s3: S3Service,
   ) {}
 
   /**
@@ -261,6 +263,24 @@ export class CutsService {
     return cut;
   }
 
+  /**
+   * Deletes the user's cut and its files; false for a cut that isn't theirs. The files go first:
+   * if deleting them fails, the cut is still there to try again, and deleting what's already gone
+   * is fine, so a retry after the rows failed finishes it.
+   */
+  async delete(userId: string, cutId: string): Promise<boolean> {
+    const found = await this.cuts.find(cutId);
+    if (!found || found.clip.userId !== userId) return false;
+    const keysByBucket = new Map<string, string[]>();
+    for (const { bucket, key } of filesOf(found.cut)) {
+      keysByBucket.set(bucket, [...(keysByBucket.get(bucket) ?? []), key]);
+    }
+    for (const [bucket, keys] of keysByBucket) {
+      await this.s3.deleteObjects({ bucket, keys });
+    }
+    return await this.cuts.delete(userId, cutId);
+  }
+
   /** Search embeds the title, so a renamed cut is embedded again. A rename never fails on it. */
   private async reembed(cutId: string): Promise<void> {
     try {
@@ -310,4 +330,15 @@ function videoOf(cut: CutWith['cut']) {
 
 function thumbnailOf(cut: CutWith['cut']) {
   return { bucket: cut.thumbnailBucket, key: cut.thumbnailKey };
+}
+
+/** Every file a cut has in S3. No other cut shares them: their keys are the cut's own. */
+function filesOf(cut: CutWith['cut']): { bucket: string; key: string }[] {
+  return [
+    videoOf(cut),
+    thumbnailOf(cut),
+    ...(cut.embedBucket !== null && cut.embedKey !== null
+      ? [{ bucket: cut.embedBucket, key: cut.embedKey }]
+      : []),
+  ];
 }

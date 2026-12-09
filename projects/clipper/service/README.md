@@ -141,6 +141,8 @@ clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
   PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
+  DELETE /api/cuts/:cutId                     ─► the owner deletes it for good: its files, transcript
+                                                 and vectors (its segment and costs stay)
   GET  /api/cuts/:cutId/transcript            ─► the owner's cut's transcript, line by line, and
                                                  its index status
   GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
@@ -164,6 +166,9 @@ media-embed-service (API_TOKEN)
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
 - Share pages show who made the cut by the name they chose, which Convex has (`users.displayName`).
+- Deleting a cut removes its files from S3 first, then its rows, so a delete that fails partway
+  leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up,
+  and a clip sent through the pipeline again with other options can cut the same moment again.
 
 ## Run options
 
