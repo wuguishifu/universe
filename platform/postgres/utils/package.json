@@ -13,5 +13,7 @@
     },
     "./package.json": "./package.json"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@platform/postgres-backups-contracts": "workspace:*"
+  }
 }

@@ -1,0 +1,17 @@
+{
+  "name": "postgres-backups-service",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@libs/nest-core": "workspace:*",
+    "@libs/nest-dead-letter": "workspace:*",
+    "@libs/nest-redis-cache": "workspace:*",
+    "@libs/nest-universe-db": "workspace:*",
+    "@libs/queue": "workspace:*",
+    "@libs/redis-cache": "workspace:*",
+    "@platform/notifications-client-nest": "workspace:*",
+    "@platform/notifications-contracts": "workspace:*",
+    "@platform/postgres-backups-contracts": "workspace:*",
+    "tslib": "^2.3.0"
+  }
+}

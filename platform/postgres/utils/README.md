@@ -86,3 +86,27 @@ PGHOST=<new host> PGUSER=<user> PGPASSWORD=<password> nx db:restore postgres-uti
 Restore refuses a server where any of the backed-up databases already has tables, and finishes by
 comparing every table's row count with the backup's. The backup holds password hashes; `tmp/` is
 gitignored.
+
+## Restoring a backup from the bucket
+
+`nx db:restore-backup postgres-utils` restores a backup that
+[postgres-backups-service](../backups-service) wrote. It reads the bucket with the same
+`BACKUP_S3_*` variables as the service (see [`.env.example`](.env.example)), and checks the dump's
+SHA-256 against its manifest before restoring.
+
+```sh
+nx db:restore-backup postgres-utils --args="--list"
+nx db:restore-backup postgres-utils                         # the newest backup
+nx db:restore-backup postgres-utils --args="--prefix daily/ --migrate"
+nx db:restore-backup postgres-utils --args="--key <key from --list> --yes"
+```
+
+- **Target:** `UNIVERSE_DB_CONNECTION_STRING` from `.env.local`, which must be on localhost and is
+  dropped and created again first. To restore anywhere else, such as a new server after losing the
+  old one, set `RESTORE_TARGET_DB_CONNECTION_STRING` to an existing database with no tables; it
+  isn't dropped.
+- `--migrate` runs this branch's migrations afterwards, as `db:seed` does. Leave it out to restore
+  the database exactly as it was backed up.
+- Only the tables the service's config allows come back with rows. The rest exist but are empty.
+- `pg_restore` runs in Docker, in the `postgres` image for the newer of the target's and the dump's
+  major versions. The target needs the backup's extensions (pgvector).
