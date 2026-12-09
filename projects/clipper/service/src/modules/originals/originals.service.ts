@@ -199,6 +199,17 @@ export class OriginalsService {
     if (!row) return { kind: 'not_found' };
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const proxy = { bucket, key: createProxyS3Key(clipId) };
+    // Checked before anything's saved, as the pipeline does: one too long to proxy can't be
+    // analyzed, and would only fail. Only its length matters here, so the proxy stands in for its
+    // original.
+    try {
+      proxyRequest({ raw: proxy, proxy, durationSec: row.clip.durationSec });
+    } catch (error) {
+      return {
+        kind: 'refused',
+        message: `Original ${clipId} is too long to auto detect: ${messageOf(error)}`,
+      };
+    }
     const started = await this.store.startDetect(userId, clipId, {
       options: runOptionsSchema.parse(PIPELINE_OPTIONS),
       promptVersion: PROMPT_VERSION,

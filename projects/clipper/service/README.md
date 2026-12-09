@@ -237,7 +237,8 @@ clipper-web or clipper-desktop (as the signed-in user)
   owner has AI clips on. The clip's `detect_clip_job_id` is the latest. `GET /api/originals/:clipId`
   returns its `detect`: its state and, once done, its segments as `suggestions` (or why it found
   nothing). They're hints for the editor: nothing is cut. Asking again while it looks, or once it's
-  done, finds it; after it failed, it starts a new run. Every job in its flow has the clip job's ID
+  done, finds it; after it failed, it starts a new run. One too long to proxy is refused (409)
+  before anything is saved. Every job in its flow has the clip job's ID
   (the proxy's with `-proxy`).
 - Each edit is a clip job in an `edit` run of its own, with one segment (the cut, `confidence` 1),
   so its cut joins the library like any other. The run's `options` hold what the segment can't

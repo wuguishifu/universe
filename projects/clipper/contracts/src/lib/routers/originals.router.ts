@@ -89,7 +89,7 @@ export const originalsRouter = c.router(
         202: originalDetailSchema,
         403: errorSchema,
         404: errorSchema,
-        /** It's still in the pipeline, being cut, already cut, or deleted. */
+        /** It's still in the pipeline, being cut, already cut, deleted, or too long to proxy. */
         409: errorSchema,
       },
     },

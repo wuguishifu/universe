@@ -309,7 +309,6 @@ export class AnalyzeClipProcessor
   }
 }
 
-/** A run's model and media, for analytics, from its options as stored (which may no longer parse). */
 /** Network errors (e.g. S3 refusing connections) can be AggregateErrors with no message of their own. */
 function describeError(error: unknown): string {
   if (error instanceof AggregateError && error.errors.length > 0) {

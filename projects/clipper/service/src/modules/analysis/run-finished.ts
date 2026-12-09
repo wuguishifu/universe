@@ -32,6 +32,7 @@ export function reportRunFinished(
   });
 }
 
+/** A run's model and media, for analytics, from its options as stored (which may no longer parse). */
 export function optionLabels(options: Record<string, unknown>): {
   model: string;
   media: string;
