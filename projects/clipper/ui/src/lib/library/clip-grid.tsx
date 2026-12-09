@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Toggle,
 } from '@libs/web-ui';
 import {
   type LibraryCut,
@@ -120,9 +121,11 @@ export function ClipGrid({
               </EmptyMedia>
               <EmptyTitle>No clips match</EmptyTitle>
               <EmptyDescription>
-                {searching
-                  ? 'None of your clips match this search here.'
-                  : 'None of your clips are in this game and category.'}
+                {!searching
+                  ? 'None of your clips are in this game and category.'
+                  : view.exact
+                    ? 'None of your clips here have these words in their title or in what’s said.'
+                    : 'None of your clips match this search here.'}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
@@ -206,6 +209,16 @@ function LibraryToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox value={view.q} onSearch={onSearch} />
+      {view.q !== undefined && (
+        <Toggle
+          variant="outline"
+          pressed={view.exact ?? false}
+          onPressedChange={(exact) => onChange({ exact: exact || undefined })}
+          title="Only clips with these words in their title or in what's said, not ones that match by meaning"
+        >
+          Exact words
+        </Toggle>
+      )}
       <Select
         value={view.game ?? ALL}
         onValueChange={(value) =>

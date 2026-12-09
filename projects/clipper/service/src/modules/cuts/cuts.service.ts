@@ -14,6 +14,7 @@ import {
   type LibraryFilter,
   type LibraryFilters,
   type LibraryPage,
+  type LibrarySearchMode,
   type SearchMatch,
   type Share,
   type UpdateCut,
@@ -52,21 +53,31 @@ export class CutsService {
     private readonly embeddings: EmbeddingsClient,
   ) {}
 
-  /** A page of the user's library, or with `q`, the cuts that best match it (one page). */
+  /**
+   * A page of the user's library, or with `q`, the cuts that best match it (one page): by words
+   * and meaning, or with `mode: 'words'`, only the ones with its words.
+   */
   async libraryPage(
     userId: string,
     {
       page,
       order,
       q,
+      mode,
       ...filter
-    }: LibraryFilter & { page: number; order: 'asc' | 'desc'; q?: string },
+    }: LibraryFilter & {
+      page: number;
+      order: 'asc' | 'desc';
+      q?: string;
+      mode: LibrarySearchMode;
+    },
   ): Promise<LibraryPage> {
     if (q !== undefined) {
       const { cuts, matches } = await this.cuts.search(userId, {
         filter,
         q,
-        vector: await this.queryVector(q),
+        // Matching only by words needs no vector, so it doesn't wait on the embeddings worker.
+        vector: mode === 'words' ? null : await this.queryVector(q),
         model: this.model,
         limit: LIBRARY_SEARCH_LIMIT,
       });

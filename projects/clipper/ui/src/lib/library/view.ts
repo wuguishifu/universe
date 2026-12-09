@@ -17,6 +17,8 @@ export type LibraryView = {
   category?: string;
   order: LibraryOrder;
   q?: string;
+  /** Only the cuts with the search's words, not ones that match by meaning. Needs `q`. */
+  exact?: boolean;
 };
 
 /** A view whose category is one clipper-service knows, so it can be asked for. */
@@ -53,8 +55,8 @@ export function normalizeView(
 }
 
 /**
- * Reads a view from the library's query string: `?q=`, `?page=`, `?game=`, `?category=`,
- * `?sort=`.
+ * Reads a view from the library's query string: `?q=`, `?exact=1`, `?page=`, `?game=`,
+ * `?category=`, `?sort=`.
  */
 export function parseLibraryView(params: {
   get(name: string): string | null;
@@ -65,6 +67,7 @@ export function parseLibraryView(params: {
     category: params.get('category') || undefined,
     order: params.get('sort') === 'oldest' ? 'asc' : 'desc',
     q: parseSearch(params.get('q')),
+    exact: params.get('exact') === '1' || undefined,
   };
 }
 
@@ -92,6 +95,8 @@ export function parsePage(value: string | null): number {
 export function libraryHref(pathname: string, view: LibraryView): string {
   const params = new URLSearchParams();
   if (view.q !== undefined) params.set('q', view.q);
+  // Only a search can be exact; without one it's left out, so it doesn't linger in links.
+  if (view.q !== undefined && view.exact) params.set('exact', '1');
   if (view.game !== undefined) params.set('game', view.game);
   if (view.category !== undefined) params.set('category', view.category);
   if (view.order === 'asc') params.set('sort', 'oldest');

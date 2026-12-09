@@ -27,6 +27,14 @@ export const libraryFilterSchema = z.object({
 });
 export type LibraryFilter = z.infer<typeof libraryFilterSchema>;
 
+/**
+ * How a search matches: `best` by its words and by what they mean, fused into one ranking; `words`
+ * only the cuts that have its words, in their title or in what's said.
+ */
+export const LIBRARY_SEARCH_MODES = ['best', 'words'] as const;
+export const librarySearchModeSchema = z.enum(LIBRARY_SEARCH_MODES);
+export type LibrarySearchMode = z.infer<typeof librarySearchModeSchema>;
+
 /** GET /api/library's query. */
 export const libraryQuerySchema = libraryFilterSchema.extend({
   /** From 1. A page past the end has no cuts. */
@@ -38,6 +46,8 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
    * most LIBRARY_SEARCH_LIMIT of them.
    */
   q: z.string().trim().min(1).max(MAX_LIBRARY_SEARCH_LENGTH).optional(),
+  /** How `q` matches; ignored without it. */
+  mode: librarySearchModeSchema.default('best'),
 });
 export type LibraryQuery = z.input<typeof libraryQuerySchema>;
 
