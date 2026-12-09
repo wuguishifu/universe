@@ -121,4 +121,10 @@ describe('formatSize', () => {
     assert.equal(formatSize(5643944), '5.4 MB');
     assert.equal(formatSize(150 * 1024 * 1024), '150 MB');
   });
+
+  it('moves up a unit when rounding reaches 1024', () => {
+    assert.equal(formatSize(1023 * 1024), '1023 KB');
+    assert.equal(formatSize(1023.5 * 1024), '1.0 MB');
+    assert.equal(formatSize(Math.round(1023.6 * 1024 * 1024)), '1.0 GB');
+  });
 });

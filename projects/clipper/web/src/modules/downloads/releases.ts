@@ -108,11 +108,13 @@ export function assetLabel(name: string): string {
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB'];
+  const rounded = (size: number) => size.toFixed(size < 10 ? 1 : 0);
   let size = bytes / 1024;
   let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
+  // Compared after rounding, so 1023.5 KB moves up to "1.0 MB" rather than showing "1024 KB".
+  while (Number(rounded(size)) >= 1024 && unit < units.length - 1) {
     size /= 1024;
     unit++;
   }
-  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unit]}`;
+  return `${rounded(size)} ${units[unit]}`;
 }
