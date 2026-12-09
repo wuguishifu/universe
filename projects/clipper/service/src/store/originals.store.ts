@@ -36,6 +36,7 @@ import {
   type EditDecision,
   editStateOf,
   fitEdit,
+  originalStatus,
 } from '../modules/originals/originals';
 
 import {
@@ -318,6 +319,57 @@ export class OriginalsStore {
     });
   }
 
+  /**
+   * Claims the user's original for deleting without a cut: under the locks startEdit takes, checks
+   * that neither the pipeline nor a cut has it, and sets `raw_deleted_at`, so no cut can start on
+   * it while its files go. Its locations stay until markDeleted, so asking again finishes it. Null
+   * for a clip that isn't theirs or was never uploaded.
+   */
+  async claimDelete(
+    userId: string,
+    clipId: string,
+  ): Promise<{ clip: ClipRow; cut: boolean } | 'busy' | null> {
+    if (!isUuid(clipId)) return null;
+    return await this.db.transaction(async (tx) => {
+      const [peek] = await tx
+        .select({
+          userId: clipperClips.userId,
+          editClipJobId: clipperClips.editClipJobId,
+        })
+        .from(clipperClips)
+        .where(eq(clipperClips.id, clipId));
+      if (!peek || peek.userId !== userId) return null;
+      // Locked in the stores' order: run, clip job, then clip.
+      const locked = peek.editClipJobId
+        ? await lockClipJob(tx, peek.editClipJobId)
+        : null;
+      const [clip] = await tx
+        .select()
+        .from(clipperClips)
+        .where(eq(clipperClips.id, clipId))
+        .for('no key update');
+      if (!clip || (clip.rawKey === null && clip.rawDeletedAt === null)) {
+        return null;
+      }
+      // An edit started between the two reads is being cut.
+      if (clip.editClipJobId !== peek.editClipJobId) return 'busy';
+      const status = originalStatus(
+        clip,
+        locked ? editStateOf(locked.job.state) : null,
+      );
+      if (status === 'processing' || status === 'cutting') return 'busy';
+      const [claimed] = await tx
+        .update(clipperClips)
+        .set({
+          rawDeletedAt: sql`coalesce(${clipperClips.rawDeletedAt}, now())`,
+        })
+        .where(eq(clipperClips.id, clipId))
+        .returning();
+      if (!claimed) return null;
+      return { clip: claimed, cut: locked?.job.state === 'done' };
+    });
+  }
+
   /** Records that the clip's original, proxy and thumbnail are deleted. */
   async markDeleted(clipId: string): Promise<void> {
     await this.db
@@ -335,15 +387,22 @@ export class OriginalsStore {
       .where(eq(clipperClips.id, clipId));
   }
 
-  /** Records the frame of the original the recorder uploaded. */
+  /**
+   * Records the frame of the original the recorder uploaded, unless the original has been deleted
+   * since: says whether it did.
+   */
   async recordThumbnail(
     clipId: string,
     thumbnail: { bucket: string; key: string },
-  ): Promise<void> {
-    await this.db
+  ): Promise<boolean> {
+    const recorded = await this.db
       .update(clipperClips)
       .set({ thumbnailBucket: thumbnail.bucket, thumbnailKey: thumbnail.key })
-      .where(eq(clipperClips.id, clipId));
+      .where(
+        and(eq(clipperClips.id, clipId), isNull(clipperClips.rawDeletedAt)),
+      )
+      .returning({ id: clipperClips.id });
+    return recorded.length > 0;
   }
 
   /** The originals without a thumbnail, for `thumbnail-originals`. */

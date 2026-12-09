@@ -65,8 +65,8 @@ export type Edit = z.infer<typeof editSchema>;
 
 /**
  * Where an original is, for the editor: `processing` (still in the pipeline, so not to be cut
- * yet), `ready` (to be cut, or deleted), `cutting` (its cut by hand is being made) or `deleted`
- * (after its cut, or on its own).
+ * yet), `ready` (still here, to be cut or to be deleted without a cut), `cutting` (its cut by hand
+ * is being made) or `deleted` (gone, after its cut or on its own).
  */
 export const ORIGINAL_STATUSES = [
   'processing',

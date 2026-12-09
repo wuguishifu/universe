@@ -89,6 +89,7 @@ async function main(): Promise<number> {
     }
 
     let failed = 0;
+    let gone = 0;
     for (const clip of clips) {
       if (!clip.rawBucket || !clip.rawKey) continue;
       const output = join(dir, `${clip.id}.jpg`);
@@ -122,7 +123,16 @@ async function main(): Promise<number> {
           data: await readFile(output),
           contentType: 'image/jpeg',
         });
-        await store.recordThumbnail(clip.id, thumbnail);
+        if (!(await store.recordThumbnail(clip.id, thumbnail))) {
+          // Its original was deleted (cut, or on its own) while ffmpeg ran.
+          await s3.deleteObjects({
+            bucket: thumbnail.bucket,
+            keys: [thumbnail.key],
+          });
+          logger.log(`Clip ${clip.id}: its original was deleted meanwhile`);
+          gone += 1;
+          continue;
+        }
         logger.log(`Clip ${clip.id}: thumbnail made`);
       } catch (error) {
         failed += 1;
@@ -130,7 +140,7 @@ async function main(): Promise<number> {
       }
     }
     logger.log(
-      `Made ${clips.length - failed} thumbnails${failed > 0 ? `; ${failed} failed` : ''}`,
+      `Made ${clips.length - failed - gone} thumbnails${failed > 0 ? `; ${failed} failed` : ''}`,
     );
     return failed > 0 ? 1 : 0;
   } catch (error) {

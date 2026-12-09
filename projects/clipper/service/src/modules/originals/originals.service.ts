@@ -162,23 +162,20 @@ export class OriginalsService {
 
   /**
    * Deletes the user's original, its proxy and its thumbnail without cutting it. Refused while
-   * it's still in the pipeline or being cut, which both read it.
+   * it's still in the pipeline or being cut, which both read it. It's claimed first (see
+   * OriginalsStore.claimDelete), so no cut starts on it while its files go.
    */
   async delete(
     userId: string,
     clipId: string,
   ): Promise<'deleted' | 'not_found' | 'busy'> {
-    const row = await this.store.find(userId, clipId);
-    if (!row) return 'not_found';
-    const status = originalStatus(
-      row.clip,
-      row.edit && editStateOf(row.edit.job.state),
-    );
-    if (status === 'processing' || status === 'cutting') return 'busy';
-    await this.deleteOriginal(row.clip);
+    const claimed = await this.store.claimDelete(userId, clipId);
+    if (!claimed) return 'not_found';
+    if (claimed === 'busy') return 'busy';
+    await this.deleteOriginal(claimed.clip);
     this.trackingService.trackEvent({
       name: 'clipper_original-deleted',
-      properties: { clipId, cut: (row.edit?.cutId ?? null) !== null },
+      properties: { clipId, cut: claimed.cut },
     });
     return 'deleted';
   }
