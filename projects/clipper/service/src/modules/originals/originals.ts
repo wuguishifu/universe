@@ -110,7 +110,10 @@ export function decideEdit(
 export type DetectDecision =
   | { kind: 'start' }
   | { kind: 'existing' }
-  | { kind: 'refuse'; reason: 'deleted' | 'processing' | 'cutting' };
+  | {
+      kind: 'refuse';
+      reason: 'deleted' | 'processing' | 'cutting' | 'already_cut';
+    };
 
 export function decideDetect(
   clip: {
@@ -129,7 +132,8 @@ export function decideDetect(
   if (status === 'cutting' || status === 'processing') {
     return { kind: 'refuse', reason: status };
   }
-  if (edit === 'done') return { kind: 'refuse', reason: 'deleted' };
+  // Cut, with its original still here only because deleting it failed: it's on its way out.
+  if (edit === 'done') return { kind: 'refuse', reason: 'already_cut' };
   return { kind: 'start' };
 }
 

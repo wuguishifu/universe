@@ -212,6 +212,7 @@ export class OriginalsService {
             deleted: `Original ${clipId} has been deleted`,
             processing: `Original ${clipId} is still in the pipeline`,
             cutting: `Original ${clipId} is being cut`,
+            already_cut: `Original ${clipId} has already been cut`,
           }[started.reason],
         };
       case 'existing':

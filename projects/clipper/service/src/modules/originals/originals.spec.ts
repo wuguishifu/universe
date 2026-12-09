@@ -213,6 +213,13 @@ describe('decideDetect', () => {
     );
   });
 
+  it('refuses an original already cut whose delete is still to finish', () => {
+    assert.deepEqual(decideDetect(uploaded, 'done', null), {
+      kind: 'refuse',
+      reason: 'already_cut',
+    });
+  });
+
   it('is allowed whatever the pipeline found, once it is over', () => {
     assert.deepEqual(
       decideDetect({ ...uploaded, pipelineStage: 'nothing_found' }, null, null),
