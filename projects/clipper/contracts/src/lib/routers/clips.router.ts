@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { c } from '../contract';
+import { signedThumbnailSchema, signThumbnailSchema } from '../originals';
 import {
   clipStatusSchema,
   createClipSchema,
@@ -107,6 +108,15 @@ export const clipsRouter = c.router(
       body: c.noBody(),
       responses: { 204: c.noBody(), 404: errorSchema },
     },
+    signThumbnail: {
+      method: 'POST',
+      path: '/:clipId/thumbnail',
+      description:
+        "A URL to PUT a JPEG frame of the original to, for the list of originals. Upload it before completing the original: completing it records the thumbnail if it's there, and never fails without one.",
+      pathParams: clipParams,
+      body: signThumbnailSchema,
+      responses: { 200: signedThumbnailSchema, 404: errorSchema },
+    },
     process: {
       method: 'POST',
       path: '/:clipId/process',
@@ -117,7 +127,7 @@ export const clipsRouter = c.router(
       responses: {
         202: processedClipSchema,
         404: errorSchema,
-        /** Its original isn't uploaded, or doesn't match the clip. */
+        /** Its original isn't uploaded, doesn't match the clip, or was cut by hand. */
         409: errorSchema,
         /** It's too long to proxy. */
         422: errorSchema,

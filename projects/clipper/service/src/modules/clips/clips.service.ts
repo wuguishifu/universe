@@ -6,11 +6,14 @@ import {
   type ClipStatus,
   type CreatedClip,
   createRawS3Key,
+  createRawThumbnailS3Key,
   RAW,
   rawPartBytes,
   rawPartCount,
   type SignedParts,
+  type SignedThumbnail,
   type SignParts,
+  type SignThumbnail,
   type UploadParts,
 } from '@projects/clipper-contracts';
 
@@ -18,10 +21,15 @@ import type { Caller } from '../../auth/token-or-user.guard';
 import { EnvironmentService, PUBLIC_S3_STORE } from '../../config/environment';
 import { ClipsStore, type S3Object } from '../../store/clips.store';
 import type { ClipRow as Clip } from '../../store/db';
+import { OriginalsStore } from '../../store/originals.store';
 import { isClipOriginal } from '../common/original';
 
 /** A part URL lasts this long; the desktop asks for parts as it gets to them. */
 const PART_URL_TTL_SEC = 60 * 60;
+
+/** The desktop uploads the thumbnail right after asking for its URL. */
+const THUMBNAIL_URL_TTL_SEC = 15 * 60;
+const THUMBNAIL_CONTENT_TYPE = 'image/jpeg';
 
 /**
  * A clip's original goes up as a multipart upload that clipper-service starts and completes, so
@@ -33,6 +41,7 @@ const PART_URL_TTL_SEC = 60 * 60;
 export class ClipsService {
   constructor(
     private readonly clips: ClipsStore,
+    private readonly originals: OriginalsStore,
     private readonly s3: S3Service,
     @InjectS3(PUBLIC_S3_STORE) private readonly publicS3: S3Service,
     private readonly environmentService: EnvironmentService,
@@ -118,6 +127,23 @@ export class ClipsService {
     };
   }
 
+  /** A URL to PUT a JPEG frame of the original to, which completing the original records. */
+  async signThumbnail(
+    clip: Clip,
+    { sizeBytes }: SignThumbnail,
+  ): Promise<SignedThumbnail> {
+    return {
+      url: await this.publicS3.getSignedPutUrl({
+        ...this.thumbnailObject(clip),
+        contentType: THUMBNAIL_CONTENT_TYPE,
+        contentLength: sizeBytes,
+        expiresInSec: THUMBNAIL_URL_TTL_SEC,
+      }),
+      headers: { 'Content-Type': THUMBNAIL_CONTENT_TYPE },
+      expiresInSec: THUMBNAIL_URL_TTL_SEC,
+    };
+  }
+
   /** Completes the original's upload once S3 has every part. Safe to retry. */
   async complete(
     clip: Clip,
@@ -134,6 +160,7 @@ export class ClipsService {
     // Already completed (a retry, or a request that completed it but didn't get to say so).
     if (await this.isUploaded(clip)) {
       if (clip.uploadId) await this.endUpload(clip, clip.uploadId, raw);
+      await this.recordThumbnail(clip);
       return done;
     }
     const parts = await this.listParts(clip);
@@ -167,7 +194,16 @@ export class ClipsService {
       throw error;
     }
     await this.endUpload(clip, uploadId, raw);
+    await this.recordThumbnail(clip);
     return done;
+  }
+
+  /** Records the original's thumbnail if the recorder uploaded one; it's fine without. */
+  private async recordThumbnail(clip: Clip): Promise<void> {
+    const thumbnail = this.thumbnailObject(clip);
+    if (await this.s3.headObject(thumbnail)) {
+      await this.originals.recordThumbnail(clip.id, thumbnail);
+    }
   }
 
   /** Discards the original's upload, if one's going. */
@@ -216,6 +252,13 @@ export class ClipsService {
 
   private async endUpload(clip: Clip, uploadId: string, raw?: S3Object) {
     await this.clips.endUpload(clip.id, uploadId, raw);
+  }
+
+  private thumbnailObject(clip: Clip) {
+    return {
+      bucket: this.environmentService.environment.clipperS3Bucket,
+      key: createRawThumbnailS3Key(clip.id),
+    };
   }
 
   private rawObject(clip: Clip) {

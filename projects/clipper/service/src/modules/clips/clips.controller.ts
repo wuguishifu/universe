@@ -129,6 +129,21 @@ export class ClipsController {
     });
   }
 
+  @TsRestHandler(router.signThumbnail)
+  public signThumbnail(@CallerParam() caller: Caller) {
+    return tsRestHandler(
+      router.signThumbnail,
+      async ({ params: { clipId }, body }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) return notFound(clipId);
+        return {
+          status: 200,
+          body: await this.clipsService.signThumbnail(clip, body),
+        };
+      },
+    );
+  }
+
   @TsRestHandler(router.process)
   public process(@CallerParam() caller: Caller) {
     return tsRestHandler(router.process, async ({ params: { clipId } }) => {
@@ -141,6 +156,13 @@ export class ClipsController {
             status: 409,
             body: {
               message: `Clip ${clipId}'s original isn't uploaded; upload its parts and complete it`,
+            },
+          };
+        case 'edited':
+          return {
+            status: 409,
+            body: {
+              message: `Clip ${clipId} has been cut by hand, so it isn't sent through the pipeline again`,
             },
           };
         case 'not_original':

@@ -2,13 +2,20 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import type { ClipStatus, CreateClip, Cut } from '@projects/clipper-contracts';
+import type {
+  ClipJobState,
+  ClipStatus,
+  CreateClip,
+  Cut,
+} from '@projects/clipper-contracts';
 import {
   clipperClipJobs,
   clipperClips,
   clipperCuts,
   clipperSegments,
 } from '@projects/clipper-db-schema';
+
+import { editStateOf, originalStatus } from '../modules/originals/originals';
 
 import {
   type ClipRow,
@@ -109,6 +116,9 @@ export class ClipsStore {
           rawBucket: raw.bucket,
           rawKey: raw.key,
           rawSizeBytes: raw.sizeBytes,
+          // An original deleted after its cut by hand and uploaded again is back, to cut again.
+          rawDeletedAt: null,
+          editClipJobId: sql`case when ${clipperClips.rawDeletedAt} is null then ${clipperClips.editClipJobId} end`,
         }),
       })
       .where(
@@ -132,6 +142,17 @@ export class ClipsStore {
     const jobIds = clips.flatMap((clip) =>
       clip.pipelineClipJobId ? [clip.pipelineClipJobId] : [],
     );
+    const editIds = clips.flatMap((clip) =>
+      clip.editClipJobId ? [clip.editClipJobId] : [],
+    );
+    const editStates = new Map<string, ClipJobState>();
+    if (editIds.length > 0) {
+      const edits = await this.db
+        .select({ id: clipperClipJobs.id, state: clipperClipJobs.state })
+        .from(clipperClipJobs)
+        .where(inArray(clipperClipJobs.id, editIds));
+      for (const edit of edits) editStates.set(edit.id, edit.state);
+    }
     const runIds = new Map<string, string>();
     const cuts = new Map<string, Cut[]>();
     if (jobIds.length > 0) {
@@ -160,6 +181,8 @@ export class ClipsStore {
     return clips.map((clip) => {
       const jobId = clip.pipelineClipJobId;
       const runId = jobId && runIds.get(jobId);
+      const editState =
+        clip.editClipJobId && editStates.get(clip.editClipJobId);
       return {
         clipId: clip.id,
         ...(clip.checksumCrc64nvme !== null && {
@@ -169,6 +192,12 @@ export class ClipsStore {
         ...(clip.game !== null && { game: clip.game }),
         ...(clip.recordedAt !== null && {
           recordedAt: formatRecordedAt(clip.recordedAt),
+        }),
+        ...((clip.rawKey !== null || clip.rawDeletedAt !== null) && {
+          original: originalStatus(
+            clip,
+            editState ? editStateOf(editState) : null,
+          ),
         }),
         ...(jobId &&
           runId &&

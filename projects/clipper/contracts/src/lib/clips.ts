@@ -59,6 +59,11 @@ export function createRawS3Key(clipId: string) {
   return `raw/${clipId}.mp4`;
 }
 
+/** A frame of the original, which the recorder uploads next to it. */
+export function createRawThumbnailS3Key(clipId: string) {
+  return `raw/${clipId}.jpg`;
+}
+
 /** A moment cut out of a recording. Per run, so reprocessing with other options keeps the old cuts. */
 export function createCutS3Key(clipId: string, runId: string, index: number) {
   return `cuts/${clipId}/${runId}/${index}.mp4`;

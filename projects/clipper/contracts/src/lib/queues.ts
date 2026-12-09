@@ -41,6 +41,19 @@ export const CLIPPER_QUEUE_CONFIG = {
     jobSchema: z.object({ clipJobId: z.string() }),
   },
   /**
+   * The last job of an original's cut by hand, after the ffmpeg job that cuts it (its child):
+   * checks the cut's files are in S3, saves the cut, then deletes the original. Job ID:
+   * `<clipJobId>-edit-<attempt>`.
+   */
+  finalizeEdit: {
+    queueName: 'finalize-edit',
+    jobName: 'finalize-edit',
+    jobSchema: z.object({
+      clipJobId: z.string(),
+      attempt: z.number().int().positive(),
+    }),
+  },
+  /**
    * Indexing a cut for search, after the pipeline: saves its transcript (from the transcription
    * worker, its child), then queues its embedding. Job ID: `<cutId>-transcript-<attempt>`.
    */
@@ -94,6 +107,13 @@ export const CLIPPER_JOB_OPTIONS = {
   },
   // Only Postgres can fail it.
   finalize: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Postgres and S3. A failed cut doesn't fail it: it's saved on the clip job.
+  finalizeEdit: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },

@@ -227,9 +227,10 @@ export class S3Service {
 
   /**
    * A URL to GET one object without credentials, for 15 minutes unless `expiresInSeconds` says
-   * otherwise. It downloads as a file, unless `inline` (to show it in the page, as with `<img>`).
-   * `signingDate` signs it as of that time rather than now, so URLs signed with the same date are
-   * identical and caches can reuse them; it's valid from then for `expiresInSeconds`.
+   * otherwise. It downloads as a file (named `filename`, or its key), unless `inline` (to show it
+   * in the page, as with `<img>`). `signingDate` signs it as of that time rather than now, so URLs
+   * signed with the same date are identical and caches can reuse them; it's valid from then for
+   * `expiresInSeconds`.
    */
   public getSignedUrl(
     {
@@ -242,8 +243,14 @@ export class S3Service {
     {
       expiresInSeconds = 60 * 15,
       inline = false,
+      filename,
       signingDate,
-    }: { expiresInSeconds?: number; inline?: boolean; signingDate?: Date } = {},
+    }: {
+      expiresInSeconds?: number;
+      inline?: boolean;
+      filename?: string;
+      signingDate?: Date;
+    } = {},
   ): Promise<string> {
     return getSignedUrl(
       this.s3Client,
@@ -252,7 +259,7 @@ export class S3Service {
         Key: key,
         ResponseContentDisposition: inline
           ? 'inline'
-          : `attachment; filename="${key}"`,
+          : attachment(filename ?? key),
       }),
       { expiresIn: expiresInSeconds, signingDate },
     );
@@ -422,12 +429,14 @@ export class S3Service {
   }): Promise<void> {
     for (let i = 0; i < keys.length; i += MAX_DELETE_KEYS) {
       const chunk = keys.slice(i, i + MAX_DELETE_KEYS);
-      const { Errors = [] } = await this.s3Client.send(
+      const { Errors: errors = [] } = await this.s3Client.send(
         new DeleteObjectsCommand({
           Bucket: bucket,
           Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true },
         }),
       );
+      // S3 counts deleting a key that isn't there as done; some stores (Garage) say NoSuchKey.
+      const Errors = errors.filter((error) => error.Code !== 'NoSuchKey');
       if (Errors.length > 0) {
         const [first] = Errors;
         throw new Error(
@@ -643,4 +652,17 @@ function isStatus(error: unknown, status: number): boolean {
     error instanceof S3ServiceException &&
     error.$metadata.httpStatusCode === status
   );
+}
+
+/**
+ * A Content-Disposition that saves as `filename`: a plain ASCII name for old clients, and the
+ * name itself (RFC 6266's `filename*`) for the rest.
+ */
+function attachment(filename: string): string {
+  const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }

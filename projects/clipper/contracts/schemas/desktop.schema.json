@@ -190,6 +190,46 @@
         "expiresInSec"
       ]
     },
+    "SignThumbnail": {
+      "type": "object",
+      "properties": {
+        "sizeBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 5242880
+        }
+      },
+      "required": [
+        "sizeBytes"
+      ]
+    },
+    "SignedThumbnail": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expiresInSec": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "url",
+        "headers",
+        "expiresInSec"
+      ]
+    },
     "ProcessedClip": {
       "type": "object",
       "properties": {
@@ -230,6 +270,13 @@
         },
         "recordedAt": {
           "type": "string"
+        },
+        "original": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/OriginalStatus"
+            }
+          ]
         },
         "pipeline": {
           "type": "object",
@@ -277,6 +324,15 @@
       "required": [
         "clipId",
         "durationSec"
+      ]
+    },
+    "OriginalStatus": {
+      "type": "string",
+      "enum": [
+        "processing",
+        "ready",
+        "cutting",
+        "deleted"
       ]
     },
     "Cut": {

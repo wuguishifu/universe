@@ -1,0 +1,102 @@
+// Only type imports (which Node strips), so the spec can run this file on Node's type stripping.
+import type {
+  ClipJobState,
+  EditState,
+  OriginalStatus,
+  PipelineStage,
+} from '@projects/clipper-contracts';
+
+/** The pipeline's final stages; an original isn't cut by hand before its pipeline ends. */
+const FINAL_STAGES: readonly PipelineStage[] = [
+  'ready',
+  'nothing_found',
+  'failed',
+  'cancelled',
+];
+
+/** An edit's state, from its clip job's. It stays queued while it's cut (see OriginalsStore). */
+export function editStateOf(state: ClipJobState): EditState {
+  switch (state) {
+    case 'queued':
+    case 'processing':
+      return 'cutting';
+    case 'failed':
+    case 'cancelled':
+      return 'failed';
+    case 'done':
+      return 'done';
+  }
+}
+
+export function originalStatus(
+  clip: { rawDeletedAt: Date | null; pipelineStage: PipelineStage | null },
+  edit: EditState | null,
+): OriginalStatus {
+  if (clip.rawDeletedAt !== null) return 'deleted';
+  if (edit === 'cutting') return 'cutting';
+  if (
+    clip.pipelineStage !== null &&
+    !FINAL_STAGES.includes(clip.pipelineStage)
+  ) {
+    return 'processing';
+  }
+  return 'ready';
+}
+
+/**
+ * What asking to cut an original by hand does: start a cut (the first, or again after one
+ * failed), find the one being cut, or nothing, and why.
+ */
+export type EditDecision =
+  | { kind: 'start' }
+  | { kind: 'existing' }
+  | { kind: 'refuse'; reason: 'deleted' | 'processing' | 'already_cut' };
+
+export function decideEdit(
+  clip: {
+    rawDeletedAt: Date | null;
+    rawKey: string | null;
+    pipelineStage: PipelineStage | null;
+  },
+  edit: EditState | null,
+): EditDecision {
+  if (clip.rawDeletedAt !== null || clip.rawKey === null) {
+    return { kind: 'refuse', reason: 'deleted' };
+  }
+  if (edit === 'cutting') return { kind: 'existing' };
+  if (edit === 'done') return { kind: 'refuse', reason: 'already_cut' };
+  if (originalStatus(clip, edit) === 'processing') {
+    return { kind: 'refuse', reason: 'processing' };
+  }
+  return { kind: 'start' };
+}
+
+/**
+ * The cut within the original, or null if too little of it is. A player can report a duration a
+ * little past the one the recorder measured, so an end past the original's is pulled back to it.
+ */
+export function fitEdit(
+  edit: { startSec: number; endSec: number },
+  durationSec: number,
+  minSec: number,
+): { startSec: number; endSec: number } | null {
+  const endSec = Math.min(edit.endSec, durationSec);
+  if (edit.startSec < 0 || endSec - edit.startSec < minSec) return null;
+  return { startSec: edit.startSec, endSec };
+}
+
+/**
+ * What a downloaded original is saved as: its game and recording time, e.g.
+ * "Valorant 2026-12-08 21-41-37.mp4", without characters file systems refuse.
+ */
+export function originalFilename(
+  game: string | null,
+  recordedAt: string | null,
+): string {
+  const when = recordedAt?.slice(0, 19).replace('T', ' ').replaceAll(':', '-');
+  const name = [game ?? 'Recording', when].filter(Boolean).join(' ');
+  const safe = [...name]
+    .map((char) => (char < ' ' || '\\/:*?"<>|'.includes(char) ? '_' : char))
+    .join('');
+  return `${safe.trim()}.mp4`;
+}

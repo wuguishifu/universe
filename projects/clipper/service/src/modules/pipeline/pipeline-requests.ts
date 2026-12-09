@@ -23,7 +23,10 @@ export const PRESETS = {
     minVideoKbps: 100,
   },
   cut: {
-    /** Added before and after each moment, so it doesn't start or end abruptly. */
+    /**
+     * Added before and after each moment the analysis found, so it doesn't start or end abruptly.
+     * A cut by hand has none: its owner chose its frames.
+     */
     padSec: 0.5,
     /** VideoToolbox's constant quality (1-100), at the original's resolution and frame rate. */
     quality: 65,
@@ -120,17 +123,19 @@ export function proxyRequest({
  * re-encoded so a cut starts exactly where it should rather than on a keyframe; every audio track
  * is kept, in order, so the mix stays first. The embed is a small copy for link previews, with
  * only the mix (players only play the first track). The thumbnail is the frame in the middle of
- * the moment (the padding aside).
+ * the moment (the padding aside). Each moment gets `padSec` either side, within the original.
  */
 export function cutRequest({
   raw,
   durationSec,
   segments,
+  padSec = PRESETS.cut.padSec,
   output,
 }: {
   raw: S3Location;
   durationSec: number;
   segments: Pick<Segment, 'startSec' | 'endSec'>[];
+  padSec?: number;
   output: (index: number) => {
     video: S3Location;
     embed: S3Location;
@@ -142,8 +147,8 @@ export function cutRequest({
   const embedScale = `scale=w='min(iw,${embed.maxWidth})':h='min(ih,${embed.maxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos`;
   const outputs: FfmpegRequest['outputs'] = {};
   const steps: FfmpegRequest['steps'] = segments.map((segment, index) => {
-    const startSec = Math.max(0, segment.startSec - preset.padSec);
-    const endSec = Math.min(durationSec, segment.endSec + preset.padSec);
+    const startSec = Math.max(0, segment.startSec - padSec);
+    const endSec = Math.min(durationSec, segment.endSec + padSec);
     // Output seeking counts from the cut's start, which is the input's after `-ss`.
     const thumbnailSec = (segment.startSec + segment.endSec) / 2 - startSec;
     const files = output(index);

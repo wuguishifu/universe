@@ -1,0 +1,507 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+
+import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
+import {
+  type CreateEdit,
+  type EditOptions,
+  editOptionsSchema,
+  MIN_EDIT_SEC,
+  type OriginalGames,
+} from '@projects/clipper-contracts';
+import {
+  clipperClipJobAttempts,
+  clipperClipJobs,
+  clipperClips,
+  clipperCuts,
+  clipperRuns,
+  clipperSegments,
+} from '@projects/clipper-db-schema';
+
+import {
+  decideEdit,
+  type EditDecision,
+  editStateOf,
+  fitEdit,
+} from '../modules/originals/originals';
+
+import {
+  type ClipJobRow,
+  type ClipRow,
+  type CutRow,
+  isUuid,
+  type SegmentRow,
+  type Tx,
+} from './db';
+import { type CutFile, insertCuts } from './pipeline.store';
+import { lockClipJob, moveClipJob } from './shared';
+
+/** An original's cut by hand: its clip job, the segment it cuts, and the cut once it's made. */
+export type EditRow = {
+  job: ClipJobRow;
+  segment: SegmentRow;
+  options: EditOptions;
+  cutId: string | null;
+};
+
+/** An original with its cut by hand and the pipeline's current cuts, in order. */
+export type OriginalRow = {
+  clip: ClipRow;
+  edit: EditRow | null;
+  aiCuts: { cut: CutRow; segment: SegmentRow }[];
+};
+
+/** What starting a cut by hand did. */
+export type StartedEdit =
+  | {
+      kind: 'start';
+      clipJobId: string;
+      runId: string;
+      attempt: number;
+      clip: ClipRow;
+      segment: { startSec: number; endSec: number };
+    }
+  | Exclude<EditDecision, { kind: 'start' }>
+  | { kind: 'out_of_range' };
+
+/** An edit as its finalize job reads it. */
+export type EditJob = {
+  clip: ClipRow;
+  job: ClipJobRow;
+  /** The latest attempt; a job for an earlier one is stale. */
+  attempt: number;
+};
+
+/**
+ * Originals, the recordings users uploaded, and cutting one by hand: each edit is a clip job in an
+ * 'edit' run of its own, with one segment (the cut). Its clip job stays queued until the cut is
+ * saved, so the stuck clip job sweeper (which fails jobs left processing) never takes one waiting
+ * on a busy ffmpeg worker for lost. Each time it's queued is an attempt, whose number is in its
+ * jobs' IDs, so a retry isn't mistaken for the failed jobs still in Redis.
+ */
+@Injectable()
+export class OriginalsStore {
+  constructor(@Inject(UNIVERSE_DB) private readonly db: UniverseDb) {}
+
+  /** A page (from 1) of the user's originals still uploaded, newest recording first. */
+  async page(
+    userId: string,
+    { page, pageSize, game }: { page: number; pageSize: number; game?: string },
+  ): Promise<{ total: number; originals: OriginalRow[] }> {
+    const where = and(
+      listed(userId),
+      game !== undefined ? eq(clipperClips.game, game) : undefined,
+    );
+    const [counted] = await this.db
+      .select({ n: count() })
+      .from(clipperClips)
+      .where(where);
+    const clips = await this.db
+      .select()
+      .from(clipperClips)
+      .where(where)
+      .orderBy(
+        sql`${clipperClips.recordedAt} desc nulls last`,
+        desc(clipperClips.createdAt),
+        desc(clipperClips.id),
+      )
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
+    return { total: counted?.n ?? 0, originals: await this.hydrate(clips) };
+  }
+
+  async games(userId: string): Promise<OriginalGames> {
+    const games = await this.db
+      .select({ game: sql<string>`${clipperClips.game}`, count: count() })
+      .from(clipperClips)
+      .where(and(listed(userId), isNotNull(clipperClips.game)))
+      .groupBy(clipperClips.game)
+      .orderBy(asc(clipperClips.game));
+    return { games };
+  }
+
+  /** The user's original, deleted or not; null for one that isn't theirs or was never uploaded. */
+  async find(userId: string, clipId: string): Promise<OriginalRow | null> {
+    if (!isUuid(clipId)) return null;
+    const clips = await this.db
+      .select()
+      .from(clipperClips)
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          eq(clipperClips.userId, userId),
+          or(
+            isNotNull(clipperClips.rawKey),
+            isNotNull(clipperClips.rawDeletedAt),
+          ),
+        ),
+      );
+    const [original] = await this.hydrate(clips);
+    return original ?? null;
+  }
+
+  /**
+   * Starts the user's cut by hand of an original, or starts it again after it failed (with this
+   * cut, which may be another): one attempt more, queued. Finds the one being cut rather than
+   * starting another. Null for a clip that isn't theirs.
+   */
+  async startEdit(
+    userId: string,
+    clipId: string,
+    edit: CreateEdit,
+  ): Promise<StartedEdit | null> {
+    if (!isUuid(clipId)) return null;
+    return await this.db.transaction(
+      async (tx): Promise<StartedEdit | null> => {
+        const [peek] = await tx
+          .select({
+            userId: clipperClips.userId,
+            editClipJobId: clipperClips.editClipJobId,
+          })
+          .from(clipperClips)
+          .where(eq(clipperClips.id, clipId));
+        if (!peek || peek.userId !== userId) return null;
+        // Locked in the stores' order: run, clip job, then clip.
+        const locked = peek.editClipJobId
+          ? await lockClipJob(tx, peek.editClipJobId)
+          : null;
+        const [clip] = await tx
+          .select()
+          .from(clipperClips)
+          .where(eq(clipperClips.id, clipId))
+          .for('no key update');
+        if (!clip) return null;
+        if (clip.editClipJobId !== peek.editClipJobId) {
+          // Another request started one between the two reads; it's the one being cut.
+          return { kind: 'existing' };
+        }
+
+        const decision = decideEdit(
+          clip,
+          locked ? editStateOf(locked.job.state) : null,
+        );
+        if (decision.kind !== 'start') return decision;
+        const segment = fitEdit(edit, clip.durationSec, MIN_EDIT_SEC);
+        if (!segment) return { kind: 'out_of_range' };
+
+        const options: EditOptions = { visibility: edit.visibility };
+        const cut = {
+          ...segment,
+          title: edit.title,
+          category: edit.category,
+        };
+        let job: { clipJobId: string; runId: string };
+        if (locked) {
+          await tx
+            .update(clipperRuns)
+            .set({ options })
+            .where(eq(clipperRuns.id, locked.run.id));
+          await tx
+            .update(clipperSegments)
+            .set(cut)
+            .where(
+              and(
+                eq(clipperSegments.clipJobId, locked.job.id),
+                eq(clipperSegments.index, 0),
+              ),
+            );
+          await moveClipJob(tx, locked.run, locked.job, 'queued', {
+            error: null,
+            startedAt: new Date(),
+            finishedAt: null,
+          });
+          job = { clipJobId: locked.job.id, runId: locked.run.id };
+        } else {
+          job = await createEdit(tx, clip, options, cut);
+        }
+
+        const [last] = await tx
+          .select({ attempt: max(clipperClipJobAttempts.attempt) })
+          .from(clipperClipJobAttempts)
+          .where(eq(clipperClipJobAttempts.clipJobId, job.clipJobId));
+        const attempt = (last?.attempt ?? 0) + 1;
+        await tx
+          .insert(clipperClipJobAttempts)
+          .values({ clipJobId: job.clipJobId, attempt });
+        return { kind: 'start', ...job, attempt, clip, segment };
+      },
+    );
+  }
+
+  /** An edit's clip job, its clip and its latest attempt, for its finalize job. */
+  async editJob(clipJobId: string): Promise<EditJob | null> {
+    if (!isUuid(clipJobId)) return null;
+    const [row] = await this.db
+      .select({ job: clipperClipJobs, clip: clipperClips })
+      .from(clipperClipJobs)
+      .innerJoin(clipperClips, eq(clipperClipJobs.clipId, clipperClips.id))
+      .where(eq(clipperClipJobs.id, clipJobId));
+    if (!row) return null;
+    return { ...row, attempt: await latestAttempt(this.db, clipJobId) };
+  }
+
+  /**
+   * Saves an edit's cut and ends it done, if `attempt` is still its latest and it's being cut.
+   * Returns the cut's ID, the one it already has if it's done (a retried finalize job), or null
+   * for a stale attempt.
+   */
+  async finishEdit(
+    clipJobId: string,
+    attempt: number,
+    file: CutFile,
+  ): Promise<string | null> {
+    return await this.db.transaction(async (tx) => {
+      const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
+      if (!locked) throw new Error(`No clip job ${clipJobId}`);
+      const { run, job } = locked;
+      if (attempt !== (await latestAttempt(tx, job.id))) return null;
+      if (job.state === 'done') return await editCutId(tx, job.id);
+      if (job.state !== 'queued') return null;
+      const [clip] = await tx
+        .select()
+        .from(clipperClips)
+        .where(eq(clipperClips.id, job.clipId))
+        .for('no key update');
+      if (!clip) throw new Error(`Clip ${job.clipId} vanished`);
+
+      const options = editOptionsSchema.safeParse(run.options);
+      await insertCuts(
+        tx,
+        clip,
+        job.id,
+        run.id,
+        [file],
+        options.success ? options.data.visibility : undefined,
+      );
+      const now = new Date();
+      await moveClipJob(tx, run, job, 'done', {
+        outcome: 'found',
+        error: null,
+        finishedAt: now,
+      });
+      await endAttempt(tx, job.id, attempt, { finishedAt: now });
+      const cutId = await editCutId(tx, job.id);
+      if (!cutId) throw new Error(`Clip job ${job.id}'s cut wasn't saved`);
+      return cutId;
+    });
+  }
+
+  /** Ends an edit failed, if `attempt` is still its latest and it's being cut. */
+  async failEdit(
+    clipJobId: string,
+    attempt: number,
+    error: string,
+  ): Promise<boolean> {
+    return await this.db.transaction(async (tx) => {
+      const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
+      if (!locked) throw new Error(`No clip job ${clipJobId}`);
+      const { run, job } = locked;
+      if (attempt !== (await latestAttempt(tx, job.id))) return false;
+      if (job.state !== 'queued') return false;
+      const now = new Date();
+      await moveClipJob(tx, run, job, 'failed', { error, finishedAt: now });
+      await endAttempt(tx, job.id, attempt, { error, finishedAt: now });
+      return true;
+    });
+  }
+
+  /** Records that the clip's original, proxy and thumbnail are deleted. */
+  async markDeleted(clipId: string): Promise<void> {
+    await this.db
+      .update(clipperClips)
+      .set({
+        rawDeletedAt: sql`coalesce(${clipperClips.rawDeletedAt}, now())`,
+        rawBucket: null,
+        rawKey: null,
+        rawSizeBytes: null,
+        proxyBucket: null,
+        proxyKey: null,
+        thumbnailBucket: null,
+        thumbnailKey: null,
+      })
+      .where(eq(clipperClips.id, clipId));
+  }
+
+  /** Records the frame of the original the recorder uploaded. */
+  async recordThumbnail(
+    clipId: string,
+    thumbnail: { bucket: string; key: string },
+  ): Promise<void> {
+    await this.db
+      .update(clipperClips)
+      .set({ thumbnailBucket: thumbnail.bucket, thumbnailKey: thumbnail.key })
+      .where(eq(clipperClips.id, clipId));
+  }
+
+  /** The originals without a thumbnail, for `thumbnail-originals`. */
+  async withoutThumbnails(): Promise<ClipRow[]> {
+    return await this.db
+      .select()
+      .from(clipperClips)
+      .where(
+        and(
+          isNotNull(clipperClips.rawKey),
+          isNull(clipperClips.rawDeletedAt),
+          isNull(clipperClips.thumbnailKey),
+        ),
+      )
+      .orderBy(asc(clipperClips.createdAt));
+  }
+
+  private async hydrate(clips: ClipRow[]): Promise<OriginalRow[]> {
+    const editIds = clips.flatMap((clip) =>
+      clip.editClipJobId ? [clip.editClipJobId] : [],
+    );
+    const pipelineIds = clips.flatMap((clip) =>
+      clip.pipelineClipJobId ? [clip.pipelineClipJobId] : [],
+    );
+
+    const edits = new Map<string, EditRow>();
+    if (editIds.length > 0) {
+      const rows = await this.db
+        .select({
+          job: clipperClipJobs,
+          segment: clipperSegments,
+          options: clipperRuns.options,
+          cutId: clipperCuts.id,
+        })
+        .from(clipperClipJobs)
+        .innerJoin(clipperRuns, eq(clipperClipJobs.runId, clipperRuns.id))
+        .innerJoin(
+          clipperSegments,
+          and(
+            eq(clipperSegments.clipJobId, clipperClipJobs.id),
+            eq(clipperSegments.index, 0),
+          ),
+        )
+        .leftJoin(clipperCuts, eq(clipperCuts.segmentId, clipperSegments.id))
+        .where(inArray(clipperClipJobs.id, editIds));
+      for (const { job, segment, options, cutId } of rows) {
+        const parsed = editOptionsSchema.safeParse(options);
+        edits.set(job.id, {
+          job,
+          segment,
+          options: parsed.success ? parsed.data : { visibility: 'private' },
+          cutId,
+        });
+      }
+    }
+
+    const aiCuts = new Map<string, OriginalRow['aiCuts']>();
+    if (pipelineIds.length > 0) {
+      const rows = await this.db
+        .select({ cut: clipperCuts, segment: clipperSegments })
+        .from(clipperCuts)
+        .innerJoin(
+          clipperSegments,
+          eq(clipperCuts.segmentId, clipperSegments.id),
+        )
+        .where(
+          and(
+            inArray(clipperSegments.clipJobId, pipelineIds),
+            isNull(clipperCuts.supersededAt),
+          ),
+        )
+        .orderBy(asc(clipperSegments.index));
+      for (const row of rows) {
+        const list = aiCuts.get(row.cut.clipId) ?? [];
+        list.push(row);
+        aiCuts.set(row.cut.clipId, list);
+      }
+    }
+
+    return clips.map((clip) => ({
+      clip,
+      edit: (clip.editClipJobId && edits.get(clip.editClipJobId)) || null,
+      aiCuts: aiCuts.get(clip.id) ?? [],
+    }));
+  }
+}
+
+/** Originals the list shows: uploaded, and not deleted. */
+function listed(userId: string): SQL | undefined {
+  return and(
+    eq(clipperClips.userId, userId),
+    isNotNull(clipperClips.rawKey),
+    isNull(clipperClips.rawDeletedAt),
+  );
+}
+
+/** An 'edit' run of its own, its clip job and its one segment, set as the clip's edit. */
+async function createEdit(
+  tx: Tx,
+  clip: ClipRow,
+  options: EditOptions,
+  cut: Pick<SegmentRow, 'startSec' | 'endSec' | 'title' | 'category'>,
+): Promise<{ clipJobId: string; runId: string }> {
+  const [run] = await tx
+    .insert(clipperRuns)
+    .values({ label: 'edit', source: 'edit', options, promptVersion: 0 })
+    .returning();
+  if (!run) throw new Error('Inserting a run returned nothing');
+  const [job] = await tx
+    .insert(clipperClipJobs)
+    .values({ runId: run.id, clipId: clip.id, startedAt: new Date() })
+    .returning();
+  if (!job) throw new Error('Inserting a clip job returned nothing');
+  await tx.insert(clipperSegments).values({
+    clipJobId: job.id,
+    index: 0,
+    ...cut,
+    // Its owner chose it.
+    confidence: 1,
+    reasoning: '',
+  });
+  await tx
+    .update(clipperClips)
+    .set({ editClipJobId: job.id })
+    .where(eq(clipperClips.id, clip.id));
+  return { clipJobId: job.id, runId: run.id };
+}
+
+async function latestAttempt(db: UniverseDb | Tx, clipJobId: string) {
+  const [last] = await db
+    .select({ attempt: max(clipperClipJobAttempts.attempt) })
+    .from(clipperClipJobAttempts)
+    .where(eq(clipperClipJobAttempts.clipJobId, clipJobId));
+  return last?.attempt ?? 0;
+}
+
+async function endAttempt(
+  tx: Tx,
+  clipJobId: string,
+  attempt: number,
+  patch: { finishedAt: Date; error?: string },
+): Promise<void> {
+  await tx
+    .update(clipperClipJobAttempts)
+    .set(patch)
+    .where(
+      and(
+        eq(clipperClipJobAttempts.clipJobId, clipJobId),
+        eq(clipperClipJobAttempts.attempt, attempt),
+      ),
+    );
+}
+
+async function editCutId(tx: Tx, clipJobId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ id: clipperCuts.id })
+    .from(clipperCuts)
+    .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+    .where(eq(clipperSegments.clipJobId, clipJobId));
+  return row?.id ?? null;
+}

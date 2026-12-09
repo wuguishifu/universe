@@ -1,6 +1,7 @@
 export * from './lib/clips';
 export * from './lib/library';
 export * from './lib/options';
+export * from './lib/originals';
 export * from './lib/outcome';
 export * from './lib/pipeline';
 export * from './lib/pricing';
