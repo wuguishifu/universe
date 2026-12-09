@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use clipper_contracts::ProcessedClip;
 use clipper_uploader::service::Service;
 use clipper_uploader::upload::{self, TokenSource, UploadError};
 use clipper_uploader::{checksum, mp4};
@@ -280,7 +281,15 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
 
     let (state, error, next) = match result {
         Ok((clip_id, processed)) => {
-            tracing::info!(id, clip_id, stage = ?processed.stage, "clip sent");
+            match processed {
+                ProcessedClip::Processing { stage, .. } => {
+                    tracing::info!(id, clip_id, ?stage, "clip sent")
+                }
+                // The original is uploaded, for its owner to cut by hand: sent all the same.
+                ProcessedClip::AiDisabled => {
+                    tracing::info!(id, clip_id, "clip sent; AI clips are off")
+                }
+            }
             if clips.delete_after_upload.load(Ordering::Relaxed) {
                 delete_file(id, &upload.path);
             }

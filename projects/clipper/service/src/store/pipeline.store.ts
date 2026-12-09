@@ -15,11 +15,11 @@ import {
   clipperCuts,
   clipperRuns,
   clipperSegments,
-  clipperSettings,
 } from '@projects/clipper-db-schema';
 
 import type { S3Object } from './clips.store';
 import { type ClipRow, type Db, isUuid, type RunRow, type Tx } from './db';
+import { settingsOf } from './settings.store';
 import {
   FINAL_STAGES,
   lockClipJob,
@@ -27,9 +27,6 @@ import {
   isOpen,
   stageOf,
 } from './shared';
-
-/** What a user without a settings row has. */
-export const DEFAULT_CUT_VISIBILITY: CutVisibility = 'private';
 
 /** A cut file, as the pipeline's finalize job reports it. */
 export type CutFile = {
@@ -161,7 +158,12 @@ export class PipelineStore {
   async finish(
     clipJobId: string,
     result: FinishResult,
-  ): Promise<{ stage: PipelineStage | null; superseded: boolean }> {
+  ): Promise<{
+    stage: PipelineStage | null;
+    superseded: boolean;
+    /** The clip's owner. */
+    userId: string | null;
+  }> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
@@ -173,10 +175,14 @@ export class PipelineStore {
         .for('no key update');
       if (!clip || clip.pipelineClipJobId !== job.id || !clip.pipelineStage) {
         // Sent through again since; that time's finalize job will end it.
-        return { stage: null, superseded: true };
+        return { stage: null, superseded: true, userId: clip?.userId ?? null };
       }
       if (FINAL_STAGES.includes(clip.pipelineStage)) {
-        return { stage: clip.pipelineStage, superseded: false };
+        return {
+          stage: clip.pipelineStage,
+          superseded: false,
+          userId: clip.userId,
+        };
       }
 
       let finished: {
@@ -233,7 +239,7 @@ export class PipelineStore {
           pipelineUpdatedAt: new Date(),
         })
         .where(eq(clipperClips.id, clip.id));
-      return { stage: finished.stage, superseded: false };
+      return { stage: finished.stage, superseded: false, userId: clip.userId };
     });
   }
 
@@ -380,11 +386,7 @@ export async function defaultVisibility(
   db: Db,
   userId: string,
 ): Promise<CutVisibility> {
-  const [settings] = await db
-    .select({ visibility: clipperSettings.defaultCutVisibility })
-    .from(clipperSettings)
-    .where(eq(clipperSettings.userId, userId));
-  return settings?.visibility ?? DEFAULT_CUT_VISIBILITY;
+  return (await settingsOf(db, userId)).defaultCutVisibility;
 }
 
 export function rawOf(clip: ClipRow): S3Object | undefined {

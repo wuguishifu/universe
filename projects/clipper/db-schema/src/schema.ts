@@ -331,11 +331,18 @@ export const clipperCuts = clipperPgSchema.table(
   ],
 );
 
-/** A user's clipper settings. A user without a row has the defaults (private cuts). */
+/**
+ * A user's clipper settings. A user without a row has the defaults: private cuts, no AI clips,
+ * indexing on (DEFAULT_CLIPPER_SETTINGS in `@projects/clipper-contracts`).
+ */
 export const clipperSettings = clipperPgSchema.table('settings', {
   userId: text('user_id').primaryKey(),
   /** What their new cuts start as. */
   defaultCutVisibility: clipperVisibility('default_cut_visibility').notNull(),
+  /** Whether their uploaded originals go through the pipeline, which cuts clips with Gemini. */
+  aiClips: boolean('ai_clips').notNull().default(false),
+  /** Whether their new cuts are transcribed and embedded for search. */
+  indexing: boolean('indexing').notNull().default(true),
 });
 
 /** A transcript's segment or word, with its times in milliseconds from the start of the cut. */

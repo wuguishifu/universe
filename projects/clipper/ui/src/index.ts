@@ -18,6 +18,8 @@ export * from './lib/service/errors';
 export * from './lib/service/keys';
 export * from './lib/service/query-client';
 export * from './lib/service/service-error-state';
+export * from './lib/settings/queries';
+export * from './lib/settings/settings';
 export * from './lib/share/clip';
 export * from './lib/share/clip-view';
 export * from './lib/share/queries';

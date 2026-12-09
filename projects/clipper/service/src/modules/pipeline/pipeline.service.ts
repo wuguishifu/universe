@@ -19,6 +19,7 @@ import {
 import { EnvironmentService } from '../../config/environment';
 import type { ClipRow } from '../../store/db';
 import { PipelineStore } from '../../store/pipeline.store';
+import { SettingsStore } from '../../store/settings.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
 import { isClipOriginal } from '../common/original';
 
@@ -31,6 +32,7 @@ import { proxyRequest } from './pipeline-requests';
 export const PIPELINE_OPTIONS: RunOptionsInput = {};
 
 export type Processed = {
+  status: 'processing';
   clipJobId: string;
   runId: string;
   stage: PipelineStage;
@@ -39,13 +41,16 @@ export type Processed = {
 
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
+  /** Its owner has AI clips off: nothing's saved, and the original stays to cut by hand. */
+  | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }
   | { status: 'not_original' }
   | { status: 'edited' }
   | { status: 'too_long'; message: string };
 
 /**
- * Sends recordings through the pipeline, as one flow per clip whose jobs run in turn:
+ * Sends recordings through the pipeline, when their owner has AI clips on, as one flow per clip
+ * whose jobs run in turn:
  *
  *   1. ffmpeg: proxy        the original → the proxy Gemini sees
  *   2. analyze (clipper)    Gemini; returns the cut's request, or a skip
@@ -58,6 +63,7 @@ export class PipelineService {
 
   constructor(
     private readonly pipelineStore: PipelineStore,
+    private readonly settings: SettingsStore,
     private readonly s3: S3Service,
     private readonly flows: FlowClient,
     private readonly ffmpeg: FfmpegClient,
@@ -69,6 +75,9 @@ export class PipelineService {
     // Its cut by hand deletes the original, which the pipeline reads, and the pipeline's new cuts
     // would join the one its owner chose.
     if (clip.editClipJobId !== null) return { status: 'edited' };
+    if (!(await this.settings.get(clip.userId)).aiClips) {
+      return { status: 'ai_disabled' };
+    }
     const bucket = this.environmentService.environment.clipperS3Bucket;
     const raw = { bucket, key: createRawS3Key(clip.id) };
     const proxy = { bucket, key: createProxyS3Key(clip.id) };
@@ -151,7 +160,13 @@ export class PipelineService {
     }
     return {
       status: 'processing',
-      processed: { clipJobId, runId, stage: added.stage, queued: added.queue },
+      processed: {
+        status: 'processing',
+        clipJobId,
+        runId,
+        stage: added.stage,
+        queued: added.queue,
+      },
     };
   }
 }

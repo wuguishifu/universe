@@ -8,3 +8,4 @@ export * from './lib/pricing';
 export * from './lib/queues';
 export * from './lib/root';
 export * from './lib/runs';
+export * from './lib/settings';

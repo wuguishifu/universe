@@ -231,26 +231,47 @@
       ]
     },
     "ProcessedClip": {
-      "type": "object",
-      "properties": {
-        "clipJobId": {
-          "type": "string"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "processing"
+            },
+            "clipJobId": {
+              "type": "string"
+            },
+            "runId": {
+              "type": "string"
+            },
+            "stage": {
+              "$ref": "#/definitions/PipelineStage"
+            },
+            "queued": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "status",
+            "clipJobId",
+            "runId",
+            "stage",
+            "queued"
+          ]
         },
-        "runId": {
-          "type": "string"
-        },
-        "stage": {
-          "$ref": "#/definitions/PipelineStage"
-        },
-        "queued": {
-          "type": "boolean"
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "ai_disabled"
+            }
+          },
+          "required": [
+            "status"
+          ]
         }
-      },
-      "required": [
-        "clipJobId",
-        "runId",
-        "stage",
-        "queued"
       ]
     },
     "ClipStatus": {

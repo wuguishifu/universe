@@ -111,14 +111,29 @@ export const signedPartsSchema = z.object({
 });
 export type SignedParts = z.infer<typeof signedPartsSchema>;
 
-/** What POST /api/clips/:clipId/process returns. */
-export const processedClipSchema = z.object({
+/** POST /api/clips/:clipId/process sent the clip through the pipeline (202). */
+export const processingClipSchema = z.object({
+  status: z.literal('processing'),
   clipJobId: z.string(),
   runId: z.string(),
   stage: pipelineStageSchema,
   /** Whether this request started it, rather than finding it already going or done. */
   queued: z.boolean(),
 });
+
+/**
+ * POST /api/clips/:clipId/process didn't send the clip through the pipeline, since its owner has
+ * AI clips off (200). Its original stays uploaded, for its owner to cut by hand.
+ */
+export const aiDisabledClipSchema = z.object({
+  status: z.literal('ai_disabled'),
+});
+
+/** What POST /api/clips/:clipId/process returns: either way, the clip has been sent. */
+export const processedClipSchema = z.discriminatedUnion('status', [
+  processingClipSchema,
+  aiDisabledClipSchema,
+]);
 export type ProcessedClip = z.infer<typeof processedClipSchema>;
 
 /** Every error's body. */

@@ -8,6 +8,7 @@ import {
   clipperCuts,
   clipperCutTranscripts,
   clipperSegments,
+  clipperSettings,
   type ClipperTranscriptSpan,
 } from '@projects/clipper-db-schema';
 
@@ -350,7 +351,8 @@ export class IndexStore {
 
   /**
    * Every current cut, or one user's, with what's stored for it and its text's hash now, for
-   * `index-cuts` to work out which need transcribing or embedding.
+   * `index-cuts` to work out which need transcribing or embedding. Cuts of users with indexing off
+   * are left out.
    */
   async backlog({
     userId,
@@ -362,6 +364,8 @@ export class IndexStore {
     const where: SQL | undefined = and(
       isNull(clipperCuts.supersededAt),
       userId !== undefined ? eq(clipperClips.userId, userId) : undefined,
+      // No settings row has the default, which is on.
+      sql`coalesce(${clipperSettings.indexing}, true)`,
     );
     const rows = await this.db
       .select({
@@ -375,6 +379,10 @@ export class IndexStore {
       .from(clipperCuts)
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .leftJoin(
+        clipperSettings,
+        eq(clipperSettings.userId, clipperClips.userId),
+      )
       .leftJoin(
         clipperCutTranscripts,
         eq(clipperCutTranscripts.cutId, clipperCuts.id),

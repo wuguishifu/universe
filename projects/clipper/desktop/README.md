@@ -205,6 +205,10 @@ token. The JWT stays in memory and is refreshed a minute before it expires; the 
 `dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
+Settings → Cloud holds the account's settings on clipper-service (finding clips with AI,
+indexing for search, what new cuts start as): clipper-ui's `ClipperSettingsView`, the same as
+clipper-web's settings page. They're saved on the service, not in `preferences.json`.
+
 ## Calling clipper-service from the UI
 
 The UI can call clipper-service as the signed-in user without holding their token.
@@ -242,7 +246,9 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
 3. `GET /api/clips/:clipId/parts` says which 16 MiB parts the service has. The rest are read three
    at a time, signed (`POST …/parts`, with each part's CRC64-NVME) and PUT straight to storage,
    each retried with backoff. `POST …/complete` checks them against the whole file's checksum.
-4. `POST …/process` sends it to be analyzed and cut. The clip shows as Sent. With **Delete clips
+4. `POST …/process` sends it to be analyzed and cut. The clip shows as Sent. With AI clips off
+   (Settings → Cloud), the service keeps the original without analyzing it (`ai_disabled`), to
+   cut by hand in Originals; that's Sent too. With **Delete clips
    from this PC once they're uploaded** on (Settings → Account; on by default), its file is
    deleted then, since the service keeps the original. A file that won't delete (open in a player,
    say) is left, and logged.

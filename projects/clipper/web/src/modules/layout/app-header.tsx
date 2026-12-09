@@ -2,7 +2,12 @@
 
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useConvexAuth, useQuery } from 'convex/react';
-import { DownloadIcon, LogOutIcon, ScissorsIcon } from 'lucide-react';
+import {
+  DownloadIcon,
+  LogOutIcon,
+  ScissorsIcon,
+  SettingsIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -23,8 +28,8 @@ import { api } from '@platform/convex-contracts';
 
 /**
  * The site's header: its name, back to the library, the originals, the downloads page and the
- * account menu. Share pages show it to people who aren't signed in too, without the last three
- * (they need an account, like the library).
+ * account menu (with settings). Share pages show it to people who aren't signed in too, without
+ * the last three (they need an account, like the library).
  */
 export function AppHeader() {
   const { isAuthenticated } = useConvexAuth();
@@ -59,7 +64,7 @@ export function AppHeader() {
   );
 }
 
-/** The signed-in user's initial, opening a menu with their email and "Sign out". */
+/** The signed-in user's initial, opening a menu with their email, settings and "Sign out". */
 function AccountMenu() {
   const viewer = useQuery(api.users.viewer);
   const { signOut } = useAuthActions();
@@ -83,6 +88,12 @@ function AccountMenu() {
           {email ?? 'Signed in'}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/settings">
+            <SettingsIcon />
+            Settings
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem
           disabled={signingOut}
           onSelect={async (e) => {

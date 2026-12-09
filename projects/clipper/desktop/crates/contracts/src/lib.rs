@@ -34,6 +34,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_both_process_results() {
+        let processing: ProcessedClip = serde_json::from_value(serde_json::json!({
+            "status": "processing", "clipJobId": "j1", "runId": "r1",
+            "stage": "proxying", "queued": true, "added": "later"
+        }))
+        .unwrap();
+        assert!(matches!(
+            processing,
+            ProcessedClip::Processing { stage: PipelineStage::Proxying, queued: true, .. }
+        ));
+        let disabled: ProcessedClip =
+            serde_json::from_value(serde_json::json!({ "status": "ai_disabled" })).unwrap();
+        assert!(matches!(disabled, ProcessedClip::AiDisabled));
+    }
+
+    #[test]
     fn checks_a_checksum_before_sending_it() {
         let clip = serde_json::json!({
             "checksumCrc64nvme": "not base64",

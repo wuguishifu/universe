@@ -13,6 +13,7 @@ import {
 
 import { OriginalsStore } from '../../store/originals.store';
 import type { CutFile } from '../../store/pipeline.store';
+import { SettingsStore } from '../../store/settings.store';
 import { IndexingService, messageOf } from '../indexing/indexing.service';
 import { cutFilesOf } from '../pipeline/cut-files';
 
@@ -21,7 +22,7 @@ import { OriginalsService } from './originals.service';
 /**
  * The last job of an original's cut by hand. Its ffmpeg child is set to let it run whatever
  * happened. Once every file the cut made is in S3 at the size the worker uploaded, the cut is
- * saved, its indexing queued, and only then the original deleted. Anything short of that fails
+ * saved, its indexing queued (when its owner has indexing on), and only then the original deleted. Anything short of that fails
  * the edit and keeps the original, to try again.
  */
 @UniverseProcessor(CLIPPER_QUEUE_CONFIG, 'finalizeEdit', { concurrency: 4 })
@@ -33,6 +34,7 @@ export class FinalizeEditProcessor extends WorkerHost {
     private readonly store: OriginalsStore,
     private readonly originals: OriginalsService,
     private readonly indexing: IndexingService,
+    private readonly settings: SettingsStore,
     private readonly s3: S3Service,
     private readonly trackingService: TrackingService,
   ) {
@@ -80,7 +82,10 @@ export class FinalizeEditProcessor extends WorkerHost {
       properties: { clipJobId, attempt, state: 'done', cutId },
       extra: { durationMs: Date.now() - job.timestamp },
     });
-    await this.index(cutId);
+    // Owners who turned indexing off keep what's already indexed, and their new cuts aren't.
+    if ((await this.settings.get(edit.clip.userId)).indexing) {
+      await this.index(cutId);
+    }
     await this.originals.deleteOriginal(edit.clip);
   }
 

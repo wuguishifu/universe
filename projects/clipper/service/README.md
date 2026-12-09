@@ -43,6 +43,10 @@ client (e.g. clipper-desktop)
   an upload.
 - `process` answers 409 if the original isn't uploaded (or doesn't match the clip's size and
   checksum) or was cut by hand, and 422 if it's too long to proxy, before anything is saved.
+- Users choose whether their uploads go through the pipeline (Settings: `aiClips`, off by
+  default). With it off, `process` answers 200 `{ status: 'ai_disabled' }` and saves nothing: the
+  original stays `ready` in the user's originals, to cut by hand. Otherwise it's 202
+  `{ status: 'processing', ... }`.
 - A clip's status has `original`, where its original is for the editor (see Originals).
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → `cutting` → `ready`, `nothing_found`,
@@ -59,7 +63,7 @@ client (e.g. clipper-desktop)
   The ffmpeg worker needs `libx264` for it. `PRESETS` in
   [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
 - Each cut is a `cuts` row, whose ID is the cut's (`cutId`) and its share page's. It starts
-  private, or public if the owner's `settings` row says so. When a clip goes
+  private, or public if the owner's settings say so. When a clip goes
   through again and ends `ready` or `nothing_found`, its earlier cuts are marked superseded rather
   than deleted, so links to them keep working; a clip's status lists only its latest cuts.
 - Every job in the flow has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
@@ -71,7 +75,9 @@ client (e.g. clipper-desktop)
 ## Indexing
 
 Once a clip is ready, finalize queues its cuts' indexing for search, which never holds up viewing
-or sharing them. Each cut gets two pipes, one after the other
+or sharing them, unless their owner has indexing off (Settings: `indexing`, on by default).
+Turning it off keeps what's already transcribed and embedded; nothing new of theirs is queued,
+including by `index-cuts` and renames. Each cut gets two pipes, one after the other
 ([indexing.service.ts](src/modules/indexing/indexing.service.ts)):
 
 ```plaintext
@@ -90,6 +96,7 @@ or sharing them. Each cut gets two pipes, one after the other
   job that fails for good (Postgres or Redis down) is kept in `queue.dead_letter_jobs`, with a
   notification.
 - Renaming a cut embeds it again, since its title is part of the embedded text.
+- Cut by hand, a cut's indexing is queued the same way (see Originals), and skipped the same way.
 - `index-cuts` queues whatever needs it: cuts never indexed, failed ones, transcripts from before
   `TRANSCRIPT_VERSION` ([index-document.ts](src/modules/indexing/index-document.ts)), and vectors
   that are missing for `CLIPPER_EMBEDDING_MODEL` or whose text has changed. Something already
@@ -173,6 +180,23 @@ media-embed-service (API_TOKEN)
 - Deleting a cut removes its files from S3 first, then its rows, so a delete that fails partway
   leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up,
   and a clip sent through the pipeline again with other options can cut the same moment again.
+
+## Settings
+
+Each user's settings are a `settings` row; a user without one has `DEFAULT_CLIPPER_SETTINGS`
+([settings.ts](../contracts/src/lib/settings.ts)).
+
+```plaintext
+clipper-web or clipper-desktop (as the signed-in user)
+  GET   /api/settings   ─► aiClips, indexing, defaultCutVisibility
+  PATCH /api/settings   ─► changes some of them, and returns all of them
+```
+
+- `aiClips` (off): whether `process` sends uploads through the pipeline (see The pipeline).
+- `indexing` (on): whether new cuts are transcribed and embedded (see Indexing).
+- `defaultCutVisibility` (private): what new cuts start as, from the pipeline or the editor.
+
+Each applies from then on: turning one off leaves what it already made.
 
 ## Originals
 

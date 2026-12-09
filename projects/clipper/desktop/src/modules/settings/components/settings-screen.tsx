@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 import {
   ArrowLeft,
+  Cloud,
   Gamepad2,
   type LucideIcon,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ const pages: { path: string; label: string; icon: LucideIcon }[] = [
   { path: 'video', label: 'Video', icon: Video },
   { path: 'audio', label: 'Audio', icon: Volume2 },
   { path: 'account', label: 'Account', icon: UserRound },
+  { path: 'cloud', label: 'Cloud', icon: Cloud },
 ];
 
 /** Settings: a page per area, picked from the sidebar and rendered in the outlet. */

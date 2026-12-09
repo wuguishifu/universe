@@ -10,6 +10,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
+import { SettingsStore } from '../../store/settings.store';
 import { IndexingService, messageOf } from '../indexing/indexing.service';
 
 import { cutFilesOf } from './cut-files';
@@ -26,6 +27,7 @@ export class FinalizeClipProcessor extends WorkerHost {
     private readonly ffmpeg: FfmpegClient,
     private readonly pipelineStore: PipelineStore,
     private readonly indexing: IndexingService,
+    private readonly settings: SettingsStore,
     private readonly trackingService: TrackingService,
   ) {
     super();
@@ -66,7 +68,13 @@ export class FinalizeClipProcessor extends WorkerHost {
         ...(result.kind === 'failed' && { error: result.error }),
       },
     });
-    if (finished.stage === 'ready') await this.index(clipJobId);
+    if (finished.stage !== 'ready' || finished.userId === null) return;
+    // Owners who turned indexing off keep what's already indexed, and their new cuts aren't.
+    if (!(await this.settings.get(finished.userId)).indexing) {
+      this.logger.debug(`Clip job ${clipJobId}: its owner has indexing off`);
+      return;
+    }
+    await this.index(clipJobId);
   }
 
   /**

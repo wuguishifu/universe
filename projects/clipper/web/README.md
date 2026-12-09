@@ -15,6 +15,9 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   48 to a page, newest first, of one game (`?game=`) or all, to download, delete, or open in the
   editor (`/originals/<clipId>`), which makes one cut of it by hand. The original is deleted once
   that cut is uploaded. Needs a `clipper` grant, like the library.
+- **Settings** (`/settings`, in the account menu): finding clips with AI, indexing for search, and
+  what new cuts start as, saved on clipper-service (clipper-ui's `ClipperSettingsView`, the same
+  as clipper-desktop's Settings → Cloud). Needs a `clipper` grant.
 - **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,
   and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). Needs a

@@ -24,6 +24,7 @@ import { IndexingWorkersModule } from '../modules/indexing/indexing-workers.modu
 import { OriginalsModule } from '../modules/originals/originals.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
 import { RunsModule } from '../modules/runs/runs.module';
+import { SettingsModule } from '../modules/settings/settings.module';
 import { QueueModule } from '../queues/queue.module';
 import { StoreModule } from '../store/store.module';
 
@@ -90,6 +91,7 @@ import { AppController } from './app.controller';
     AnalysisModule,
     PipelineModule,
     OriginalsModule,
+    SettingsModule,
     IndexingWorkersModule,
   ],
   controllers: [AppController],

@@ -34,4 +34,6 @@ export const clipperKeys = createQueryKeys('clipper', {
    * video's URL (and reloads it) while it's being edited.
    */
   originalUrl: (clipId: string) => [clipId],
+  /** The signed-in user's settings. */
+  settings: null,
 });

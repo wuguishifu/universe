@@ -7,6 +7,7 @@ import { IndexStore } from './index.store';
 import { OriginalsStore } from './originals.store';
 import { PipelineStore } from './pipeline.store';
 import { RunsStore } from './runs.store';
+import { SettingsStore } from './settings.store';
 
 /** Clipper's tables (the `clipper` Postgres schema, @projects/clipper-db-schema). */
 @Global()
@@ -16,6 +17,7 @@ import { RunsStore } from './runs.store';
     PipelineStore,
     ClipJobsStore,
     RunsStore,
+    SettingsStore,
     CutsStore,
     IndexStore,
     OriginalsStore,
@@ -25,6 +27,7 @@ import { RunsStore } from './runs.store';
     PipelineStore,
     ClipJobsStore,
     RunsStore,
+    SettingsStore,
     CutsStore,
     IndexStore,
     OriginalsStore,

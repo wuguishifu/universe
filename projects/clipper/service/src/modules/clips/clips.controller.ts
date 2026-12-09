@@ -174,6 +174,8 @@ export class ClipsController {
           };
         case 'too_long':
           return { status: 422, body: { message: result.message } };
+        case 'ai_disabled':
+          return { status: 200, body: { status: 'ai_disabled' } };
         case 'processing':
           return { status: 202, body: result.processed };
       }
