@@ -134,29 +134,44 @@ export function useOriginalUrl(clipId: string, enabled: boolean) {
 
 /**
  * Saves the original: asks for a URL that downloads it under its game and recording time, and
- * opens it with the app's `openExternal`.
+ * hands it to `open`. Fails when either does, so whoever clicked Download hears why.
  */
-export function useDownloadOriginal(clipId: string) {
+export function useDownloadOriginal(
+  clipId: string,
+  open: (url: string) => void | Promise<void>,
+) {
   const client = useClipperClient();
   return useMutation({
     mutationFn: async () => {
-      const response = await reach(() =>
-        client.originals.url({
-          params: { clipId },
-          query: { download: 'true' },
-        }),
-      );
-      if (response.status === 200) return response.body.url;
-      if (response.status === 404 || response.status === 409) {
-        throw new ClipperServiceError(
-          'failed',
-          'This original has been deleted.',
-          response.status,
-        );
+      const url = await downloadUrl(client, clipId);
+      try {
+        await open(url);
+      } catch {
+        throw new ClipperServiceError('failed', "Couldn't open the download.");
       }
-      throw responseError(response);
     },
   });
+}
+
+async function downloadUrl(
+  client: ClipperClient,
+  clipId: string,
+): Promise<string> {
+  const response = await reach(() =>
+    client.originals.url({
+      params: { clipId },
+      query: { download: 'true' },
+    }),
+  );
+  if (response.status === 200) return response.body.url;
+  if (response.status === 404 || response.status === 409) {
+    throw new ClipperServiceError(
+      'failed',
+      'This original has been deleted.',
+      response.status,
+    );
+  }
+  throw responseError(response);
 }
 
 /**

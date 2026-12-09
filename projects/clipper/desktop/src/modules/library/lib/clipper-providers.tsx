@@ -55,7 +55,7 @@ export function ClipperProviders({ children }: { children: ReactNode }) {
         original: (clipId) => `/originals/${encodeURIComponent(clipId)}`,
       },
       // The webview doesn't save downloads, so the browser does.
-      openExternal: (url) => void openUrl(url),
+      openExternal: (url) => openUrl(url),
       shareOrigin: webUrl,
       signInHref: '/settings/account',
     }),

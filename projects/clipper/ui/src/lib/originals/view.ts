@@ -93,13 +93,15 @@ export function formatRecordedAt(recordedAt: string): string | null {
   const date = new Date(
     Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1, hour ?? 0, minute ?? 0),
   );
-  return date.toLocaleString('en-US', {
+  const formatted = date.toLocaleString('en-US', {
     timeZone: 'UTC',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
+  // Some ICU versions put a narrow no-break space before AM/PM: a title gets a plain one.
+  return formatted.replace(/\s+/g, ' ');
 }
 
 /** A time in the editor, to the hundredth: "1:23.45". */

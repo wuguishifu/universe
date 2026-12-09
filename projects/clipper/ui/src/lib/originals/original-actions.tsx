@@ -19,15 +19,11 @@ import { useDeleteOriginal, useDownloadOriginal } from './queries';
 /** Saves the original, through the app's `openExternal` (or by going to its URL). */
 export function useSaveOriginal(clipId: string) {
   const { openExternal } = useClipperUi();
-  const download = useDownloadOriginal(clipId);
-  return {
-    ...download,
-    save: () =>
-      download.mutate(undefined, {
-        onSuccess: (url) =>
-          openExternal ? openExternal(url) : window.location.assign(url),
-      }),
-  };
+  const download = useDownloadOriginal(
+    clipId,
+    openExternal ?? ((url) => window.location.assign(url)),
+  );
+  return { ...download, save: () => download.mutate() };
 }
 
 /** Asks before deleting the original without cutting it, then deletes it. */

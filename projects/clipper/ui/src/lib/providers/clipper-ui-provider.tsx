@@ -44,9 +44,9 @@ export type ClipperUi = {
   };
   /**
    * Opens a URL outside the app, as a download of an original is. Left out, the page goes to it,
-   * which a download leaves the page on.
+   * which a download leaves the page on. A promise it returns that rejects says it couldn't.
    */
-  openExternal?: (url: string) => void;
+  openExternal?: (url: string) => void | Promise<void>;
   /**
    * clipper-web's origin, which share links point at. Leave it out when the app is clipper-web,
    * to use the page's own; null when there's nowhere to share to, which hides Copy link.
