@@ -26,6 +26,8 @@ pub use store::{Clip, ClipState};
 pub const CHANGED_EVENT: &str = "clips-changed";
 /// The clips the UI lists.
 const RECENT: u32 = 50;
+/// The widest a clip's thumbnail is, as wide as clipper-service makes its cuts' thumbnails.
+const THUMBNAIL_MAX_WIDTH: u32 = 1280;
 
 /// Where to upload: `CLIPPER_SERVICE_URL` when Clipper runs, else when it was built, else (in a
 /// debug build) a service running locally.
@@ -244,6 +246,7 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
 
     clips.update(|store| store.set_state(id, ClipState::Uploading, None));
     clips.changed(app);
+    let thumbnail = thumbnail(id, &path, duration_sec).await;
     let upload = upload::Clip {
         path,
         checksum_crc64nvme: checksum,
@@ -251,6 +254,7 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
         duration_sec,
         game: clip.game,
         recorded_at: Some(clip.saved_at),
+        thumbnail,
     };
     let account = app.state::<Account>();
     let uploaded = upload::upload(
@@ -308,6 +312,27 @@ fn delete_file(id: i64, path: &Path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => {
             tracing::warn!(id, %error, path = %path.display(), "couldn't delete the sent clip's file")
+        }
+    }
+}
+
+/// A frame from the middle of the clip, which the service lists its original by. The clip uploads
+/// fine without one, so one that can't be made is only logged.
+async fn thumbnail(id: i64, path: &Path, duration_sec: f64) -> Option<Vec<u8>> {
+    let owned = path.to_owned();
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        clipper_capture::video::thumbnail::jpeg(&owned, duration_sec / 2.0, THUMBNAIL_MAX_WIDTH)
+    })
+    .await;
+    match made {
+        Ok(Ok(jpeg)) => Some(jpeg),
+        Ok(Err(error)) => {
+            tracing::warn!(id, %error, "couldn't make the clip's thumbnail");
+            None
+        }
+        Err(error) => {
+            tracing::warn!(id, %error, "making the clip's thumbnail stopped");
+            None
         }
     }
 }

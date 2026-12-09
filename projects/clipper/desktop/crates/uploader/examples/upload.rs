@@ -3,9 +3,10 @@
 //! web app's session has one), not the API token.
 //!
 //!   CLIPPER_SERVICE_URL=http://localhost:3008 CLIPPER_USER_TOKEN=... \
-//!     cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
+//!     cargo run -p clipper-uploader --example upload -- clip.mp4 [--thumbnail frame.jpg] [--process]
 //!
-//! `--process` sends it to be analyzed and cut afterwards, which spends Gemini credit.
+//! `--thumbnail` uploads a JPEG as the original's thumbnail, as the app does with a frame it
+//! decodes. `--process` sends it to be analyzed and cut afterwards, which spends Gemini credit.
 
 use std::path::PathBuf;
 
@@ -23,9 +24,21 @@ impl TokenSource for UserToken {
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
+    const USAGE: &str = "usage: upload <clip.mp4> [--thumbnail <frame.jpg>] [--process]";
     let mut args = std::env::args().skip(1);
-    let path = PathBuf::from(args.next().ok_or("usage: upload <clip.mp4> [--process]")?);
-    let process = args.any(|arg| arg == "--process");
+    let path = PathBuf::from(args.next().ok_or(USAGE)?);
+    let mut process = false;
+    let mut thumbnail = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--process" => process = true,
+            "--thumbnail" => {
+                let file = args.next().ok_or(USAGE)?;
+                thumbnail = Some(std::fs::read(&file).map_err(|error| format!("{file}: {error}"))?);
+            }
+            _ => return Err(USAGE.into()),
+        }
+    }
     let url = std::env::var("CLIPPER_SERVICE_URL").unwrap_or("http://localhost:3008".into());
     let token =
         UserToken(std::env::var("CLIPPER_USER_TOKEN").map_err(|_| "set CLIPPER_USER_TOKEN")?);
@@ -47,6 +60,7 @@ async fn main() -> Result<(), String> {
         duration_sec,
         game: None,
         recorded_at: None,
+        thumbnail,
     };
     let clip_id = upload::upload(
         &service,

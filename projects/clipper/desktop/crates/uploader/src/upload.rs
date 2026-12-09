@@ -8,7 +8,7 @@ use std::io::SeekFrom;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use clipper_contracts::{CreateClip, ProcessedClip, SignParts, SignPartsPartsItem};
+use clipper_contracts::{CreateClip, ProcessedClip, SignParts, SignPartsPartsItem, SignThumbnail};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::task::JoinSet;
 
@@ -34,6 +34,9 @@ pub struct Clip {
     pub game: Option<String>,
     /// Local time with no offset, like `2026-12-05T21:04:11`.
     pub recorded_at: Option<String>,
+    /// A JPEG frame of it, which the service lists the original by. Uploaded with it if there's
+    /// one; a clip uploads fine without.
+    pub thumbnail: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +84,10 @@ pub async fn upload(
         let created = service.create(&token(tokens).await?, &create).await?;
         on_created(&created.clip_id);
         if !created.uploaded {
+            // Before the parts: completing the upload is what records it.
+            if let Some(jpeg) = &clip.thumbnail {
+                upload_thumbnail(service, tokens, &created.clip_id, jpeg).await;
+            }
             match upload_parts(service, tokens, clip, &created.clip_id, &on_progress).await {
                 Err(UploadError::Failed(message)) if message == MISMATCH && attempt == 0 => {
                     continue;
@@ -133,6 +140,38 @@ fn create_clip(clip: &Clip) -> Result<CreateClip, UploadError> {
     });
     // Goes through serde so the contract's limits (size, duration, checksum shape) are checked.
     serde_json::from_value(json).map_err(|error| invalid(error.to_string()))
+}
+
+/// The service's limit on a thumbnail (MAX_ORIGINAL_THUMBNAIL_BYTES in projects/clipper/contracts).
+const MAX_THUMBNAIL_BYTES: usize = 5 * 1024 * 1024;
+
+/// Uploads the clip's thumbnail. It only decorates the list of originals, so a thumbnail that
+/// doesn't make it is logged and the clip's upload goes on.
+async fn upload_thumbnail(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip_id: &str,
+    jpeg: &[u8],
+) {
+    let result = async {
+        let size_bytes = std::num::NonZeroU64::new(jpeg.len() as u64)
+            .filter(|_| jpeg.len() <= MAX_THUMBNAIL_BYTES)
+            .ok_or_else(|| format!("its size ({} bytes) is out of range", jpeg.len()))?;
+        let sign = SignThumbnail { size_bytes };
+        let token = token(tokens).await.map_err(|error| error.to_string())?;
+        let signed = service
+            .sign_thumbnail(&token, clip_id, &sign)
+            .await
+            .map_err(|error| error.to_string())?;
+        service
+            .put_part(&signed.url, &signed.headers, jpeg.to_vec())
+            .await
+            .map_err(|error| error.to_string())
+    }
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(clip_id, %error, "couldn't upload the clip's thumbnail");
+    }
 }
 
 async fn token(tokens: &impl TokenSource) -> Result<String, UploadError> {
@@ -319,6 +358,7 @@ mod tests {
             duration_sec: 12.5,
             game: Some("Valorant".into()),
             recorded_at: Some("2026-12-05T21:04:11".into()),
+            thumbnail: None,
         };
         assert!(create_clip(&clip).is_ok());
         let too_long = Clip {

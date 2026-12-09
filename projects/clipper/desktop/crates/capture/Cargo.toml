@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 ebur128 = { version = "0.1", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 serde.workspace = true
 tracing.workspace = true
 wasapi = "0.27"
@@ -25,6 +26,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Gdi",
   "Win32_Media_MediaFoundation",
   "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
   "Win32_System_Ole",
   "Win32_System_Variant",
   "Win32_System_Performance",

@@ -9,3 +9,4 @@ pub mod convert;
 pub mod encode;
 pub mod h264;
 pub mod pacer;
+pub mod thumbnail;
