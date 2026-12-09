@@ -117,15 +117,20 @@ export function Originals() {
     );
   }
   if (hasLocal && local.data === undefined && page.data === undefined) {
-    return local.isError && page.isError ? (
-      <ServiceErrorState
-        error={page.error}
-        title="Couldn't load your originals"
-        onRetry={() => void page.refetch()}
-      />
-    ) : (
-      <OriginalsSkeleton />
-    );
+    if (local.isError && page.isError) {
+      return (
+        <ServiceErrorState
+          error={page.error}
+          title="Couldn't load your originals"
+          onRetry={() => void page.refetch()}
+        />
+      );
+    }
+    // Still loading, unless the device failed and the cloud is waiting to be back online: then
+    // it's listed as it is, with the cloud's notice.
+    if (!local.isError || page.fetchStatus !== 'paused') {
+      return <OriginalsSkeleton />;
+    }
   }
 
   // Only empty once the device has answered too (a failed answer counts as none there).
