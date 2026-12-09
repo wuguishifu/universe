@@ -203,12 +203,13 @@ impl Clips {
             let clips = app.state::<Clips>();
             // Deleted or sent while it was being made: whatever cleared its thumbnail did so before
             // this one was written, so it's removed here instead of being shown for a later clip.
-            // The path tells it apart from a later clip given the same id.
+            // The path tells it apart from a later clip given the same id. One that failed may be
+            // half written, so it goes too.
             let wanted = matches!(
                 clips.with(|store| store.get(id)),
                 Ok(Some(clip)) if clip.state != ClipState::Sent && Path::new(&clip.path) == path
             );
-            if made.is_ok() && !wanted {
+            if made.is_err() || !wanted {
                 let _ = std::fs::remove_file(&out);
             }
             match made {
