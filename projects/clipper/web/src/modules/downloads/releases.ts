@@ -42,7 +42,7 @@ export function toClipperReleases(releases: GithubRelease[]): ClipperRelease[] {
   return releases
     .flatMap((release) => {
       const version = clipperVersion(release.tag_name);
-      if (!version || release.draft || release.prerelease) return [];
+      if (!version || !isPublishedClipperRelease(release)) return [];
       return [{ release, version, parts: versionParts(version) }];
     })
     .sort((a, b) => compareParts(b.parts, a.parts))
@@ -57,6 +57,15 @@ export function toClipperReleases(releases: GithubRelease[]): ClipperRelease[] {
         url: asset.browser_download_url,
       })),
     }));
+}
+
+/** Whether the downloads page lists this release: clipper-desktop's, and neither draft nor prerelease. */
+export function isPublishedClipperRelease(release: GithubRelease): boolean {
+  return (
+    clipperVersion(release.tag_name) !== null &&
+    !release.draft &&
+    !release.prerelease
+  );
 }
 
 /** `X.Y.Z` from a clipper-desktop tag, or null for another app's tag. */

@@ -4,8 +4,8 @@ import { z } from 'zod';
 
 import {
   type ClipperRelease,
-  clipperVersion,
   type GithubRelease,
+  isPublishedClipperRelease,
   RELEASES_REPO,
   toClipperReleases,
 } from './releases';
@@ -51,7 +51,8 @@ export async function loadClipperReleases(): Promise<ClipperRelease[]> {
   const found: GithubRelease[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const releases = await fetchReleasesPage(page);
-    found.push(...releases.filter((r) => clipperVersion(r.tag_name)));
+    // Counts only releases the page lists, so drafts and prereleases don't end the search early.
+    found.push(...releases.filter(isPublishedClipperRelease));
     if (found.length >= RELEASE_COUNT || releases.length < PAGE_SIZE) break;
   }
   return toClipperReleases(found).slice(0, RELEASE_COUNT);

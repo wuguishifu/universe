@@ -7,6 +7,7 @@ import {
   clipperVersion,
   formatSize,
   type GithubRelease,
+  isPublishedClipperRelease,
   toClipperReleases,
 } from './releases.ts';
 
@@ -63,6 +64,31 @@ describe('toClipperReleases', () => {
         url: 'https://example.com/setup.exe',
       },
     ]);
+  });
+});
+
+describe('isPublishedClipperRelease', () => {
+  it("is true only for clipper-desktop's published releases", () => {
+    assert.equal(
+      isPublishedClipperRelease(release('clipper-desktop-v1.0.0')),
+      true,
+    );
+    assert.equal(
+      isPublishedClipperRelease(
+        release('clipper-desktop-v1.0.0', { draft: true }),
+      ),
+      false,
+    );
+    assert.equal(
+      isPublishedClipperRelease(
+        release('clipper-desktop-v1.0.0', { prerelease: true }),
+      ),
+      false,
+    );
+    assert.equal(
+      isPublishedClipperRelease(release('mcp-service-v1.0.0')),
+      false,
+    );
   });
 });
 
