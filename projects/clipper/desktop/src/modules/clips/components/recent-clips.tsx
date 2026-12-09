@@ -1,5 +1,6 @@
-import { Upload } from 'lucide-react';
+import { Scissors, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 
 import { Badge, Button, Progress } from '@libs/web-ui';
 
@@ -165,6 +166,15 @@ function ClipRow({
             {clip.state === 'failed' ? 'Try again' : 'Upload'}
           </Button>
         )}
+        {clip.clipId &&
+          (status?.original === 'ready' || status?.original === 'cutting') && (
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/originals/${encodeURIComponent(clip.clipId)}`}>
+                <Scissors aria-hidden />
+                Edit
+              </Link>
+            </Button>
+          )}
       </div>
       {progress !== undefined && (
         <Progress value={progress} aria-label={`Uploading ${name}`} />

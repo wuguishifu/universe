@@ -14,8 +14,10 @@ export type ClipperLinkProps = Omit<
 > & { href: string };
 
 /**
- * Moves to `href`, a path in the app. The shared views load their own data, so this only has to
- * change the URL: an app can do that without a round trip to its server.
+ * Moves to `href`, a path in the app: another view of the same page (only its query string
+ * differs), or another page, which has to show. The shared views load their own data, so a view
+ * of the same page only has to change the URL: an app can do that without a round trip to its
+ * server.
  */
 export type ClipperNavigate = (
   href: string,
@@ -35,7 +37,16 @@ export type ClipperUi = {
     library: string;
     /** A cut's page in the app. */
     cut: (cutId: string) => string;
+    /** The list of originals. Its view (`?page=`, `?game=`) goes in the query string. */
+    originals: string;
+    /** An original's editor. */
+    original: (clipId: string) => string;
   };
+  /**
+   * Opens a URL outside the app, as a download of an original is. Left out, the page goes to it,
+   * which a download leaves the page on. A promise it returns that rejects says it couldn't.
+   */
+  openExternal?: (url: string) => void | Promise<void>;
   /**
    * clipper-web's origin, which share links point at. Leave it out when the app is clipper-web,
    * to use the page's own; null when there's nowhere to share to, which hides Copy link.

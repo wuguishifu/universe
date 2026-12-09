@@ -2,7 +2,7 @@
 
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useConvexAuth, useQuery } from 'convex/react';
-import { DownloadIcon, LogOutIcon } from 'lucide-react';
+import { DownloadIcon, LogOutIcon, ScissorsIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -22,9 +22,9 @@ import {
 import { api } from '@platform/convex-contracts';
 
 /**
- * The site's header: its name, back to the library, the downloads page and the account menu. Share
- * pages show it to people who aren't signed in too, without the last two (the downloads page needs
- * an account, like the library).
+ * The site's header: its name, back to the library, the originals, the downloads page and the
+ * account menu. Share pages show it to people who aren't signed in too, without the last three
+ * (they need an account, like the library).
  */
 export function AppHeader() {
   const { isAuthenticated } = useConvexAuth();
@@ -39,6 +39,12 @@ export function AppHeader() {
         </Link>
         {isAuthenticated && (
           <div className="ml-auto flex items-center gap-2">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/originals">
+                <ScissorsIcon />
+                Originals
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href="/downloads">
                 <DownloadIcon />

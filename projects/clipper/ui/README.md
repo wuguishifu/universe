@@ -1,9 +1,10 @@
 # clipper-ui
 
 The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../desktop/README.md)
-share: the library (a page of the user's cuts, with a search and game, category and order pickers)
-and a cut's page (its video and, for its owner, renaming, public or private, its share link, and
-its transcript, whose lines seek the video). The views
+share: the library (a page of the user's cuts, with a search and game, category and order pickers),
+a cut's page (its video and, for its owner, renaming, public or private, its share link, and
+its transcript, whose lines seek the video), the user's originals (their uploaded recordings, to
+download or delete) and the editor, which makes one cut of an original by hand. The views
 load from [clipper-service](../service/README.md) themselves, with react-query, so an app only says
 how to reach the service and how it routes.
 
@@ -17,14 +18,18 @@ An app wraps the views in three providers:
     <ClipperServiceProvider client={clipperClient}>
       <Library />
       <Clip cutId={cutId} notFound={<NotFound />} />
+      <Originals />
+      <OriginalEditor clipId={clipId} />
     </ClipperServiceProvider>
   </ClipperUiProvider>
 </QueryClientProvider>
 ```
 
 - [`ClipperUiProvider`](src/lib/providers/clipper-ui-provider.tsx): the app's link, navigate and
-  query string, its routes for the library and a cut, where to sign in, and `shareOrigin`, the
-  clipper-web origin share links point at (leave it out on clipper-web; null hides Copy link).
+  query string, its routes for the library, a cut, the originals and an original's editor, where
+  to sign in, `shareOrigin`, the clipper-web origin share links point at (leave it out on
+  clipper-web; null hides Copy link), and `openExternal`, which opens a download of an original
+  (left out, the page goes to it).
 - [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): a ts-rest client for
   `clipperRootRouter`, as the signed-in user.
 - The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take

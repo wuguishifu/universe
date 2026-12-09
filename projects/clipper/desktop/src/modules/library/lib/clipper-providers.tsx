@@ -1,3 +1,4 @@
+import { openUrl } from '@tauri-apps/plugin-opener';
 import {
   type ReactNode,
   useCallback,
@@ -50,7 +51,11 @@ export function ClipperProviders({ children }: { children: ReactNode }) {
       routes: {
         library: '/library',
         cut: (cutId) => `/library/${encodeURIComponent(cutId)}`,
+        originals: '/originals',
+        original: (clipId) => `/originals/${encodeURIComponent(clipId)}`,
       },
+      // The webview doesn't save downloads, so the browser does.
+      openExternal: (url) => openUrl(url),
       shareOrigin: webUrl,
       signInHref: '/settings/account',
     }),

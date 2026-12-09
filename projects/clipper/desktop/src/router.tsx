@@ -4,6 +4,8 @@ import { App } from './app';
 import { HomeScreen } from './modules/capture/components/home-screen';
 import { ClipScreen } from './modules/library/components/clip-screen';
 import { LibraryScreen } from './modules/library/components/library-screen';
+import { OriginalScreen } from './modules/library/components/original-screen';
+import { OriginalsScreen } from './modules/library/components/originals-screen';
 import { AccountSettings } from './modules/settings/components/account-settings';
 import { AudioSettings } from './modules/settings/components/audio-settings';
 import { GamesSettings } from './modules/settings/components/games-settings';
@@ -21,6 +23,8 @@ export const router = createHashRouter([
       { index: true, element: <HomeScreen /> },
       { path: 'library', element: <LibraryScreen /> },
       { path: 'library/:cutId', element: <ClipScreen /> },
+      { path: 'originals', element: <OriginalsScreen /> },
+      { path: 'originals/:clipId', element: <OriginalScreen /> },
       {
         path: 'settings',
         element: <SettingsScreen />,

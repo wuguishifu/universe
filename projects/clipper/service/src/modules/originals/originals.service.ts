@@ -8,6 +8,7 @@ import {
   CLIPPER_JOB_OPTIONS,
   CLIPPER_QUEUE_CONFIG,
   type CreateEdit,
+  type CutVisibility,
   createCutEmbedS3Key,
   createCutS3Key,
   createCutThumbnailS3Key,
@@ -89,7 +90,8 @@ export class OriginalsService {
 
   async get(userId: string, clipId: string): Promise<OriginalDetail | null> {
     const row = await this.store.find(userId, clipId);
-    return row && (await this.toDetail(row));
+    if (!row) return null;
+    return await this.toDetail(row, await this.store.defaultVisibility(userId));
   }
 
   /** A URL to play the original from, or with `download`, to save it under its game and time. */
@@ -321,9 +323,13 @@ export class OriginalsService {
     };
   }
 
-  private async toDetail(row: OriginalRow): Promise<OriginalDetail> {
+  private async toDetail(
+    row: OriginalRow,
+    defaultVisibility: CutVisibility,
+  ): Promise<OriginalDetail> {
     return {
       ...(await this.toOriginal(row, Date.now())),
+      defaultVisibility,
       aiCuts: row.aiCuts.map(({ cut, segment }) => ({
         cutId: cut.id,
         title: cut.title,

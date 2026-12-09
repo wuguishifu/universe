@@ -1,6 +1,10 @@
 import { createQueryKeys } from '@lukemorales/query-key-factory';
 
-import type { LibraryFilter, LibraryQuery } from '@projects/clipper-contracts';
+import type {
+  LibraryFilter,
+  LibraryQuery,
+  OriginalsQuery,
+} from '@projects/clipper-contracts';
 
 /**
  * The query keys the clipper hooks use, all under `['clipper']`. An app invalidates through these
@@ -17,4 +21,17 @@ export const clipperKeys = createQueryKeys('clipper', {
   },
   share: (cutId: string) => [cutId],
   transcript: (cutId: string) => [cutId],
+  originals: {
+    queryKey: null,
+    contextQueries: {
+      page: (query: OriginalsQuery) => [query],
+      games: null,
+      detail: (clipId: string) => [clipId],
+    },
+  },
+  /**
+   * The URL an original plays from. Apart from `originals`, so loading those again never swaps the
+   * video's URL (and reloads it) while it's being edited.
+   */
+  originalUrl: (clipId: string) => [clipId],
 });
