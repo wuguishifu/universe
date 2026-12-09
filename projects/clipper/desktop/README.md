@@ -228,7 +228,11 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
 1. The first time, it reads the file's CRC64-NVME (S3's `x-amz-checksum-crc64nvme`), size, and
    duration (from the MP4's `mvhd`, so no ffprobe), and keeps them in the queue.
 2. `POST /api/clips` creates the clip, or finds it if the same file was sent before (by checksum
-   and size), and starts or picks up its multipart upload.
+   and size), and starts or picks up its multipart upload. If it isn't uploaded yet, a frame from
+   the middle of the clip goes up first (`POST …/thumbnail`, then a PUT straight to storage): a
+   JPEG at most 1280 wide that Media Foundation decodes
+   (crates/capture/src/video/thumbnail.rs), which the service lists the original by. One that
+   can't be made or uploaded is logged, and the clip uploads without it.
 3. `GET /api/clips/:clipId/parts` says which 16 MiB parts the service has. The rest are read three
    at a time, signed (`POST …/parts`, with each part's CRC64-NVME) and PUT straight to storage,
    each retried with backoff. `POST …/complete` checks them against the whole file's checksum.
@@ -261,10 +265,12 @@ To upload a file without the app, as a signed-in user (a web app's session has a
 token; clipper-service's API token can't make clips, since every clip has an owner):
 
 ```bash
-CLIPPER_USER_TOKEN=... cargo run -p clipper-uploader --example upload -- clip.mp4 [--process]
+CLIPPER_USER_TOKEN=... cargo run -p clipper-uploader --example upload -- clip.mp4 \
+  [--thumbnail frame.jpg] [--process]
 ```
 
-`--process` also sends it to be analyzed, which spends Gemini credit.
+`--thumbnail` uploads a JPEG as the original's thumbnail. `--process` also sends it to be
+analyzed, which spends Gemini credit.
 
 To try the recorder without the app, from `projects/clipper/desktop` (the Cargo workspace):
 

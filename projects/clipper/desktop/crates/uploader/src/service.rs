@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use clipper_contracts::{
-    ClipStatus, CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignedParts,
-    UploadParts,
+    ClipStatus, CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignThumbnail,
+    SignedParts, SignedThumbnail, UploadParts,
 };
 use reqwest::header::CONTENT_LENGTH;
 use reqwest::{Method, StatusCode};
@@ -78,6 +78,22 @@ impl Service {
         .await
     }
 
+    /// A URL to PUT a JPEG frame of the original to. Completing the upload records it.
+    pub async fn sign_thumbnail(
+        &self,
+        token: &str,
+        clip_id: &str,
+        thumbnail: &SignThumbnail,
+    ) -> Result<SignedThumbnail, ServiceError> {
+        self.call(
+            Method::POST,
+            &format!("/{clip_id}/thumbnail"),
+            token,
+            Some(thumbnail),
+        )
+        .await
+    }
+
     /// 409 with `missingParts` if some aren't uploaded; 422 if they don't add up to the clip's
     /// checksum, in which case the upload is discarded.
     pub async fn complete(&self, token: &str, clip_id: &str) -> Result<CreatedClip, ServiceError> {
@@ -96,7 +112,8 @@ impl Service {
             .await
     }
 
-    /// PUTs one part to a URL from `sign_parts`, with the headers it came with.
+    /// PUTs one part to a URL from `sign_parts` (or a thumbnail to one from `sign_thumbnail`),
+    /// with the headers it came with.
     pub async fn put_part(
         &self,
         url: &str,
