@@ -80,6 +80,10 @@ impl Clips {
                 thumbnail: None,
                 created_at: now.format("%Y-%m-%dT%H:%M:%S").to_string(),
             })
+        });
+        // Not listed means the user couldn't find or delete it, so it isn't kept.
+        let cut = cut.inspect_err(|_| {
+            let _ = std::fs::remove_file(&path);
         })?;
         let cut = match self.cut_thumbnail(&cut) {
             Some(thumbnail) => {

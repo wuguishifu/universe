@@ -70,18 +70,17 @@ export function Library() {
   // Failed, or waiting for the network to come back (react-query pauses while offline).
   const cloudStuck =
     page.data === undefined && (page.isError || page.fetchStatus === 'paused');
-  if (
-    (page.data === undefined && !cloudStuck) ||
-    localCuts.data === undefined
-  ) {
+  // A device that couldn't list its cuts lists none, rather than hiding the cloud's.
+  const onDevice = localCuts.isError ? [] : localCuts.data;
+  if ((page.data === undefined && !cloudStuck) || onDevice === undefined) {
     return <ClipGridSkeleton />;
   }
-  const local = localCutsFor(localCuts.data, query);
+  const local = localCutsFor(onDevice, query);
   return (
     <ClipGrid
       view={query}
       library={page.data ?? { total: 0, pageCount: 0, cuts: [] }}
-      filters={withLocalCounts(filters.data ?? null, localCuts.data, query)}
+      filters={withLocalCounts(filters.data ?? null, onDevice, query)}
       pending={page.isPlaceholderData}
       onExpired={() => void page.refetch({ cancelRefetch: false })}
       localCuts={local}
