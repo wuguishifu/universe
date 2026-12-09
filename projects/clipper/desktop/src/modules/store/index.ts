@@ -11,7 +11,9 @@ import {
   REGISTER,
   REHYDRATE,
 } from 'redux-persist';
-import autoMergeLevel2 from 'redux-persist/lib/stateReconciler/autoMergeLevel2';
+// The ES module build: `lib/` is CommonJS, whose default import is the module object, not the
+// function, so the rehydrate threw and settings only loaded (as their defaults) on the timeout.
+import autoMergeLevel2 from 'redux-persist/es/stateReconciler/autoMergeLevel2';
 
 import { captureSlice } from '../capture/store/capture-slice';
 import { applySettingsListener } from '../settings/store/apply-settings';
