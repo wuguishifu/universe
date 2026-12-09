@@ -12,8 +12,9 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   Cards show cuts that aren't indexed for search yet. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **Originals** (`/originals`, linked from the header): the signed-in user's uploaded recordings,
-  48 to a page, newest first, of one game (`?game=`) or all, to download, delete, or open in the
-  editor (`/originals/<clipId>`), which makes one cut of it by hand. The original is deleted once
+  48 to a page, newest first, of one game (`?game=`) or all, to download, auto detect, delete, or
+  open in the editor (`/originals/<clipId>`), which makes one cut of it by hand, optionally from a
+  moment auto detect suggested. The original is deleted once
   that cut is uploaded. Needs a `clipper` grant, like the library.
 - **Settings** (`/settings`, in the account menu): finding clips with AI, indexing for search, and
   what new cuts start as, saved on clipper-service (clipper-ui's `ClipperSettingsView`, the same

@@ -78,6 +78,21 @@ export const originalsRouter = c.router(
         409: errorSchema,
       },
     },
+    detect: {
+      method: 'POST',
+      path: '/:clipId/detect',
+      description:
+        "Asks AI where the moments worth posting in the original are, without cutting anything: follow it with get, whose `detect` has them once it's done, as hints for the editor. It costs what the pipeline's analysis does, under the same daily cap, whether or not the user has AI clips on. While it's looking, asking again finds it, as it does once it's done; after it failed, asking again tries again.",
+      pathParams: clipParams,
+      body: c.noBody(),
+      responses: {
+        202: originalDetailSchema,
+        403: errorSchema,
+        404: errorSchema,
+        /** It's still in the pipeline, being cut, or deleted. */
+        409: errorSchema,
+      },
+    },
     delete: {
       method: 'DELETE',
       path: '/:clipId',
@@ -89,7 +104,7 @@ export const originalsRouter = c.router(
         204: c.noBody(),
         403: errorSchema,
         404: errorSchema,
-        /** It's being cut. */
+        /** It's being cut, auto detected or still in the pipeline. */
         409: errorSchema,
       },
     },

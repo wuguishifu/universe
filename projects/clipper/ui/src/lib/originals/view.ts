@@ -40,6 +40,36 @@ export function defaultRange(durationSec: number): CutRange {
 }
 
 /**
+ * A suggestion's moment as the editor's range: within the original, and at least `MIN_EDIT_SEC`
+ * long, growing past its end (or, at the original's end, before its start) if it's shorter.
+ */
+export function suggestionRange(
+  suggestion: CutRange,
+  durationSec: number,
+): CutRange {
+  if (durationSec <= MIN_EDIT_SEC) return { startSec: 0, endSec: durationSec };
+  const startSec = clamp(suggestion.startSec, 0, durationSec - MIN_EDIT_SEC);
+  const endSec = clamp(suggestion.endSec, startSec + MIN_EDIT_SEC, durationSec);
+  return { startSec, endSec };
+}
+
+/**
+ * Whether an original can be auto detected: it's here to cut, the pipeline cut nothing from it,
+ * and it hasn't been detected yet (or that failed).
+ */
+export function canAutoDetect(original: {
+  status: string;
+  aiCutCount: number;
+  detectState: 'detecting' | 'done' | 'failed' | null;
+}): boolean {
+  return (
+    original.status === 'ready' &&
+    original.aiCutCount === 0 &&
+    (original.detectState === null || original.detectState === 'failed')
+  );
+}
+
+/**
  * The range with one handle moved to `toSec`: kept within the original, and at least
  * `MIN_EDIT_SEC` from the other handle, which never moves.
  */

@@ -71,14 +71,16 @@ export class AnalyzeClipProcessor
 
   /**
    * In the pipeline (`job.data.pipeline`), the proxy is made by this job's ffmpeg child first, and
-   * what it returns is the ffmpeg request that cuts the moments out, or a skip.
+   * what it returns is the ffmpeg request that cuts the moments out, or a skip. In an auto detect
+   * (`job.data.detect`) the proxy is made first too, but nothing is cut: the moments it saves are
+   * the editor's hints.
    */
   override async process(
     job: ClipperQueueJob<'analyze'>,
     token?: string,
   ): Promise<FfmpegRequestOrSkip | undefined> {
-    const { clipJobId, runId, pipeline } = job.data;
-    if (pipeline) await this.checkProxy(job);
+    const { clipJobId, runId, pipeline, detect } = job.data;
+    if (pipeline || detect) await this.checkProxy(job);
     const dailySpendLimitUsd =
       this.environmentService.environment.clipperDailySpendLimitUsd;
     const start = await this.clipJobs.start(clipJobId, dailySpendLimitUsd);

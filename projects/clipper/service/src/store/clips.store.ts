@@ -15,7 +15,12 @@ import {
   clipperSegments,
 } from '@projects/clipper-db-schema';
 
-import { editStateOf, originalStatus } from '../modules/originals/originals';
+import {
+  clipOriginalStatus,
+  detectStateOf,
+  editStateOf,
+  originalStatus,
+} from '../modules/originals/originals';
 
 import {
   type ClipRow,
@@ -142,9 +147,11 @@ export class ClipsStore {
     const jobIds = clips.flatMap((clip) =>
       clip.pipelineClipJobId ? [clip.pipelineClipJobId] : [],
     );
-    const editIds = clips.flatMap((clip) =>
-      clip.editClipJobId ? [clip.editClipJobId] : [],
-    );
+    // Edits' and auto detects' clip jobs, whose states say whether the original can be cut.
+    const editIds = clips.flatMap((clip) => [
+      ...(clip.editClipJobId ? [clip.editClipJobId] : []),
+      ...(clip.detectClipJobId ? [clip.detectClipJobId] : []),
+    ]);
     const editStates = new Map<string, ClipJobState>();
     if (editIds.length > 0) {
       const edits = await this.db
@@ -183,6 +190,8 @@ export class ClipsStore {
       const runId = jobId && runIds.get(jobId);
       const editState =
         clip.editClipJobId && editStates.get(clip.editClipJobId);
+      const detectState =
+        clip.detectClipJobId && editStates.get(clip.detectClipJobId);
       return {
         clipId: clip.id,
         ...(clip.checksumCrc64nvme !== null && {
@@ -194,9 +203,12 @@ export class ClipsStore {
           recordedAt: formatRecordedAt(clip.recordedAt),
         }),
         ...((clip.rawKey !== null || clip.rawDeletedAt !== null) && {
-          original: originalStatus(
-            clip,
-            editState ? editStateOf(editState) : null,
+          original: clipOriginalStatus(
+            originalStatus(
+              clip,
+              editState ? editStateOf(editState) : null,
+              detectState ? detectStateOf(detectState) : null,
+            ),
           ),
         }),
         ...(jobId &&

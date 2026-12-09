@@ -3,20 +3,23 @@
 import { cn } from 'cn';
 import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
 
-import type { OriginalDetail } from '@projects/clipper-contracts';
+import type { OriginalDetail, Suggestion } from '@projects/clipper-contracts';
 
 import { type CutRange, formatTimecode, type Handle } from './view';
 
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by
  * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts Clipper made of
- * it as read-only bands, and the playhead. Pressing anywhere else seeks there.
+ * it as read-only bands, auto detect's suggestions as bands that pick their moment, and the
+ * playhead. Pressing anywhere else seeks there.
  */
 export function Timeline({
   durationSec,
   range,
   currentSec,
   aiCuts,
+  suggestions = [],
+  onPickSuggestion,
   frameSec,
   onMoveHandle,
   onNudgeHandle,
@@ -26,6 +29,8 @@ export function Timeline({
   range: CutRange;
   currentSec: number;
   aiCuts: OriginalDetail['aiCuts'];
+  suggestions?: Suggestion[];
+  onPickSuggestion?: (index: number) => void;
   /** How long a frame of the original lasts, for ←/→. */
   frameSec: number;
   onMoveHandle: (handle: Handle, toSec: number) => void;
@@ -118,6 +123,21 @@ export function Timeline({
               width: `calc(${at(cut.endSec)} - ${at(cut.startSec)})`,
             }}
             title={`Clipper's cut: ${cut.title}`}
+          />
+        ))}
+        {suggestions.map((suggestion, index) => (
+          <button
+            key={`${suggestion.startSec}-${suggestion.endSec}-${index}`}
+            type="button"
+            className="absolute top-1.5 z-10 h-3 cursor-pointer rounded-sm bg-sky-400/80 outline-none hover:bg-sky-300 focus-visible:ring-3 focus-visible:ring-ring/60"
+            style={{
+              left: at(suggestion.startSec),
+              width: `calc(${at(suggestion.endSec)} - ${at(suggestion.startSec)})`,
+            }}
+            title={`Suggested: ${suggestion.title}`}
+            aria-label={`Use the suggested moment: ${suggestion.title}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onPickSuggestion?.(index)}
           />
         ))}
         <div

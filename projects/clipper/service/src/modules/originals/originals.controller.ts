@@ -76,6 +76,21 @@ export class OriginalsController {
     });
   }
 
+  @TsRestHandler(router.detect)
+  public detect(@UserId() userId: string) {
+    return tsRestHandler(router.detect, async ({ params: { clipId } }) => {
+      const result = await this.originalsService.detect(userId, clipId);
+      switch (result.kind) {
+        case 'not_found':
+          return notFound(clipId);
+        case 'refused':
+          return { status: 409, body: { message: result.message } };
+        case 'ok':
+          return { status: 202, body: result.original };
+      }
+    });
+  }
+
   @TsRestHandler(router.delete)
   public delete(@UserId() userId: string) {
     return tsRestHandler(router.delete, async ({ params: { clipId } }) => {
@@ -85,7 +100,7 @@ export class OriginalsController {
         return {
           status: 409,
           body: {
-            message: `Original ${clipId} is in the pipeline or being cut; delete it once that's done`,
+            message: `Original ${clipId} is in the pipeline, being auto detected or being cut; delete it once that's done`,
           },
         };
       }

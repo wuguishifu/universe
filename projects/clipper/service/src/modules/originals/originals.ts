@@ -1,8 +1,10 @@
 // Only type imports (which Node strips), so the spec can run this file on Node's type stripping.
 import type {
   ClipJobState,
+  DetectState,
   EditState,
   OriginalStatus,
+  OriginalViewStatus,
   PipelineStage,
 } from '@projects/clipper-contracts';
 
@@ -28,12 +30,28 @@ export function editStateOf(state: ClipJobState): EditState {
   }
 }
 
+/** An auto detect's state, from its clip job's: analyze ends it, or finalizeDetect fails it. */
+export function detectStateOf(state: ClipJobState): DetectState {
+  switch (state) {
+    case 'queued':
+    case 'processing':
+      return 'detecting';
+    case 'failed':
+    case 'cancelled':
+      return 'failed';
+    case 'done':
+      return 'done';
+  }
+}
+
 export function originalStatus(
   clip: { rawDeletedAt: Date | null; pipelineStage: PipelineStage | null },
   edit: EditState | null,
-): OriginalStatus {
+  detect: DetectState | null = null,
+): OriginalViewStatus {
   if (clip.rawDeletedAt !== null) return 'deleted';
   if (edit === 'cutting') return 'cutting';
+  if (detect === 'detecting') return 'detecting';
   if (
     clip.pipelineStage !== null &&
     !FINAL_STAGES.includes(clip.pipelineStage)
@@ -44,13 +62,24 @@ export function originalStatus(
 }
 
 /**
+ * An original's status as GET /api/clips/:clipId has it, for clipper-desktop, which doesn't know
+ * `detecting`: it's not to be cut yet, as it isn't while processing.
+ */
+export function clipOriginalStatus(status: OriginalViewStatus): OriginalStatus {
+  return status === 'detecting' ? 'processing' : status;
+}
+
+/**
  * What asking to cut an original by hand does: start a cut (the first, or again after one
  * failed), find the one being cut, or nothing, and why.
  */
 export type EditDecision =
   | { kind: 'start' }
   | { kind: 'existing' }
-  | { kind: 'refuse'; reason: 'deleted' | 'processing' | 'already_cut' };
+  | {
+      kind: 'refuse';
+      reason: 'deleted' | 'processing' | 'detecting' | 'already_cut';
+    };
 
 export function decideEdit(
   clip: {
@@ -59,15 +88,48 @@ export function decideEdit(
     pipelineStage: PipelineStage | null;
   },
   edit: EditState | null,
+  detect: DetectState | null = null,
 ): EditDecision {
   if (clip.rawDeletedAt !== null || clip.rawKey === null) {
     return { kind: 'refuse', reason: 'deleted' };
   }
   if (edit === 'cutting') return { kind: 'existing' };
   if (edit === 'done') return { kind: 'refuse', reason: 'already_cut' };
-  if (originalStatus(clip, edit) === 'processing') {
-    return { kind: 'refuse', reason: 'processing' };
+  const status = originalStatus(clip, edit, detect);
+  if (status === 'processing' || status === 'detecting') {
+    return { kind: 'refuse', reason: status };
   }
+  return { kind: 'start' };
+}
+
+/**
+ * What asking to auto detect an original does: start one (the first, or again after one failed),
+ * find the one looking or done, or nothing, and why. A done one isn't asked again, since what it
+ * found is kept and another would cost as much.
+ */
+export type DetectDecision =
+  | { kind: 'start' }
+  | { kind: 'existing' }
+  | { kind: 'refuse'; reason: 'deleted' | 'processing' | 'cutting' };
+
+export function decideDetect(
+  clip: {
+    rawDeletedAt: Date | null;
+    rawKey: string | null;
+    pipelineStage: PipelineStage | null;
+  },
+  edit: EditState | null,
+  detect: DetectState | null,
+): DetectDecision {
+  if (clip.rawDeletedAt !== null || clip.rawKey === null) {
+    return { kind: 'refuse', reason: 'deleted' };
+  }
+  if (detect === 'detecting' || detect === 'done') return { kind: 'existing' };
+  const status = originalStatus(clip, edit, detect);
+  if (status === 'cutting' || status === 'processing') {
+    return { kind: 'refuse', reason: status };
+  }
+  if (edit === 'done') return { kind: 'refuse', reason: 'deleted' };
   return { kind: 'start' };
 }
 

@@ -34,8 +34,9 @@ import { useEditOriginal, useOriginal, useOriginalUrl } from './queries';
 
 /**
  * An original's editor, or where its cut by hand is: being made (which carries on if the page is
- * left), failed (to try again, or to change), or done, which goes on to the cut. `notFound` (or
- * a plain "not found") when it isn't the user's.
+ * left), failed (to try again, or to change), or done, which goes on to the cut. While auto detect
+ * looks at it, the editor shows, without cutting. `notFound` (or a plain "not found") when it
+ * isn't the user's.
  */
 export function OriginalEditor({
   clipId,
@@ -53,7 +54,9 @@ export function OriginalEditor({
   useEffect(() => {
     if (status === 'cutting') setRevising(false);
   }, [status]);
-  const editing = data?.status === 'ready' && (!failed || revising);
+  const editing =
+    (data?.status === 'ready' || data?.status === 'detecting') &&
+    (!failed || revising);
 
   if (data === undefined) {
     return original.isError ? (

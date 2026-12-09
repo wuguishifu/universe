@@ -27,6 +27,8 @@ import type { OriginalsView } from './view';
 const CUTTING_REFRESH_MS = 3_000;
 /** While an original is still in the pipeline, it's asked for again this often. */
 const PROCESSING_REFRESH_MS = 15_000;
+/** While auto detect looks at an original, it's asked for again this often. */
+const DETECTING_REFRESH_MS = 3_000;
 
 /** A page of the signed-in user's originals that are still uploaded, as `view` picks it. */
 export function originalsPageQuery(client: ClipperClient, view: OriginalsView) {
@@ -54,7 +56,10 @@ export function useOriginalsPage(view: OriginalsView) {
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>
       query.state.data?.originals.some(
-        ({ status }) => status === 'processing' || status === 'cutting',
+        ({ status }) =>
+          status === 'processing' ||
+          status === 'cutting' ||
+          status === 'detecting',
       )
         ? PROCESSING_REFRESH_MS
         : false,
@@ -91,7 +96,10 @@ export function originalQuery(client: ClipperClient, clipId: string) {
   });
 }
 
-/** The original, loaded again every so often while it's being cut or is still in the pipeline. */
+/**
+ * The original, loaded again every so often while it's being cut, auto detected, or is still in
+ * the pipeline.
+ */
 export function useOriginal(clipId: string) {
   const client = useClipperClient();
   return useQuery({
@@ -99,6 +107,7 @@ export function useOriginal(clipId: string) {
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status === 'cutting') return CUTTING_REFRESH_MS;
+      if (status === 'detecting') return DETECTING_REFRESH_MS;
       if (status === 'processing') return PROCESSING_REFRESH_MS;
       return false;
     },
@@ -196,6 +205,33 @@ export function useEditOriginal(clipId: string) {
       );
       void queryClient.invalidateQueries({
         queryKey: clipperKeys.originals.queryKey,
+      });
+    },
+  });
+}
+
+/**
+ * Asks AI where the original's moments are, or again after that failed. The editor shows its
+ * progress at once, and the list of originals loads again, to show it.
+ */
+export function useDetectOriginal(clipId: string) {
+  const client = useClipperClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await reach(() =>
+        client.originals.detect({ params: { clipId } }),
+      );
+      if (response.status === 202) return response.body;
+      throw responseError(response);
+    },
+    onSuccess: (original) => {
+      queryClient.setQueryData(
+        clipperKeys.originals._ctx.detail(clipId).queryKey,
+        original,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: clipperKeys.originals._ctx.page._def,
       });
     },
   });

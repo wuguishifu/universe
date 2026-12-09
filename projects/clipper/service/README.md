@@ -108,7 +108,8 @@ including by `index-cuts` and renames. Each cut gets two pipes, one after the ot
 ## Runs
 
 ```plaintext
-the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other options)
+the pipeline (process), auto detect (see Originals), or POST /api/runs/:runId/rerun (the run's
+clips, other options)
   │
   ▼  a clip job per clip
      BullMQ "analyze" queue (job ID = clip job ID; 'auto' runs go first)
@@ -134,7 +135,8 @@ the pipeline (process), or POST /api/runs/:runId/rerun (the run's clips, other o
 - **Analytics** (`clipper_job-completed`, `clipper_job-failed`, `clipper_run-created`,
   `clipper_run-finished`, `clipper_spend_cap-hit`, `clipper_pipeline-finished`) keep the history
   for comparing cost and results over time. The editor sends `clipper_edit-started`,
-  `clipper_edit-finished` and `clipper_original-deleted`. Indexing sends `clipper_cut-transcribed`,
+  `clipper_edit-finished`, `clipper_detect-started`, `clipper_detect-finished` and
+  `clipper_original-deleted`. Indexing sends `clipper_cut-transcribed`,
   `clipper_cut-embedded`, `clipper_index-failed` and `clipper_index-enqueue-failed`.
 - A run's options are stored with every default filled in, plus the prompt version
   (`PROMPT_VERSION` in [prompt.ts](src/modules/analysis/prompt.ts)), so runs can be compared.
@@ -217,11 +219,26 @@ clipper-web or clipper-desktop (as the signed-in user)
          2. finalizeEdit (clipper) checks each file is in S3 at its uploaded size, saves the cut,
                                    queues its indexing, then deletes the original
 
+  POST   /api/originals/:clipId/detect   ─► ask where its moments are, without cutting, as a pipe:
+
+         1. ffmpeg-worker: proxy   original ─► proxies/<clipId>.mp4
+         2. analyze (clipper)      as for a run; saves the moments as the clip job's segments
+         3. finalizeDetect         ends the detect failed if analyze didn't end it
+
   DELETE /api/originals/:clipId          ─► delete the original without cutting it
 ```
 
 - An original's `status` is `processing` while the pipeline has it (it can't be cut or deleted
-  then), `ready`, `cutting` while its cut is made, or `deleted`.
+  then), `detecting` while auto detect looks at it (likewise), `ready`, `cutting` while its cut is
+  made, or `deleted`. `GET /api/clips/:clipId`'s `original` says `processing` for `detecting`,
+  for desktop apps that don't know it.
+- Auto detect is a clip job in a `detect` run of its own, analyzed with `PIPELINE_OPTIONS` and
+  `PROMPT_VERSION`, so the daily spend cap and run costs count it; it runs whether or not the
+  owner has AI clips on. The clip's `detect_clip_job_id` is the latest. `GET /api/originals/:clipId`
+  returns its `detect`: its state and, once done, its segments as `suggestions` (or why it found
+  nothing). They're hints for the editor: nothing is cut. Asking again while it looks, or once it's
+  done, finds it; after it failed, it starts a new run. Every job in its flow has the clip job's ID
+  (the proxy's with `-proxy`).
 - Each edit is a clip job in an `edit` run of its own, with one segment (the cut, `confidence` 1),
   so its cut joins the library like any other. The run's `options` hold what the segment can't
   (`visibility`). A newer pipeline run never supersedes it. Its clip job stays `queued` until the
