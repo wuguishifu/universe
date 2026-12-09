@@ -228,8 +228,8 @@ adds the session's JWT (none when signed out, for the routes anyone can call) an
 
 Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
 `%LOCALAPPDATA%\dev.wuguishifu.clipper`), and the home screen lists the recent ones with how their
-upload is going. With **Upload clips automatically** on (Settings → Account; on by default), each
-is queued as it's saved; otherwise its **Upload** button queues it. A worker (src-tauri/src/clips)
+upload is going. With **Upload clips** on (Settings → Account; off by default), each is queued as
+it's saved; otherwise it stays on this PC until its **Upload** button queues it. A worker (src-tauri/src/clips)
 uploads one at a time, oldest first, as the signed-in user. Nothing uploads while a game from
 Settings → Games is recorded (picked, or pinned), so uploads don't take its bandwidth: they start
 once it's no longer recorded, and an upload under way when one starts stops and carries on from
@@ -248,10 +248,9 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
    each retried with backoff. `POST …/complete` checks them against the whole file's checksum.
 4. `POST …/process` sends it to be analyzed and cut. The clip shows as Sent. With AI clips off
    (Settings → Cloud), the service keeps the original without analyzing it (`ai_disabled`), to
-   cut by hand in Originals; that's Sent too. With **Delete clips
-   from this PC once they're uploaded** on (Settings → Account; on by default), its file is
-   deleted then, since the service keeps the original. A file that won't delete (open in a player,
-   say) is left, and logged.
+   cut by hand in Originals; that's Sent too. Either way its file is deleted, since the service
+   keeps the original (which can be edited and downloaded there). A file that won't delete (open
+   in a player, say) is left, and logged.
 
 Stopping partway (closing the app, losing the network) loses at most the parts in flight: the next
 try starts from what the service has. While signed out the queue waits for a sign-in; when the

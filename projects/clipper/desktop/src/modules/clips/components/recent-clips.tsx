@@ -160,6 +160,7 @@ function ClipRow({
             variant="outline"
             size="sm"
             disabled={!canUpload}
+            title="Uploads the original, then deletes it from this device"
             onClick={() => void commands.uploadClip(clip.id)}
           >
             <Upload aria-hidden />

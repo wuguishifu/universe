@@ -92,7 +92,7 @@ export type ClipEvent = {
 
 /** Mirrors `ClipState` in src-tauri/src/clips/store.rs. */
 export type ClipState =
-  /** Saved, and not uploading unless asked (uploading automatically was off). */
+  /** Saved, and not uploading unless asked (uploads were off). */
   | 'saved'
   /** Waiting its turn, or for the server or a sign-in (`error` says which). */
   | 'queued'

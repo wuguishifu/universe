@@ -7,7 +7,6 @@ mod store;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use clipper_contracts::ProcessedClip;
@@ -59,8 +58,6 @@ pub struct Clips {
     /// Whether a game from the list is being recorded. Uploads wait until it isn't, so they
     /// don't take its bandwidth while it's played.
     playing: watch::Sender<bool>,
-    /// Whether a clip's file is deleted once it's sent (Settings → Account).
-    delete_after_upload: AtomicBool,
 }
 
 impl Clips {
@@ -79,7 +76,6 @@ impl Clips {
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
             playing: watch::Sender::new(false),
-            delete_after_upload: AtomicBool::new(false),
         })
     }
 
@@ -127,12 +123,6 @@ impl Clips {
             );
             self.changed(app);
         }
-    }
-
-    /// Whether to delete each clip's file from this PC once it's been sent. Clips sent before it
-    /// was switched on keep theirs.
-    pub fn set_delete_after_upload(&self, delete: bool) {
-        self.delete_after_upload.store(delete, Ordering::Relaxed);
     }
 
     /// Something worth trying the queue again for, like signing in.
@@ -290,9 +280,8 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
                     tracing::info!(id, clip_id, "clip sent; AI clips are off")
                 }
             }
-            if clips.delete_after_upload.load(Ordering::Relaxed) {
-                delete_file(id, &upload.path);
-            }
+            // The service keeps the original, which can be edited and downloaded there.
+            delete_file(id, &upload.path);
             // Follow it through the pipeline from now, rather than from the next poll.
             app.state::<ResultsState>().refresh();
             (ClipState::Sent, None, Next::Go)

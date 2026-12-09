@@ -161,8 +161,7 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
 /// tracks or the resolution, the buffer starts over; a change to the games list applies now.
 #[tauri::command]
-fn apply_settings(state: tauri::State<AppState>, clips: tauri::State<Clips>, settings: Settings) {
-    clips.set_delete_after_upload(settings.uploads.delete_after_upload);
+fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
     let mut current = state.settings.lock().unwrap();
     *current = settings;
     apply_capture(&state, &current, true);
@@ -422,8 +421,8 @@ fn save_clip_in_background(app: &AppHandle) {
                     _ => None,
                 }
                 .filter(|title| !title.is_empty());
-                let automatic = state.settings.lock().unwrap().uploads.automatic;
-                app.state::<Clips>().add(&app, &path, game, automatic);
+                let upload = state.settings.lock().unwrap().uploads.enabled;
+                app.state::<Clips>().add(&app, &path, game, upload);
                 (
                     "clip-saved",
                     ClipEvent {
@@ -593,9 +592,9 @@ pub fn run() {
             );
             app.manage(Account::new(app.handle().clone()));
             app.manage(ServiceProxy::new());
-            let clips = Clips::open(&paths.app_local_data_dir()?.join("clips.sqlite3"))?;
-            clips.set_delete_after_upload(settings.uploads.delete_after_upload);
-            app.manage(clips);
+            app.manage(Clips::open(
+                &paths.app_local_data_dir()?.join("clips.sqlite3"),
+            )?);
             clips::start_worker(app.handle().clone());
             app.manage(ResultsState::new());
             results::start(app.handle().clone());

@@ -69,23 +69,13 @@ pub struct VideoSettings {
     pub max_height: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UploadSettings {
-    /// Queues each clip to upload as it's saved. Off, clips upload when asked.
-    pub automatic: bool,
-    /// Deletes a clip's file from this PC once it's uploaded and sent to be processed, to save
-    /// space. The service keeps the original.
-    pub delete_after_upload: bool,
-}
-
-impl Default for UploadSettings {
-    fn default() -> Self {
-        Self {
-            automatic: true,
-            delete_after_upload: true,
-        }
-    }
+    /// Queues each clip to upload to clipper-service as it's saved. Off (the default), clips stay
+    /// on this PC unless one's uploaded by hand. Either way an uploaded clip's file is deleted once
+    /// it's sent, since the service keeps the original.
+    pub enabled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -241,9 +231,14 @@ mod tests {
         assert_eq!(scaled.video.max_height, Some(1080));
         let native = from_store(Some(json!({ "video": { "maxHeight": null } })));
         assert_eq!(native.video.max_height, None);
-        assert!(old.uploads.automatic && old.uploads.delete_after_upload);
-        let keeping = from_store(Some(json!({ "uploads": { "deleteAfterUpload": false } })));
-        assert!(keeping.uploads.automatic && !keeping.uploads.delete_after_upload);
+        // Uploads are off until they're switched on, whatever the settings they replaced said.
+        assert!(!old.uploads.enabled);
+        let before = from_store(Some(json!({
+            "uploads": { "automatic": true, "deleteAfterUpload": true }
+        })));
+        assert!(!before.uploads.enabled);
+        let enabled = from_store(Some(json!({ "uploads": { "enabled": true } })));
+        assert!(enabled.uploads.enabled);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
         // No games yet, and the desktop recorded without one.

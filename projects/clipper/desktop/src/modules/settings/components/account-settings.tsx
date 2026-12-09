@@ -15,11 +15,7 @@ import {
   commands,
   type StepResult,
 } from '../../tauri/lib/commands';
-import {
-  selectSettings,
-  setDeleteAfterUpload,
-  setUploadAutomatically,
-} from '../store/settings-slice';
+import { selectSettings, setUploadsEnabled } from '../store/settings-slice';
 
 type Step =
   | { kind: 'signIn' }
@@ -94,13 +90,12 @@ export function AccountSettings() {
           <SignedIn status={status} onSignedOut={refresh} onRetry={refresh} />
         )}
       </div>
-      <UploadAutomatically />
-      <DeleteAfterUpload />
+      <UploadClips />
     </section>
   );
 }
 
-function UploadAutomatically() {
+function UploadClips() {
   const id = useId();
   const dispatch = useAppDispatch();
   const { uploads } = useAppSelector(selectSettings);
@@ -108,43 +103,20 @@ function UploadAutomatically() {
     <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <label htmlFor={id} className="text-sm font-medium">
-          Upload clips automatically
+          Upload clips
         </label>
         <p className="text-muted-foreground text-sm">
-          Each clip uploads as it's saved, once you're signed in. Off, clips
-          upload when you choose to.
+          Each clip's original is uploaded to clips.wuguishifu.dev as it's
+          saved, once you're signed in, and deleted from this device. You can
+          edit and download it there once it's done processing. Off, clips stay
+          on this device, and you can still upload one from its Upload button.
         </p>
       </div>
       <Switch
         id={id}
         className="mt-0.5"
-        checked={uploads.automatic}
-        onCheckedChange={(on) => dispatch(setUploadAutomatically(on))}
-      />
-    </div>
-  );
-}
-
-function DeleteAfterUpload() {
-  const id = useId();
-  const dispatch = useAppDispatch();
-  const { uploads } = useAppSelector(selectSettings);
-  return (
-    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium">
-          Delete clips from this PC once they're uploaded
-        </label>
-        <p className="text-muted-foreground text-sm">
-          Saves space: each clip's file is deleted once it's sent, and the
-          server keeps the original. Off, clips stay on this PC.
-        </p>
-      </div>
-      <Switch
-        id={id}
-        className="mt-0.5"
-        checked={uploads.deleteAfterUpload}
-        onCheckedChange={(on) => dispatch(setDeleteAfterUpload(on))}
+        checked={uploads.enabled}
+        onCheckedChange={(on) => dispatch(setUploadsEnabled(on))}
       />
     </div>
   );
