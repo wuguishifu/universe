@@ -98,8 +98,13 @@ export const originalSchema = z.object({
 });
 export type Original = z.infer<typeof originalSchema>;
 
-/** An original as the editor shows it: with where the pipeline's cuts are in it. */
+/**
+ * An original as the editor shows it: with where the pipeline's cuts are in it, and what a new cut
+ * starts as.
+ */
 export const originalDetailSchema = originalSchema.extend({
+  /** The owner's setting for new cuts, which the editor's Public/Private starts at. */
+  defaultVisibility: cutVisibilitySchema,
   aiCuts: z
     .object({
       cutId: z.string(),

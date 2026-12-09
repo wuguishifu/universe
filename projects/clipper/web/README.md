@@ -11,6 +11,10 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   and leaves out cuts that only match by meaning.
   Cards show cuts that aren't indexed for search yet. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
+- **Originals** (`/originals`, linked from the header): the signed-in user's uploaded recordings,
+  48 to a page, newest first, of one game (`?game=`) or all, to download, delete, or open in the
+  editor (`/originals/<clipId>`), which makes one cut of it by hand. The original is deleted once
+  that cut is uploaded. Needs a `clipper` grant, like the library.
 - **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,
   and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). Needs a

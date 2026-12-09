@@ -17,6 +17,7 @@ import {
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
   type CreateEdit,
+  type CutVisibility,
   type EditOptions,
   editOptionsSchema,
   MIN_EDIT_SEC,
@@ -47,7 +48,7 @@ import {
   type SegmentRow,
   type Tx,
 } from './db';
-import { type CutFile, insertCuts } from './pipeline.store';
+import { type CutFile, defaultVisibility, insertCuts } from './pipeline.store';
 import { lockClipJob, moveClipJob } from './shared';
 
 /** An original's cut by hand: its clip job, the segment it cuts, and the cut once it's made. */
@@ -426,6 +427,11 @@ export class OriginalsStore {
       )
       .returning({ id: clipperClips.id });
     return recorded.length > 0;
+  }
+
+  /** What the user's new cuts start as, from their settings. */
+  async defaultVisibility(userId: string): Promise<CutVisibility> {
+    return await defaultVisibility(this.db, userId);
   }
 
   /** The originals without a thumbnail, for `thumbnail-originals`. */

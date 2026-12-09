@@ -3,8 +3,9 @@
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
 clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
-shows what it found as it happens. Its library of cuts is the same one as clipper-web's, from
-[@projects/clipper-ui](../ui/README.md).
+shows what it found as it happens. Its library of cuts, and the editor that cuts an uploaded
+recording by hand (from **Edit** on a recent clip, or Originals), are the same as clipper-web's,
+from [@projects/clipper-ui](../ui/README.md).
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -13,13 +14,15 @@ Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 ```plaintext
 desktop/
   src/                 the UI (Vite + React + Tailwind, @libs/web-ui)
-    router.tsx         the routes: home at /, the library at /library, settings pages under /settings
+    router.tsx         the routes: home at /, the library at /library, originals and their editor at
+                       /originals, settings pages under /settings
     modules/           one folder per area, each with its own components/, hooks/, lib/, store/
       store/           the Redux store: combines the slices, persists settings to a Tauri store file
       tauri/           typed wrappers for the Rust commands, and the window's visibility
       capture/         the home screen, its tracks and meters, and the polled capture status
       clips/           the recent clips list and their uploads
-      library/         the shared library and cut pages, their providers, and what refreshes them
+      library/         the shared library, cut, originals and editor pages, their providers, and
+                       what refreshes them
       clipper-service/ a typed client for calling clipper-service as the signed-in user
       settings/        the settings pages (a sidebar of pages), and the settings slice
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,

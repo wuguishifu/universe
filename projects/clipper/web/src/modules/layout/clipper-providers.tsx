@@ -36,6 +36,8 @@ const ui: ClipperUi = {
   routes: {
     library: '/',
     cut: (cutId) => `/clips/${encodeURIComponent(cutId)}`,
+    originals: '/originals',
+    original: (clipId) => `/originals/${encodeURIComponent(clipId)}`,
   },
   signInHref: '/sign-in',
 };

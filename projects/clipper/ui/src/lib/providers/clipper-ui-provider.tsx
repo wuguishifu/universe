@@ -35,7 +35,16 @@ export type ClipperUi = {
     library: string;
     /** A cut's page in the app. */
     cut: (cutId: string) => string;
+    /** The list of originals. Its view (`?page=`, `?game=`) goes in the query string. */
+    originals: string;
+    /** An original's editor. */
+    original: (clipId: string) => string;
   };
+  /**
+   * Opens a URL outside the app, as a download of an original is. Left out, the page goes to it,
+   * which a download leaves the page on.
+   */
+  openExternal?: (url: string) => void;
   /**
    * clipper-web's origin, which share links point at. Leave it out when the app is clipper-web,
    * to use the page's own; null when there's nowhere to share to, which hides Copy link.

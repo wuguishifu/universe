@@ -164,6 +164,8 @@ export type ClipStatus = {
   durationSec: number;
   game?: string;
   recordedAt?: string;
+  /** Where its original is, for the editor: missing until it's uploaded. */
+  original?: 'processing' | 'ready' | 'cutting' | 'deleted';
   pipeline?: {
     stage: PipelineStage;
     clipJobId: string;

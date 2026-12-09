@@ -3,6 +3,7 @@ import {
   CircleOff,
   EyeOff,
   Film,
+  FileVideo,
   Pause,
   Scissors,
   Settings,
@@ -76,6 +77,17 @@ export function HomeScreen() {
           >
             <Link to="/library">
               <Film aria-hidden />
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Originals"
+            title="Originals: cut a recording by hand"
+          >
+            <Link to="/originals">
+              <FileVideo aria-hidden />
             </Link>
           </Button>
           <Button

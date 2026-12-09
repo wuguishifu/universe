@@ -286,7 +286,7 @@ function FacetCount({ count }: { count: number }) {
   );
 }
 
-function LibraryPagination({
+export function LibraryPagination({
   page,
   pageCount,
   hrefFor,
@@ -337,7 +337,7 @@ function LibraryPagination({
   );
 }
 
-function Grid({ children }: { children: React.ReactNode }) {
+export function Grid({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
       {children}
@@ -405,7 +405,13 @@ function ClipCard({
  * loaded again (once per URL) for a fresh one. One that fails again, or comes back the same, shows
  * a placeholder.
  */
-function Thumbnail({ src, onExpired }: { src: string; onExpired: () => void }) {
+export function Thumbnail({
+  src,
+  onExpired,
+}: {
+  src: string;
+  onExpired: () => void;
+}) {
   const [failed, setFailed] = useState<string>();
   const retried = useRef(new Set<string>());
   if (failed === src) {
