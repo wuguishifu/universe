@@ -68,7 +68,7 @@ function LibraryFolder() {
   const dispatch = useAppDispatch();
   const library = useAppSelector(selectCapture).status?.library;
   const { library: setting } = useAppSelector(selectSettings);
-  /** The folder before it was changed here, where the clips saved until then still are. */
+  /** The folder being left at the last change here, where the clips saved until then are. */
   const [previous, setPrevious] = useState<string>();
   const [error, setError] = useState<string>();
   if (!library) return null;
@@ -76,9 +76,7 @@ function LibraryFolder() {
   const change = (folder: string | null) => {
     const next = folder ?? library.defaultRoot;
     if (sameFolder(next, library.root)) return;
-    setPrevious((before) =>
-      before && sameFolder(before, next) ? undefined : (before ?? library.root),
-    );
+    setPrevious(library.root);
     dispatch(
       setLibraryFolder(
         folder && !sameFolder(folder, library.defaultRoot) ? folder : null,
