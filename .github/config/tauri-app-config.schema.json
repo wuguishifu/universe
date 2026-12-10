@@ -32,26 +32,6 @@
         "pattern": "^[A-Z_][A-Z0-9_]*$"
       },
       "default": []
-    },
-    "postreleaseVariables": {
-      "description": "GitHub Actions repository variables to set in the environment of the app's postrelease nx target, which the workflow runs (if the project has one) after publishing each release.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "pattern": "^[A-Z_][A-Z0-9_]*$"
-      },
-      "default": []
-    },
-    "postreleaseSecrets": {
-      "description": "GitHub Actions repository secrets to set in the environment of the app's postrelease nx target, by name.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "pattern": "^[A-Z_][A-Z0-9_]*$"
-      },
-      "default": []
     }
   }
 }

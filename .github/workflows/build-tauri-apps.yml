@@ -59,7 +59,7 @@ jobs:
       # One entry per app and platform: {project, root, releaseName, buildVariables, platform, built}
       targets: ${{ steps.targets.outputs.targets }}
       # The apps with at least one platform that's built, so there's something to release:
-      # {project, releaseName, postrelease, postreleaseVariables, postreleaseSecrets}
+      # {project, releaseName, postrelease}
       releases: ${{ steps.targets.outputs.releases }}
       # Merges always release a patch; a manual run bumps by the amount it was given.
       bump-type: ${{ github.event_name == 'workflow_dispatch' && inputs.bump-type || 'patch' }}
@@ -125,7 +125,7 @@ jobs:
           ]')
           RELEASES=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" \
             '[.[] | select(any(.targetPlatforms[]; IN($built[])))
-              | {project, releaseName, postrelease, postreleaseVariables, postreleaseSecrets}]')
+              | {project, releaseName, postrelease}]')
           if [ -n "$PROJECT" ] && [ "$RELEASES" == "[]" ]; then
             echo "::error::none of $PROJECT's platforms are built yet (see BUILT_PLATFORMS)"
             exit 1
@@ -325,6 +325,9 @@ jobs:
     needs: [plan, build]
     if: needs.plan.outputs.releases != '[]'
     runs-on: ubuntu-latest
+    # An app with a postrelease target releases in the GitHub environment named after its project,
+    # which holds what that target needs (see "Run postrelease"). Other apps don't use one.
+    environment: ${{ matrix.app.postrelease && matrix.app.project || '' }}
     timeout-minutes: 15
     strategy:
       # Once releasing has started, finish every app rather than leave the rest unreleased.
@@ -440,48 +443,28 @@ jobs:
             "${FLAGS[@]}"
 
       # An app runs whatever else follows its release (e.g. telling a downloads page) as its
-      # postrelease nx target, with the tauri-app-config.json's postreleaseVariables and
-      # postreleaseSecrets set. It runs after the release is published, so it only warns when it
+      # postrelease nx target. It runs after the release is published, so it only warns when it
       # fails: failing the run would release these changes again on the next merge.
       - name: Install packages
         if: matrix.app.postrelease
         continue-on-error: true
         uses: ./.github/actions/setup-packages
 
+      # Each value comes from the app's environment and is named here on its own, so a target only
+      # ever sees what's listed. An environment that doesn't set one leaves it empty.
       - name: Run postrelease
         if: matrix.app.postrelease
         continue-on-error: true
         env:
           PROJECT: ${{ matrix.app.project }}
-          VARS: ${{ toJSON(vars) }}
-          SECRETS: ${{ toJSON(secrets) }}
-          VARIABLE_NAMES: ${{ toJSON(matrix.app.postreleaseVariables) }}
-          SECRET_NAMES: ${{ toJSON(matrix.app.postreleaseSecrets) }}
-          # What was released, for the target to use.
+          # What was released
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_PRERELEASE: ${{ needs.plan.outputs.stable != 'true' }}
-        run: |
-          MISSING=$(jq -nr --argjson vars "$VARS" --argjson secrets "$SECRETS" \
-            --argjson varNames "$VARIABLE_NAMES" --argjson secretNames "$SECRET_NAMES" '
-              [($varNames[] | select(($vars[.] // "") == "") | "variable \(.)"),
-               ($secretNames[] | select(($secrets[.] // "") == "") | "secret \(.)")]
-              | join(", ")')
-          if [ -n "$MISSING" ]; then
-            echo "::error::$PROJECT's postrelease is missing repository $MISSING"
-            exit 1
-          fi
-
-          # Only the named values reach the target, not every secret in the repo.
-          while IFS= read -r -d '' NAME && IFS= read -r -d '' VALUE; do
-            export "$NAME=$VALUE"
-          done < <(jq -nj --argjson vars "$VARS" --argjson secrets "$SECRETS" \
-            --argjson varNames "$VARIABLE_NAMES" --argjson secretNames "$SECRET_NAMES" '
-              ($varNames[] | "\(.)\u0000\($vars[.])\u0000"),
-              ($secretNames[] | "\(.)\u0000\($secrets[.])\u0000")')
-          unset VARS SECRETS
-
-          pnpm nx run "$PROJECT:postrelease"
+          # A web app to refresh the releases of, and the token it checks
+          RELEASES_WEB_BASE_URL: ${{ vars.RELEASES_WEB_BASE_URL }}
+          RELEASES_REVALIDATE_TOKEN: ${{ secrets.RELEASES_REVALIDATE_TOKEN }}
+        run: pnpm nx run "$PROJECT:postrelease"
 
   # The artifacts only carry installers from build to release, so delete them once everything has
   # shipped. They're kept (until retention expires) when anything fails, so "Re-run failed jobs"

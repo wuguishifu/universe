@@ -62,7 +62,7 @@
     "postrelease": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors -X POST -H \"Authorization: Bearer ${CLIPPER_RELEASES_REVALIDATE_TOKEN:?}\" \"${CLIPPER_WEB_URL:?}/api/releases/revalidate\""
+        "command": "curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors -X POST -H \"Authorization: Bearer ${RELEASES_REVALIDATE_TOKEN:?}\" \"${RELEASES_WEB_BASE_URL:?}/api/releases/revalidate\""
       }
     }
   }
