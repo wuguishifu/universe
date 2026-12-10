@@ -3,19 +3,16 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useId,
   useState,
 } from 'react';
 
-import { Badge, Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
+import { Badge, Button, Input, Label, Spinner } from '@libs/web-ui';
 
-import { useAppDispatch, useAppSelector } from '../../store';
 import {
   type AccountStatus,
   commands,
   type StepResult,
 } from '../../tauri/lib/commands';
-import { selectSettings, setUploadsEnabled } from '../store/settings-slice';
 
 type Step =
   | { kind: 'signIn' }
@@ -73,8 +70,7 @@ export function AccountSettings() {
       <div>
         <h2 className="text-base font-semibold">Account</h2>
         <p className="text-muted-foreground text-sm">
-          Sign in to send clips to Clipper's server, which finds the moments
-          worth posting.
+        Sign in to upload clips to <span className='text-foreground'>clips.wuguishifu.dev</span>.
         </p>
       </div>
       <div className="bg-card rounded-lg border p-4">
@@ -90,35 +86,7 @@ export function AccountSettings() {
           <SignedIn status={status} onSignedOut={refresh} onRetry={refresh} />
         )}
       </div>
-      <UploadClips />
     </section>
-  );
-}
-
-function UploadClips() {
-  const id = useId();
-  const dispatch = useAppDispatch();
-  const { uploads } = useAppSelector(selectSettings);
-  return (
-    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium">
-          Upload clips
-        </label>
-        <p className="text-muted-foreground text-sm">
-          Each clip's original is uploaded to clips.wuguishifu.dev as it's
-          saved, once you're signed in, and deleted from this device. You can
-          edit and download it there once it's done processing. Off, clips stay
-          on this device, and you can still upload one from its Upload button.
-        </p>
-      </div>
-      <Switch
-        id={id}
-        className="mt-0.5"
-        checked={uploads.enabled}
-        onCheckedChange={(on) => dispatch(setUploadsEnabled(on))}
-      />
-    </div>
   );
 }
 

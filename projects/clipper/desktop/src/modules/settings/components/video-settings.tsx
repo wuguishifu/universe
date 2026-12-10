@@ -29,8 +29,7 @@ export function VideoSettings() {
       <div>
         <h2 className="text-base font-semibold">Video</h2>
         <p className="text-muted-foreground text-sm">
-          Changing these starts the recording over, so a clip saved right after
-          holds only what's been recorded since.
+        Changing this setting will restart the replay buffer.
         </p>
       </div>
       <Resolution />
@@ -52,11 +51,10 @@ function Resolution() {
     <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <label htmlFor={id} className="text-sm font-medium">
-          Resolution
+          Max output resolution
         </label>
         <p className="text-muted-foreground text-sm">
-          A larger window is scaled down to this, keeping its shape; a smaller
-          one is recorded as it is. Lower resolutions make smaller clips.
+          The maximum output resolution. Anything higher than this will be scaled down.
         </p>
       </div>
       <Select

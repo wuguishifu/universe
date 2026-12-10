@@ -18,6 +18,7 @@ export async function settingsOf(
 ): Promise<ClipperSettings> {
   const [row] = await db
     .select({
+      uploads: clipperSettings.uploads,
       aiClips: clipperSettings.aiClips,
       indexing: clipperSettings.indexing,
       defaultCutVisibility: clipperSettings.defaultCutVisibility,
@@ -43,6 +44,7 @@ export class SettingsStore {
   ): Promise<ClipperSettings> {
     // Spelled out, so a setting left out (or undefined) keeps its value rather than nulling it.
     const set: Partial<ClipperSettings> = {};
+    if (change.uploads !== undefined) set.uploads = change.uploads;
     if (change.aiClips !== undefined) set.aiClips = change.aiClips;
     if (change.indexing !== undefined) set.indexing = change.indexing;
     if (change.defaultCutVisibility !== undefined) {
@@ -53,7 +55,8 @@ export class SettingsStore {
       .values({ userId, ...DEFAULT_CLIPPER_SETTINGS, ...set })
       .onConflictDoUpdate({ target: clipperSettings.userId, set })
       .returning({
-        aiClips: clipperSettings.aiClips,
+        uploads: clipperSettings.uploads,
+      aiClips: clipperSettings.aiClips,
         indexing: clipperSettings.indexing,
         defaultCutVisibility: clipperSettings.defaultCutVisibility,
       });

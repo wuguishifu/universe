@@ -85,8 +85,9 @@ export class PipelineService {
     if (!head) return { status: 'not_uploaded' };
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
     // After the checks above, so 'sent' still means the service holds a good original, which the
-    // desktop may delete its copy of.
-    if (!(await this.settings.get(clip.userId)).aiClips) {
+    // desktop may delete its copy of. AI clips need uploads on too: the switch is greyed out without.
+    const { uploads, aiClips } = await this.settings.get(clip.userId);
+    if (!uploads || !aiClips) {
       return { status: 'ai_disabled' };
     }
     // Checked before anything's saved.

@@ -5,8 +5,14 @@ import { cutVisibilitySchema } from './library';
 /** A user's clipper settings (GET /api/settings). */
 export const clipperSettingsSchema = z.object({
   /**
+   * Whether clipper-desktop uploads each clip as it's saved. Off, clips stay on the PC unless one's
+   * uploaded by hand, and AI clips are off too: the switch for them is greyed out.
+   */
+  uploads: z.boolean(),
+  /**
    * Whether uploaded originals go through the pipeline, which finds and cuts clips with Gemini.
-   * Off, an original is only uploaded, for its owner to cut by hand.
+   * Off, an original is only uploaded, for its owner to cut by hand. Only takes effect with
+   * `uploads` on.
    */
   aiClips: z.boolean(),
   /**
@@ -21,6 +27,7 @@ export type ClipperSettings = z.infer<typeof clipperSettingsSchema>;
 
 /** What a user who's never changed their settings has. */
 export const DEFAULT_CLIPPER_SETTINGS: ClipperSettings = {
+  uploads: false,
   aiClips: false,
   indexing: true,
   defaultCutVisibility: 'private',

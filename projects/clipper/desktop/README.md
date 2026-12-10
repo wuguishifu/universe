@@ -266,7 +266,8 @@ adds the session's JWT (none when signed out, for the routes anyone can call) an
 
 Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
 `%LOCALAPPDATA%\dev.wuguishifu.clipper`), and the home screen lists the recent ones with how their
-upload is going. With **Upload clips** on (Settings → Account; off by default), each is queued as
+upload is going. With **Upload clips** on (Settings → Cloud; off by default, and saved on the signed-in account,
+which this PC's copy follows; AI clips are greyed out while it's off), each is queued as
 it's saved; otherwise it stays on this PC until its **Upload** button queues it. A worker (src-tauri/src/clips)
 uploads one at a time, oldest first, as the signed-in user. Nothing uploads while a game from
 Settings → Games is recorded (picked, or pinned), so uploads don't take its bandwidth: they start

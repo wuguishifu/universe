@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
+import { useSettingsLink } from '../../settings/hooks/use-settings-dialog';
 import type {
   AudioSource,
   CaptureStatus,
@@ -70,13 +71,14 @@ export function TrackStateNote({ state }: { state: TrackState | undefined }) {
 export function TrackList({ status }: { status: CaptureStatus }) {
   const levels = useLevels();
   const { tracks, trackStates } = status;
+  const audioSettings = useSettingsLink('audio');
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-medium">Audio tracks</h2>
         <Link
-          to="/settings/audio"
+          {...audioSettings}
           className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
         >
           Change in settings

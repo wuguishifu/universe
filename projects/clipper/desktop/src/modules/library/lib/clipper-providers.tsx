@@ -61,7 +61,8 @@ export function ClipperProviders({ children }: { children: ReactNode }) {
       // The webview doesn't save downloads, so the browser does.
       openExternal: (url) => openUrl(url),
       shareOrigin: webUrl,
-      signInHref: '/settings/account',
+      // Opens settings over the current screen (see use-settings-dialog.ts).
+      signInHref: '?settings=account',
     }),
     [webUrl],
   );

@@ -25,8 +25,8 @@ export function GeneralSettings() {
       <div>
         <h2 className="text-base font-semibold">General</h2>
         <p className="text-muted-foreground text-sm">
-          Closing this window leaves Clipper recording in the tray. Quit it from
-          the tray icon's menu.
+          Closing this window will minimize it to the tray so it can continue recording.
+          You can fully quit Clipper by right clicking on the tray icon.
         </p>
       </div>
       <LibraryFolder />
@@ -46,8 +46,9 @@ function KeepWindowLoaded() {
           Keep Clipper's window loaded when it's closed
         </label>
         <p className="text-muted-foreground text-sm">
-          It opens faster and where you left off, but uses about 100 MB more
-          memory while it's closed.
+        Enabling this will make Clipper open faster and where you left off. If you
+        disable this option, closing Clipper will destroy its window and free around
+        100 MB of ram. Clipper will still record and process clips either way.
         </p>
       </div>
       <Switch
@@ -101,9 +102,8 @@ function LibraryFolder() {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-sm font-medium">Library folder</span>
           <p className="text-muted-foreground text-sm">
-            Clips you save go in its{' '}
-            <span className="font-mono">originals</span> folder, and cuts you
-            make from them in <span className="font-mono">cuts</span>.
+            Clips you save go into the <span className='text-foreground'>originals</span> folder. Once you edit the clip,
+            the edits will be saved to the <span className='text-foreground'>cuts</span> folder.
           </p>
           <p className="text-sm break-all">{current}</p>
         </div>

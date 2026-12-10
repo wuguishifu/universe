@@ -8,13 +8,16 @@ import {
 } from './modules/capture/store/capture-slice';
 import { useLibraryRefresh } from './modules/library/hooks/use-library-refresh';
 import { ClipperProviders } from './modules/library/lib/clipper-providers';
+import { SettingsDialog } from './modules/settings/components/settings-dialog';
+import { useSyncUploads } from './modules/settings/hooks/use-sync-uploads';
 import { useAppDispatch } from './modules/store';
 import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
 import { commands, onClip } from './modules/tauri/lib/commands';
+import { SidebarLayout } from './sidebar';
 
 /**
- * The root layout: polls the capture status into the store for every screen, and gives every
- * screen the shared clipper views' providers.
+ * The root layout: the sidebar beside the open screen. Polls the capture status into the store for
+ * every screen, and gives every screen the shared clipper views' providers.
  */
 export function App() {
   const dispatch = useAppDispatch();
@@ -41,7 +44,17 @@ export function App() {
 
   return (
     <ClipperProviders>
-      <Outlet />
+      <SyncUploads />
+      <SidebarLayout>
+        <Outlet />
+      </SidebarLayout>
+      <SettingsDialog />
     </ClipperProviders>
   );
+}
+
+/** Inside ClipperProviders, which the account's settings load through. */
+function SyncUploads() {
+  useSyncUploads();
+  return null;
 }

@@ -223,7 +223,7 @@ export function DeleteLocalOriginalDialog({
           <AlertDialogTitle>Delete this recording?</AlertDialogTitle>
           <AlertDialogDescription>
             Its file is deleted from this device. It hasn&apos;t been uploaded,
-            so it can&apos;t be got back. Cuts already made from it stay.
+            so it can&apos;t be restored. Cuts already made from it stay.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {remove.error && (

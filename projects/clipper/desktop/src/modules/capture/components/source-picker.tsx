@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@libs/web-ui';
 
+import { useSettingsLink } from '../../settings/hooks/use-settings-dialog';
 import {
   type CaptureMode,
   type CaptureSource,
@@ -63,6 +64,7 @@ function ModeNote({
   source: CaptureSource | null;
   mode: CaptureMode | null;
 }) {
+  const gamesSettings = useSettingsLink('games');
   switch (mode?.kind) {
     case undefined:
       return (
@@ -126,7 +128,7 @@ function ModeNote({
           />
           <span className="text-muted-foreground min-w-0 truncate">
             Waiting for a game ·{' '}
-            <Link to="/settings/games" className="underline">
+            <Link {...gamesSettings} className="underline">
               Settings → Games
             </Link>
           </span>

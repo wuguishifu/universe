@@ -10,8 +10,7 @@ export function CloudSettings() {
       <div>
         <h2 className="text-base font-semibold">Cloud</h2>
         <p className="text-muted-foreground text-sm">
-          What Clipper's server does with your uploads. These follow your
-          account, on the web too.
+          What Clipper's server does with your uploads.
         </p>
       </div>
       <ClipperSettingsView />
