@@ -360,7 +360,7 @@ async fn check(app: &AppHandle) {
         .filter(|previous| previous.version == update.version)
         .map(|previous| previous.download)
         .filter(|download| !matches!(download, Download::Failed { .. }));
-    let download = previous.unwrap_or_else(|| match updates.read_pending() {
+    let mut download = previous.unwrap_or_else(|| match updates.read_pending() {
         Some((release, installer))
             if release.get("version").and_then(|v| v.as_str()) == Some(update.version.as_str())
                 && update.verify(&installer).is_ok() =>
@@ -371,7 +371,7 @@ async fn check(app: &AppHandle) {
     });
     tracing::info!(version = update.version, ?download, "an update is available");
 
-    let available = AvailableUpdate {
+    let mut available = AvailableUpdate {
         version: update.version.clone(),
         notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
         date: update
@@ -381,8 +381,21 @@ async fn check(app: &AppHandle) {
             .map(str::to_owned),
         download: download.clone(),
     };
+    // Waits while a download is being saved.
     *updates.update.lock().unwrap_or_else(|e| e.into_inner()) = Some(update);
     updates.change(app, |status| {
+        // The same version's download can have moved on since it was read above (to Ready,
+        // say, while this waited): keep where it is now.
+        if let Some(now) = status
+            .update
+            .as_ref()
+            .filter(|current| current.version == available.version)
+            .map(|current| current.download.clone())
+            .filter(|now| !matches!(now, Download::Failed { .. }))
+        {
+            available.download = now;
+        }
+        download = available.download.clone();
         status.checking = false;
         status.last_checked = Some(now);
         status.check_error = None;
