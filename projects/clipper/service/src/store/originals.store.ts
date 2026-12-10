@@ -463,9 +463,17 @@ export class OriginalsStore {
       if (job.state !== 'queued' && job.state !== 'processing') {
         return { state: job.state, run: null };
       }
+      const now = new Date();
+      // Analyze's attempt, if it started one, ends with it.
+      if (job.state === 'processing') {
+        const attempt = await latestAttempt(tx, job.id);
+        if (attempt > 0) {
+          await endAttempt(tx, job.id, attempt, { error, finishedAt: now });
+        }
+      }
       const { runFinished } = await moveClipJob(tx, run, job, 'failed', {
         error,
-        finishedAt: new Date(),
+        finishedAt: now,
       });
       return {
         state: 'failed',

@@ -54,9 +54,10 @@ export function OriginalEditor({
   useEffect(() => {
     if (status === 'cutting') setRevising(false);
   }, [status]);
+  // A detect wins over a failed cut: the cut can't be tried again until it's done.
   const editing =
-    (data?.status === 'ready' || data?.status === 'detecting') &&
-    (!failed || revising);
+    data?.status === 'detecting' ||
+    (data?.status === 'ready' && (!failed || revising));
 
   if (data === undefined) {
     return original.isError ? (
