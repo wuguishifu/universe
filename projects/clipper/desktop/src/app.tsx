@@ -8,6 +8,7 @@ import {
 } from './modules/capture/store/capture-slice';
 import { useLibraryRefresh } from './modules/library/hooks/use-library-refresh';
 import { ClipperProviders } from './modules/library/lib/clipper-providers';
+import { useSyncUploads } from './modules/settings/hooks/use-sync-uploads';
 import { useAppDispatch } from './modules/store';
 import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
 import { commands, onClip } from './modules/tauri/lib/commands';
@@ -41,7 +42,14 @@ export function App() {
 
   return (
     <ClipperProviders>
+      <SyncUploads />
       <Outlet />
     </ClipperProviders>
   );
+}
+
+/** Inside ClipperProviders, which the account's settings load through. */
+function SyncUploads() {
+  useSyncUploads();
+  return null;
 }

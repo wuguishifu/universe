@@ -1,0 +1,1 @@
+ALTER TABLE "clipper"."settings" ADD COLUMN "uploads" boolean DEFAULT false NOT NULL;

@@ -3,19 +3,16 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useId,
   useState,
 } from 'react';
 
-import { Badge, Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
+import { Badge, Button, Input, Label, Spinner } from '@libs/web-ui';
 
-import { useAppDispatch, useAppSelector } from '../../store';
 import {
   type AccountStatus,
   commands,
   type StepResult,
 } from '../../tauri/lib/commands';
-import { selectSettings, setUploadsEnabled } from '../store/settings-slice';
 
 type Step =
   | { kind: 'signIn' }
@@ -89,37 +86,7 @@ export function AccountSettings() {
           <SignedIn status={status} onSignedOut={refresh} onRetry={refresh} />
         )}
       </div>
-      <UploadClips />
     </section>
-  );
-}
-
-function UploadClips() {
-  const id = useId();
-  const dispatch = useAppDispatch();
-  const { uploads } = useAppSelector(selectSettings);
-  return (
-    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium">
-          Upload clips
-        </label>
-        <p className="text-muted-foreground text-sm">
-          If this is enabled, every time you clip your game the original file will be
-          uploaded to <span className='text-foreground'>clips.wuguishifu.dev</span> and
-          deleted from your filesystem as soon as your game is closed. You can edit (and
-          download) it as soon as it finishes uploading. If this is disabled, the original
-          files will be saved to your filesystem only. While in the Clipper desktop app,
-          you will be able to edit and upload clips.
-        </p>
-      </div>
-      <Switch
-        id={id}
-        className="mt-0.5"
-        checked={uploads.enabled}
-        onCheckedChange={(on) => dispatch(setUploadsEnabled(on))}
-      />
-    </div>
   );
 }
 

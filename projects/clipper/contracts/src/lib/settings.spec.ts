@@ -9,8 +9,9 @@ import {
 } from './settings.ts';
 
 describe('DEFAULT_CLIPPER_SETTINGS', () => {
-  it('has AI clips off and indexing on until a user changes them', () => {
+  it('has uploads and AI clips off and indexing on until a user changes them', () => {
     assert.deepEqual(DEFAULT_CLIPPER_SETTINGS, {
+      uploads: false,
       aiClips: false,
       indexing: true,
       defaultCutVisibility: 'private',
