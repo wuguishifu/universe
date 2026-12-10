@@ -32,8 +32,9 @@ export function GamesSettings() {
         <div>
           <h2 className="text-base font-semibold">Games</h2>
           <p className="text-muted-foreground text-sm">
-            Clipper records a game from this list whenever it’s running, a few
-            seconds after its window opens. Start a game, then add it here.
+            Clipper records a game from this list whenever it&apos;s running, a few
+            seconds after its window opens. Start a game, then add it here. Every time
+            Clipper switches games (or stops recording), the replay buffer will be reset.
           </p>
         </div>
         <GameList />
@@ -165,10 +166,6 @@ function RecordDesktop() {
     <section className="flex flex-col gap-3">
       <div>
         <h2 className="text-base font-semibold">When no game is running</h2>
-        <p className="text-muted-foreground text-sm">
-          Switching between a game and the desktop starts the replay buffer
-          over.
-        </p>
       </div>
       <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -176,8 +173,9 @@ function RecordDesktop() {
             Record the desktop
           </label>
           <p className="text-muted-foreground text-sm">
-            The primary monitor and everything your speakers play, so you can
-            clip a Discord call or anything else. Off, Clipper waits for a game.
+            If this is enabled, Clipper will start recording your primary monitor
+            and audio shortly after you close your game. Like switching games,
+            this will restart the replay buffer.
           </p>
         </div>
         <Switch

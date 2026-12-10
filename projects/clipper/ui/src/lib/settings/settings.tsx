@@ -55,7 +55,7 @@ export function ClipperSettingsView() {
       )}
       <SettingRow
         label="Find clips with AI"
-        description="Each upload is watched by AI, which cuts out the moments worth posting. Off, uploads wait in your originals for you to cut by hand."
+        description="When enabled, every time you upload an uncropped clip, Clipper will watch the clip and extract the moments it thinks are worth posting. These are automatically published to your profile, but can be deleted at any time from your gallery. Crops made by AI will not affect the original file, and you will still be able to go in later and manually crop it."
       >
         {(id) => (
           <Switch
@@ -67,7 +67,7 @@ export function ClipperSettingsView() {
       </SettingRow>
       <SettingRow
         label="Index clips for search"
-        description="New clips are transcribed so you can search them by what's said and what happens. Off, search matches new clips by their titles only; clips already indexed stay searchable."
+        description="When enabled, newly cropped clips will be transcribed so you can search them by what's said and what happens. Changing this setting will not affect existing clips."
       >
         {(id) => (
           <Switch
@@ -78,8 +78,8 @@ export function ClipperSettingsView() {
         )}
       </SettingRow>
       <SettingRow
-        label="New clips are"
-        description="Who can open a new clip's link. You can change each clip's later."
+        label="Default clip visibility"
+        description="Public clips can be shared and viewed by other people. Private ones cannot be shared and can only be viewed by you."
       >
         {(id) => (
           <Select

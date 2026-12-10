@@ -73,8 +73,7 @@ export function AccountSettings() {
       <div>
         <h2 className="text-base font-semibold">Account</h2>
         <p className="text-muted-foreground text-sm">
-          Sign in to send clips to Clipper's server, which finds the moments
-          worth posting.
+        Sign in to upload clips to <span className='text-foreground'>clips.wuguishifu.dev</span>.
         </p>
       </div>
       <div className="bg-card rounded-lg border p-4">
@@ -106,10 +105,12 @@ function UploadClips() {
           Upload clips
         </label>
         <p className="text-muted-foreground text-sm">
-          Each clip's original is uploaded to clips.wuguishifu.dev as it's
-          saved, once you're signed in, and deleted from this device. You can
-          edit and download it there once it's done processing. Off, clips stay
-          on this device, and you can still upload one from its Upload button.
+          If this is enabled, every time you clip your game the original file will be
+          uploaded to <span className='text-foreground'>clips.wuguishifu.dev</span> and
+          deleted from your filesystem as soon as your game is closed. You can edit (and
+          download) it as soon as it finishes uploading. If this is disabled, the original
+          files will be saved to your filesystem only. While in the Clipper desktop app,
+          you will be able to edit and upload clips.
         </p>
       </div>
       <Switch

@@ -168,8 +168,7 @@ function MicrophonePicker({ status }: { status: CaptureStatus | undefined }) {
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">
-          Switch on microphone audio above to record it, and to see its level
-          here.
+          Switch on microphone audio above to record it and to see its level here.
         </p>
       )}
     </div>
@@ -191,13 +190,12 @@ export function AudioSettings() {
       </header>
 
       <Section
-        title="Recording audio"
+        title="Audio input sources"
         description={
           <>
-            Each is its own track in a clip, and saved clips start with a mix of
-            them. Recording the whole screen records desktop audio (with the
-            game and Discord in it) and your microphone instead. Changing these
-            starts the replay buffer over.
+            Each input source is saved to a separate track on the clip. Additionally,
+            a mixed audio track is also saved. Recording the whole screen records
+            desktop audio and microphone audio only. Changing these restarts the replay buffer.
           </>
         }
       >
@@ -209,13 +207,13 @@ export function AudioSettings() {
         />
         <ToggleRow
           title="Discord audio"
-          description="Voice chat, separate from the game. If Discord isn't open, the track is silent until it is, without recording starting over."
+          description="Voice chat, separate from the game."
           checked={audio.discord}
           onChange={toggle('discord')}
         />
         <ToggleRow
           title="Microphone audio"
-          description="Your microphone, chosen below."
+          description="Your microphone. You can configure this below."
           checked={audio.microphone}
           onChange={toggle('microphone')}
         />

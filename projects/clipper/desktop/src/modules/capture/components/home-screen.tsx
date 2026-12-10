@@ -66,9 +66,6 @@ export function HomeScreen() {
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Clipper</h1>
-          <p className="text-muted-foreground text-sm">
-            Keeps the last few minutes of gameplay so you can save them.
-          </p>
         </div>
         <div className="flex gap-1">
           <Button
