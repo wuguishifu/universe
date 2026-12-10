@@ -32,6 +32,11 @@
         "pattern": "^[A-Z_][A-Z0-9_]*$"
       },
       "default": []
+    },
+    "updater": {
+      "description": "Sign the app's installers for tauri-plugin-updater and upload an update manifest, <identifier>.update.json (the identifier from tauri.conf.json), with each release, which sapphire-web's /api/tauri/<identifier>/update serves. The build runs in the GitHub environment named after the project, which needs the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PUBLIC_KEY secrets (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one). The public key is added to the app's config as plugins.updater.pubkey, so only the release build has the updater's config.",
+      "type": "boolean",
+      "default": false
     }
   }
 }

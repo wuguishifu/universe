@@ -121,11 +121,12 @@ jobs:
           TARGETS=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" '[
             .[] | . as $app | .targetPlatforms[]
               | {project: $app.project, root: $app.root, releaseName: $app.releaseName,
-                 buildVariables: $app.buildVariables, platform: ., built: IN($built[])}
+                 buildVariables: $app.buildVariables, updater: $app.updater, platform: .,
+                 built: IN($built[])}
           ]')
           RELEASES=$(echo "$APPS" | jq -c --argjson built "$BUILT_PLATFORMS" \
             '[.[] | select(any(.targetPlatforms[]; IN($built[])))
-              | {project, releaseName, postrelease}]')
+              | {project, root, releaseName, postrelease, updater}]')
           if [ -n "$PROJECT" ] && [ "$RELEASES" == "[]" ]; then
             echo "::error::none of $PROJECT's platforms are built yet (see BUILT_PLATFORMS)"
             exit 1
@@ -148,6 +149,9 @@ jobs:
       ${{ matrix.target.platform == 'windows' && 'windows-latest'
       || matrix.target.platform == 'mac' && 'macos-latest'
       || 'ubuntu-latest' }}
+    # An app with "updater" on builds in the GitHub environment named after its project, which
+    # holds the key its installers are signed with (see "Build app"). Other apps don't use one.
+    environment: ${{ matrix.target.updater && matrix.target.project || '' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -278,10 +282,35 @@ jobs:
             exit 1
           fi
 
+      # An app with "updater" on also signs its installers for tauri-plugin-updater, with the
+      # TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) secrets of its environment, and gets the
+      # updater's config with TAURI_SIGNING_PUBLIC_KEY in it, which the app checks updates against
+      # (Tauri won't sign them without it). Both are added here rather than in tauri.conf.json, so
+      # the app builds anywhere else with no key, and without the updater.
       - name: Build app
         if: matrix.target.built
         working-directory: ${{ matrix.target.root }}
-        run: pnpm exec tauri build --ci
+        env:
+          PROJECT: ${{ matrix.target.project }}
+          UPDATER: ${{ matrix.target.updater }}
+          SIGNING_KEY: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          SIGNING_PASSWORD: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          PUBLIC_KEY: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PUBLIC_KEY || '' }}
+        run: |
+          ARGS=(--ci)
+          if [ "$UPDATER" == "true" ]; then
+            if [ -z "$SIGNING_KEY" ] || [ -z "$PUBLIC_KEY" ]; then
+              echo "::error::$PROJECT has updater on, but its GitHub environment ($PROJECT) is missing the TAURI_SIGNING_PRIVATE_KEY or TAURI_SIGNING_PUBLIC_KEY secret"
+              exit 1
+            fi
+            export TAURI_SIGNING_PRIVATE_KEY="$SIGNING_KEY"
+            export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$SIGNING_PASSWORD"
+            # jq's output ends lines with \r on Windows.
+            CONFIG=$(jq -nc --arg pubkey "$PUBLIC_KEY" \
+              '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $pubkey}}}' | tr -d '\r')
+            ARGS+=(--config "$CONFIG")
+          fi
+          pnpm exec tauri build "${ARGS[@]}"
 
       - name: Collect installers
         if: matrix.target.built
@@ -318,6 +347,46 @@ jobs:
           retention-days: 1
           # installers are already compressed
           compression-level: 0
+          if-no-files-found: error
+
+      # The signature of the installer tauri-plugin-updater runs, keyed <target>-<arch> as in
+      # Tauri's update manifest, for the release job to write the manifest with.
+      - name: Collect update signatures
+        if: matrix.target.built && matrix.target.updater
+        env:
+          PLATFORM: ${{ matrix.target.platform }}
+          BUNDLE_DIR: ${{ steps.crate.outputs.workspace }}/target/release/bundle
+        run: |
+          case "$PLATFORM" in
+            windows) KEY=windows-x86_64; PATTERN="nsis/*-setup.exe" ;;
+            *)
+              echo "::error::update signatures aren't collected for $PLATFORM yet"
+              exit 1
+              ;;
+          esac
+
+          shopt -s nullglob
+          FILES=("$BUNDLE_DIR"/$PATTERN)
+          if [ "${#FILES[@]}" -ne 1 ] || [ ! -f "${FILES[0]}.sig" ]; then
+            echo "::error::expected one $PATTERN with a .sig beside it in $BUNDLE_DIR"
+            exit 1
+          fi
+
+          mkdir -p updater
+          jq -n --arg key "$KEY" --arg asset "$(basename "${FILES[0]}")" \
+            --rawfile signature "${FILES[0]}.sig" \
+            '{($key): {asset: $asset, signature: ($signature | gsub("[\\r\\n]"; ""))}}' \
+            > "updater/$PLATFORM.json"
+          cat "updater/$PLATFORM.json"
+
+      # Named apart from the installers, so the release job's pattern for those can't match it.
+      - name: Upload update signatures
+        if: matrix.target.built && matrix.target.updater
+        uses: actions/upload-artifact@v4
+        with:
+          name: tauri-update-signatures-${{ matrix.target.project }}-${{ matrix.target.platform }}
+          path: updater/
+          retention-days: 1
           if-no-files-found: error
 
   release:
@@ -357,6 +426,14 @@ jobs:
           # name starts with this one's (e.g. clipper-desktop-admin).
           pattern: tauri-app-${{ matrix.app.project }}-{windows,mac,linux}
           path: out
+          merge-multiple: true
+
+      - name: Download update signatures
+        if: matrix.app.updater
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tauri-update-signatures-${{ matrix.app.project }}-{windows,mac,linux}
+          path: updater
           merge-multiple: true
 
       # A stable release lists the PRs merged since the app's last stable release that carry its
@@ -419,6 +496,41 @@ jobs:
           } > "$NOTES"
           cat "$NOTES"
 
+      # tauri-plugin-updater's manifest, uploaded with the installers as <identifier>.update.json
+      # (the identifier from tauri.conf.json), which is how sapphire-web's update endpoint
+      # (/api/tauri/<identifier>/update) finds the app's releases among every app's.
+      - name: Write update manifest
+        if: matrix.app.updater
+        env:
+          GH_REPO: ${{ github.repository }}
+          ROOT: ${{ matrix.app.root }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          IDENTIFIER=$(jq -r '.identifier // empty' "$ROOT/src-tauri/tauri.conf.json")
+          if [ -z "$IDENTIFIER" ]; then
+            echo "::error file=$ROOT/src-tauri/tauri.conf.json::no identifier to name the update manifest after"
+            exit 1
+          fi
+
+          jq -r -s 'add | .[].asset' updater/*.json | while read -r ASSET; do
+            if [ ! -f "out/$ASSET" ]; then
+              echo "::error::$ASSET was signed for updates but isn't among the installers"
+              exit 1
+            fi
+          done
+
+          MANIFEST="out/$IDENTIFIER.update.json"
+          jq -s \
+            --arg version "$VERSION" \
+            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --rawfile notes "$RUNNER_TEMP/release-notes.md" \
+            --arg base "https://github.com/$GH_REPO/releases/download/$TAG" \
+            '{version: $version, notes: ($notes | rtrimstr("\n")), pub_date: $pub_date,
+              platforms: (add | map_values({signature, url: "\($base)/\(.asset | @uri)"}))}' \
+            updater/*.json > "$MANIFEST"
+          cat "$MANIFEST"
+
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -466,6 +578,32 @@ jobs:
           RELEASES_REVALIDATE_TOKEN: ${{ secrets.RELEASES_REVALIDATE_TOKEN }}
         run: pnpm nx run "$PROJECT:postrelease"
 
+  # Tells sapphire-web's update endpoint that apps were released, so installed apps see them on
+  # their next check instead of once its cache expires. Runs when any app with "updater" on was in
+  # this run's releases, even if another app's release failed. It only warns when it fails: the
+  # releases are out either way, and apps find them once the cache expires.
+  refresh-updates:
+    name: Refresh the update endpoint
+    needs: [plan, release]
+    if: >-
+      ${{ !cancelled() && needs.release.result != 'skipped'
+      && contains(needs.plan.outputs.releases, '"updater":true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Expire cached releases
+        continue-on-error: true
+        env:
+          BASE_URL: ${{ vars.SAPPHIRE_WEB_BASE_URL }}
+          TOKEN: ${{ secrets.SAPPHIRE_WEB_API_TOKEN }}
+        run: |
+          if [ -z "$BASE_URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::set the SAPPHIRE_WEB_BASE_URL variable and the SAPPHIRE_WEB_API_TOKEN secret to refresh the update endpoint after a release"
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $TOKEN" "$BASE_URL/api/tauri/revalidate"
+
   # The artifacts only carry installers from build to release, so delete them once everything has
   # shipped. They're kept (until retention expires) when anything fails, so "Re-run failed jobs"
   # still has the other builds to release.
@@ -483,7 +621,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '.artifacts[] | select(.name | startswith("tauri-app-")) | "\(.id) \(.name)"' \
+            --jq '.artifacts[] | select(.name | startswith("tauri-app-") or startswith("tauri-update-signatures-"))
+              | "\(.id) \(.name)"' \
             | while read -r ID NAME; do
               echo "Deleting $NAME"
               gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ID"
