@@ -181,7 +181,7 @@ function DeleteLocalCutDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this clip?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its file is deleted from this device, and it can&apos;t be got back.
+            Its file is deleted from this device, and it can&apos;t be restored.
             The recording it was cut from isn&apos;t touched.
           </AlertDialogDescription>
         </AlertDialogHeader>
