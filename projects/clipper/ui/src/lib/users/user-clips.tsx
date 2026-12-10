@@ -18,6 +18,12 @@ import { useUserCuts, useUserCutsFilters, useUserProfile } from './queries';
  * Needs the app's `routes.userClips`.
  */
 export function UserClips({ userId }: { userId: string }) {
+  // Another user starts afresh: while a view loads, the last one's clips stay on screen, which
+  // would show one user's clips under the next one's name.
+  return <ClipsOfUser key={userId} userId={userId} />;
+}
+
+function ClipsOfUser({ userId }: { userId: string }) {
   const { routes, useNavigate, useSearchParams } = useClipperUi();
   const pathname = userClipsPath(routes, userId);
   const navigate = useNavigate();
