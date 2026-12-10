@@ -12,7 +12,7 @@ const VERSION: i32 = 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipState {
-    /// Saved, and not to be uploaded unless asked (uploading automatically was off).
+    /// Saved, and not to be uploaded unless asked (uploads were off).
     Saved,
     /// Waiting its turn, or for the service or a sign-in (`error` says which).
     Queued,

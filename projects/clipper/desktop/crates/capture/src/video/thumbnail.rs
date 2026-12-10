@@ -187,8 +187,10 @@ unsafe fn copy_rows(scanline0: *const u8, pitch: i32, row: usize, height: u32, o
 /// B, G, R, unused pixels as a JPEG, scaled down to `max_width` if wider.
 fn encode(bgrx: &[u8], width: u32, height: u32, max_width: u32) -> Result<Vec<u8>, String> {
     let rgb: Vec<u8> = bgrx
-        .chunks_exact(4)
-        .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|[b, g, r, _]| [*r, *g, *b])
         .collect();
     let mut image = RgbImage::from_raw(width, height, rgb).ok_or("the frame's size is off")?;
     if width > max_width {
