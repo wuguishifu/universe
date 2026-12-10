@@ -446,16 +446,27 @@ pub fn start_download(app: &AppHandle) {
             )
             .await;
 
-        // `download` verified it against the public key.
+        // `download` verified it against the public key. It's kept only if it's still the update
+        // there is: a check since can have found another version, or none (another channel, say),
+        // and anything kept installs at the next launch. Saved under the update's lock, so a check
+        // can't clear or replace the update in between.
         let result = result
             .map_err(|e| format!("Couldn't download the update: {e}"))
             .and_then(|installer| {
+                let current = updates.update.lock().unwrap_or_else(|e| e.into_inner());
+                if current.as_ref().is_none_or(|current| current.version != version) {
+                    return Ok(false);
+                }
                 updates
                     .write_pending(&update, &installer)
+                    .map(|()| true)
                     .map_err(|e| format!("Couldn't save the update: {e}"))
             });
         match result {
-            Ok(()) => {
+            Ok(false) => {
+                tracing::info!(version, "dropped the download: it isn't the update any more");
+            }
+            Ok(true) => {
                 tracing::info!(version, "downloaded the update");
                 updates.set_download(&app, &version, Download::Ready);
                 crate::tray::notify(
