@@ -41,8 +41,15 @@ const PAGE_SIZE = 100;
  */
 const MAX_PAGES = 10;
 
-/** GitHub is asked again at most this often (seconds), which keeps well inside its rate limit. */
+/**
+ * GitHub is asked again at most this often (seconds), which keeps well inside its rate limit. A new
+ * release shows up sooner: clipper-desktop's release expires {@link RELEASES_CACHE_TAG} through
+ * /api/releases/revalidate.
+ */
 const REVALIDATE_SECONDS = 600;
+
+/** The cache tag on every GitHub releases response. */
+export const RELEASES_CACHE_TAG = 'clipper-desktop-releases';
 
 /**
  * clipper-desktop's latest releases, newest version first, with its prereleases only when asked
@@ -76,7 +83,7 @@ async function fetchReleasesPage(page: number): Promise<GithubRelease[]> {
       'X-GitHub-Api-Version': '2022-11-28',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    next: { revalidate: REVALIDATE_SECONDS },
+    next: { revalidate: REVALIDATE_SECONDS, tags: [RELEASES_CACHE_TAG] },
   });
   if (!response.ok) {
     throw new Error(

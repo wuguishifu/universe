@@ -21,8 +21,10 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   as clipper-desktop's Settings → Cloud). Needs a `clipper` grant.
 - **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,
-  and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). Needs a
-  `clipper` grant, like the library.
+  and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). The list is
+  cached for 10 minutes, and clipper-desktop's release workflow expires it as soon as it publishes
+  a release, through `POST /api/releases/revalidate`
+  ([route.ts](src/app/api/releases/revalidate/route.ts)). Needs a `clipper` grant, like the library.
 - **Desktop sign-in** (`/desktop-sign-in?challenge=…`): where clipper-desktop's **Sign in with
   web** opens. Its **Open in Clipper** makes a one-time code for the signed-in user and opens
   `clipper://sign-in?code=…`, which signs Clipper in
@@ -66,8 +68,8 @@ routes, and refuses changes from any other site. Moving between library views on
 ## Environment
 
 `NEXT_PUBLIC_CONVEX_URL` (sign-in), `CLIPPER_SERVICE_URL` (and `CF_ACCESS_CLIENT_*` if the service
-is behind Cloudflare Access), `MEDIA_BASE_URL`, and optionally `GITHUB_TOKEN` (for the downloads
-page): see [.env.example](.env.example).
+is behind Cloudflare Access), `MEDIA_BASE_URL`, and optionally `GITHUB_TOKEN` and
+`RELEASES_REVALIDATE_TOKEN` (for the downloads page): see [.env.example](.env.example).
 
 ## Commands
 

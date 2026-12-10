@@ -65,6 +65,11 @@ workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER
 of the same names. The
 installer isn't code-signed, so SmartScreen warns about it.
 
+Once a release is published, the workflow runs `nx postrelease clipper-desktop`, which tells
+clipper-web to refresh its downloads page (`POST $CLIPPER_WEB_URL/api/releases/revalidate`). It
+sends the repository secret `CLIPPER_RELEASES_REVALIDATE_TOKEN`, which has to match clipper-web's
+`RELEASES_REVALIDATE_TOKEN`.
+
 ## The window and the tray
 
 Clipper runs in the tray (src-tauri/src/tray.rs), so recording, Alt+F9 and uploads carry on with
