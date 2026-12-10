@@ -74,8 +74,9 @@ export function Library() {
   // Failed, or waiting for the network to come back (react-query pauses while offline).
   const cloudStuck =
     page.data === undefined && (page.isError || page.fetchStatus === 'paused');
-  // A device that couldn't list its cuts lists none, rather than hiding the cloud's.
-  const onDevice = localCuts.isError ? [] : localCuts.data;
+  // A device that couldn't list its cuts lists none, rather than hiding the cloud's; a later
+  // listing that fails keeps the cuts already shown, as the cloud's page does.
+  const onDevice = localCuts.data ?? (localCuts.isError ? [] : undefined);
   if ((page.data === undefined && !cloudStuck) || onDevice === undefined) {
     return <ClipGridSkeleton />;
   }
