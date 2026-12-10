@@ -1,0 +1,88 @@
+//! Where clips go on this PC: a library folder (Settings → General; `Videos\Clipper` unless
+//! another's picked) with the recordings saved by Alt+F9 in `originals`, and the cuts made from
+//! them in `cuts`. Changing the folder only changes where new files go: nothing's moved.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::settings::Settings;
+
+/// The library's folders now. Mirrored by `LibraryFolders` in src/modules/tauri/lib/commands.ts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFolders {
+    /// `Videos\Clipper`, used when no other folder's picked.
+    pub default_root: String,
+    pub root: String,
+    pub originals: String,
+    pub cuts: String,
+}
+
+/// The folder picked in settings, or `default_root`. A folder that isn't a full path (an empty
+/// or hand-edited setting) is ignored, so files never land relative to wherever Clipper started.
+pub fn root(default_root: &Path, settings: &Settings) -> PathBuf {
+    settings
+        .library
+        .folder
+        .as_deref()
+        .map(str::trim)
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .unwrap_or_else(|| default_root.to_owned())
+}
+
+pub fn originals(root: &Path) -> PathBuf {
+    root.join("originals")
+}
+
+pub fn cuts(root: &Path) -> PathBuf {
+    root.join("cuts")
+}
+
+pub fn folders(default_root: &Path, settings: &Settings) -> LibraryFolders {
+    let root = root(default_root, settings);
+    LibraryFolders {
+        default_root: default_root.display().to_string(),
+        originals: originals(&root).display().to_string(),
+        cuts: cuts(&root).display().to_string(),
+        root: root.display().to_string(),
+    }
+}
+
+/// Opens `dir` in Explorer, making it first if it isn't there yet (nothing's been saved).
+pub fn open_in_explorer(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::process::Command::new("explorer").arg(dir).spawn())
+        .map(drop)
+        .map_err(|error| format!("Couldn't open {}: {error}", dir.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_folder(folder: Option<&str>) -> Settings {
+        let mut settings = Settings::default();
+        settings.library.folder = folder.map(str::to_owned);
+        settings
+    }
+
+    #[test]
+    fn uses_the_picked_folder_or_the_default() {
+        let default = Path::new(r"C:\Users\alice\Videos\Clipper");
+        assert_eq!(root(default, &with_folder(None)), default);
+        assert_eq!(
+            root(default, &with_folder(Some(r"D:\Clips"))),
+            Path::new(r"D:\Clips")
+        );
+        // Not a full path: the default, rather than somewhere relative to the working directory.
+        assert_eq!(root(default, &with_folder(Some(""))), default);
+        assert_eq!(root(default, &with_folder(Some("Clips"))), default);
+
+        let folders = folders(default, &with_folder(Some(r"D:\Clips")));
+        assert_eq!(folders.originals, r"D:\Clips\originals");
+        assert_eq!(folders.cuts, r"D:\Clips\cuts");
+        assert_eq!(folders.default_root, r"C:\Users\alice\Videos\Clipper");
+    }
+}

@@ -4,11 +4,13 @@ import {
   EyeOff,
   Film,
   FileVideo,
+  FolderOpen,
   Pause,
   Scissors,
   Settings,
   Video,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '@libs/web-ui';
@@ -58,6 +60,7 @@ function VideoStateNote({ state }: { state: VideoState }) {
 
 export function HomeScreen() {
   const { status, error, saveError } = useAppSelector(selectCapture);
+  const [openError, setOpenError] = useState<string>();
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-6 p-8">
       <header className="flex items-start justify-between gap-4">
@@ -139,7 +142,7 @@ export function HomeScreen() {
                 {formatSeconds(status.bufferSeconds)}
               </dd>
               <dt className="text-muted-foreground">Saves to</dt>
-              <dd className="break-all">{status.clipsDir}</dd>
+              <dd className="break-all">{status.library.originals}</dd>
             </dl>
             {status.lastError && (
               <p className="text-critical text-sm wrap-break-word">
@@ -158,7 +161,25 @@ export function HomeScreen() {
                 or press <kbd className="font-mono">{status.shortcut}</kbd> in
                 game
               </span>
+              <Button
+                variant="outline"
+                className="ml-auto"
+                onClick={() =>
+                  commands.openFolder(status.library.originals).then(
+                    () => setOpenError(undefined),
+                    (e: unknown) => setOpenError(String(e)),
+                  )
+                }
+              >
+                <FolderOpen aria-hidden />
+                Open originals folder
+              </Button>
             </div>
+            {openError && (
+              <p className="text-critical text-sm wrap-break-word">
+                Couldn't open the originals folder: {openError}
+              </p>
+            )}
             {saveError && (
               <p className="text-critical text-sm wrap-break-word">
                 Couldn't save the clip: {saveError}

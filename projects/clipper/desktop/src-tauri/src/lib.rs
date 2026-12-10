@@ -1,12 +1,13 @@
 mod account;
 mod clips;
 mod games;
+mod library;
 mod results;
 mod service_proxy;
 mod settings;
 mod tray;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ use clipper_capture::{
 };
 use clips::{ClipList, Clips};
 use games::{Detector, Mode};
+use library::LibraryFolders;
 use results::{Results, ResultsState};
 use serde::Serialize;
 use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
@@ -66,9 +68,24 @@ impl Targets {
     }
 }
 
+impl AppState {
+    fn library(&self) -> LibraryFolders {
+        library::folders(&self.default_library, &self.settings.lock().unwrap())
+    }
+
+    /// Where clips are saved now.
+    fn originals_dir(&self) -> PathBuf {
+        library::originals(&library::root(
+            &self.default_library,
+            &self.settings.lock().unwrap(),
+        ))
+    }
+}
+
 struct AppState {
     recorder: Recorder,
-    clips_dir: PathBuf,
+    /// The library folder when none's picked in settings: `Videos\Clipper`.
+    default_library: PathBuf,
     settings: Mutex<Settings>,
     targets: Mutex<Targets>,
     /// Wakes the games detector, so a change to the pin or the games list applies now.
@@ -95,7 +112,7 @@ struct Status {
     /// What the video shows; `None` when not recording.
     video_state: Option<VideoState>,
     last_error: Option<String>,
-    clips_dir: String,
+    library: LibraryFolders,
     shortcut: &'static str,
 }
 
@@ -110,18 +127,21 @@ struct ClipEvent {
 #[tauri::command]
 fn get_status(state: tauri::State<AppState>) -> Status {
     let recorder = state.recorder.status();
+    // Taken (and its lock let go) before `library()` takes the settings: the games thread takes
+    // the settings, then the targets, so holding the targets while taking the settings deadlocks.
+    let mode = state.targets.lock().unwrap().mode();
     Status {
         version: env!("CARGO_PKG_VERSION"),
         buffer_seconds: BUFFER.as_secs(),
         recording: recorder.recording,
         source: recorder.source,
-        mode: state.targets.lock().unwrap().mode(),
+        mode,
         tracks: recorder.tracks,
         track_states: recorder.track_states,
         buffered_seconds: recorder.buffered_seconds,
         video_state: recorder.video_state,
         last_error: recorder.last_error,
-        clips_dir: state.clips_dir.display().to_string(),
+        library: state.library(),
         shortcut: SAVE_SHORTCUT.2,
     }
 }
@@ -336,6 +356,45 @@ fn upload_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<()
     clips.upload(&app, id)
 }
 
+/// Opens a folder in Explorer: one of the library's (made first if nothing's been saved there yet),
+/// or another that's there, like the library folder before it was changed, where the clips saved
+/// until then still are.
+#[tauri::command]
+fn open_folder(state: tauri::State<AppState>, path: String) -> Result<(), String> {
+    let library = state.library();
+    let path = PathBuf::from(path);
+    let ours = [&library.root, &library.originals, &library.cuts]
+        .into_iter()
+        .any(|dir| Path::new(dir) == path);
+    if !ours && !(path.is_absolute() && path.is_dir()) {
+        return Err(format!("{} isn't there anymore", path.display()));
+    }
+    library::open_in_explorer(&path)
+}
+
+/// Asks for a folder, starting in `start`. `None` if the dialog's cancelled.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, start: Option<String>) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Choose Clipper's library folder");
+    if let Some(start) = start.map(PathBuf::from).filter(|dir| dir.is_dir()) {
+        dialog = dialog.set_directory(start);
+    }
+    let (send, receive) = tokio::sync::oneshot::channel();
+    dialog.pick_folder(move |folder| {
+        let _ = send.send(folder);
+    });
+    receive
+        .await
+        .ok()
+        .flatten()
+        .and_then(|folder| folder.into_path().ok())
+        .map(|folder| folder.display().to_string())
+}
+
 #[tauri::command]
 fn save_clip(app: AppHandle) {
     save_clip_in_background(&app);
@@ -407,7 +466,7 @@ fn save_clip_in_background(app: &AppHandle) {
             clip_name(source.as_ref()),
             chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
         );
-        let path = unused_path(&state.clips_dir, &stem);
+        let path = unused_path(&state.originals_dir(), &stem);
         let result = state.recorder.save_clip(&path);
         drop(guard);
 
@@ -486,11 +545,9 @@ fn on_tray_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         tray::item::SAVE => save_clip_in_background(app),
         tray::item::FOLDER => {
-            let dir = &app.state::<AppState>().clips_dir;
-            let opened = std::fs::create_dir_all(dir)
-                .and_then(|()| std::process::Command::new("explorer").arg(dir).spawn());
-            if let Err(e) = opened {
-                tracing::error!(error = %e, path = %dir.display(), "couldn't open the clips folder");
+            if let Err(error) = library::open_in_explorer(&app.state::<AppState>().originals_dir())
+            {
+                tracing::error!(error, "couldn't open the originals folder");
             }
         }
         tray::item::SHOW => tray::show_main(app),
@@ -536,6 +593,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             // Not its visibility: the window's shown when it's opened, wherever it was left.
             tauri_plugin_window_state::Builder::new()
@@ -553,7 +611,7 @@ pub fn run() {
         )
         .setup(move |app| {
             let paths = app.path();
-            let clips_dir = paths.video_dir()?.join("Clipper");
+            let default_library = paths.video_dir()?.join("Clipper");
             // Recording and saving used to go through ffmpeg, in a folder of files that can still
             // be there.
             let buffer = paths.app_local_data_dir()?.join("buffer");
@@ -576,7 +634,7 @@ pub fn run() {
                     .ok()
                     .and_then(|store| store.get(settings::STORE_KEY)),
             );
-            tracing::info!(clips = %clips_dir.display(), ?settings, "starting Clipper");
+            tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, "starting Clipper");
 
             let (wake_games, games_woken) = mpsc::channel();
             let recorder = Recorder::start(
@@ -600,7 +658,7 @@ pub fn run() {
             results::start(app.handle().clone());
             app.manage(AppState {
                 recorder,
-                clips_dir,
+                default_library,
                 settings: Mutex::new(settings),
                 targets: Mutex::default(),
                 wake_games: Mutex::new(wake_games),
@@ -655,7 +713,9 @@ pub fn run() {
             reset_password,
             sign_out,
             send_service_request,
-            get_web_url
+            get_web_url,
+            open_folder,
+            pick_folder
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clipper");

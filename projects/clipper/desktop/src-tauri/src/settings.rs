@@ -23,6 +23,15 @@ pub struct Settings {
     pub uploads: UploadSettings,
     pub general: GeneralSettings,
     pub games: GameSettings,
+    pub library: LibrarySettings,
+}
+
+/// Where clips are saved (see crate::library).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LibrarySettings {
+    /// The library folder, with `originals` and `cuts` in it; `None` for `Videos\Clipper`.
+    pub folder: Option<String>,
 }
 
 /// What's recorded when nothing's pinned: a game from `list` while one's running, else the
@@ -257,5 +266,8 @@ mod tests {
             }]
         );
         assert!(!games.games.record_desktop);
+        assert_eq!(old.library.folder, None);
+        let library = from_store(Some(json!({ "library": { "folder": "D:\\Clips" } })));
+        assert_eq!(library.library.folder.as_deref(), Some("D:\\Clips"));
     }
 }

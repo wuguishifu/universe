@@ -63,6 +63,16 @@ export type VideoState =
   /** The window hasn't sent a new frame for a few seconds: clips show its last one. */
   | 'noFrames';
 
+/** Mirrors `LibraryFolders` in src-tauri/src/library.rs: where clips go now. */
+export type LibraryFolders = {
+  /** `Videos\Clipper`, used when no other folder's picked. */
+  defaultRoot: string;
+  root: string;
+  /** Where Alt+F9 saves clips. */
+  originals: string;
+  cuts: string;
+};
+
 /** Mirrors `Status` in src-tauri/src/lib.rs. */
 export type CaptureStatus = {
   version: string;
@@ -80,7 +90,7 @@ export type CaptureStatus = {
   /** What the video shows, or null when not recording. */
   videoState: VideoState | null;
   lastError: string | null;
-  clipsDir: string;
+  library: LibraryFolders;
   shortcut: string;
 };
 
@@ -267,6 +277,15 @@ export const commands = {
     invoke<ServiceResponse>('send_service_request', { request }),
   /** clipper-web's URL, which share links point at; null when this build doesn't know it. */
   getWebUrl: () => invoke<string | null>('get_web_url'),
+
+  /**
+   * Opens a folder in Explorer: one of the library's (made if it isn't there yet), or another
+   * that's there, like the library folder before it was changed.
+   */
+  openFolder: (path: string) => invoke<void>('open_folder', { path }),
+  /** Asks for a folder, starting in `start`; null if the dialog's cancelled. */
+  pickFolder: (start: string | null) =>
+    invoke<string | null>('pick_folder', { start }),
 };
 
 /** Calls `handler` for every clip saved or failed, from the button or the shortcut. */
