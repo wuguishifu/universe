@@ -119,6 +119,9 @@ impl Clips {
             Ok(()) => Some(out),
             Err(error) => {
                 tracing::warn!(id = cut.id, %error, "couldn't make the cut's thumbnail");
+                // It may be half written (a full disk, say), and the cut won't name it, so nothing
+                // would remove it later.
+                let _ = std::fs::remove_file(&out);
                 None
             }
         }

@@ -113,8 +113,15 @@ export function useLocalCuts() {
   const local = useClipperLocal();
   return useQuery({
     queryKey: clipperKeys.local._ctx.cuts.queryKey,
-    queryFn: (): Promise<LocalCut[]> =>
-      local ? local.cuts.list() : Promise.resolve([]),
+    queryFn: async (): Promise<LocalCut[]> => {
+      if (!local) return [];
+      try {
+        return await local.cuts.list();
+      } catch (error) {
+        // An app's call can reject with a bare string (Tauri's do); the views show `message`.
+        throw error instanceof Error ? error : new Error(String(error));
+      }
+    },
     enabled: local !== null,
     networkMode: 'always',
     retry: false,

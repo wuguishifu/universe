@@ -84,7 +84,14 @@ export function Library() {
     <ClipGrid
       view={query}
       library={page.data ?? { total: 0, pageCount: 0, cuts: [] }}
-      filters={withLocalCounts(filters.data ?? null, onDevice, query)}
+      // Counted in once the service's filters are here: while they load, the device's alone would
+      // look like every game there is. If the service can't be reached, its cuts aren't shown
+      // either, so the device's are the whole list.
+      filters={
+        filters.data !== undefined || filters.isError
+          ? withLocalCounts(filters.data ?? null, onDevice, query)
+          : null
+      }
       pending={page.isPlaceholderData}
       onExpired={() => void page.refetch({ cancelRefetch: false })}
       localCuts={local}
