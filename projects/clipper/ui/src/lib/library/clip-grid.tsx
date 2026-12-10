@@ -32,13 +32,18 @@ import {
   type LibraryFilters,
   type LibraryPage,
   LIBRARY_SEARCH_LIMIT,
+  type UserProfile,
 } from '@projects/clipper-contracts';
 
 import { formatDuration, formatRecordedDate } from '../../format';
 import { LocalCutCard } from '../local/local-cut';
 import { LocationBadge } from '../local/local-original-card';
 import type { LocalCut } from '../providers/clipper-local-provider';
-import { useClipperUi, useViewLink } from '../providers/clipper-ui-provider';
+import {
+  useClipperUi,
+  userClipsPath,
+  useViewLink,
+} from '../providers/clipper-ui-provider';
 
 import { IndexBadge } from './index-status';
 import { SearchBox } from './search-box';
@@ -46,8 +51,9 @@ import { Thumbnail } from './thumbnail';
 import { type LibraryView, libraryHref, pageLinks } from './view';
 
 /**
- * A page of the user's clips, with pickers for the view (see Library, which loads it). While
- * another view loads, `pending` dims the last one.
+ * A page of the signed-in user's clips, or with `user`, another user's public clips, with pickers
+ * for the view (see Library and UserClips, which load them). While another view loads, `pending`
+ * dims the last one.
  */
 export function ClipGrid({
   view,
@@ -58,6 +64,7 @@ export function ClipGrid({
   localCuts,
   localTotal,
   notice,
+  user,
 }: {
   view: LibraryView;
   library: LibraryPage;
@@ -74,17 +81,21 @@ export function ClipGrid({
   localTotal?: number;
   /** Shown above the clips, like why the uploaded ones aren't listed. */
   notice?: ReactNode;
+  /** Whose public clips these are, when they aren't the signed-in user's own library. */
+  user?: UserProfile;
 }) {
   const { routes, useNavigate } = useClipperUi();
   const navigate = useNavigate();
+  const pathname = user ? userClipsPath(routes, user.userId) : routes.library;
+  const copy = gridCopy(user);
   // A new filter, order or search starts from the first page.
   const show = (change: Partial<LibraryView>) => {
-    navigate(libraryHref(routes.library, { ...view, ...change, page: 1 }));
+    navigate(libraryHref(pathname, { ...view, ...change, page: 1 }));
     window.scrollTo({ top: 0 });
   };
   // Typing replaces the search in history rather than adding a step for each pause.
   const search = (q: string | undefined) =>
-    navigate(libraryHref(routes.library, { ...view, q, page: 1 }), {
+    navigate(libraryHref(pathname, { ...view, q, page: 1 }), {
       replace: true,
     });
 
@@ -101,10 +112,8 @@ export function ClipGrid({
           <EmptyMedia variant="icon">
             <FilmIcon />
           </EmptyMedia>
-          <EmptyTitle>No clips yet</EmptyTitle>
-          <EmptyDescription>
-            Clips Clipper cuts from your recordings show up here.
-          </EmptyDescription>
+          <EmptyTitle>{copy.emptyTitle}</EmptyTitle>
+          <EmptyDescription>{copy.emptyDescription}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -113,8 +122,8 @@ export function ClipGrid({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold">Your clips</h1>
-        <span className="text-sm text-muted-foreground tabular-nums">
+        <h1 className="truncate text-xl font-semibold">{copy.heading}</h1>
+        <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {searching
             ? library.total >= LIBRARY_SEARCH_LIMIT
               ? `Best ${LIBRARY_SEARCH_LIMIT} matches`
@@ -143,10 +152,10 @@ export function ClipGrid({
                 <EmptyTitle>No clips match</EmptyTitle>
                 <EmptyDescription>
                   {!searching
-                    ? 'None of your clips are in this game and category.'
+                    ? `None of ${copy.whose} are in this game and category.`
                     : view.exact
-                      ? 'None of your clips here have this text in their title or in what’s said.'
-                      : 'None of your clips match this search here.'}
+                      ? `None of ${copy.whose} here have this text in their title or in what’s said.`
+                      : `None of ${copy.whose} match this search here.`}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
@@ -171,6 +180,7 @@ export function ClipGrid({
                 key={cut.cutId}
                 cut={cut}
                 showLocation={localCuts !== undefined}
+                showIndex={user === undefined}
                 onExpired={onExpired}
               />
             ))}
@@ -181,11 +191,30 @@ export function ClipGrid({
         <LibraryPagination
           page={Math.min(view.page, library.pageCount)}
           pageCount={library.pageCount}
-          hrefFor={(page) => libraryHref(routes.library, { ...view, page })}
+          hrefFor={(page) => libraryHref(pathname, { ...view, page })}
         />
       )}
     </div>
   );
+}
+
+/** What the grid says of whose clips they are. */
+function gridCopy(user: UserProfile | undefined) {
+  if (!user) {
+    return {
+      heading: 'Your clips',
+      whose: 'your clips',
+      emptyTitle: 'No clips yet',
+      emptyDescription: 'Clips Clipper cuts from your recordings show up here.',
+    };
+  }
+  const name = user.displayName;
+  return {
+    heading: name ? `${name}’s clips` : 'Public clips',
+    whose: name ? `${name}’s public clips` : 'their public clips',
+    emptyTitle: 'No public clips',
+    emptyDescription: `None of ${name ? `${name}’s` : 'their'} clips are public yet.`,
+  };
 }
 
 /** What shows until the first page has loaded. */
@@ -378,11 +407,14 @@ export function Grid({ children }: { children: React.ReactNode }) {
 function ClipCard({
   cut,
   showLocation,
+  showIndex,
   onExpired,
 }: {
   cut: LibraryCut;
   /** Marks it as uploaded, where it's listed with cuts on the device. */
   showLocation: boolean;
+  /** Marks it while it isn't indexed for search: only its owner's concern. */
+  showIndex: boolean;
   onExpired: () => void;
 }) {
   const { Link, routes } = useClipperUi();
@@ -406,7 +438,9 @@ function ClipCard({
             <LockIcon className="size-3.5" aria-label="Private" />
           </span>
         )}
-        <IndexBadge status={cut.index} className="absolute top-2 right-2" />
+        {showIndex && (
+          <IndexBadge status={cut.index} className="absolute top-2 right-2" />
+        )}
         {showLocation && <LocationBadge where="cloud" corner="bottom-left" />}
         {cut.durationSec !== null && (
           <span className="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">

@@ -19,10 +19,15 @@ import {
   type SearchMatch,
   type Share,
   type UpdateCut,
+  type UserProfile,
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
-import { type CutWith, CutsStore } from '../../store/cuts.store';
+import {
+  type CutWith,
+  CutsStore,
+  type LibraryScope,
+} from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
 import { IndexStore } from '../../store/index.store';
 import { SettingsStore } from '../../store/settings.store';
@@ -37,7 +42,7 @@ import { IndexingService, messageOf } from '../indexing/indexing.service';
 import { SEARCH_INSTRUCTION } from './search';
 
 /**
- * Cuts as people see them: the owner's library, and share pages. A public cut is anyone's to see
+ * Cuts as people see them: the owner's library, other users' public cuts, and share pages. A public cut is anyone's to see
  * and a private one only its owner's; to anyone else it doesn't exist, so a share page never says
  * whether an ID is a cut.
  */
@@ -58,11 +63,12 @@ export class CutsService {
   ) {}
 
   /**
-   * A page of the user's library, or with `q`, the cuts that best match it (one page): by words
-   * and meaning, or with `mode: 'words'`, only the ones with `q` in their text, as typed.
+   * A page of the scope's library (a user's own, or their public cuts), or with `q`, the cuts that
+   * best match it (one page): by words and meaning, or with `mode: 'words'`, only the ones with `q`
+   * in their text, as typed.
    */
   async libraryPage(
-    userId: string,
+    scope: LibraryScope,
     {
       page,
       order,
@@ -79,12 +85,12 @@ export class CutsService {
     if (q !== undefined) {
       const { cuts, matches } =
         mode === 'words'
-          ? await this.cuts.searchText(userId, {
+          ? await this.cuts.searchText(scope, {
               filter,
               q,
               limit: LIBRARY_SEARCH_LIMIT,
             })
-          : await this.cuts.search(userId, {
+          : await this.cuts.search(scope, {
               filter,
               q,
               vector: await this.queryVector(q),
@@ -97,7 +103,7 @@ export class CutsService {
         cuts: await this.libraryCuts(cuts, matches),
       };
     }
-    const { total, cuts } = await this.cuts.libraryPage(userId, {
+    const { total, cuts } = await this.cuts.libraryPage(scope, {
       filter,
       order,
       page,
@@ -189,10 +195,15 @@ export class CutsService {
   }
 
   async filters(
-    userId: string,
+    scope: LibraryScope,
     filter: LibraryFilter,
   ): Promise<LibraryFilters> {
-    return await this.cuts.filters(userId, filter);
+    return await this.cuts.filters(scope, filter);
+  }
+
+  /** A user as others see them. One that isn't anyone has no name, the same as one without. */
+  async profile(userId: string): Promise<UserProfile> {
+    return { userId, displayName: await this.displayName(userId) };
   }
 
   /** A cut's share page as `viewerId` (null when signed out) sees it, or null if they can't. */

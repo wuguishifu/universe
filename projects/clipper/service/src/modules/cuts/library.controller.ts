@@ -18,7 +18,10 @@ export class LibraryController {
   public page(@UserId() userId: string) {
     return tsRestHandler(router.page, async ({ query }) => ({
       status: 200,
-      body: await this.cutsService.libraryPage(userId, query),
+      body: await this.cutsService.libraryPage(
+        { userId, publicOnly: false },
+        query,
+      ),
     }));
   }
 
@@ -26,7 +29,10 @@ export class LibraryController {
   public filters(@UserId() userId: string) {
     return tsRestHandler(router.filters, async ({ query }) => ({
       status: 200,
-      body: await this.cutsService.filters(userId, query),
+      body: await this.cutsService.filters(
+        { userId, publicOnly: false },
+        query,
+      ),
     }));
   }
 }

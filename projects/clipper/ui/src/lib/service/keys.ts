@@ -19,6 +19,15 @@ export const clipperKeys = createQueryKeys('clipper', {
       filters: (query: LibraryFilter) => [query],
     },
   },
+  /** Another user, and their public cuts. */
+  user: (userId: string) => ({
+    queryKey: [userId],
+    contextQueries: {
+      profile: null,
+      cuts: (query: LibraryQuery) => [query],
+      filters: (query: LibraryFilter) => [query],
+    },
+  }),
   share: (cutId: string) => [cutId],
   transcript: (cutId: string) => [cutId],
   originals: {

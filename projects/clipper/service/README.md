@@ -152,6 +152,9 @@ clipper-web (as the signed-in user, or anonymous on share pages)
                                                  its index status, and the total
   GET  /api/library?q&mode&game&category      ─► the 50 current cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
+  GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
+  GET  /api/users/:userId/cuts?…              ─► the same as /api/library, of the user's public cuts
+  GET  /api/users/:userId/cuts/filters?…      ─► the same as /api/library/filters, of their public cuts
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
   PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
@@ -166,7 +169,9 @@ media-embed-service (API_TOKEN)
 
 - The library is one query over cuts joined to their clips (owner, game, recording time) and
   segments (category), so filtering and sorting on anything they hold is a `WHERE` and an
-  `ORDER BY`.
+  `ORDER BY`. A user's public cuts are the same query with `visibility = 'public'` added, so other
+  users can filter, sort and search them as the owner does their library. They're only the public
+  ones even to their owner, and a user ID that isn't anyone's looks like a user with none.
 - A search (`q`) ranks the cuts twice and fuses the rankings (reciprocal rank fusion,
   [search.ts](src/modules/cuts/search.ts)): by its words, with Postgres full-text search over
   titles and transcripts (English stemming, titles weighted higher), and by meaning, by cosine

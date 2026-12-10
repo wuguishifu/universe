@@ -9,3 +9,4 @@ export * from './lib/queues';
 export * from './lib/root';
 export * from './lib/runs';
 export * from './lib/settings';
+export * from './lib/users';

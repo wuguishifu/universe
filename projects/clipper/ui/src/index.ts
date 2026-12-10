@@ -31,3 +31,5 @@ export * from './lib/share/clip';
 export * from './lib/share/clip-view';
 export * from './lib/share/queries';
 export * from './lib/share/transcript-panel';
+export * from './lib/users/queries';
+export * from './lib/users/user-clips';
