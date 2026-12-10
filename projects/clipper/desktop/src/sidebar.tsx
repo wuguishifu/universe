@@ -77,7 +77,7 @@ function AppSidebar() {
           {/* The menu buttons' size, so its icon lines up with theirs when collapsed. */}
           <SidebarTrigger
             title="Collapse or expand the sidebar (Ctrl+B)"
-            className="size-8"
+            className="size-8 cursor-pointer"
           />
         </div>
       </SidebarHeader>
@@ -100,6 +100,7 @@ function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+            className='cursor-pointer'
               isActive={settings.page !== null}
               tooltip="Settings"
               onClick={() => settings.open()}
