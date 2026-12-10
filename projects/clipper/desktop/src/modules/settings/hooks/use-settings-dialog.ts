@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { type To, useLocation, useNavigate } from 'react-router';
 
 export type SettingsPage =
-  'general' | 'games' | 'video' | 'audio' | 'account' | 'cloud';
+  'general' | 'games' | 'video' | 'audio' | 'account' | 'cloud' | 'update';
 
 const PARAM = 'settings';
 
@@ -82,6 +82,7 @@ const pages: readonly string[] = [
   'audio',
   'account',
   'cloud',
+  'update',
 ] satisfies SettingsPage[];
 
 function isPage(value: string | null): value is SettingsPage {

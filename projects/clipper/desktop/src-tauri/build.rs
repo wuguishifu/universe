@@ -5,6 +5,8 @@ fn main() {
     bake("CLIPPER_SERVICE_URL");
     // The clipper-web that share links point at.
     bake("CLIPPER_WEB_URL");
+    // The sapphire-web that updates are checked with (src/updater.rs).
+    bake("SAPPHIRE_WEB_BASE_URL");
     tauri_build::build()
 }
 

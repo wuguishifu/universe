@@ -6,6 +6,7 @@ mod results;
 mod service_proxy;
 mod settings;
 mod tray;
+mod updater;
 mod web_sign_in;
 
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
+use updater::{UpdateStatus, Updates};
 use web_sign_in::WebSignIn;
 
 /// How far back a clip can go.
@@ -183,7 +185,12 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
 /// tracks or the resolution, the buffer starts over; a change to the games list applies now.
 #[tauri::command]
-fn apply_settings(state: tauri::State<AppState>, settings: Settings) {
+fn apply_settings(
+    state: tauri::State<AppState>,
+    updates: tauri::State<Updates>,
+    settings: Settings,
+) {
+    updates.settings_changed(&settings.updates);
     let mut current = state.settings.lock().unwrap();
     *current = settings;
     apply_capture(&state, &current, true);
@@ -452,6 +459,42 @@ async fn pick_folder(app: AppHandle, start: Option<String>) -> Option<String> {
         .map(|folder| folder.display().to_string())
 }
 
+/// Whether there's a newer version, and how its download's going.
+#[tauri::command]
+fn get_update_status(updates: tauri::State<Updates>) -> UpdateStatus {
+    updates.status()
+}
+
+#[tauri::command]
+fn check_for_update(updates: tauri::State<Updates>) {
+    updates.check_now();
+}
+
+/// Downloads the available update, with **Automatically download new updates** off.
+#[tauri::command]
+fn download_update(app: AppHandle) {
+    updater::start_download(&app);
+}
+
+/// Installs the downloaded update, once a clip that's being written is: Clipper ends, and the
+/// installer starts the new version. Returns only if it couldn't.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_save(&app);
+        updater::install(&app)
+    })
+    .await
+    .map_err(|error| format!("Installing stopped: {error}"))?
+}
+
+/// Stops recording, before Clipper ends: by quitting, or the updater's installer ending it.
+pub(crate) fn stop_recording(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.recorder.stop();
+    }
+}
+
 #[tauri::command]
 fn save_clip(app: AppHandle) {
     save_clip_in_background(&app);
@@ -596,15 +639,20 @@ fn quit(app: &AppHandle) {
     let app = app.clone();
     // Off the main thread, which a save's notification or event may need.
     std::thread::spawn(move || {
-        let state = app.state::<AppState>();
-        let deadline = std::time::Instant::now() + QUIT_WAIT;
-        while *state.saving.lock().unwrap_or_else(|e| e.into_inner())
-            && std::time::Instant::now() < deadline
-        {
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        wait_for_save(&app);
         app.exit(0);
     });
+}
+
+/// Waits for a clip that's being written, so it isn't left half-written (up to `QUIT_WAIT`).
+fn wait_for_save(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let deadline = std::time::Instant::now() + QUIT_WAIT;
+    while *state.saving.lock().unwrap_or_else(|e| e.into_inner())
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 pub fn run() {
@@ -674,6 +722,16 @@ pub fn run() {
             );
             tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, "starting Clipper");
 
+            // Only release builds have the updater's config (see src/updater.rs).
+            if app.config().plugins.0.contains_key("updater") {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            app.manage(Updates::new(app.handle(), &settings.updates)?);
+            // Before anything starts: an update downloaded before Clipper was last closed installs
+            // now, which ends Clipper and starts the new version.
+            updater::install_pending(app.handle());
+
             let (wake_games, games_woken) = mpsc::channel();
             let recorder = Recorder::start(
                 RecorderConfig {
@@ -719,6 +777,7 @@ pub fn run() {
 
             app.manage(Tray::create(app.handle(), SAVE_SHORTCUT.2, on_tray_menu)?);
             follow_recorder(app.handle().clone());
+            updater::start(app.handle().clone());
             // tauri.conf.json doesn't make the window (`create: false`), so it's made the same way
             // whether it's the first time or it was closed.
             tray::show_main(app.handle());
@@ -768,7 +827,11 @@ pub fn run() {
             send_service_request,
             get_web_url,
             open_folder,
-            pick_folder
+            pick_folder,
+            get_update_status,
+            check_for_update,
+            download_update,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clipper");
@@ -779,7 +842,7 @@ pub fn run() {
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
-        RunEvent::Exit => app.state::<AppState>().recorder.stop(),
+        RunEvent::Exit => stop_recording(app),
         _ => {}
     });
 }

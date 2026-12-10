@@ -3,6 +3,7 @@
   "releaseName": "clipper-desktop",
   "targetPlatforms": ["windows"],
   "buildVariables": [
+    "SAPPHIRE_WEB_BASE_URL",
     "CLIPPER_CONVEX_URL",
     "CLIPPER_SERVICE_URL",
     "CLIPPER_WEB_URL"

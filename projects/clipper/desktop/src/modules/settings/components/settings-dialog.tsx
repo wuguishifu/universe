@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import {
+  CircleArrowUp,
   Cloud,
   Gamepad2,
   type LucideIcon,
@@ -10,8 +11,9 @@ import {
 } from 'lucide-react';
 import { type ComponentType, useRef } from 'react';
 
-import { Dialog, DialogContent, DialogTitle } from '@libs/web-ui';
+import { Badge, Dialog, DialogContent, DialogTitle } from '@libs/web-ui';
 
+import { useUpdateAvailable } from '../../updates/hooks/use-update-status';
 import {
   type SettingsPage,
   useSettingsDialog,
@@ -22,6 +24,7 @@ import { AudioSettings } from './audio-settings';
 import { CloudSettings } from './cloud-settings';
 import { GamesSettings } from './games-settings';
 import { GeneralSettings } from './general-settings';
+import { UpdateSettings } from './update-settings';
 import { VideoSettings } from './video-settings';
 
 type PageInfo = {
@@ -49,6 +52,12 @@ const pages = [
     component: AccountSettings,
   },
   { page: 'cloud', label: 'Cloud', icon: Cloud, component: CloudSettings },
+  {
+    page: 'update',
+    label: 'Update',
+    icon: CircleArrowUp,
+    component: UpdateSettings,
+  },
 ] as const satisfies readonly PageInfo[];
 
 /**
@@ -57,6 +66,7 @@ const pages = [
  */
 export function SettingsDialog() {
   const { page, show, close } = useSettingsDialog();
+  const updateAvailable = useUpdateAvailable();
   // The page shown last, so closing fades it out rather than switching to the first.
   const shown = useRef<SettingsPage>('general');
   if (page) shown.current = page;
@@ -92,6 +102,9 @@ export function SettingsDialog() {
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
+                {p === 'update' && updateAvailable && (
+                  <Badge className="ml-auto">New</Badge>
+                )}
               </button>
             ))}
           </nav>

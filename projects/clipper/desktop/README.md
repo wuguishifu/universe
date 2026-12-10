@@ -26,8 +26,9 @@ desktop/
                        what refreshes them
       clipper-service/ a typed client for calling clipper-service as the signed-in user
       settings/        the settings pages (a sidebar of pages), and the settings slice
+      updates/         the update status, kept current from Rust, for Settings → Update and its badges
   src-tauri/           the Tauri app crate: window, tray, commands, the save hotkey, settings,
-                       account, the clip queue, results, the clipper-service proxy
+                       account, the clip queue, results, the clipper-service proxy, updates
   crates/capture/      the capture engine, with no Tauri in it, so it can be tested on its own
   crates/contracts/    clipper-service's request and response types, generated from its contracts
   crates/uploader/     uploading a clip to clipper-service, with no Tauri in it
@@ -70,6 +71,27 @@ clipper-web to refresh its downloads page (`POST $RELEASES_WEB_BASE_URL/api/rele
 Both values come from the `clipper-desktop` GitHub environment: the variable
 `RELEASES_WEB_BASE_URL` (clipper-web's base URL) and the secret `RELEASES_REVALIDATE_TOKEN`, which
 has to match clipper-web's own `RELEASES_REVALIDATE_TOKEN`.
+
+## Updates
+
+Clipper updates itself with `tauri-plugin-updater` (src-tauri/src/updater.rs), from sapphire-web's
+update endpoint for Tauri apps (`$SAPPHIRE_WEB_BASE_URL/api/tauri/dev.wuguishifu.clipper/update`).
+Only release builds do: the release workflow adds the updater's config, with the public key updates
+are verified against, and bakes in `SAPPHIRE_WEB_BASE_URL` from the repository's Actions variable.
+Any other build says it doesn't update itself.
+
+- **Checking:** 10s after launch, then every 6 hours, when the update settings change, and from
+  **Check now**. Stable releases only, unless **Get prerelease updates** is on.
+- **Downloading:** straight away with **Automatically download new updates** on (the default),
+  else from **Download**. It's verified, then kept in `updates` in
+  `%LOCALAPPDATA%\dev.wuguishifu.clipper`, with a notification once it's ready.
+- **Installing:** **Install** (greyed out until it's downloaded) waits for a clip that's being
+  written, stops recording and runs the installer, which ends Clipper and starts the new version. An
+  update that isn't installed then installs at the next launch, before recording starts, after
+  being verified again (offline too).
+
+Settings → Update shows all of this, and Settings in the sidebar and Update in the settings pages
+are badged while there's a newer version.
 
 ## The window and the tray
 
