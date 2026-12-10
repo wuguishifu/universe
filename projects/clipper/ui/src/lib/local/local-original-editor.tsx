@@ -85,6 +85,9 @@ export function asOriginal(local: LocalOriginal): OriginalDetail {
     thumbnailUrl: local.thumbnailUrl,
     aiCutCount: 0,
     status: 'ready',
+    // Auto detect reads the uploaded original, so a recording on this device has none.
+    detectState: null,
+    detect: null,
     edit: null,
     defaultVisibility: 'private',
     aiCuts: [],

@@ -283,7 +283,10 @@ export function Editor({
               />
             </div>
           </div>
-          <AutoDetect original={original} onPick={pickSuggestion} />
+          {/* Auto detect reads the uploaded original, so a recording on this device can't use it. */}
+          {!local && (
+            <AutoDetect original={original} onPick={pickSuggestion} />
+          )}
           <Timeline
             durationSec={durationSec}
             range={range}
