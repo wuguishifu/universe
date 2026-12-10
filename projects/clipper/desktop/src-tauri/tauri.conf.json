@@ -15,7 +15,7 @@
         "title": "Clipper",
         "width": 960,
         "height": 640,
-        "minWidth": 640,
+        "minWidth": 768,
         "minHeight": 480,
         "create": false,
         "visible": false

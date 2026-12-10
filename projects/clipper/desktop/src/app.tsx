@@ -12,7 +12,7 @@ import { useSyncUploads } from './modules/settings/hooks/use-sync-uploads';
 import { useAppDispatch } from './modules/store';
 import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
 import { commands, onClip } from './modules/tauri/lib/commands';
-import { Sidebar } from './sidebar';
+import { SidebarLayout } from './sidebar';
 
 /**
  * The root layout: the sidebar beside the open screen. Polls the capture status into the store for
@@ -44,12 +44,9 @@ export function App() {
   return (
     <ClipperProviders>
       <SyncUploads />
-      <div className="flex h-screen">
-        <Sidebar />
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          <Outlet />
-        </div>
-      </div>
+      <SidebarLayout>
+        <Outlet />
+      </SidebarLayout>
     </ClipperProviders>
   );
 }
