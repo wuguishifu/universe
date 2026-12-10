@@ -66,9 +66,10 @@ of the same names. The
 installer isn't code-signed, so SmartScreen warns about it.
 
 Once a release is published, the workflow runs `nx postrelease clipper-desktop`, which tells
-clipper-web to refresh its downloads page (`POST $CLIPPER_WEB_URL/api/releases/revalidate`). It
-sends the repository secret `CLIPPER_RELEASES_REVALIDATE_TOKEN`, which has to match clipper-web's
-`RELEASES_REVALIDATE_TOKEN`.
+clipper-web to refresh its downloads page (`POST $RELEASES_WEB_BASE_URL/api/releases/revalidate`).
+Both values come from the `clipper-desktop` GitHub environment: the variable
+`RELEASES_WEB_BASE_URL` (clipper-web's base URL) and the secret `RELEASES_REVALIDATE_TOKEN`, which
+has to match clipper-web's own `RELEASES_REVALIDATE_TOKEN`.
 
 ## The window and the tray
 
