@@ -39,6 +39,12 @@ import {
 
 import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
 
+/**
+ * Whose cuts a library lists: all of a user's (their own library), or only their public ones (as
+ * other users see them).
+ */
+export type LibraryScope = { userId: string; publicOnly: boolean };
+
 /** A cut with its clip and the segment it's of. */
 export type CutWith = { cut: CutRow; clip: ClipRow; segment: SegmentRow };
 
@@ -60,11 +66,11 @@ export class CutsStore {
   }
 
   /**
-   * A page (from 1) of the user's current cuts, or the part `filter` picks, by recording time, and
+   * A page (from 1) of the scope's current cuts, or the part `filter` picks, by recording time, and
    * how many match in all. Cuts with no recording time sort oldest.
    */
   async libraryPage(
-    userId: string,
+    scope: LibraryScope,
     {
       filter,
       order,
@@ -77,7 +83,7 @@ export class CutsStore {
       pageSize: number;
     },
   ): Promise<{ total: number; cuts: CutWith[] }> {
-    const where = filtered(userId, filter);
+    const where = filtered(scope, filter);
     const [counted] = await this.db
       .select({ total: count() })
       .from(clipperCuts)
@@ -99,14 +105,14 @@ export class CutsStore {
   }
 
   /**
-   * The user's current cuts (in `filter`) that best match `q`, best first: by its words, in their
+   * The scope's current cuts (in `filter`) that best match `q`, best first: by its words, in their
    * titles and transcripts (Postgres full-text search, English stemming, titles weighted above
    * transcripts), and with `vector`, by meaning (exact cosine distance to their vectors from
    * `model`). The two rankings are fused. A cut whose transcript has the words gets the line that
    * matches best.
    */
   async search(
-    userId: string,
+    scope: LibraryScope,
     {
       filter,
       q,
@@ -121,7 +127,7 @@ export class CutsStore {
       limit: number;
     },
   ): Promise<SearchResults> {
-    const where = filtered(userId, filter);
+    const where = filtered(scope, filter);
     const candidates = limit * CANDIDATES_PER_RESULT;
     const query = sql`websearch_to_tsquery('english', ${q})`;
     const document = sql`(setweight(to_tsvector('english', ${clipperCuts.title}), 'A') || setweight(to_tsvector('english', coalesce(${clipperCutTranscripts.text}, '')), 'B'))`;
@@ -179,12 +185,12 @@ export class CutsStore {
   }
 
   /**
-   * The user's current cuts (in `filter`) whose title or transcript has `q` in it, as typed in any
+   * The scope's current cuts (in `filter`) whose title or transcript has `q` in it, as typed in any
    * case, even inside a word (`ILIKE '%q%'`), as find-in-page does: the ones with it in their
    * title first, then the newest. Each comes with the first line of its transcript that has it.
    */
   async searchText(
-    userId: string,
+    scope: LibraryScope,
     { filter, q, limit }: { filter: LibraryFilter; q: string; limit: number },
   ): Promise<SearchResults> {
     const pattern = containsPattern(q);
@@ -196,7 +202,7 @@ export class CutsStore {
       )
       .where(
         and(
-          filtered(userId, filter),
+          filtered(scope, filter),
           or(inTitle, sql`${clipperCutTranscripts.text} ilike ${pattern}`),
         ),
       )
@@ -250,11 +256,11 @@ export class CutsStore {
   }
 
   /**
-   * Every game the user has current cuts of (by name) and every category, each counted within the
+   * Every game the scope has current cuts of (by name) and every category, each counted within the
    * other filter. Cuts with no game aren't listed under any game.
    */
   async filters(
-    userId: string,
+    scope: LibraryScope,
     filter: LibraryFilter,
   ): Promise<LibraryFilters> {
     const countWhere = (condition: SQL | undefined) =>
@@ -273,7 +279,7 @@ export class CutsStore {
       .from(clipperCuts)
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
-      .where(and(library(userId), isNotNull(clipperClips.game)))
+      .where(and(library(scope), isNotNull(clipperClips.game)))
       .groupBy(clipperClips.game)
       .orderBy(asc(clipperClips.game));
     const categories = await this.db
@@ -288,7 +294,7 @@ export class CutsStore {
       .from(clipperCuts)
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
-      .where(library(userId))
+      .where(library(scope))
       .groupBy(clipperSegments.category)
       // An enum sorts in the order its values were declared.
       .orderBy(asc(clipperSegments.category));
@@ -415,10 +421,10 @@ function wordsMatch(q: string): LineMatch {
   };
 }
 
-/** The user's current cuts in one game and/or category, or all of them. */
-function filtered(userId: string, filter: LibraryFilter): SQL | undefined {
+/** The scope's current cuts in one game and/or category, or all of them. */
+function filtered(scope: LibraryScope, filter: LibraryFilter): SQL | undefined {
   return and(
-    library(userId),
+    library(scope),
     filter.game !== undefined ? eq(clipperClips.game, filter.game) : undefined,
     filter.category !== undefined
       ? eq(clipperSegments.category, filter.category)
@@ -426,7 +432,11 @@ function filtered(userId: string, filter: LibraryFilter): SQL | undefined {
   );
 }
 
-/** A user's library: their cuts that a newer clip job hasn't replaced. */
-function library(userId: string): SQL | undefined {
-  return and(eq(clipperClips.userId, userId), isNull(clipperCuts.supersededAt));
+/** A scope's library: the user's cuts that a newer clip job hasn't replaced, maybe only public. */
+function library({ userId, publicOnly }: LibraryScope): SQL | undefined {
+  return and(
+    eq(clipperClips.userId, userId),
+    isNull(clipperCuts.supersededAt),
+    publicOnly ? eq(clipperCuts.visibility, 'public') : undefined,
+  );
 }

@@ -5,6 +5,7 @@ import { libraryRouter } from './routers/library.router';
 import { originalsRouter } from './routers/originals.router';
 import { runsRouter } from './routers/runs.router';
 import { settingsRouter } from './routers/settings.router';
+import { usersRouter } from './routers/users.router';
 
 export const clipperRootRouter = c.router(
   {
@@ -14,6 +15,7 @@ export const clipperRootRouter = c.router(
     cuts: cutsRouter,
     originals: originalsRouter,
     settings: settingsRouter,
+    users: usersRouter,
   },
   {
     pathPrefix: '/api',

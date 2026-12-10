@@ -41,6 +41,11 @@ export type ClipperUi = {
     originals: string;
     /** An original's editor. */
     original: (clipId: string) => string;
+    /**
+     * Another user's public clips (UserClips). Its view goes in the query string, as the
+     * library's does. Left out where the app has no such page.
+     */
+    userClips?: (userId: string) => string;
   };
   /**
    * Opens a URL outside the app, as a download of an original is. Left out, the page goes to it,
@@ -103,4 +108,15 @@ export function useViewLink(): (href: string) => ClipperLinkProps {
       window.scrollTo({ top: 0 });
     },
   });
+}
+
+/** Where the user's public clips are in the app; only an app that has the page can show them. */
+export function userClipsPath(
+  routes: ClipperUi['routes'],
+  userId: string,
+): string {
+  if (!routes.userClips) {
+    throw new Error('UserClips needs routes.userClips in ClipperUiProvider');
+  }
+  return routes.userClips(userId);
 }

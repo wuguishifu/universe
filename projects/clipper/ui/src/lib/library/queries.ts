@@ -15,12 +15,9 @@ import { clipperKeys } from '../service/keys';
 
 import type { ValidLibraryView } from './view';
 
-/** A page of the signed-in user's library, as `view` picks it. */
-export function libraryPageQuery(
-  client: ClipperClient,
-  view: ValidLibraryView,
-) {
-  const query = {
+/** What clipper-service is asked for to show `view`, of a library or a user's public cuts. */
+export function libraryQueryOf(view: ValidLibraryView) {
+  return {
     page: view.page,
     order: view.order,
     game: view.game,
@@ -28,6 +25,14 @@ export function libraryPageQuery(
     q: view.q,
     mode: view.q !== undefined && view.exact ? ('words' as const) : undefined,
   };
+}
+
+/** A page of the signed-in user's library, as `view` picks it. */
+export function libraryPageQuery(
+  client: ClipperClient,
+  view: ValidLibraryView,
+) {
+  const query = libraryQueryOf(view);
   return queryOptions({
     queryKey: clipperKeys.library._ctx.page(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryPage> => {

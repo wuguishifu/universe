@@ -2,7 +2,7 @@
 
 The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../desktop/README.md)
 share: the library (a page of the user's cuts, with a search and game, category and order pickers),
-a cut's page (its video and, for its owner, renaming, public or private, its share link, and
+another user's public clips (the same, of their public cuts only), a cut's page (its video and, for its owner, renaming, public or private, its share link, and
 its transcript, whose lines seek the video), the user's originals (their uploaded recordings, to
 download, auto detect or delete), the editor, which makes one cut of an original by hand (with
 auto detect's suggested moments marked on its timeline, to pick from), and the user's
@@ -19,6 +19,7 @@ An app wraps the views in three providers (and an app that records, a fourth):
   <ClipperUiProvider value={{ Link, useNavigate, useSearchParams, routes, signInHref }}>
     <ClipperServiceProvider client={clipperClient}>
       <Library />
+      <UserClips userId={userId} />
       <Clip cutId={cutId} notFound={<NotFound />} />
       <Originals />
       <OriginalEditor clipId={clipId} />
@@ -29,7 +30,8 @@ An app wraps the views in three providers (and an app that records, a fourth):
 ```
 
 - [`ClipperUiProvider`](src/lib/providers/clipper-ui-provider.tsx): the app's link, navigate and
-  query string, its routes for the library, a cut, the originals and an original's editor, where
+  query string, its routes for the library, a cut, the originals, an original's editor and
+  (optional, for `UserClips`) another user's public clips, where
   to sign in, `shareOrigin`, the clipper-web origin share links point at (leave it out on
   clipper-web; null hides Copy link), and `openExternal`, which opens a download of an original
   (left out, the page goes to it).

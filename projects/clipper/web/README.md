@@ -11,6 +11,9 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   and leaves out cuts that only match by meaning.
   Cards show cuts that aren't indexed for search yet. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
+- **A user's clips** (`/users/<userId>/clips`): another user's public clips, with the library's
+  pages, filters, order and search (the same query string), under their display name. Only public
+  clips, even on your own. Nothing links here yet. Needs a `clipper` grant, like the library.
 - **Originals** (`/originals`, linked from the header): the signed-in user's uploaded recordings,
   48 to a page, newest first, of one game (`?game=`) or all, to download, auto detect, delete, or
   open in the editor (`/originals/<clipId>`), which makes one cut of it by hand, optionally from a
@@ -56,7 +59,7 @@ Discord ─► /clips/<id>                 og:video = $MEDIA_BASE_URL/embeds/cli
                                        (cached until the signing window ends; 404 unless public)
 ```
 
-The library and share page are the shared views from [@projects/clipper-ui](../ui/README.md),
+The library, a user's clips and the share page are the shared views from [@projects/clipper-ui](../ui/README.md),
 which load from [clipper-service](../service/README.md) with react-query. Each page loads its data
 on the server first, as the signed-in user (with their Convex Auth token) or, on share pages, as
 whoever's looking, signed in or not, and hands it to the browser to hydrate. After that the browser

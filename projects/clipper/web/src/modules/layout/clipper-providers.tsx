@@ -15,6 +15,7 @@ import {
 } from '@projects/clipper-ui';
 
 import { browserClipperClient } from '../clipper-service/browser-client';
+import { userClipsPath } from '../users/paths';
 
 function Link(props: ClipperLinkProps) {
   return <NextLink {...props} />;
@@ -53,6 +54,7 @@ const ui: ClipperUi = {
     cut: (cutId) => `/clips/${encodeURIComponent(cutId)}`,
     originals: '/originals',
     original: (clipId) => `/originals/${encodeURIComponent(clipId)}`,
+    userClips: userClipsPath,
   },
   signInHref: '/sign-in',
 };
