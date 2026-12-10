@@ -237,6 +237,20 @@ Settings → Account signs in with Convex Auth, on the same accounts as the web 
 (platform/convex/app/convex/auth.ts): invite-only, with an emailed code to verify an address and to
 reset a password. Using Clipper's server needs a `clipper` grant (admin-web), which the page shows.
 
+**Sign in with web** signs in on clipper-web instead (`CLIPPER_WEB_URL`, so it's hidden without
+one), where someone may already be signed in (src-tauri/src/web_sign_in.rs):
+
+1. Rust makes a random verifier, keeps it in memory, and opens `/desktop-sign-in` with its SHA-256.
+2. The page's **Open in Clipper** makes a one-time code tied to that hash
+   (platform/convex/app/convex/access/desktopSignIn.ts) and opens `clipper://sign-in?code=…`.
+3. Windows starts Clipper with the link, which hands it to the running one, and it signs in with
+   the code and the verifier (Convex Auth's `desktop` provider). This PC gets a session of its own,
+   not the browser's.
+
+The installer registers `clipper://`; `nx dev` registers it for the dev build, so whichever ran
+last opens the links. A link only works in the Clipper that started the sign-in, once, within
+five minutes of the page making it.
+
 Rust makes every call (src-tauri/src/account), over Convex's HTTP API, so the UI never holds a
 token. The JWT stays in memory and is refreshed a minute before it expires; the refresh token
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as

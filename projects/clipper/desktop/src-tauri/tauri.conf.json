@@ -29,6 +29,13 @@
       }
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["clipper"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],

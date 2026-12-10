@@ -10,6 +10,7 @@
 
 import type * as access_admin from "../access/admin.js";
 import type * as access_apps from "../access/apps.js";
+import type * as access_desktopSignIn from "../access/desktopSignIn.js";
 import type * as access_emails from "../access/emails.js";
 import type * as access_functions from "../access/functions.js";
 import type * as access_helpers from "../access/helpers.js";
@@ -84,6 +85,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   "access/admin": typeof access_admin;
   "access/apps": typeof access_apps;
+  "access/desktopSignIn": typeof access_desktopSignIn;
   "access/emails": typeof access_emails;
   "access/functions": typeof access_functions;
   "access/helpers": typeof access_helpers;

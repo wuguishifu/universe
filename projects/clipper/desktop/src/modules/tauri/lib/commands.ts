@@ -326,6 +326,11 @@ export const commands = {
   resetPassword: (email: string, code: string, newPassword: string) =>
     invoke<StepResult>('reset_password', { email, code, newPassword }),
   signOut: () => invoke<void>('sign_out'),
+  /**
+   * Opens clipper-web to sign in there. Its **Open in Clipper** signs Clipper in, which
+   * `onAccountChanged` hears, or `onWebSignInFailed` says why not.
+   */
+  startWebSignIn: () => invoke<void>('start_web_sign_in'),
 
   /**
    * Sends a request to clipper-service as the signed-in user, anonymously when signed out. Rejects
@@ -368,6 +373,14 @@ export function onClipsChanged(handler: () => void) {
  */
 export function onAccountChanged(handler: () => void) {
   const unlisten = listen('account-changed', handler);
+  return () => void unlisten.then((stop) => stop());
+}
+
+/** Why signing in from the browser (`startWebSignIn`) failed, after its link came back. */
+export function onWebSignInFailed(handler: (message: string) => void) {
+  const unlisten = listen<string>('web-sign-in-failed', (e) =>
+    handler(e.payload),
+  );
   return () => void unlisten.then((stop) => stop());
 }
 

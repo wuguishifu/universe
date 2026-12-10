@@ -1,3 +1,4 @@
+import { ExternalLinkIcon } from 'lucide-react';
 import {
   type FormEvent,
   type ReactNode,
@@ -8,9 +9,12 @@ import {
 
 import { Badge, Button, Input, Label, Spinner } from '@libs/web-ui';
 
+import { useWebUrl } from '../../library/lib/clipper-providers';
 import {
   type AccountStatus,
   commands,
+  onAccountChanged,
+  onWebSignInFailed,
   type StepResult,
 } from '../../tauri/lib/commands';
 
@@ -63,6 +67,8 @@ export function AccountSettings() {
   );
   useEffect(() => {
     void refresh();
+    // Signing in from the browser happens outside this page.
+    return onAccountChanged(() => void refresh());
   }, [refresh]);
 
   return (
@@ -70,7 +76,8 @@ export function AccountSettings() {
       <div>
         <h2 className="text-base font-semibold">Account</h2>
         <p className="text-muted-foreground text-sm">
-        Sign in to upload clips to <span className='text-foreground'>clips.wuguishifu.dev</span>.
+          Sign in to upload clips to{' '}
+          <span className="text-foreground">clips.wuguishifu.dev</span>.
         </p>
       </div>
       <div className="bg-card rounded-lg border p-4">
@@ -157,6 +164,24 @@ function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
   const [step, setStep] = useState<Step>({ kind: 'signIn' });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const webUrl = useWebUrl();
+
+  useEffect(
+    () =>
+      onWebSignInFailed((message) => {
+        setError(message);
+      }),
+    [],
+  );
+
+  const signInWithWeb = async () => {
+    setError(null);
+    try {
+      await commands.startWebSignIn();
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
 
   const goTo = (next: Step) => {
     setError(null);
@@ -280,10 +305,22 @@ function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
           </p>
         )}
         <div className="flex flex-col items-start gap-1">
-          <Button type="submit" disabled={pending}>
-            {pending && <Spinner />}
-            {copy.submit}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={pending}>
+              {pending && <Spinner />}
+              {copy.submit}
+            </Button>
+            {step.kind === 'signIn' && webUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void signInWithWeb()}
+              >
+                <ExternalLinkIcon />
+                Sign in with web
+              </Button>
+            )}
+          </div>
           {step.kind === 'signIn' && (
             <>
               <LinkButton onClick={() => goTo({ kind: 'signUp' })}>
