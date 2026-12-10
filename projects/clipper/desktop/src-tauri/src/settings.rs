@@ -24,6 +24,27 @@ pub struct Settings {
     pub general: GeneralSettings,
     pub games: GameSettings,
     pub library: LibrarySettings,
+    pub updates: UpdateSettings,
+}
+
+/// How Clipper updates itself (see crate::updater).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UpdateSettings {
+    /// Downloads a new version as soon as it's found. Installing it still waits to be asked, or
+    /// for the next launch.
+    pub auto_download: bool,
+    /// Updates to every change's release, not only the stable ones.
+    pub prereleases: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            auto_download: true,
+            prereleases: false,
+        }
+    }
 }
 
 /// Where clips are saved (see crate::library).
@@ -250,6 +271,12 @@ mod tests {
         assert!(enabled.uploads.enabled);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
+        // Updates download by themselves, from stable releases only.
+        assert!(old.updates.auto_download && !old.updates.prereleases);
+        let updates = from_store(Some(json!({
+            "updates": { "autoDownload": false, "prereleases": true }
+        })));
+        assert!(!updates.updates.auto_download && updates.updates.prereleases);
         // No games yet, and the desktop recorded without one.
         assert!(old.games.list.is_empty() && old.games.record_desktop);
         let games = from_store(Some(json!({

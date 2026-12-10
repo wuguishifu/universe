@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router';
 
 import {
+  Badge,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -16,6 +17,7 @@ import {
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -25,6 +27,7 @@ import {
 } from '@libs/web-ui';
 
 import { useSettingsDialog } from './modules/settings/hooks/use-settings-dialog';
+import { useUpdateAvailable } from './modules/updates/hooks/use-update-status';
 
 type Page = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
@@ -67,6 +70,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
 /** A link per screen, and a button opening settings over them. */
 function AppSidebar() {
   const settings = useSettingsDialog();
+  const updateAvailable = useUpdateAvailable();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -100,14 +104,30 @@ function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-            className='cursor-pointer'
+              className="cursor-pointer"
               isActive={settings.page !== null}
-              tooltip="Settings"
+              tooltip={
+                updateAvailable
+                  ? 'Settings: an update is available'
+                  : 'Settings'
+              }
               onClick={() => settings.open()}
             >
               <Settings />
               <span>Settings</span>
             </SidebarMenuButton>
+            {updateAvailable && (
+              <>
+                <SidebarMenuBadge>
+                  <Badge>Update</Badge>
+                </SidebarMenuBadge>
+                {/* The badge is hidden with the sidebar collapsed to its icons: a dot instead. */}
+                <span
+                  aria-hidden
+                  className="bg-primary pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full group-data-[collapsible=icon]:block"
+                />
+              </>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

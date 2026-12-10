@@ -350,7 +350,53 @@ export const commands = {
   /** Asks for a folder, starting in `start`; null if the dialog's cancelled. */
   pickFolder: (start: string | null) =>
     invoke<string | null>('pick_folder', { start }),
+
+  /** Whether there's a newer version of Clipper, and how its download's going. */
+  getUpdateStatus: () => invoke<UpdateStatus>('get_update_status'),
+  /** Checks for an update now rather than at the next interval. */
+  checkForUpdate: () => invoke<void>('check_for_update'),
+  /** Downloads the available update in the background. */
+  downloadUpdate: () => invoke<void>('download_update'),
+  /**
+   * Installs the downloaded update: Clipper ends and the installer starts the new version, so
+   * this only settles (rejecting) if it couldn't.
+   */
+  installUpdate: () => invoke<void>('install_update'),
 };
+
+/** Mirrors `UpdateStatus` in src-tauri/src/updater.rs. */
+export type UpdateStatus = {
+  currentVersion: string;
+  /** Off in a build that doesn't update itself (a development build). */
+  enabled: boolean;
+  checking: boolean;
+  /** When it last asked, in milliseconds since the Unix epoch. */
+  lastChecked: number | null;
+  /** Why the last check failed, until one succeeds. */
+  checkError: string | null;
+  /** The newer version there is, if any. */
+  update: AvailableUpdate | null;
+};
+
+/** Mirrors `AvailableUpdate` in src-tauri/src/updater.rs. */
+export type AvailableUpdate = {
+  version: string;
+  /** The release's notes (Markdown). */
+  notes: string | null;
+  /** When it was released (RFC 3339). */
+  date: string | null;
+  download: UpdateDownload;
+};
+
+/** Mirrors `Download` in src-tauri/src/updater.rs. */
+export type UpdateDownload =
+  | { state: 'notStarted' }
+  | { state: 'downloading'; downloaded: number; total: number | null }
+  /** Downloaded and verified: ready to install. */
+  | { state: 'ready' }
+  | { state: 'failed'; message: string }
+  /** The installer's starting, and Clipper's about to end. */
+  | { state: 'installing' };
 
 /** Calls `handler` for every clip saved or failed, from the button or the shortcut. */
 export function onClip(handler: (event: ClipEvent) => void) {
@@ -381,6 +427,21 @@ export function onWebSignInFailed(handler: (message: string) => void) {
   const unlisten = listen<string>('web-sign-in-failed', (e) =>
     handler(e.payload),
   );
+  return () => void unlisten.then((stop) => stop());
+}
+
+/**
+ * Calls `handler` with the update status whenever it changes, and `onListening` once it's
+ * listening.
+ */
+export function onUpdateChanged(
+  handler: (status: UpdateStatus) => void,
+  onListening?: () => void,
+) {
+  const unlisten = listen<UpdateStatus>('update-changed', (e) =>
+    handler(e.payload),
+  );
+  if (onListening) void unlisten.then(() => onListening());
   return () => void unlisten.then((stop) => stop());
 }
 

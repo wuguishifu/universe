@@ -54,6 +54,15 @@ export type SettingsState = {
      */
     folder: string | null;
   };
+  updates: {
+    /**
+     * Downloads a new version as soon as it's found (see src-tauri/src/updater.rs). Installing it
+     * still waits to be asked, or for the next launch.
+     */
+    autoDownload: boolean;
+    /** Updates to every change's release (prereleases), not only the stable ones. */
+    prereleases: boolean;
+  };
 };
 
 /** A game to record whenever it's running. */
@@ -81,6 +90,7 @@ const initialState: SettingsState = {
   general: { keepWindowLoaded: false },
   games: { list: [], recordDesktop: true },
   library: { folder: null },
+  updates: { autoDownload: true, prereleases: false },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -137,6 +147,12 @@ export const settingsSlice = createSlice({
     setLibraryFolder(state, action: PayloadAction<string | null>) {
       state.library.folder = action.payload;
     },
+    setAutoDownloadUpdates(state, action: PayloadAction<boolean>) {
+      state.updates.autoDownload = action.payload;
+    },
+    setPrereleaseUpdates(state, action: PayloadAction<boolean>) {
+      state.updates.prereleases = action.payload;
+    },
   },
 });
 
@@ -151,6 +167,8 @@ export const {
   renameGame,
   setRecordDesktop,
   setLibraryFolder,
+  setAutoDownloadUpdates,
+  setPrereleaseUpdates,
 } = settingsSlice.actions;
 
 export function selectSettings(state: RootState): SettingsState {
