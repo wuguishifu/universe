@@ -85,10 +85,10 @@ export function Library() {
       view={query}
       library={page.data ?? { total: 0, pageCount: 0, cuts: [] }}
       // Counted in once the service's filters are here: while they load, the device's alone would
-      // look like every game there is. If the service can't be reached, its cuts aren't shown
-      // either, so the device's are the whole list.
+      // look like every game there is. Only when the service's cuts aren't shown at all (it can't
+      // be reached) are the device's counts the whole list.
       filters={
-        filters.data !== undefined || filters.isError
+        filters.data !== undefined || cloudStuck
           ? withLocalCounts(filters.data ?? null, onDevice, query)
           : null
       }
