@@ -445,6 +445,7 @@ jobs:
       # fails: failing the run would release these changes again on the next merge.
       - name: Install packages
         if: matrix.app.postrelease
+        continue-on-error: true
         uses: ./.github/actions/setup-packages
 
       - name: Run postrelease
