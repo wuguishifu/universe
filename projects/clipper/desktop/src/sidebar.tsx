@@ -50,19 +50,30 @@ export function Sidebar() {
       {screens.map((page) => (
         <SidebarLink key={page.to} {...page} />
       ))}
-      <div className="mt-auto flex flex-col gap-1 pt-3">
+      <div className="mt-auto flex flex-col pt-3">
         <SidebarLink to="/settings" label="Settings" icon={Settings} parent />
-        {inSettings && (
+        {/* Always rendered so it can slide open: rows from 0fr to 1fr animate to its height. */}
+        <div
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+            inSettings
+              ? 'grid-rows-[1fr] opacity-100'
+              : 'grid-rows-[0fr] opacity-0',
+          )}
+        >
           <div
             role="group"
             aria-label="Settings pages"
-            className="ml-4 flex flex-col gap-1 border-l pl-2"
+            inert={!inSettings}
+            className="min-h-0 overflow-hidden"
           >
-            {settingsPages.map((page) => (
-              <SidebarLink key={page.to} {...page} />
-            ))}
+            <div className="mt-1 ml-4 flex flex-col gap-1 border-l pb-0.5 pl-2">
+              {settingsPages.map((page) => (
+                <SidebarLink key={page.to} {...page} />
+              ))}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     </nav>
   );
