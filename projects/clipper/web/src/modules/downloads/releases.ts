@@ -71,7 +71,8 @@ export function toClipperReleases(
       publishedAt: release.published_at,
       url: release.html_url,
       prerelease: release.prerelease,
-      assets: release.assets.map((asset) => ({
+      // An update manifest (`<identifier>.update.json`) is for the app's updater, not to download.
+      assets: release.assets.filter(isInstaller).map((asset) => ({
         name: asset.name,
         label: assetLabel(asset.name),
         size: asset.size,
@@ -112,6 +113,10 @@ function compareParts(a: number[], b: number[]): number {
     if (diff !== 0) return diff;
   }
   return 0;
+}
+
+function isInstaller(asset: { name: string }): boolean {
+  return !asset.name.toLowerCase().endsWith('.json');
 }
 
 /** The kinds of installer Tauri bundles, by extension. */

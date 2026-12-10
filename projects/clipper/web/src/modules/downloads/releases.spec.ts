@@ -58,7 +58,7 @@ describe('toClipperReleases', () => {
     );
   });
 
-  it('labels each download', () => {
+  it('labels each download, leaving out the update manifest', () => {
     const [latest] = toClipperReleases(
       [
         release('clipper-desktop-v0.0.12', {
@@ -67,6 +67,11 @@ describe('toClipperReleases', () => {
               name: 'Clipper_0.0.12_x64-setup.exe',
               size: 5643944,
               browser_download_url: 'https://example.com/setup.exe',
+            },
+            {
+              name: 'dev.example.clipper.update.json',
+              size: 512,
+              browser_download_url: 'https://example.com/update.json',
             },
           ],
         }),

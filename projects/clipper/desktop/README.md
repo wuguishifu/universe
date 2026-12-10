@@ -65,6 +65,16 @@ workspace's version, so the one in Cargo.toml stays at its placeholder. `CLIPPER
 of the same names. The
 installer isn't code-signed, so SmartScreen warns about it.
 
+The installer is signed for `tauri-plugin-updater` instead (`"updater": true` in
+tauri-app-config.json). The build runs in the `clipper-desktop` GitHub environment, whose secrets
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` sign it. Its
+`TAURI_SIGNING_PUBLIC_KEY` is added to the app's config as the updater's `pubkey`, so only release
+builds carry the updater's config. Each release also gets `dev.wuguishifu.clipper.update.json`,
+Tauri's update manifest, which sapphire-web's `/api/tauri/dev.wuguishifu.clipper/update` serves.
+After any app with the updater releases, the workflow tells that endpoint to refresh
+(`POST $SAPPHIRE_WEB_BASE_URL/api/tauri/revalidate`, with the repository's `SAPPHIRE_WEB_BASE_URL`
+variable and `SAPPHIRE_WEB_API_TOKEN` secret, sapphire-web's `API_TOKEN`).
+
 Once a release is published, the workflow runs `nx postrelease clipper-desktop`, which tells
 clipper-web to refresh its downloads page (`POST $RELEASES_WEB_BASE_URL/api/releases/revalidate`).
 Both values come from the `clipper-desktop` GitHub environment: the variable
