@@ -451,7 +451,6 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
             }
             // The service keeps the original, which can be edited and downloaded there.
             delete_file(id, &upload.path);
-            let _ = std::fs::remove_file(clips.thumbnail_path(id, &upload.path));
             // Follow it through the pipeline from now, rather than from the next poll.
             app.state::<ResultsState>().refresh();
             (ClipState::Sent, None, Next::Go)
@@ -468,6 +467,11 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
         Err(UploadError::Failed(message)) => return fail(&message),
     };
     clips.update(|store| store.set_state(id, state, error.as_deref()));
+    if state == ClipState::Sent {
+        // Only once it's marked sent: a thumbnail still being made sees that and removes its own
+        // file, and one written before then is removed here, so neither is left behind.
+        let _ = std::fs::remove_file(clips.thumbnail_path(id, &upload.path));
+    }
     clips.changed(app);
     next
 }
