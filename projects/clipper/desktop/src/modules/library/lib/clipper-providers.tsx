@@ -9,6 +9,7 @@ import {
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router';
 
 import {
+  ClipperLocalProvider,
   type ClipperLinkProps,
   type ClipperNavigate,
   ClipperServiceProvider,
@@ -18,6 +19,8 @@ import {
 
 import { clipperService } from '../../clipper-service/lib/client';
 import { commands } from '../../tauri/lib/commands';
+
+import { useLocalSource } from './local-source';
 
 function Link({ href, ...props }: ClipperLinkProps) {
   return <RouterLink to={href} {...props} />;
@@ -36,12 +39,13 @@ function useQuery() {
 }
 
 /**
- * What the shared clipper views need: this app's router, and clipper-service through the Rust
- * proxy, which adds the signed-in user's token. Share links point at clipper-web, once Rust says
- * where it is.
+ * What the shared clipper views need: this app's router, clipper-service through the Rust proxy,
+ * which adds the signed-in user's token, and the clips on this PC that haven't been uploaded.
+ * Share links point at clipper-web, once Rust says where it is.
  */
 export function ClipperProviders({ children }: { children: ReactNode }) {
   const webUrl = useWebUrl();
+  const local = useLocalSource();
 
   const ui = useMemo<ClipperUi>(
     () => ({
@@ -65,7 +69,7 @@ export function ClipperProviders({ children }: { children: ReactNode }) {
   return (
     <ClipperUiProvider value={ui}>
       <ClipperServiceProvider client={clipperService}>
-        {children}
+        <ClipperLocalProvider value={local}>{children}</ClipperLocalProvider>
       </ClipperServiceProvider>
     </ClipperUiProvider>
   );

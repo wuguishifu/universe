@@ -3,9 +3,10 @@
 Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
 clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
-shows what it found as it happens. Its library of cuts, and the editor that cuts an uploaded
-recording by hand (from **Edit** on a recent clip, or Originals), are the same as clipper-web's,
-from [@projects/clipper-ui](../ui/README.md).
+shows what it found as it happens. Its library of cuts, and the editor that cuts a recording by
+hand (from **Edit** on a recent clip, or Originals), are the same as clipper-web's, from
+[@projects/clipper-ui](../ui/README.md), with the recordings on this PC added (see
+[Recordings on this PC](#recordings-on-this-pc)).
 
 Tauri 2: a Rust backend with a Vite + React UI in WebView2.
 
@@ -189,6 +190,17 @@ instead.
   that (`apply_settings`), once the saved settings have loaded.
 - If anything else fails (the encoder, audio, or a GPU that doesn't come back), recording starts
   over after 2s with empty buffers, and the home screen says why. Changing the window or tracks starts the buffers over.
+
+## Recordings on this PC
+
+Originals lists the clips that haven't been uploaded and are still on this PC (from the `clips`
+table, below), newest first, before the uploaded ones, each marked by where it is. They're listed
+signed out and offline too. Each has **Upload** (signed in with access) and **Delete**, and opens
+in the editor, which plays it straight from its file through Tauri's asset protocol: Rust lets each
+file through as it lists it (`list_local_clips`), so the UI can't read anything else. A frame from
+its middle (crates/capture/src/video/thumbnail.rs) is made in the background the first time it's
+listed and kept in `thumbnails` next to the database. The UI's side is
+src/modules/library/lib/local-source.ts.
 
 ## Where clips go
 

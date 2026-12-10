@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { Badge, Button, Progress } from '@libs/web-ui';
 
+import { localOriginalRoute } from '../../library/lib/local-source';
 import {
   type Clip,
   type ClipList,
@@ -165,6 +166,14 @@ function ClipRow({
           >
             <Upload aria-hidden />
             {clip.state === 'failed' ? 'Try again' : 'Upload'}
+          </Button>
+        )}
+        {(clip.state === 'saved' || clip.state === 'failed') && (
+          <Button asChild variant="outline" size="sm">
+            <Link to={localOriginalRoute(String(clip.id))}>
+              <Scissors aria-hidden />
+              Edit
+            </Link>
           </Button>
         )}
         {clip.clipId &&

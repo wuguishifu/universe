@@ -17,7 +17,7 @@ use clipper_capture::{
     AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState,
     WindowInfo, list_input_devices, list_windows, process_alive, window_exists,
 };
-use clips::{ClipList, Clips};
+use clips::{ClipList, Clips, LocalClip};
 use games::{Detector, Mode};
 use library::LibraryFolders;
 use results::{Results, ResultsState};
@@ -348,6 +348,18 @@ fn get_results(results: tauri::State<ResultsState>) -> Results {
 #[tauri::command]
 fn list_clips(clips: tauri::State<Clips>) -> Result<ClipList, String> {
     clips.list()
+}
+
+/// The clips on this PC that haven't been uploaded, newest first, for the originals list.
+#[tauri::command]
+fn list_local_clips(app: AppHandle, clips: tauri::State<Clips>) -> Result<Vec<LocalClip>, String> {
+    clips.local(&app)
+}
+
+/// Deletes a clip that hasn't been uploaded from this PC.
+#[tauri::command]
+fn delete_local_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
+    clips.delete_local(&app, id)
 }
 
 /// Queues a clip to upload: one that wasn't, or whose upload failed.
@@ -703,6 +715,8 @@ pub fn run() {
             list_microphones,
             save_clip,
             list_clips,
+            list_local_clips,
+            delete_local_clip,
             upload_clip,
             get_results,
             account_status,

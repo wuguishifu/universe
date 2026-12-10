@@ -36,4 +36,11 @@ export const clipperKeys = createQueryKeys('clipper', {
   originalUrl: (clipId: string) => [clipId],
   /** The signed-in user's settings. */
   settings: null,
+  /** What's on the user's device (see ClipperLocalProvider). */
+  local: {
+    queryKey: null,
+    contextQueries: {
+      originals: null,
+    },
+  },
 });

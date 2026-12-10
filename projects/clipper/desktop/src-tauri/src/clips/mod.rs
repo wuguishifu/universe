@@ -5,6 +5,7 @@
 
 mod store;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -28,6 +29,8 @@ pub const CHANGED_EVENT: &str = "clips-changed";
 const RECENT: u32 = 50;
 /// The widest a clip's thumbnail is, as wide as clipper-service makes its cuts' thumbnails.
 const THUMBNAIL_MAX_WIDTH: u32 = 1280;
+/// The widest the frame a clip on this PC is listed by is: a card in a grid.
+const LOCAL_THUMBNAIL_MAX_WIDTH: u32 = 640;
 
 /// Where to upload: `CLIPPER_SERVICE_URL` when Clipper runs, else when it was built, else (in a
 /// debug build) a service running locally.
@@ -50,8 +53,32 @@ pub struct ClipList {
     pub clips: Vec<Clip>,
 }
 
+/// A clip whose file is on this PC, not uploaded: what the originals list shows for it. Mirrored by
+/// `LocalClip` in src/modules/tauri/lib/commands.ts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalClip {
+    pub id: i64,
+    pub path: String,
+    pub saved_at: String,
+    pub game: Option<String>,
+    pub duration_sec: Option<f64>,
+    pub size_bytes: u64,
+    /// A JPEG of a frame from its middle, once one's been made.
+    pub thumbnail: Option<String>,
+    /// Any state but `Sent`: `Saved` (not asked to upload), `Queued` or `Uploading` while it's on
+    /// its way up (after which it's deleted), or `Failed`, with `error` saying why.
+    pub state: ClipState,
+    pub error: Option<String>,
+}
+
 pub struct Clips {
     store: Mutex<Store>,
+    /// Where the frames clips on this PC are listed by are kept, by clip.
+    thumbnails: PathBuf,
+    /// The files whose thumbnails are being made (or failed), so each is made once. By file
+    /// rather than id: a later clip can be given a deleted one's id.
+    making_thumbnails: Mutex<HashSet<PathBuf>>,
     service: Option<Service>,
     /// Woken when there may be something new to upload: a clip queued, or a sign-in.
     wake: Notify,
@@ -73,6 +100,8 @@ impl Clips {
         tracing::info!(service = ?url, db = %db.display(), "clips");
         Ok(Self {
             store: Mutex::new(store),
+            thumbnails: db.with_file_name("thumbnails"),
+            making_thumbnails: Mutex::default(),
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
             playing: watch::Sender::new(false),
@@ -98,6 +127,146 @@ impl Clips {
             }
             Err(error) => tracing::error!(%error, "couldn't add the clip to the queue"),
         }
+    }
+
+    /// The clips whose files are on this PC and haven't been sent, newest first. Each file (and
+    /// its thumbnail) is let through the asset protocol, so the UI can play it. A thumbnail that
+    /// isn't made yet is made in the background, and the list changes once it is.
+    pub fn local(&self, app: &AppHandle) -> Result<Vec<LocalClip>, String> {
+        let clips = self.with(|store| store.unsent())?;
+        let scope = app.asset_protocol_scope();
+        let mut local = Vec::new();
+        for clip in clips {
+            let path = PathBuf::from(&clip.path);
+            // Deleted or moved outside Clipper: it isn't on this PC anymore.
+            let Ok(metadata) = std::fs::metadata(&path) else {
+                continue;
+            };
+            let duration_sec = clip.duration_sec.or_else(|| {
+                let duration = mp4::duration_sec(&path)?;
+                self.update(|store| store.set_duration(clip.id, duration));
+                Some(duration)
+            });
+            let thumbnail = self.thumbnail_path(clip.id, &path);
+            let thumbnail = if thumbnail.is_file() {
+                let _ = scope.allow_file(&thumbnail);
+                Some(thumbnail.display().to_string())
+            } else {
+                if let Some(duration) = duration_sec {
+                    self.make_thumbnail(app, clip.id, &path, duration);
+                }
+                None
+            };
+            if let Err(error) = scope.allow_file(&path) {
+                tracing::warn!(%error, path = %path.display(), "couldn't let the UI play a clip");
+            }
+            local.push(LocalClip {
+                id: clip.id,
+                path: clip.path,
+                saved_at: clip.saved_at,
+                game: clip.game,
+                duration_sec,
+                size_bytes: metadata.len(),
+                thumbnail,
+                state: clip.state,
+                error: clip.error,
+            });
+        }
+        Ok(local)
+    }
+
+    /// Where a clip's thumbnail goes: named by its file as well as its id, since SQLite gives a
+    /// deleted clip's id to the next one, and a thumbnail still being made for the old clip must
+    /// never be taken (or removed) as the new one's.
+    fn thumbnail_path(&self, id: i64, path: &Path) -> PathBuf {
+        // FNV-1a, so the name stays the same across runs (and Rust versions).
+        let hash = path
+            .as_os_str()
+            .as_encoded_bytes()
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        self.thumbnails.join(format!("{id}-{hash:016x}.jpg"))
+    }
+
+    /// Makes a clip's thumbnail in the background, unless it's already being made.
+    fn make_thumbnail(&self, app: &AppHandle, id: i64, path: &Path, duration_sec: f64) {
+        if !self
+            .making_thumbnails
+            .lock()
+            .unwrap()
+            .insert(path.to_owned())
+        {
+            return;
+        }
+        let (app, path, out) = (
+            app.clone(),
+            path.to_owned(),
+            self.thumbnail_path(id, path),
+        );
+        std::thread::spawn(move || {
+            let made = clipper_capture::video::thumbnail::jpeg(
+                &path,
+                duration_sec / 2.0,
+                LOCAL_THUMBNAIL_MAX_WIDTH,
+            )
+            .and_then(|jpeg| {
+                std::fs::create_dir_all(out.parent().unwrap_or(Path::new(".")))
+                    .and_then(|()| std::fs::write(&out, jpeg))
+                    .map_err(|error| error.to_string())
+            });
+            let clips = app.state::<Clips>();
+            // Deleted or sent while it was being made: whatever cleared its thumbnail did so before
+            // this one was written, so it's removed here. `out` is named by this clip's file as
+            // well as its id, so it's never a later clip's that was given the same id. One that
+            // failed may be half written, so it goes too.
+            let wanted = matches!(
+                clips.with(|store| store.get(id)),
+                Ok(Some(clip)) if clip.state != ClipState::Sent && Path::new(&clip.path) == path
+            );
+            if made.is_err() || !wanted {
+                let _ = std::fs::remove_file(&out);
+            }
+            match made {
+                Ok(()) => clips.changed(&app),
+                // Left in the set, so it isn't tried again on every listing: the clip lists without
+                // one until Clipper restarts.
+                Err(error) => {
+                    tracing::warn!(id, %error, "couldn't make the clip's thumbnail");
+                    return;
+                }
+            }
+            clips.making_thumbnails.lock().unwrap().remove(&path);
+        });
+    }
+
+    /// Deletes a clip's file from this PC, and forgets it. Not one that's on its way up.
+    pub fn delete_local(&self, app: &AppHandle, id: i64) -> Result<(), String> {
+        let read = |error: rusqlite::Error| format!("Couldn't read the clip queue: {error}");
+        let clip_path = {
+            // Held from the check until it's forgotten, so an upload can't queue it in between and
+            // then find its file gone. The file goes first: if Windows won't let it go (it's open
+            // somewhere), the clip stays listed, to try again.
+            let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(clip) = store.get(id).map_err(read)? else {
+                return Ok(());
+            };
+            if !matches!(clip.state, ClipState::Saved | ClipState::Failed) {
+                return Err("It's being uploaded, so it can't be deleted now.".into());
+            }
+            match std::fs::remove_file(&clip.path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("Couldn't delete {}: {error}", clip.path)),
+            }
+            store.remove_unsent(id).map_err(read)?;
+            tracing::info!(id, path = clip.path, "deleted a clip from this PC");
+            clip.path
+        };
+        let _ = std::fs::remove_file(self.thumbnail_path(id, Path::new(&clip_path)));
+        self.changed(app);
+        Ok(())
     }
 
     /// Queues a clip that wasn't uploaded, or whose upload failed.
@@ -298,6 +467,11 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
         Err(UploadError::Failed(message)) => return fail(&message),
     };
     clips.update(|store| store.set_state(id, state, error.as_deref()));
+    if state == ClipState::Sent {
+        // Only once it's marked sent: a thumbnail still being made sees that and removes its own
+        // file, and one written before then is removed here, so neither is left behind.
+        let _ = std::fs::remove_file(clips.thumbnail_path(id, &upload.path));
+    }
     clips.changed(app);
     next
 }
