@@ -73,6 +73,8 @@ enum Flow {
     Verify,
     Forgot,
     Reset,
+    /// With a code from the web app (`sign_in_with_code`).
+    Web,
 }
 
 #[derive(Deserialize)]
@@ -262,6 +264,17 @@ impl Account {
         self.step(Flow::Reset, params).await
     }
 
+    /// Signs in with a one-time code the web app made for this sign-in, and the verifier its
+    /// challenge was made from (src/web_sign_in.rs). Convex Auth makes this PC a session of its own.
+    pub async fn sign_in_with_code(
+        &self,
+        code: &str,
+        verifier: &str,
+    ) -> Result<StepResult, String> {
+        let params = json!({ "code": code, "verifier": verifier });
+        self.step_with("desktop", Flow::Web, params).await
+    }
+
     /// Ends the session with Convex too, if it can, so the refresh token stops working.
     pub async fn sign_out(&self) {
         // A current JWT, refreshed if needed: after a restart there's only the refresh token.
@@ -292,11 +305,20 @@ impl Account {
 
     /// One `auth:signIn` call with the password provider.
     async fn step(&self, flow: Flow, params: Value) -> Result<StepResult, String> {
+        self.step_with("password", flow, params).await
+    }
+
+    async fn step_with(
+        &self,
+        provider: &str,
+        flow: Flow,
+        params: Value,
+    ) -> Result<StepResult, String> {
         let convex = self.convex.as_ref().ok_or("Clipper can't sign in")?;
         let answer: SignInAnswer = convex
             .action(
                 "auth:signIn",
-                json!({ "provider": "password", "params": params }),
+                json!({ "provider": provider, "params": params }),
                 None,
             )
             .await
@@ -312,6 +334,7 @@ impl Account {
             }
             // A code doesn't sign anyone in without tokens.
             (None, Flow::Verify | Flow::Reset) => Err(FALLBACK_CODE.into()),
+            (None, Flow::Web) => Err(EXPIRED_LINK.into()),
             (None, _) => Ok(StepResult::CodeSent),
         }
     }
@@ -364,6 +387,8 @@ const NOT_INVITED: &str =
     "That email hasn't been invited. Ask for an invite, or check the address for typos.";
 const HAS_ACCOUNT: &str = "That email already has an account. Sign in instead.";
 const FALLBACK_CODE: &str = "That code didn't work. Check it, or go back and get a new one.";
+const EXPIRED_LINK: &str =
+    "That sign-in link has expired or was already used. Choose Sign in with web again.";
 
 /// What to tell someone a step failed with. Convex Auth's errors are mostly text, and production
 /// Convex replaces the text with "[Request ID: …] Server Error", so the known ones are looked for
@@ -377,6 +402,7 @@ fn message_for(flow: Flow, error: &CallError) -> String {
     let known = match code {
         Some("not_invited") => Some(NOT_INVITED),
         Some("no_access") => Some("This account isn't invited to anything anymore."),
+        Some("invalid_sign_in_code") => Some(EXPIRED_LINK),
         _ if message.contains("already exists") => Some(HAS_ACCOUNT),
         _ if message.contains("TooManyFailedAttempts") => {
             Some("Too many attempts. Try again in a little while.")
@@ -392,6 +418,7 @@ fn message_for(flow: Flow, error: &CallError) -> String {
         Flow::SignUp => "Couldn't create your account.",
         Flow::Verify | Flow::Reset => FALLBACK_CODE,
         Flow::Forgot => "Couldn't send a code to that email.",
+        Flow::Web => "Couldn't sign in from the browser.",
     };
     match request_id(message) {
         Some(id) => format!("{fallback} (Error ID: {id})"),
@@ -454,6 +481,12 @@ mod tests {
             message_for(Flow::SignIn, &error),
             "Couldn't sign in. Check your email and password. (Error ID: 3f9a2b)"
         );
+    }
+
+    #[test]
+    fn says_a_web_sign_in_link_is_used_up() {
+        let error = function_error("Uncaught ConvexError", Some("invalid_sign_in_code"));
+        assert_eq!(message_for(Flow::Web, &error), EXPIRED_LINK);
     }
 
     #[test]

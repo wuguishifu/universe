@@ -23,6 +23,11 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,
   and downloaded straight from GitHub ([load.ts](src/modules/downloads/load.ts)). Needs a
   `clipper` grant, like the library.
+- **Desktop sign-in** (`/desktop-sign-in?challenge=…`): where clipper-desktop's **Sign in with
+  web** opens. Its **Open in Clipper** makes a one-time code for the signed-in user and opens
+  `clipper://sign-in?code=…`, which signs Clipper in
+  ([desktopSignIn.ts](../../../platform/convex/app/convex/access/desktopSignIn.ts)). Needs a
+  `clipper` grant.
 - **Share page** (`/clips/<cutId>`): public. A public cut shows to anyone with the link; a private
   one only to its owner, and to everyone else it looks like a cut that doesn't exist ("This clip is
   private"). The owner can rename it, make it public or private, and copy its link. Copying never

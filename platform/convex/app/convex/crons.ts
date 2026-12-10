@@ -16,4 +16,10 @@ crons.interval(
   internal.album.uploads.expireStale,
 );
 
+crons.interval(
+  'expire unused desktop sign-in codes',
+  { hours: 1 },
+  internal.access.desktopSignIn.expireStale,
+);
+
 export default crons;

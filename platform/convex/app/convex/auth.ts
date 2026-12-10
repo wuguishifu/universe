@@ -1,3 +1,4 @@
+import { ConvexCredentials } from '@convex-dev/auth/providers/ConvexCredentials';
 import { Password } from '@convex-dev/auth/providers/Password';
 import { convexAuth } from '@convex-dev/auth/server';
 import { ConvexError } from 'convex/values';
@@ -17,6 +18,8 @@ import { normalizeEmail } from './access/helpers';
  *   has to own the address.
  * - Every new session needs a grant for at least one app. Which app is checked by the app itself:
  *   its proxy (@libs/web-auth) for pages and appQuery/appMutation (access/functions.ts) for data.
+ * - A desktop app can also sign in with a one-time code from the web app, where its user is
+ *   already signed in (the `desktop` provider, access/desktopSignIn.ts).
  */
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
@@ -24,6 +27,23 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
       profile: (params) => ({ email: normalizeEmail(params.email) }),
       verify: VerifyEmailOtp,
       reset: ResetPasswordOtp,
+    }),
+    // A desktop app signing in with a code from the web app (access/desktopSignIn.ts).
+    ConvexCredentials({
+      id: 'desktop',
+      authorize: async ({ code, verifier }, ctx) => {
+        if (typeof code !== 'string' || typeof verifier !== 'string') {
+          throw new ConvexError({ code: 'invalid_sign_in_code' as const });
+        }
+        const userId = await ctx.runMutation(
+          internal.access.desktopSignIn.redeem,
+          { code, challenge: await sha256Base64Url(verifier) },
+        );
+        if (!userId) {
+          throw new ConvexError({ code: 'invalid_sign_in_code' as const });
+        }
+        return { userId };
+      },
     }),
   ],
   callbacks: {
@@ -45,3 +65,18 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
     },
   },
 });
+
+/** base64url (no padding) of `text`'s SHA-256, as a PKCE challenge is made. */
+async function sha256Base64Url(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(text),
+  );
+  let binary = '';
+  for (const byte of new Uint8Array(digest))
+    binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}

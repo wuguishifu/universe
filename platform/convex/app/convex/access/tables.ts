@@ -19,4 +19,14 @@ export const accessTables = {
   })
     .index('by_email_app', ['email', 'app'])
     .index('by_app', ['app']),
+
+  /** Codes that sign a desktop app in from the browser, until they're used (./desktopSignIn.ts). */
+  desktopSignIns: defineTable({
+    userId: v.id('users'),
+    /** The base64url SHA-256 of the verifier the app keeps. */
+    challenge: v.string(),
+    expiresAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_expiry', ['expiresAt']),
 };

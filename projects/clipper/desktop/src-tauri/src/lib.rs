@@ -6,6 +6,7 @@ mod results;
 mod service_proxy;
 mod settings;
 mod tray;
+mod web_sign_in;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -30,6 +31,7 @@ use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
+use web_sign_in::WebSignIn;
 
 /// How far back a clip can go.
 const BUFFER: Duration = Duration::from_secs(120);
@@ -313,6 +315,18 @@ async fn sign_out(
     account.sign_out().await;
     results.refresh();
     Ok(())
+}
+
+/// Opens clipper-web in the browser to sign in there, and come back with **Open in Clipper**
+/// (src/web_sign_in.rs).
+#[tauri::command]
+fn start_web_sign_in(app: AppHandle, sign_in: tauri::State<WebSignIn>) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let web_url = get_web_url().ok_or("This build of Clipper doesn't know where Clips is")?;
+    let url = sign_in.start(&web_url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("couldn't open the browser: {e}"))
 }
 
 /// Where clipper-web is, which share links and Open in browser point at: `CLIPPER_WEB_URL` when
@@ -608,9 +622,12 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         // First, so a second launch hands over before setting anything else up.
+        // With its `deep-link` feature, a second launch's clipper:// link reaches the deep-link
+        // plugin's handler here, rather than only showing the window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_main(app)
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -670,6 +687,14 @@ pub fn run() {
                 settings.video.max_height,
             );
             app.manage(Account::new(app.handle().clone()));
+            app.manage(WebSignIn::default());
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                web_sign_in::register(app.handle());
+                let handle = app.handle().clone();
+                app.deep_link()
+                    .on_open_url(move |event| web_sign_in::open_urls(&handle, event.urls()));
+            }
             app.manage(ServiceProxy::new());
             app.manage(Clips::open(
                 &paths.app_local_data_dir()?.join("clips.sqlite3"),
@@ -739,6 +764,7 @@ pub fn run() {
             request_password_reset,
             reset_password,
             sign_out,
+            start_web_sign_in,
             send_service_request,
             get_web_url,
             open_folder,
