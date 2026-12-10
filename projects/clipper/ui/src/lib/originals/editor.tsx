@@ -51,6 +51,11 @@ import {
 
 import { formatDuration } from '../../format';
 import { DeleteLocalOriginalDialog } from '../local/local-original-card';
+import { useCutLocalOriginal } from '../local/queries';
+import {
+  type LocalEdit,
+  useClipperLocal,
+} from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
 import { DeleteOriginalDialog } from './original-actions';
@@ -90,7 +95,8 @@ export function Editor({
   /** The video didn't load: its URL may have expired. */
   onVideoError: () => void;
   /**
-   * A recording on this device (see ClipperLocalProvider), by its local ID: it's deleted there
+   * A recording on this device (see ClipperLocalProvider), by its local ID: it's cut and deleted
+   * there, and its cut kept there (not uploaded, so with no visibility)
    * rather than from the service.
    */
   local?: { id: string };
@@ -325,7 +331,14 @@ export function Editor({
           onDelete={() => setDeleting(true)}
         />
       </div>
-      {!local && (
+      {local ? (
+        <ConfirmLocalCutDialog
+          id={local.id}
+          open={confirming}
+          onOpenChange={setConfirming}
+          edit={{ ...range, title: title.trim(), category }}
+        />
+      ) : (
         <ConfirmCutDialog
           clipId={original.clipId}
           open={confirming}
@@ -448,15 +461,7 @@ function CutPanel({
           </Label>
         </div>
       )}
-      <Button
-        onClick={onCut}
-        disabled={busy || !title.trim() || local}
-        title={
-          local
-            ? "This version of Clipper can't cut a recording on this device yet. Upload it to cut it."
-            : undefined
-        }
-      >
+      <Button onClick={onCut} disabled={busy || !title.trim()}>
         <ScissorsIcon />
         Make cut
       </Button>
@@ -623,6 +628,69 @@ function ConfirmCutDialog({
           >
             {cut.isPending ? <Spinner /> : <ScissorsIcon />}
             Cut and delete original
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * Asks before cutting a recording on this device, then cuts it there (in a moment: nothing's
+ * encoded) and opens the cut. The recording is kept.
+ */
+function ConfirmLocalCutDialog({
+  id,
+  open,
+  onOpenChange,
+  edit,
+}: {
+  id: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  edit: LocalEdit;
+}) {
+  const local = useClipperLocal();
+  const { useNavigate } = useClipperUi();
+  const navigate = useNavigate();
+  const cut = useCutLocalOriginal(id);
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (cut.isPending) return;
+        if (next) cut.reset();
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Make this cut?</AlertDialogTitle>
+          <AlertDialogDescription>
+            &ldquo;{edit.title}&rdquo;,{' '}
+            {formatTimecode(edit.endSec - edit.startSec)} long. It&apos;s saved
+            on this device, and the recording stays.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {cut.error && (
+          <p className="text-sm text-destructive">{cut.error.message}</p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={cut.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={cut.isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              cut.mutate(edit, {
+                onSuccess: (made) => {
+                  onOpenChange(false);
+                  if (local) navigate(local.routes.cut(made.id));
+                },
+              });
+            }}
+          >
+            {cut.isPending ? <Spinner /> : <ScissorsIcon />}
+            Cut
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

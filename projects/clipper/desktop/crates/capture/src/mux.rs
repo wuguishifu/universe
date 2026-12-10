@@ -39,13 +39,14 @@ pub struct AudioTrack<'a> {
     pub packets: &'a [Packet],
 }
 
-struct Sample {
-    data: Vec<u8>,
-    duration: u32,
-    keyframe: bool,
+pub(crate) struct Sample {
+    /// As it's stored in the file: length-prefixed NAL units for video.
+    pub data: Vec<u8>,
+    pub duration: u32,
+    pub keyframe: bool,
 }
 
-enum Kind {
+pub(crate) enum Kind {
     Video {
         size: (u32, u32),
         sps: Vec<u8>,
@@ -55,15 +56,41 @@ enum Kind {
         title: String,
         config: Vec<u8>,
     },
+    /// A track copied from another MP4 (see crate::cut): its sample description and media
+    /// header as they were.
+    Copied {
+        /// `vide` or `soun`.
+        handler: [u8; 4],
+        title: String,
+        /// The `stsd` entry (`avc1`, `mp4a`…), whole.
+        entry: Vec<u8>,
+        /// The `vmhd` or `smhd`, whole.
+        media_header: Vec<u8>,
+        size: (u32, u32),
+    },
 }
 
-struct Track {
-    kind: Kind,
-    timescale: u32,
-    samples: Vec<Sample>,
+impl Kind {
+    fn is_video(&self) -> bool {
+        match self {
+            Self::Video { .. } => true,
+            Self::Audio { .. } => false,
+            Self::Copied { handler, .. } => handler == b"vide",
+        }
+    }
+}
+
+pub(crate) struct Track {
+    pub kind: Kind,
+    pub timescale: u32,
+    pub samples: Vec<Sample>,
     /// Where the first sample is relative to the clip's start, in the track's timescale: before
     /// it (negative) or after it.
-    start: i64,
+    pub start: i64,
+    /// How long the track plays in the clip, in the track's timescale, when that's shorter than
+    /// its samples (a cut that ends partway through its last frame). `None`: to the last
+    /// sample's end.
+    pub length: Option<u64>,
 }
 
 impl Track {
@@ -72,9 +99,10 @@ impl Track {
     }
 
     /// How long the track plays in the clip, in the track's timescale: from the clip's start
-    /// to its last sample's end.
+    /// to its last sample's end, or `length`.
     fn duration(&self) -> u64 {
-        (self.media_duration() as i64 + self.start).max(0) as u64
+        self.length
+            .unwrap_or((self.media_duration() as i64 + self.start).max(0) as u64)
     }
 
     fn to_movie_time(&self, duration: u64) -> u64 {
@@ -118,9 +146,15 @@ pub fn write_mp4(out: &mut impl Write, video: &VideoTrack, audio: &[AudioTrack])
         timescale: VIDEO_TIMESCALE,
         samples: video_samples(video),
         start: 0,
+        length: None,
     }];
     tracks.extend(audio.iter().map(|a| audio_track(a, origin)));
-    let mut chunks = chunks(&tracks);
+    write_tracks(out, &tracks)
+}
+
+/// Writes `tracks` as an MP4 file, the header first, the first track video.
+pub(crate) fn write_tracks(out: &mut impl Write, tracks: &[Track]) -> io::Result<()> {
+    let mut chunks = chunks(tracks);
 
     let ftyp = mp4_box(
         b"ftyp",
@@ -136,7 +170,7 @@ pub fn write_mp4(out: &mut impl Write, video: &VideoTrack, audio: &[AudioTrack])
     );
     // The header's size doesn't depend on where the media is (offsets are always 64-bit), so
     // build it once to measure, then again with the real offsets.
-    let measure = moov(&tracks, &chunks);
+    let measure = moov(tracks, &chunks);
     let mut offset = (ftyp.len() + measure.len()) as u64 + 16;
     for chunk in &mut chunks {
         chunk.offset = offset;
@@ -145,7 +179,7 @@ pub fn write_mp4(out: &mut impl Write, video: &VideoTrack, audio: &[AudioTrack])
             .map(|s| s.data.len() as u64)
             .sum::<u64>();
     }
-    let moov = moov(&tracks, &chunks);
+    let moov = moov(tracks, &chunks);
     debug_assert_eq!(moov.len(), measure.len());
 
     out.write_all(&ftyp)?;
@@ -250,6 +284,7 @@ fn audio_track(audio: &AudioTrack, origin: Timestamp) -> Track {
             })
             .collect(),
         start,
+        length: None,
     }
 }
 
@@ -379,8 +414,9 @@ fn moov(tracks: &[Track], chunks: &[Chunk]) -> Vec<u8> {
 fn trak(track: &Track, id: u32, enabled: bool, chunks: &[&Chunk]) -> Vec<u8> {
     let (width, height, volume, group) = match &track.kind {
         Kind::Video { size, .. } => (size.0, size.1, 0, 0),
+        Kind::Copied { size, .. } if track.kind.is_video() => (size.0, size.1, 0, 0),
         // Audio tracks are alternatives to each other: one plays at a time.
-        Kind::Audio { .. } => (0, 0, 0x0100, 1),
+        Kind::Audio { .. } | Kind::Copied { .. } => (0, 0, 0x0100, 1),
     };
     let tkhd = full_box(
         b"tkhd",
@@ -419,6 +455,12 @@ fn trak(track: &Track, id: u32, enabled: bool, chunks: &[&Chunk]) -> Vec<u8> {
     let (handler, name, media_header): (&[u8; 4], &str, Vec<u8>) = match &track.kind {
         Kind::Video { .. } => (b"vide", "Video", full_box(b"vmhd", 0, 1, &[0; 8])),
         Kind::Audio { title, .. } => (b"soun", title, full_box(b"smhd", 0, 0, &[0; 4])),
+        Kind::Copied {
+            handler,
+            title,
+            media_header,
+            ..
+        } => (handler, title, media_header.clone()),
     };
     let hdlr = full_box(
         b"hdlr",
@@ -440,7 +482,7 @@ fn trak(track: &Track, id: u32, enabled: bool, chunks: &[&Chunk]) -> Vec<u8> {
     );
     let dinf = mp4_box(b"dinf", &dref);
     let mut stbl = vec![stsd(&track.kind), stts(&track.samples)];
-    if matches!(track.kind, Kind::Video { .. }) {
+    if track.kind.is_video() {
         stbl.push(stss(&track.samples));
     }
     stbl.push(sample_locations(&track.samples, chunks));
@@ -451,28 +493,35 @@ fn trak(track: &Track, id: u32, enabled: bool, chunks: &[&Chunk]) -> Vec<u8> {
     let mut contents = tkhd;
     contents.extend(edts(track));
     contents.extend(mdia);
-    if let Kind::Audio { title, .. } = &track.kind {
-        // The track's title, as players and ffmpeg read it.
-        contents.extend(mp4_box(b"udta", &mp4_box(b"name", title.as_bytes())));
+    match &track.kind {
+        Kind::Audio { title, .. } | Kind::Copied { title, .. } if !track.kind.is_video() => {
+            // The track's title, as players and ffmpeg read it.
+            contents.extend(mp4_box(b"udta", &mp4_box(b"name", title.as_bytes())));
+        }
+        _ => {}
     }
     mp4_box(b"trak", &contents)
 }
 
-/// The edit list, for a track that doesn't start with the clip: where in it the clip starts, or
-/// how long the clip plays before it does.
+/// The edit list, for a track that doesn't start with the clip or plays for less than all its
+/// samples: where in it the clip starts, or how long the clip plays before it does, and how long it
+/// plays for.
 fn edts(track: &Track) -> Vec<u8> {
-    if track.start == 0 {
+    if track.start == 0 && track.length.is_none() {
         return Vec::new();
     }
-    let media = track.media_duration() as i64;
+    let duration = track.duration() as i64;
     // (duration in the movie's timescale, where in the track's media it starts; -1 for none)
-    let edits: Vec<(u64, i64)> = if track.start < 0 {
+    let edits: Vec<(u64, i64)> = if track.start <= 0 {
         let skip = -track.start;
-        vec![(track.to_movie_time((media - skip).max(0) as u64), skip)]
+        vec![(track.to_movie_time(duration.max(0) as u64), skip)]
     } else {
         vec![
             (track.to_movie_time(track.start as u64), -1),
-            (track.to_movie_time(media as u64), 0),
+            (
+                track.to_movie_time((duration - track.start).max(0) as u64),
+                0,
+            ),
         ]
     };
     let elst = full_box(
@@ -499,6 +548,7 @@ fn stsd(kind: &Kind) -> Vec<u8> {
     let entry = match kind {
         Kind::Video { size, sps, pps } => avc1(*size, sps, pps),
         Kind::Audio { config, .. } => mp4a(config),
+        Kind::Copied { entry, .. } => entry.clone(),
     };
     full_box(b"stsd", 0, 0, &[&1u32.to_be_bytes()[..], &entry].concat())
 }

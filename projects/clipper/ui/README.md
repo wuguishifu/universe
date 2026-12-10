@@ -39,8 +39,10 @@ An app wraps the views in three providers (and an app that records, a fourth):
   recordings an app keeps on the user's device. With it, Originals lists them first, each marked as
   on this device (and the uploaded ones as uploaded), with Upload and Delete, and still lists them
   when the service can't be reached, the device is offline, or nobody's signed in.
-  `LocalOriginalEditor` opens one in the editor, played from the device. clipper-web leaves it
-  out, and shows only what's uploaded.
+  `LocalOriginalEditor` opens one in the editor, played from the device, which cuts it on the
+  device. The library lists the cuts on the device the same way, and `LocalClip` is one's page
+  (no share link: Share is greyed out, with Show in folder and Delete). clipper-web leaves it out,
+  and shows only what's uploaded.
 - The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take
   that client, so a server can prefetch with its own and hydrate. `clipperKeys` names their keys,
   for an app to invalidate when it learns something changed.

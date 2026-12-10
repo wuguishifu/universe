@@ -2,7 +2,7 @@
 
 import { cn } from 'cn';
 import { FilmIcon, LockIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import {
   Button,
@@ -35,10 +35,14 @@ import {
 } from '@projects/clipper-contracts';
 
 import { formatDuration, formatRecordedDate } from '../../format';
+import { LocalCutCard } from '../local/local-cut';
+import { LocationBadge } from '../local/local-original-card';
+import type { LocalCut } from '../providers/clipper-local-provider';
 import { useClipperUi, useViewLink } from '../providers/clipper-ui-provider';
 
 import { IndexBadge } from './index-status';
 import { SearchBox } from './search-box';
+import { Thumbnail } from './thumbnail';
 import { type LibraryView, libraryHref, pageLinks } from './view';
 
 /**
@@ -51,6 +55,9 @@ export function ClipGrid({
   filters,
   pending,
   onExpired,
+  localCuts,
+  localTotal,
+  notice,
 }: {
   view: LibraryView;
   library: LibraryPage;
@@ -58,6 +65,15 @@ export function ClipGrid({
   pending: boolean;
   /** Called when a thumbnail fails, as its signed URL may have expired: loads the page again. */
   onExpired: () => void;
+  /**
+   * The cuts on the device that this view shows, listed before the uploaded ones and each marked
+   * by where it is. Left out where there's no local source (clipper-web).
+   */
+  localCuts?: LocalCut[];
+  /** How many cuts on the device match the view on any page, for the count. */
+  localTotal?: number;
+  /** Shown above the clips, like why the uploaded ones aren't listed. */
+  notice?: ReactNode;
 }) {
   const { routes, useNavigate } = useClipperUi();
   const navigate = useNavigate();
@@ -75,7 +91,10 @@ export function ClipGrid({
   const searching = view.q !== undefined;
   const filtered =
     searching || view.game !== undefined || view.category !== undefined;
-  if (library.total === 0 && !filtered) {
+  const local = localCuts ?? [];
+  // Counted the same on every page, though they're only listed on the first.
+  const total = library.total + (localTotal ?? local.length);
+  if (total === 0 && !filtered && !notice) {
     return (
       <Empty className="min-h-[60svh]">
         <EmptyHeader>
@@ -100,9 +119,10 @@ export function ClipGrid({
             ? library.total >= LIBRARY_SEARCH_LIMIT
               ? `Best ${LIBRARY_SEARCH_LIMIT} matches`
               : `${library.total} ${library.total === 1 ? 'match' : 'matches'}`
-            : `${library.total.toLocaleString()} ${library.total === 1 ? 'clip' : 'clips'}`}
+            : `${total.toLocaleString()} ${total === 1 ? 'clip' : 'clips'}`}
         </span>
       </div>
+      {notice}
       <LibraryToolbar
         view={view}
         filters={filters}
@@ -113,36 +133,46 @@ export function ClipGrid({
         className={cn('transition-opacity', pending && 'opacity-60')}
         aria-busy={pending}
       >
-        {library.total === 0 ? (
-          <Empty className="min-h-[40svh]">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FilmIcon />
-              </EmptyMedia>
-              <EmptyTitle>No clips match</EmptyTitle>
-              <EmptyDescription>
-                {!searching
-                  ? 'None of your clips are in this game and category.'
-                  : view.exact
-                    ? 'None of your clips here have this text in their title or in what’s said.'
-                    : 'None of your clips match this search here.'}
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  show({ game: undefined, category: undefined, q: undefined })
-                }
-              >
-                Show all clips
-              </Button>
-            </EmptyContent>
-          </Empty>
+        {total === 0 ? (
+          notice ? null : (
+            <Empty className="min-h-[40svh]">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FilmIcon />
+                </EmptyMedia>
+                <EmptyTitle>No clips match</EmptyTitle>
+                <EmptyDescription>
+                  {!searching
+                    ? 'None of your clips are in this game and category.'
+                    : view.exact
+                      ? 'None of your clips here have this text in their title or in what’s said.'
+                      : 'None of your clips match this search here.'}
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    show({ game: undefined, category: undefined, q: undefined })
+                  }
+                >
+                  Show all clips
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )
         ) : (
           <Grid>
+            {local.map((cut) => (
+              <LocalCutCard key={`local-${cut.id}`} cut={cut} />
+            ))}
             {library.cuts.map((cut) => (
-              <ClipCard key={cut.cutId} cut={cut} onExpired={onExpired} />
+              <ClipCard
+                key={cut.cutId}
+                cut={cut}
+                showLocation={localCuts !== undefined}
+                onExpired={onExpired}
+              />
             ))}
           </Grid>
         )}
@@ -347,9 +377,12 @@ export function Grid({ children }: { children: React.ReactNode }) {
 
 function ClipCard({
   cut,
+  showLocation,
   onExpired,
 }: {
   cut: LibraryCut;
+  /** Marks it as uploaded, where it's listed with cuts on the device. */
+  showLocation: boolean;
   onExpired: () => void;
 }) {
   const { Link, routes } = useClipperUi();
@@ -374,6 +407,7 @@ function ClipCard({
           </span>
         )}
         <IndexBadge status={cut.index} className="absolute top-2 right-2" />
+        {showLocation && <LocationBadge where="cloud" corner="bottom-left" />}
         {cut.durationSec !== null && (
           <span className="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">
             {formatDuration(cut.durationSec)}
@@ -397,42 +431,5 @@ function ClipCard({
         )}
       </div>
     </Link>
-  );
-}
-
-/**
- * A cut's thumbnail. Its URL is signed, so one that fails may just have expired: the page is
- * loaded again (once per URL) for a fresh one. One that fails again, or comes back the same, shows
- * a placeholder.
- */
-export function Thumbnail({
-  src,
-  onExpired,
-}: {
-  src: string;
-  onExpired: () => void;
-}) {
-  const [failed, setFailed] = useState<string>();
-  const retried = useRef(new Set<string>());
-  if (failed === src) {
-    return (
-      <div className="flex size-full items-center justify-center text-muted-foreground">
-        <FilmIcon className="size-8" />
-      </div>
-    );
-  }
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      onError={() => {
-        setFailed(src);
-        if (retried.current.has(src)) return;
-        retried.current.add(src);
-        onExpired();
-      }}
-      className="size-full object-cover transition-transform group-hover:scale-[1.02]"
-    />
   );
 }

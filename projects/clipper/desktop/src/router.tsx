@@ -24,6 +24,7 @@ export const router = createHashRouter([
       { index: true, element: <HomeScreen /> },
       { path: 'library', element: <LibraryScreen /> },
       { path: 'library/:cutId', element: <ClipScreen /> },
+      { path: 'library/local/:cutId', element: <ClipScreen local /> },
       { path: 'originals', element: <OriginalsScreen /> },
       { path: 'originals/:clipId', element: <OriginalScreen /> },
       {

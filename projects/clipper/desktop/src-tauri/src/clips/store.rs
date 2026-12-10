@@ -1,4 +1,5 @@
-//! Saved clips and how far each one's upload got, in SQLite, so the queue outlives the app.
+//! Saved clips and how far each one's upload got, in SQLite, so the queue outlives the app, and the
+//! cuts made from them on this PC.
 
 use std::path::Path;
 
@@ -6,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 /// Bumped with each change to the tables; `open` brings an older file up to date.
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 /// Mirrors `ClipState` in src/modules/tauri/lib/commands.ts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -66,6 +67,53 @@ pub struct Clip {
     pub clip_id: Option<String>,
 }
 
+/// A cut made on this PC from a clip that wasn't uploaded. Mirrored by `LocalCut` in
+/// src/modules/tauri/lib/commands.ts.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCut {
+    pub id: i64,
+    pub path: String,
+    pub title: String,
+    /// One of clipper-service's categories (`funny`, `clutch`…).
+    pub category: String,
+    pub game: Option<String>,
+    /// When the clip it's from was recorded, like `Clip::saved_at`.
+    pub recorded_at: Option<String>,
+    /// The clip it's from, which may since have been deleted or uploaded.
+    pub source_clip_id: Option<i64>,
+    pub source_path: String,
+    /// Where in the clip it's from, in seconds.
+    pub start_sec: f64,
+    pub end_sec: f64,
+    pub duration_sec: f64,
+    /// A JPEG of a frame from its middle, if one could be made.
+    pub thumbnail: Option<String>,
+    /// Local time with no offset, like `saved_at`.
+    pub created_at: String,
+}
+
+const CUT_COLUMNS: &str = "id, path, title, category, game, recorded_at, source_clip_id, \
+                           source_path, start_sec, end_sec, duration_sec, thumbnail, created_at";
+
+fn local_cut(row: &Row) -> rusqlite::Result<LocalCut> {
+    Ok(LocalCut {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        category: row.get(3)?,
+        game: row.get(4)?,
+        recorded_at: row.get(5)?,
+        source_clip_id: row.get(6)?,
+        source_path: row.get(7)?,
+        start_sec: row.get(8)?,
+        end_sec: row.get(9)?,
+        duration_sec: row.get(10)?,
+        thumbnail: row.get(11)?,
+        created_at: row.get(12)?,
+    })
+}
+
 /// Sizes are i64 in SQLite, which a clip (5 GiB at most) is far inside.
 pub struct Store {
     db: Connection,
@@ -118,6 +166,25 @@ impl Store {
                     clip_id TEXT
                 );
                 CREATE INDEX clips_by_state ON clips (state, id);",
+            )?;
+        }
+        if version < 2 {
+            db.execute_batch(
+                "CREATE TABLE local_cuts (
+                    id INTEGER PRIMARY KEY,
+                    path TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    game TEXT,
+                    recorded_at TEXT,
+                    source_clip_id INTEGER,
+                    source_path TEXT NOT NULL,
+                    start_sec REAL NOT NULL,
+                    end_sec REAL NOT NULL,
+                    duration_sec REAL NOT NULL,
+                    thumbnail TEXT,
+                    created_at TEXT NOT NULL
+                );",
             )?;
         }
         db.pragma_update(None, "user_version", VERSION)?;
@@ -238,6 +305,65 @@ impl Store {
         Ok(changed > 0)
     }
 
+    /// Records a cut made on this PC (its `id` is ignored), returning it with its ID.
+    pub fn add_cut(&self, cut: &LocalCut) -> rusqlite::Result<LocalCut> {
+        self.db.execute(
+            "INSERT INTO local_cuts (path, title, category, game, recorded_at, source_clip_id, \
+             source_path, start_sec, end_sec, duration_sec, thumbnail, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                cut.path,
+                cut.title,
+                cut.category,
+                cut.game,
+                cut.recorded_at,
+                cut.source_clip_id,
+                cut.source_path,
+                cut.start_sec,
+                cut.end_sec,
+                cut.duration_sec,
+                cut.thumbnail,
+                cut.created_at
+            ],
+        )?;
+        Ok(LocalCut {
+            id: self.db.last_insert_rowid(),
+            ..cut.clone()
+        })
+    }
+
+    /// The cuts made on this PC, newest first.
+    pub fn cuts(&self) -> rusqlite::Result<Vec<LocalCut>> {
+        let mut query = self.db.prepare(&format!(
+            "SELECT {CUT_COLUMNS} FROM local_cuts ORDER BY id DESC"
+        ))?;
+        query.query_map([], local_cut)?.collect()
+    }
+
+    pub fn cut(&self, id: i64) -> rusqlite::Result<Option<LocalCut>> {
+        self.db
+            .query_row(
+                &format!("SELECT {CUT_COLUMNS} FROM local_cuts WHERE id = ?1"),
+                [id],
+                local_cut,
+            )
+            .optional()
+    }
+
+    pub fn set_cut_thumbnail(&self, id: i64, thumbnail: &str) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE local_cuts SET thumbnail = ?2 WHERE id = ?1",
+            params![id, thumbnail],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_cut(&self, id: i64) -> rusqlite::Result<()> {
+        self.db
+            .execute("DELETE FROM local_cuts WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub fn set_clip_id(&self, id: i64, clip_id: &str) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE clips SET clip_id = ?2 WHERE id = ?1",
@@ -342,6 +468,50 @@ mod tests {
         assert!(!store.remove_unsent(sent).unwrap());
         assert!(store.remove_unsent(saved).unwrap());
         assert!(store.get(saved).unwrap().is_none());
+    }
+
+    #[test]
+    fn keeps_the_cuts_made_on_this_pc() {
+        let store = Store::in_memory().unwrap();
+        let cut = LocalCut {
+            id: 0,
+            path: "cuts/Ace.mp4".into(),
+            title: "Ace".into(),
+            category: "clutch".into(),
+            game: Some("Valorant".into()),
+            recorded_at: Some("2026-12-05T20:00:00".into()),
+            source_clip_id: Some(4),
+            source_path: "originals/a.mp4".into(),
+            start_sec: 10.5,
+            end_sec: 20.25,
+            duration_sec: 9.75,
+            thumbnail: None,
+            created_at: "2026-12-09T12:00:00".into(),
+        };
+        let first = store.add_cut(&cut).unwrap();
+        let second = store.add_cut(&cut).unwrap();
+        assert_ne!(first.id, second.id);
+        store.set_cut_thumbnail(first.id, "t.jpg").unwrap();
+        assert_eq!(
+            store
+                .cuts()
+                .unwrap()
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            [second.id, first.id]
+        );
+        let read = store.cut(first.id).unwrap().unwrap();
+        assert_eq!(read.thumbnail.as_deref(), Some("t.jpg"));
+        assert_eq!(
+            LocalCut {
+                thumbnail: None,
+                ..read
+            },
+            first
+        );
+        store.remove_cut(first.id).unwrap();
+        assert!(store.cut(first.id).unwrap().is_none());
     }
 
     #[test]

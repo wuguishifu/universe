@@ -17,7 +17,7 @@ use clipper_capture::{
     AudioSource, CaptureSource, InputDevice, Recorder, RecorderConfig, TrackState, VideoState,
     WindowInfo, list_input_devices, list_windows, process_alive, window_exists,
 };
-use clips::{ClipList, Clips, LocalClip};
+use clips::{ClipList, Clips, LocalClip, LocalCut, LocalEdit};
 use games::{Detector, Mode};
 use library::LibraryFolders;
 use results::{Results, ResultsState};
@@ -362,6 +362,37 @@ fn delete_local_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Res
     clips.delete_local(&app, id)
 }
 
+/// Cuts part of a clip on this PC into the library's `cuts` folder, without uploading anything.
+#[tauri::command]
+async fn cut_local_clip(app: AppHandle, id: i64, edit: LocalEdit) -> Result<LocalCut, String> {
+    let cuts_dir = library::cuts(&library::root(
+        &app.state::<AppState>().default_library,
+        &app.state::<AppState>().settings.lock().unwrap(),
+    ));
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Clips>().cut_local(&app, id, edit, &cuts_dir)
+    })
+    .await
+    .map_err(|error| format!("Cutting stopped: {error}"))?
+}
+
+/// The cuts made on this PC, newest first.
+#[tauri::command]
+fn list_local_cuts(app: AppHandle, clips: tauri::State<Clips>) -> Result<Vec<LocalCut>, String> {
+    clips.local_cuts(&app)
+}
+
+#[tauri::command]
+fn delete_local_cut(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
+    clips.delete_local_cut(&app, id)
+}
+
+/// Shows a cut made on this PC in Explorer.
+#[tauri::command]
+fn reveal_local_cut(clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
+    clips.reveal_local_cut(id)
+}
+
 /// Queues a clip to upload: one that wasn't, or whose upload failed.
 #[tauri::command]
 fn upload_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
@@ -424,29 +455,7 @@ fn beep(ok: bool) {
 /// What a clip's file name starts with: the window's title, "Desktop", or "Clipper" if the
 /// window has no title.
 fn clip_name(source: Option<&CaptureSource>) -> String {
-    let title = source.map_or("", CaptureSource::title);
-    let name: String = title
-        .chars()
-        // Characters Windows doesn't allow in file names.
-        .filter(|c| !"<>:\"/\\|?*".contains(*c) && !c.is_control())
-        .take(60)
-        .collect();
-    match name.trim() {
-        "" => "Clipper".into(),
-        name => name.into(),
-    }
-}
-
-/// `<stem>.mp4` in `dir`, or `<stem> (2).mp4`, `<stem> (3).mp4`… if it's taken, so a clip saved
-/// in the same second as the last one doesn't overwrite it. (Saves run one at a time.)
-fn unused_path(dir: &std::path::Path, stem: &str) -> PathBuf {
-    let mut path = dir.join(format!("{stem}.mp4"));
-    let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{stem} ({n}).mp4"));
-        n += 1;
-    }
-    path
+    library::file_stem(source.map_or("", CaptureSource::title), "Clipper")
 }
 
 /// Clears `AppState::saving` when dropped, so a save that panics doesn't leave it set and every
@@ -478,7 +487,7 @@ fn save_clip_in_background(app: &AppHandle) {
             clip_name(source.as_ref()),
             chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
         );
-        let path = unused_path(&state.originals_dir(), &stem);
+        let path = library::unused_path(&state.originals_dir(), &stem);
         let result = state.recorder.save_clip(&path);
         drop(guard);
 
@@ -717,6 +726,10 @@ pub fn run() {
             list_clips,
             list_local_clips,
             delete_local_clip,
+            cut_local_clip,
+            list_local_cuts,
+            delete_local_cut,
+            reveal_local_cut,
             upload_clip,
             get_results,
             account_status,
@@ -748,23 +761,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn never_reuses_a_clip_name() {
-        let dir = std::env::temp_dir().join(format!("clipper-names-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let first = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
-        assert_eq!(first, dir.join("Clipper 2026-12-05 20-00-00.mp4"));
-        std::fs::write(&first, b"").unwrap();
-        let second = unused_path(&dir, "Clipper 2026-12-05 20-00-00");
-        assert_eq!(second, dir.join("Clipper 2026-12-05 20-00-00 (2).mp4"));
-        std::fs::write(&second, b"").unwrap();
-        assert_eq!(
-            unused_path(&dir, "Clipper 2026-12-05 20-00-00"),
-            dir.join("Clipper 2026-12-05 20-00-00 (3).mp4")
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 
     #[test]
     fn clears_the_saving_flag_when_a_save_panics() {

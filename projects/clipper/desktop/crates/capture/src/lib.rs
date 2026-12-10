@@ -4,11 +4,13 @@
 //! [`Recorder`] keeps the last few minutes of one window's or the desktop's video ([`video`])
 //! and an audio track per source ([`audio`], [`audio_encode`]) in memory, encoded, each stream in
 //! its own [`ReplayBuffer`] on one shared clock, and writes clips from them as MP4s ([`mux`]),
-//! with a loudness-normalized Mix of the tracks first ([`mix`]).
+//! with a loudness-normalized Mix of the tracks first ([`mix`]). [`cut`] cuts part of a clip into
+//! a new one without decoding it.
 
 pub mod audio;
 pub mod audio_encode;
 mod buffer;
+pub mod cut;
 pub mod d3d;
 pub mod mix;
 pub mod mux;

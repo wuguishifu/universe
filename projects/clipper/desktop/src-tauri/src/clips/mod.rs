@@ -3,6 +3,7 @@
 //! can't be reached. The queue is in SQLite (`store`), so uploads carry on after a restart, from
 //! the parts the service has.
 
+mod cuts;
 mod store;
 
 use std::collections::HashSet;
@@ -20,8 +21,9 @@ use tokio::sync::{Notify, watch};
 
 use crate::account::Account;
 use crate::results::ResultsState;
+pub use cuts::LocalEdit;
 use store::Store;
-pub use store::{Clip, ClipState};
+pub use store::{Clip, ClipState, LocalCut};
 
 /// Sent with no payload whenever a clip is added or its upload moves on.
 pub const CHANGED_EVENT: &str = "clips-changed";
