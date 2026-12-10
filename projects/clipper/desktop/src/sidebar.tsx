@@ -74,7 +74,11 @@ function AppSidebar() {
           <span className="truncate pl-2 text-base font-semibold group-data-[collapsible=icon]:hidden">
             Clipper
           </span>
-          <SidebarTrigger title="Collapse or expand the sidebar (Ctrl+B)" />
+          {/* The menu buttons' size, so its icon lines up with theirs when collapsed. */}
+          <SidebarTrigger
+            title="Collapse or expand the sidebar (Ctrl+B)"
+            className="size-8"
+          />
         </div>
       </SidebarHeader>
 
