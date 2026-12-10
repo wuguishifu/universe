@@ -164,13 +164,11 @@ function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
   const [step, setStep] = useState<Step>({ kind: 'signIn' });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [webSignIn, setWebSignIn] = useState<'idle' | 'waiting'>('idle');
   const webUrl = useWebUrl();
 
   useEffect(
     () =>
       onWebSignInFailed((message) => {
-        setWebSignIn('idle');
         setError(message);
       }),
     [],
@@ -180,7 +178,6 @@ function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
     setError(null);
     try {
       await commands.startWebSignIn();
-      setWebSignIn('waiting');
     } catch (caught) {
       setError(String(caught));
     }
