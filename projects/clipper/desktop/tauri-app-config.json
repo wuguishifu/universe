@@ -6,5 +6,7 @@
     "CLIPPER_CONVEX_URL",
     "CLIPPER_SERVICE_URL",
     "CLIPPER_WEB_URL"
-  ]
+  ],
+  "postreleaseVariables": ["CLIPPER_WEB_URL"],
+  "postreleaseSecrets": ["CLIPPER_RELEASES_REVALIDATE_TOKEN"]
 }

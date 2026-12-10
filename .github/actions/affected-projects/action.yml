@@ -36,7 +36,10 @@ outputs:
     description: 'JSON array of {project, root}, e.g. [{"project": "sapphire-mobile", ...}]'
     value: ${{ steps.apps.outputs.mobile }}
   tauri:
-    description: 'JSON array of {project, root, releaseName, targetPlatforms, buildVariables}, e.g. [{"project": "clipper-desktop", ...}]'
+    description: >-
+      JSON array of {project, root, releaseName, targetPlatforms, buildVariables, postrelease,
+      postreleaseVariables, postreleaseSecrets}, e.g. [{"project": "clipper-desktop", ...}].
+      postrelease is whether the project has a postrelease nx target.
     value: ${{ steps.apps.outputs.tauri }}
 
 runs:
@@ -65,6 +68,7 @@ runs:
         GRAPH_FILE="$RUNNER_TEMP/project-graph.json"
         pnpm --silent nx graph --file="$GRAPH_FILE" > /dev/null
         ROOTS=$(jq -c '.graph.nodes | map_values(.data.root)' "$GRAPH_FILE")
+        POSTRELEASE=$(jq -c '[.graph.nodes | to_entries[] | select(.value.data.targets.postrelease) | .key]' "$GRAPH_FILE")
 
         if [ "$ALL_PROJECTS" == "true" ]; then
           CANDIDATES=$(echo "$ROOTS" | jq -c 'keys')
@@ -165,7 +169,7 @@ runs:
           CONFIG_FILE="$ROOT/tauri-app-config.json"
           if wants tauri && [ -f "$CONFIG_FILE" ]; then
             SCHEMA_HINT="(see .github/config/tauri-app-config.schema.json)"
-            ALLOWED_KEYS='["$schema", "releaseName", "targetPlatforms", "buildVariables"]'
+            ALLOWED_KEYS='["$schema", "releaseName", "targetPlatforms", "buildVariables", "postreleaseVariables", "postreleaseSecrets"]'
             UNKNOWN_KEYS=$(jq -r --argjson allowed "$ALLOWED_KEYS" 'keys - $allowed | join(", ")' "$CONFIG_FILE")
             if [ -n "$UNKNOWN_KEYS" ]; then
               echo "::error file=$CONFIG_FILE::unknown keys: $UNKNOWN_KEYS $SCHEMA_HINT"
@@ -193,6 +197,18 @@ runs:
               exit 1
             fi
 
+            for KEY in postreleaseVariables postreleaseSecrets; do
+              if ! jq -e --arg key "$KEY" '.[$key] // [] |
+                type == "array" and all(.[]; type == "string" and test("^[A-Z_][A-Z0-9_]*$"))' \
+                "$CONFIG_FILE" > /dev/null; then
+                echo "::error file=$CONFIG_FILE::$KEY must be a list of names like MY_VAR $SCHEMA_HINT"
+                exit 1
+              fi
+            done
+            POSTRELEASE_VARIABLES=$(jq -c '.postreleaseVariables // []' "$CONFIG_FILE")
+            POSTRELEASE_SECRETS=$(jq -c '.postreleaseSecrets // []' "$CONFIG_FILE")
+            HAS_POSTRELEASE=$(echo "$POSTRELEASE" | jq --arg project "$PROJECT" 'any(.[]; . == $project)')
+
             if [ ! -f "$ROOT/src-tauri/tauri.conf.json" ]; then
               echo "::error file=$CONFIG_FILE::$ROOT has a tauri-app-config.json but no src-tauri/tauri.conf.json"
               exit 1
@@ -201,8 +217,13 @@ runs:
             TAURI=$(echo "$TAURI" | jq -c \
               --arg project "$PROJECT" --arg root "$ROOT" --arg releaseName "$RELEASE_NAME" \
               --argjson targetPlatforms "$PLATFORMS" --argjson buildVariables "$BUILD_VARIABLES" \
+              --argjson postrelease "$HAS_POSTRELEASE" \
+              --argjson postreleaseVariables "$POSTRELEASE_VARIABLES" \
+              --argjson postreleaseSecrets "$POSTRELEASE_SECRETS" \
               '. + [{project: $project, root: $root, releaseName: $releaseName,
-                targetPlatforms: $targetPlatforms, buildVariables: $buildVariables}]')
+                targetPlatforms: $targetPlatforms, buildVariables: $buildVariables,
+                postrelease: $postrelease, postreleaseVariables: $postreleaseVariables,
+                postreleaseSecrets: $postreleaseSecrets}]')
           fi
         done
 
