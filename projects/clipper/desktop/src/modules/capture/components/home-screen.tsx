@@ -10,6 +10,7 @@ import {
   Settings,
   Video,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '@libs/web-ui';
@@ -59,6 +60,7 @@ function VideoStateNote({ state }: { state: VideoState }) {
 
 export function HomeScreen() {
   const { status, error, saveError } = useAppSelector(selectCapture);
+  const [openError, setOpenError] = useState<string>();
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-6 p-8">
       <header className="flex items-start justify-between gap-4">
@@ -163,13 +165,21 @@ export function HomeScreen() {
                 variant="outline"
                 className="ml-auto"
                 onClick={() =>
-                  void commands.openFolder(status.library.originals)
+                  commands.openFolder(status.library.originals).then(
+                    () => setOpenError(undefined),
+                    (e: unknown) => setOpenError(String(e)),
+                  )
                 }
               >
                 <FolderOpen aria-hidden />
                 Open originals folder
               </Button>
             </div>
+            {openError && (
+              <p className="text-critical text-sm wrap-break-word">
+                Couldn't open the originals folder: {openError}
+              </p>
+            )}
             {saveError && (
               <p className="text-critical text-sm wrap-break-word">
                 Couldn't save the clip: {saveError}

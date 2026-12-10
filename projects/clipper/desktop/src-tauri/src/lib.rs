@@ -127,12 +127,15 @@ struct ClipEvent {
 #[tauri::command]
 fn get_status(state: tauri::State<AppState>) -> Status {
     let recorder = state.recorder.status();
+    // Taken (and its lock let go) before `library()` takes the settings: the games thread takes
+    // the settings, then the targets, so holding the targets while taking the settings deadlocks.
+    let mode = state.targets.lock().unwrap().mode();
     Status {
         version: env!("CARGO_PKG_VERSION"),
         buffer_seconds: BUFFER.as_secs(),
         recording: recorder.recording,
         source: recorder.source,
-        mode: state.targets.lock().unwrap().mode(),
+        mode,
         tracks: recorder.tracks,
         track_states: recorder.track_states,
         buffered_seconds: recorder.buffered_seconds,
