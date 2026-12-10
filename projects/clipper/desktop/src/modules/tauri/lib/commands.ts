@@ -430,11 +430,18 @@ export function onWebSignInFailed(handler: (message: string) => void) {
   return () => void unlisten.then((stop) => stop());
 }
 
-/** Calls `handler` with the update status whenever it changes. */
-export function onUpdateChanged(handler: (status: UpdateStatus) => void) {
+/**
+ * Calls `handler` with the update status whenever it changes, and `onListening` once it's
+ * listening.
+ */
+export function onUpdateChanged(
+  handler: (status: UpdateStatus) => void,
+  onListening?: () => void,
+) {
   const unlisten = listen<UpdateStatus>('update-changed', (e) =>
     handler(e.payload),
   );
+  if (onListening) void unlisten.then(() => onListening());
   return () => void unlisten.then((stop) => stop());
 }
 

@@ -150,9 +150,15 @@ impl Updates {
         let _ = app.emit(CHANGED_EVENT, status);
     }
 
-    fn set_download(&self, app: &AppHandle, download: Download) {
+    /// Sets `version`'s download state, if it's still the update there is: a check can find a
+    /// newer version while an older one's downloading.
+    fn set_download(&self, app: &AppHandle, version: &str, download: Download) {
         self.change(app, |status| {
-            if let Some(update) = &mut status.update {
+            if let Some(update) = status
+                .update
+                .as_mut()
+                .filter(|update| update.version == version)
+            {
                 update.download = download;
             }
         });
@@ -393,7 +399,7 @@ pub fn start_download(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let updates = app.state::<Updates>();
-        let Ok(_downloading) = updates.downloading.try_lock() else {
+        let Ok(downloading) = updates.downloading.try_lock() else {
             return;
         };
         let Some(update) = updates
@@ -411,9 +417,11 @@ pub fn start_download(app: &AppHandle) {
             return;
         }
 
-        tracing::info!(version = update.version, "downloading the update");
+        let version = update.version.clone();
+        tracing::info!(version, "downloading the update");
         updates.set_download(
             &app,
+            &version,
             Download::Downloading {
                 downloaded: 0,
                 total: None,
@@ -427,7 +435,11 @@ pub fn start_download(app: &AppHandle) {
                     downloaded += chunk as u64;
                     if last_sent.elapsed() >= PROGRESS_EVERY {
                         last_sent = Instant::now();
-                        updates.set_download(&app, Download::Downloading { downloaded, total });
+                        updates.set_download(
+                            &app,
+                            &version,
+                            Download::Downloading { downloaded, total },
+                        );
                     }
                 },
                 || {},
@@ -444,18 +456,29 @@ pub fn start_download(app: &AppHandle) {
             });
         match result {
             Ok(()) => {
-                tracing::info!(version = update.version, "downloaded the update");
-                updates.set_download(&app, Download::Ready);
+                tracing::info!(version, "downloaded the update");
+                updates.set_download(&app, &version, Download::Ready);
                 crate::tray::notify(
                     &app,
-                    &format!("Clipper {} is ready to install", update.version),
+                    &format!("Clipper {version} is ready to install"),
                     "Install it from Settings → Update, or it installs the next time Clipper's reopened.",
                 );
             }
             Err(message) => {
                 tracing::error!(%message, "couldn't download the update");
-                updates.set_download(&app, Download::Failed { message });
+                updates.set_download(&app, &version, Download::Failed { message });
             }
+        }
+
+        // A check found a newer version while this one downloaded, and didn't start it because
+        // this download held the lock.
+        drop(downloading);
+        let newer = updates
+            .status()
+            .update
+            .is_some_and(|u| u.version != version && u.download == Download::NotStarted);
+        if newer && updates.update_settings().auto_download {
+            start_download(&app);
         }
     });
 }
@@ -480,7 +503,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
     };
 
     tracing::info!(version = update.version, "installing the update");
-    updates.set_download(app, Download::Installing);
+    updates.set_download(app, &update.version, Download::Installing);
     // Exits Clipper if the installer starts.
     let error = match update.install(&installer) {
         Ok(()) => return Ok(()),
@@ -491,6 +514,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
     updates.remove_pending();
     updates.set_download(
         app,
+        &update.version,
         Download::Failed {
             message: error.clone(),
         },

@@ -22,8 +22,12 @@ export function useUpdateStatus(): UpdateStatus | undefined {
   });
   useEffect(
     () =>
-      onUpdateChanged((status) =>
-        queryClient.setQueryData(UPDATE_STATUS_KEY, status),
+      onUpdateChanged(
+        (status) => queryClient.setQueryData(UPDATE_STATUS_KEY, status),
+        // Read it again once listening: a change from before then, or while nothing listened,
+        // sent no event that this saw.
+        () =>
+          void queryClient.invalidateQueries({ queryKey: UPDATE_STATUS_KEY }),
       ),
     [queryClient],
   );
