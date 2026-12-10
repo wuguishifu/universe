@@ -18,7 +18,7 @@ export function OriginalScreen({ local = false }: { local?: boolean }) {
     else void navigate('/originals');
   };
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 p-8">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-8">
       <BackButton to={back} />
       {local ? (
         <LocalOriginalEditor id={clipId} />

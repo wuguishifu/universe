@@ -2,16 +2,12 @@ import {
   CircleDot,
   CircleOff,
   EyeOff,
-  Film,
-  FileVideo,
   FolderOpen,
   Pause,
   Scissors,
-  Settings,
   Video,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
 
 import { Button } from '@libs/web-ui';
 
@@ -62,48 +58,7 @@ export function HomeScreen() {
   const { status, error, saveError } = useAppSelector(selectCapture);
   const [openError, setOpenError] = useState<string>();
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-6 p-8">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Clipper</h1>
-        </div>
-        <div className="flex gap-1">
-          <Button
-            asChild
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Library"
-            title="Library"
-          >
-            <Link to="/library">
-              <Film aria-hidden />
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Originals"
-            title="Originals: cut a recording by hand"
-          >
-            <Link to="/originals">
-              <FileVideo aria-hidden />
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Settings"
-            title="Settings"
-          >
-            <Link to="/settings">
-              <Settings aria-hidden />
-            </Link>
-          </Button>
-        </div>
-      </header>
-
+    <main className="mx-auto flex max-w-xl flex-col gap-6 p-8">
       <section className="bg-card flex flex-col gap-4 rounded-lg border p-4">
         {error ? (
           <p className="text-critical text-sm">{error}</p>

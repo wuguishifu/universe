@@ -31,7 +31,7 @@ export function ClipScreen({ local = false }: { local?: boolean }) {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-4 p-8">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-8">
       <div className="flex items-center justify-between gap-2">
         <BackButton to={back} />
         {!local && <OpenInBrowser cutId={cutId} />}
