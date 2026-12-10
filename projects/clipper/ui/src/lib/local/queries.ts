@@ -14,8 +14,15 @@ export function useLocalOriginals() {
   const local = useClipperLocal();
   return useQuery({
     queryKey: clipperKeys.local._ctx.originals.queryKey,
-    queryFn: (): Promise<LocalOriginal[]> =>
-      local ? local.originals.list() : Promise.resolve([]),
+    queryFn: async (): Promise<LocalOriginal[]> => {
+      if (!local) return [];
+      try {
+        return await local.originals.list();
+      } catch (error) {
+        // An app's call can reject with a bare string (Tauri's do); the views show `message`.
+        throw error instanceof Error ? error : new Error(String(error));
+      }
+    },
     enabled: local !== null,
     networkMode: 'always',
     retry: false,

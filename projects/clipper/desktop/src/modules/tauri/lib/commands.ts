@@ -140,7 +140,10 @@ export type LocalClip = {
   sizeBytes: number;
   /** A JPEG of a frame from its middle, once one's been made. */
   thumbnail: string | null;
-  /** `queued` or `uploading` while it's on its way up (after which it's deleted). */
+  /**
+   * Any state but `sent`: `saved` (not asked to upload), `queued` or `uploading` while it's on
+   * its way up (after which it's deleted), or `failed`, with `error` saying why.
+   */
   state: ClipState;
   error: string | null;
 };

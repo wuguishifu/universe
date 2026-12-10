@@ -66,7 +66,8 @@ pub struct LocalClip {
     pub size_bytes: u64,
     /// A JPEG of a frame from its middle, once one's been made.
     pub thumbnail: Option<String>,
-    /// `Queued` or `Uploading` while it's on its way up (after which it's deleted).
+    /// Any state but `Sent`: `Saved` (not asked to upload), `Queued` or `Uploading` while it's on
+    /// its way up (after which it's deleted), or `Failed`, with `error` saying why.
     pub state: ClipState,
     pub error: Option<String>,
 }
@@ -146,7 +147,7 @@ impl Clips {
                 self.update(|store| store.set_duration(clip.id, duration));
                 Some(duration)
             });
-            let thumbnail = self.thumbnails.join(format!("{}.jpg", clip.id));
+            let thumbnail = self.thumbnail_path(clip.id, &path);
             let thumbnail = if thumbnail.is_file() {
                 let _ = scope.allow_file(&thumbnail);
                 Some(thumbnail.display().to_string())
@@ -174,6 +175,21 @@ impl Clips {
         Ok(local)
     }
 
+    /// Where a clip's thumbnail goes: named by its file as well as its id, since SQLite gives a
+    /// deleted clip's id to the next one, and a thumbnail still being made for the old clip must
+    /// never be taken (or removed) as the new one's.
+    fn thumbnail_path(&self, id: i64, path: &Path) -> PathBuf {
+        // FNV-1a, so the name stays the same across runs (and Rust versions).
+        let hash = path
+            .as_os_str()
+            .as_encoded_bytes()
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        self.thumbnails.join(format!("{id}-{hash:016x}.jpg"))
+    }
+
     /// Makes a clip's thumbnail in the background, unless it's already being made.
     fn make_thumbnail(&self, app: &AppHandle, id: i64, path: &Path, duration_sec: f64) {
         if !self
@@ -187,7 +203,7 @@ impl Clips {
         let (app, path, out) = (
             app.clone(),
             path.to_owned(),
-            self.thumbnails.join(format!("{id}.jpg")),
+            self.thumbnail_path(id, path),
         );
         std::thread::spawn(move || {
             let made = clipper_capture::video::thumbnail::jpeg(
@@ -202,9 +218,9 @@ impl Clips {
             });
             let clips = app.state::<Clips>();
             // Deleted or sent while it was being made: whatever cleared its thumbnail did so before
-            // this one was written, so it's removed here instead of being shown for a later clip.
-            // The path tells it apart from a later clip given the same id. One that failed may be
-            // half written, so it goes too.
+            // this one was written, so it's removed here. `out` is named by this clip's file as
+            // well as its id, so it's never a later clip's that was given the same id. One that
+            // failed may be half written, so it goes too.
             let wanted = matches!(
                 clips.with(|store| store.get(id)),
                 Ok(Some(clip)) if clip.state != ClipState::Sent && Path::new(&clip.path) == path
@@ -228,7 +244,7 @@ impl Clips {
     /// Deletes a clip's file from this PC, and forgets it. Not one that's on its way up.
     pub fn delete_local(&self, app: &AppHandle, id: i64) -> Result<(), String> {
         let read = |error: rusqlite::Error| format!("Couldn't read the clip queue: {error}");
-        {
+        let clip_path = {
             // Held from the check until it's forgotten, so an upload can't queue it in between and
             // then find its file gone. The file goes first: if Windows won't let it go (it's open
             // somewhere), the clip stays listed, to try again.
@@ -246,8 +262,9 @@ impl Clips {
             }
             store.remove_unsent(id).map_err(read)?;
             tracing::info!(id, path = clip.path, "deleted a clip from this PC");
-        }
-        let _ = std::fs::remove_file(self.thumbnails.join(format!("{id}.jpg")));
+            clip.path
+        };
+        let _ = std::fs::remove_file(self.thumbnail_path(id, Path::new(&clip_path)));
         self.changed(app);
         Ok(())
     }
@@ -434,7 +451,7 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
             }
             // The service keeps the original, which can be edited and downloaded there.
             delete_file(id, &upload.path);
-            let _ = std::fs::remove_file(clips.thumbnails.join(format!("{id}.jpg")));
+            let _ = std::fs::remove_file(clips.thumbnail_path(id, &upload.path));
             // Follow it through the pipeline from now, rather than from the next poll.
             app.state::<ResultsState>().refresh();
             (ClipState::Sent, None, Next::Go)

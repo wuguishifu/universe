@@ -122,7 +122,11 @@ export function Originals() {
         <ServiceErrorState
           error={page.error}
           title="Couldn't load your originals"
-          onRetry={() => void page.refetch()}
+          onRetry={() => {
+            // Both failed: try both, so a recording on the device isn't left out once the cloud's back.
+            void page.refetch();
+            void local.refetch();
+          }}
         />
       );
     }
@@ -253,7 +257,7 @@ export function Originals() {
           </Empty>
         ) : (
           <Grid>
-            {/* On the device first: they're the newest, and the first page has them all. */}
+            {/* On the device first, whatever their dates: they're what's waiting to be cut or uploaded, and the first page has them all. */}
             {view.page === 1 &&
               localOriginals.map((original) => (
                 <LocalOriginalCard key={original.id} original={original} />
