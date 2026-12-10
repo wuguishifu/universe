@@ -308,32 +308,22 @@ function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
           </p>
         )}
         <div className="flex flex-col items-start gap-1">
-          <Button type="submit" disabled={pending}>
-            {pending && <Spinner />}
-            {copy.submit}
-          </Button>
-          {step.kind === 'signIn' && webUrl && (
-            <>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={pending}>
+              {pending && <Spinner />}
+              {copy.submit}
+            </Button>
+            {step.kind === 'signIn' && webUrl && (
               <Button
                 type="button"
                 variant="outline"
-                className="mt-2"
                 onClick={() => void signInWithWeb()}
               >
                 <ExternalLinkIcon />
                 Sign in with web
               </Button>
-              {webSignIn === 'waiting' && (
-                <p className="text-muted-foreground text-sm">
-                  Sign in in your browser, then choose{' '}
-                  <span className="text-foreground font-medium">
-                    Open in Clipper
-                  </span>
-                  .
-                </p>
-              )}
-            </>
-          )}
+            )}
+          </div>
           {step.kind === 'signIn' && (
             <>
               <LinkButton onClick={() => goTo({ kind: 'signUp' })}>
