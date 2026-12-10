@@ -1,22 +1,14 @@
 import {
-  Cloud,
   Film,
   FileVideo,
-  Gamepad2,
   House,
   type LucideIcon,
   Settings,
-  SlidersHorizontal,
-  UserRound,
-  Video,
-  Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router';
 
 import {
-  Collapsible,
-  CollapsibleContent,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -26,14 +18,13 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
   TooltipProvider,
 } from '@libs/web-ui';
+
+import { useSettingsDialog } from './modules/settings/hooks/use-settings-dialog';
 
 type Page = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
@@ -41,15 +32,6 @@ const screens: Page[] = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/library', label: 'Clips', icon: Film },
   { to: '/originals', label: 'Original Files', icon: FileVideo },
-];
-
-const settingsPages: Page[] = [
-  { to: '/settings/general', label: 'General', icon: SlidersHorizontal },
-  { to: '/settings/games', label: 'Games', icon: Gamepad2 },
-  { to: '/settings/video', label: 'Video', icon: Video },
-  { to: '/settings/audio', label: 'Audio', icon: Volume2 },
-  { to: '/settings/account', label: 'Account', icon: UserRound },
-  { to: '/settings/cloud', label: 'Cloud', icon: Cloud },
 ];
 
 // Whether the sidebar's expanded, kept between launches. Local storage rather than the settings
@@ -82,9 +64,9 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A link per screen, with settings' pages under it while it's open. */
+/** A link per screen, and a button opening settings over them. */
 function AppSidebar() {
-  const inSettings = useMatch('/settings/*') !== null;
+  const settings = useSettingsDialog();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -112,43 +94,16 @@ function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          <Collapsible asChild open={inSettings}>
-            <SidebarMenuItem>
-              {/* Never highlighted: the open page is, under it or (collapsed) below it. */}
-              <SidebarMenuButton
-                asChild
-                tooltip="Settings"
-                className={inSettings ? 'font-medium' : undefined}
-              >
-                <NavLink to="/settings">
-                  <Settings />
-                  <span>Settings</span>
-                </NavLink>
-              </SidebarMenuButton>
-              <CollapsibleContent>
-                <SidebarMenuSub aria-label="Settings pages">
-                  {settingsPages.map(({ to, label, icon: Icon }) => (
-                    <SidebarMenuSubItem key={to}>
-                      <SubPageLink to={to}>
-                        <Icon />
-                        <span>{label}</span>
-                      </SubPageLink>
-                    </SidebarMenuSubItem>
-                  ))}
-                </SidebarMenuSub>
-              </CollapsibleContent>
-            </SidebarMenuItem>
-          </Collapsible>
-          {/* Collapsed, the sub-menu's hidden: settings' pages are icons of their own instead. */}
-          {inSettings &&
-            settingsPages.map((page) => (
-              <SidebarMenuItem
-                key={page.to}
-                className="hidden group-data-[collapsible=icon]:block"
-              >
-                <PageButton {...page} />
-              </SidebarMenuItem>
-            ))}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={settings.page !== null}
+              tooltip="Settings"
+              onClick={() => settings.open()}
+            >
+              <Settings />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
@@ -165,20 +120,5 @@ function PageButton({ to, label, icon: Icon, end }: Page) {
         <span>{label}</span>
       </NavLink>
     </SidebarMenuButton>
-  );
-}
-
-function SubPageLink({
-  to,
-  children,
-}: {
-  to: string;
-  children: React.ReactNode;
-}) {
-  const active = useMatch(to) !== null;
-  return (
-    <SidebarMenuSubButton asChild isActive={active}>
-      <NavLink to={to}>{children}</NavLink>
-    </SidebarMenuSubButton>
   );
 }

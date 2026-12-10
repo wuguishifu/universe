@@ -8,6 +8,7 @@ import {
 } from './modules/capture/store/capture-slice';
 import { useLibraryRefresh } from './modules/library/hooks/use-library-refresh';
 import { ClipperProviders } from './modules/library/lib/clipper-providers';
+import { SettingsDialog } from './modules/settings/components/settings-dialog';
 import { useSyncUploads } from './modules/settings/hooks/use-sync-uploads';
 import { useAppDispatch } from './modules/store';
 import { useWindowVisible } from './modules/tauri/hooks/use-window-visible';
@@ -47,6 +48,7 @@ export function App() {
       <SidebarLayout>
         <Outlet />
       </SidebarLayout>
+      <SettingsDialog />
     </ClipperProviders>
   );
 }
