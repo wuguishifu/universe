@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use clipper_contracts::{
-    ClipStatus, CreateClip, CreatedClip, ErrorBody, ProcessedClip, SignParts, SignThumbnail,
-    SignedParts, SignedThumbnail, UploadParts,
+    ClipStatus, CompletedProxy, CreateClip, CreatedClip, ErrorBody, ProcessedClip, ProxySpec,
+    SignParts, SignProxy, SignThumbnail, SignedParts, SignedProxy, SignedThumbnail, UploadParts,
 };
 use reqwest::header::CONTENT_LENGTH;
 use reqwest::{Method, StatusCode};
@@ -90,6 +90,45 @@ impl Service {
             &format!("/{clip_id}/thumbnail"),
             token,
             Some(thumbnail),
+        )
+        .await
+    }
+
+    /// How to make the clip's proxy for Gemini. 422 if it's too long for one.
+    pub async fn proxy_spec(&self, token: &str, clip_id: &str) -> Result<ProxySpec, ServiceError> {
+        self.call::<(), _>(Method::GET, &format!("/{clip_id}/proxy"), token, None)
+            .await
+    }
+
+    /// A URL to PUT the clip's proxy to. 422 if the service won't take one now: it already has
+    /// one, it makes its own, or the spec's version isn't its current one.
+    pub async fn sign_proxy(
+        &self,
+        token: &str,
+        clip_id: &str,
+        proxy: &SignProxy,
+    ) -> Result<SignedProxy, ServiceError> {
+        self.call(
+            Method::POST,
+            &format!("/{clip_id}/proxy"),
+            token,
+            Some(proxy),
+        )
+        .await
+    }
+
+    /// Has the service check the uploaded proxy and, if it passes and AI clips are on, start
+    /// analyzing it. 422 (saying why) if it's refused; the service then makes its own.
+    pub async fn complete_proxy(
+        &self,
+        token: &str,
+        clip_id: &str,
+    ) -> Result<CompletedProxy, ServiceError> {
+        self.call::<(), _>(
+            Method::POST,
+            &format!("/{clip_id}/proxy/complete"),
+            token,
+            None,
         )
         .await
     }
