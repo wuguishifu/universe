@@ -168,7 +168,9 @@ function MicrophonePicker({ status }: { status: CaptureStatus | undefined }) {
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">
-          Switch on microphone audio above to record it and to see its level here.
+          {audio.microphone
+            ? 'Its level shows here while Clipper is recording.'
+            : 'Switch on microphone audio above to record it and to see its level here.'}
         </p>
       )}
     </div>
@@ -193,9 +195,10 @@ export function AudioSettings() {
         title="Audio input sources"
         description={
           <>
-            Each input source is saved to a separate track on the clip. Additionally,
-            a mixed audio track is also saved. Recording the whole screen records
-            desktop audio and microphone audio only. Changing these restarts the replay buffer.
+            Each input source is saved to a separate track on the clip.
+            Additionally, a mixed audio track is also saved. Recording the whole
+            screen records desktop audio and microphone audio only. Changing
+            these restarts the replay buffer.
           </>
         }
       >
