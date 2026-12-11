@@ -40,7 +40,8 @@ export type Probed = {
 @Injectable()
 export class ProbeService implements OnModuleInit {
   private readonly logger = new Logger(ProbeService.name);
-  readonly command: string;
+  /** Null if it isn't set and ffmpeg's name doesn't say where it is. */
+  readonly command: string | null;
   available = false;
 
   constructor(environmentService: EnvironmentService) {
@@ -49,6 +50,12 @@ export class ProbeService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    if (this.command === null) {
+      this.logger.warn(
+        "FFMPEG_PATH's name has no 'ffmpeg' to swap for ffprobe, so recorders' proxies are refused; set FFPROBE_PATH",
+      );
+      return;
+    }
     try {
       await runProcess(this.command, ['-version'], { timeoutMs: 10_000 });
       this.available = true;
@@ -66,7 +73,9 @@ export class ProbeService implements OnModuleInit {
    * else if it isn't available, can't be run, or times out.
    */
   async probe(input: string): Promise<Probed> {
-    if (!this.available) throw new Error('ffprobe is not available');
+    if (!this.available || this.command === null) {
+      throw new Error('ffprobe is not available');
+    }
     let stdout: string;
     try {
       stdout = await runProcess(
@@ -106,8 +115,10 @@ export class UnreadableMediaError extends Error {}
  * ffprobe's path, if it's beside ffmpeg: its name swapped in for ffmpeg's, keeping the rest as
  * written, so `./ffmpeg` gives `./ffprobe` and a bare `ffmpeg` (found on the PATH) a bare `ffprobe`.
  */
-export function ffprobeNextTo(ffmpegPath: string): string {
+export function ffprobeNextTo(ffmpegPath: string): string | null {
   const name = path.basename(ffmpegPath);
+  // Otherwise it would be ffmpeg itself, which answers `-version` too.
+  if (!/ffmpeg/i.test(name)) return null;
   const dir = ffmpegPath.slice(0, ffmpegPath.length - name.length);
   return dir + name.replace(/ffmpeg/i, 'ffprobe');
 }

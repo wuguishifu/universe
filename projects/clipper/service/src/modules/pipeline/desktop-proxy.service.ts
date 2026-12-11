@@ -116,7 +116,11 @@ export class DesktopProxyService {
   async complete(clip: ClipRow): Promise<CompletedProxy | Refused> {
     if (clip.proxySource !== 'desktop') {
       const refused = this.refusal(clip, clip.proxyVersion);
-      if (refused) return { refused };
+      if (refused) {
+        // It won't be checked, so it isn't kept.
+        await this.deleteUpload(clip);
+        return { refused };
+      }
       const checked = await this.check(clip);
       switch (checked.kind) {
         case 'missing':

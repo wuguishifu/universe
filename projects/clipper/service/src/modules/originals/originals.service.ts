@@ -203,11 +203,16 @@ export class OriginalsService {
     const bucket = this.environmentService.environment.clipperS3Bucket;
     // Its recorder's proxy, if that's the one it has; otherwise where the ffmpeg step makes one.
     // One made to an older spec is replaced by the ffmpeg step's, which the clip then records.
+    // So is one that's gone: the ffmpeg step mustn't write to the recorder's key.
     const desktop =
       row.clip.proxySource === 'desktop' &&
       row.clip.proxyVersion === PROXY_SPEC_VERSION &&
       row.clip.proxyBucket !== null &&
-      row.clip.proxyKey !== null;
+      row.clip.proxyKey !== null &&
+      (await this.s3.headObject({
+        bucket: row.clip.proxyBucket,
+        key: row.clip.proxyKey,
+      })) !== null;
     const proxy =
       desktop && row.clip.proxyBucket !== null && row.clip.proxyKey !== null
         ? { bucket: row.clip.proxyBucket, key: row.clip.proxyKey }

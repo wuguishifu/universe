@@ -99,7 +99,7 @@ the original uploads.
   is copied to `proxies/<clipId>.desktop.mp4` (conditioned on the upload's ETag, so one uploaded
   again during its check isn't trusted on the old check), so what analysis reads is never
   something a recorder can still overwrite, nor what the ffmpeg step writes
-  (`proxies/<clipId>.mp4`). A checked upload is deleted, passed or refused; one uploaded again
+  (`proxies/<clipId>.mp4`). An upload is deleted once it's decided on, passed or refused (or refused unchecked); one uploaded again
   during its check is left for the next `complete`.
 - `POST /proxy/complete` downloads it and checks it with ffprobe (`proxy-checks.ts`): an MP4 within
   the size limit, one H.264 video stream within the spec's size and frame rate, at most one mono
@@ -114,7 +114,8 @@ the original uploads.
   way older recorders' proxies wouldn't meet.
 - `process` ffprobes the original of a clip with a recorder's proxy and reports
   (`clipper_proxy-original-mismatch`) if its length isn't the one the recorder gave.
-- ffprobe is looked for next to `FFMPEG_PATH`, or at `FFPROBE_PATH`. Without it, every recorder's
+- ffprobe is looked for next to `FFMPEG_PATH` (its name with `ffmpeg` swapped for `ffprobe`), or at
+  `FFPROBE_PATH`, which a name without `ffmpeg` in it needs. Without it, every recorder's
   proxy is refused, and clips go through the ffmpeg step.
 
 ## Indexing
