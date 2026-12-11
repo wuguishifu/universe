@@ -87,7 +87,8 @@ export class PipelineStore {
   constructor(@Inject(UNIVERSE_DB) private readonly db: UniverseDb) {}
 
   /**
-   * Sends an uploaded recording through the pipeline: saves where its original and proxy are, and
+   * Sends a recording through the pipeline: saves where its original (once uploaded) and proxy are
+   * and who makes the proxy (a recorder that uploaded one, or the pipeline's ffmpeg step), and
    * gives it a clip job in the 'auto' run with these options and prompt version (made if there
    * isn't one, so changing either starts a new run). A clip that's been through with these options
    * isn't queued again, while a retried request (the flow may not have been added) is, which is a
@@ -97,12 +98,15 @@ export class PipelineStore {
     clip,
     raw,
     proxy,
+    proxySource,
     options,
     promptVersion,
   }: {
     clip: ClipRow;
-    raw: S3Object;
+    /** Missing when a recorder's proxy starts it before its original is uploaded. */
+    raw?: S3Object;
     proxy: { bucket: string; key: string };
+    proxySource: 'desktop' | 'ffmpeg';
     options: RunOptions;
     promptVersion: number;
   }): Promise<Added> {
@@ -156,11 +160,14 @@ export class PipelineStore {
       await tx
         .update(clipperClips)
         .set({
-          rawBucket: raw.bucket,
-          rawKey: raw.key,
-          rawSizeBytes: raw.sizeBytes,
+          ...(raw && {
+            rawBucket: raw.bucket,
+            rawKey: raw.key,
+            rawSizeBytes: raw.sizeBytes,
+          }),
           proxyBucket: proxy.bucket,
           proxyKey: proxy.key,
+          proxySource,
           ...sent,
           ...(awaited && {
             pipelineStage: stage,

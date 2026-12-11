@@ -7,14 +7,18 @@ import {
 } from './originals';
 import {
   clipStatusSchema,
+  completedProxySchema,
   createClipSchema,
   createdClipSchema,
   cutSchema,
   errorSchema,
   pipelineStageSchema,
   processedClipSchema,
+  proxySpecSchema,
   signedPartsSchema,
+  signedProxySchema,
   signPartsSchema,
+  signProxySchema,
   uploadPartsSchema,
 } from './pipeline';
 
@@ -27,6 +31,10 @@ const DESKTOP_SCHEMAS = {
   SignedParts: signedPartsSchema,
   SignThumbnail: signThumbnailSchema,
   SignedThumbnail: signedThumbnailSchema,
+  ProxySpec: proxySpecSchema,
+  SignProxy: signProxySchema,
+  SignedProxy: signedProxySchema,
+  CompletedProxy: completedProxySchema,
   ProcessedClip: processedClipSchema,
   ClipStatus: clipStatusSchema,
   OriginalStatus: originalStatusSchema,

@@ -230,6 +230,128 @@
         "expiresInSec"
       ]
     },
+    "ProxySpec": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxWidth": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxHeight": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "gop": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "videoKbps": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxVideoKbps": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "audioKbps": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "contentType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "maxWidth",
+        "maxHeight",
+        "fps",
+        "gop",
+        "videoKbps",
+        "maxVideoKbps",
+        "audioKbps",
+        "maxBytes",
+        "contentType"
+      ]
+    },
+    "SignProxy": {
+      "type": "object",
+      "properties": {
+        "sizeBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 18874368
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "sizeBytes",
+        "version"
+      ]
+    },
+    "SignedProxy": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expiresInSec": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "url",
+        "headers",
+        "expiresInSec"
+      ]
+    },
+    "CompletedProxy": {
+      "type": "object",
+      "properties": {
+        "analyzing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "analyzing"
+      ]
+    },
     "ProcessedClip": {
       "oneOf": [
         {

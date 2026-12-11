@@ -80,7 +80,9 @@ export class AnalyzeClipProcessor
     const { clipJobId, runId, detect, cutLater } = job.data;
     // Returns the cut only in a pipeline from before the cut had its own flow.
     const pipeline = job.data.pipeline && !cutLater;
-    if (job.data.pipeline || detect) await this.checkProxy(job);
+    if ((job.data.pipeline || detect) && !job.data.proxyUploaded) {
+      await this.checkProxy(job);
+    }
     const dailySpendLimitUsd =
       this.environmentService.environment.clipperDailySpendLimitUsd;
     const start = await this.clipJobs.start(clipJobId, dailySpendLimitUsd);

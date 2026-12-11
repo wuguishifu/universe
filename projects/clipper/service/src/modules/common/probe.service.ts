@@ -1,0 +1,156 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+
+import path from 'path';
+
+import { runProcess } from '@libs/nest-core';
+
+import { EnvironmentService } from '../../config/environment';
+
+/** A proxy is a few MB; an original is read over HTTP, but only its headers. */
+const PROBE_TIMEOUT_MS = 30_000;
+
+export type ProbedStream = {
+  codecType: 'video' | 'audio' | 'other';
+  codecName: string;
+  profile?: string;
+  width?: number;
+  height?: number;
+  /** Frames a second, from `avg_frame_rate`. */
+  fps?: number;
+  channels?: number;
+  /** When the stream starts, in seconds. */
+  startSec?: number;
+  durationSec?: number;
+};
+
+export type Probed = {
+  formatName: string;
+  /** When the file starts, in seconds: its earliest stream's start. */
+  startSec: number;
+  durationSec: number;
+  streams: ProbedStream[];
+};
+
+/**
+ * Reads what's in a media file with ffprobe: a recorder's proxy before it's trusted, or an
+ * original's real length. ffprobe comes with ffmpeg, so it's looked for next to it unless
+ * FFPROBE_PATH says where. Without it, `available` is false and nothing can be probed.
+ */
+@Injectable()
+export class ProbeService implements OnModuleInit {
+  private readonly logger = new Logger(ProbeService.name);
+  readonly command: string;
+  available = false;
+
+  constructor(environmentService: EnvironmentService) {
+    const { ffprobePath, ffmpegPath } = environmentService.environment;
+    this.command = ffprobePath ?? ffprobeNextTo(ffmpegPath);
+  }
+
+  async onModuleInit() {
+    try {
+      await runProcess(this.command, ['-version'], { timeoutMs: 10_000 });
+      this.available = true;
+      this.logger.log(`Using ffprobe at ${this.command}`);
+    } catch (error) {
+      // Recorders' proxies are refused without it, and the pipeline makes its own.
+      this.logger.warn(
+        `Can't run ffprobe at ${this.command}, so recorders' proxies are refused: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /** @throws if ffprobe isn't available, can't read `input` (a path or URL), or times out. */
+  async probe(input: string): Promise<Probed> {
+    if (!this.available) throw new Error('ffprobe is not available');
+    const stdout = await runProcess(
+      this.command,
+      [
+        '-v',
+        'error',
+        '-print_format',
+        'json',
+        '-show_format',
+        '-show_streams',
+        input,
+      ],
+      { timeoutMs: PROBE_TIMEOUT_MS },
+    );
+    return parseProbe(stdout);
+  }
+}
+
+/** ffprobe's path, if it's beside ffmpeg (or, for a bare `ffmpeg`, on the PATH like it). */
+export function ffprobeNextTo(ffmpegPath: string): string {
+  const dir = path.dirname(ffmpegPath);
+  const name = path.basename(ffmpegPath).replace(/ffmpeg/i, 'ffprobe');
+  return dir === '.' && !ffmpegPath.startsWith('.')
+    ? name
+    : path.join(dir, name);
+}
+
+/** What's read of ffprobe's JSON; it has much more, which is ignored. */
+const rawProbeSchema = z.object({
+  format: z
+    .object({
+      format_name: z.string().optional(),
+      start_time: z.string().optional(),
+      duration: z.string().optional(),
+    })
+    .optional(),
+  streams: z
+    .object({
+      codec_type: z.string().optional(),
+      codec_name: z.string().optional(),
+      profile: z.string().optional(),
+      width: z.number().optional(),
+      height: z.number().optional(),
+      avg_frame_rate: z.string().optional(),
+      channels: z.number().optional(),
+      start_time: z.string().optional(),
+      duration: z.string().optional(),
+    })
+    .array()
+    .optional(),
+});
+
+export function parseProbe(json: string): Probed {
+  const raw = rawProbeSchema.parse(JSON.parse(json));
+  const durationSec = num(raw.format?.duration);
+  if (durationSec === undefined) throw new Error('ffprobe found no duration');
+  return {
+    formatName: raw.format?.format_name ?? '',
+    startSec: num(raw.format?.start_time) ?? 0,
+    durationSec,
+    streams: (raw.streams ?? []).map((stream) => ({
+      codecType:
+        stream.codec_type === 'video' || stream.codec_type === 'audio'
+          ? stream.codec_type
+          : 'other',
+      codecName: stream.codec_name ?? '',
+      profile: stream.profile,
+      width: stream.width,
+      height: stream.height,
+      fps: rate(stream.avg_frame_rate),
+      channels: stream.channels,
+      startSec: num(stream.start_time),
+      durationSec: num(stream.duration),
+    })),
+  };
+}
+
+function num(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** `30000/1001` → 29.97; `0/0` (unknown) → undefined. */
+function rate(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const [n, d] = value.split('/').map(Number);
+  if (n === undefined || !Number.isFinite(n)) return undefined;
+  if (d === undefined) return n;
+  return d > 0 && Number.isFinite(d) ? n / d : undefined;
+}

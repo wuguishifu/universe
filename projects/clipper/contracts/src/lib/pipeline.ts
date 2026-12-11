@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { crc64nvmeSchema, RAW } from './clips';
+import { crc64nvmeSchema, PROXY, RAW } from './clips';
 import { originalStatusSchema } from './originals';
 import { CLIP_CATEGORIES } from './outcome';
 
@@ -136,6 +136,63 @@ export const processedClipSchema = z.discriminatedUnion('status', [
   aiDisabledClipSchema,
 ]);
 export type ProcessedClip = z.infer<typeof processedClipSchema>;
+
+/**
+ * The version of the proxy spec a recorder makes its proxy to (GET /api/clips/:clipId/proxy). A
+ * proxy uploaded for another version is refused, and the pipeline makes its own.
+ */
+export const PROXY_SPEC_VERSION = 1;
+
+/**
+ * How to make a clip's proxy for Gemini (GET /api/clips/:clipId/proxy): the same spec the
+ * pipeline's ffmpeg step encodes to, with the video bitrate worked out for the clip's length. It
+ * must start at the original's first frame (0s), since moments found in it are cut from the
+ * original at the same times.
+ */
+export const proxySpecSchema = z.object({
+  version: z.number().int(),
+  /** Scaled down to fit, keeping the aspect ratio, with even dimensions; never up. */
+  maxWidth: z.number().int(),
+  maxHeight: z.number().int(),
+  fps: z.number().int(),
+  /** Frames between keyframes. */
+  gop: z.number().int(),
+  /** H.264 (Main), at about this bitrate, peaking at `maxVideoKbps`. */
+  videoKbps: z.number().int(),
+  maxVideoKbps: z.number().int(),
+  /** AAC, mono, of the original's first audio track only; none if it has none. */
+  audioKbps: z.number().int(),
+  /** The most an upload can be. */
+  maxBytes: z.number().int(),
+  contentType: z.string(),
+});
+export type ProxySpec = z.infer<typeof proxySpecSchema>;
+
+/** POST /api/clips/:clipId/proxy: the size of the proxy to upload, and its spec's version. */
+export const signProxySchema = z.object({
+  sizeBytes: z.number().int().positive().max(PROXY.maxBytes),
+  version: z.number().int().positive(),
+});
+export type SignProxy = z.infer<typeof signProxySchema>;
+
+export const signedProxySchema = z.object({
+  /** PUT the MP4's bytes here, with `headers`. */
+  url: z.string(),
+  headers: z.record(z.string(), z.string()),
+  expiresInSec: z.number().int(),
+});
+export type SignedProxy = z.infer<typeof signedProxySchema>;
+
+/**
+ * POST /api/clips/:clipId/proxy/complete: the uploaded proxy passed its checks (200), and whether
+ * that started the clip's analysis (it does when its owner has AI clips on). Upload the original
+ * and process it as usual either way. A proxy that fails its checks is refused (422) and removed,
+ * and the pipeline makes its own.
+ */
+export const completedProxySchema = z.object({
+  analyzing: z.boolean(),
+});
+export type CompletedProxy = z.infer<typeof completedProxySchema>;
 
 /** Every error's body. */
 export const errorSchema = z.object({

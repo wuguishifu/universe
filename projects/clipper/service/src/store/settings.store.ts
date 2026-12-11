@@ -56,7 +56,7 @@ export class SettingsStore {
       .onConflictDoUpdate({ target: clipperSettings.userId, set })
       .returning({
         uploads: clipperSettings.uploads,
-      aiClips: clipperSettings.aiClips,
+        aiClips: clipperSettings.aiClips,
         indexing: clipperSettings.indexing,
         defaultCutVisibility: clipperSettings.defaultCutVisibility,
       });

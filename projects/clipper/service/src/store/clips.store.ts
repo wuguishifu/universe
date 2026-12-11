@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type {
@@ -128,6 +128,56 @@ export class ClipsStore {
       })
       .where(
         and(eq(clipperClips.id, clipId), eq(clipperClips.uploadId, uploadId)),
+      );
+  }
+
+  /** Saves which spec version the recorder is making the clip's proxy to, as it signs its upload. */
+  async signProxy(clipId: string, version: number): Promise<void> {
+    await this.db
+      .update(clipperClips)
+      .set({ proxyVersion: version })
+      .where(eq(clipperClips.id, clipId));
+  }
+
+  /**
+   * Trusts the recorder's proxy that passed its checks, unless the pipeline's ffmpeg step makes
+   * the clip's proxy instead. Whether it's the clip's proxy now.
+   */
+  async acceptProxy(
+    clipId: string,
+    proxy: { bucket: string; key: string; durationSec: number },
+  ): Promise<boolean> {
+    const accepted = await this.db
+      .update(clipperClips)
+      .set({
+        proxyBucket: proxy.bucket,
+        proxyKey: proxy.key,
+        proxySource: 'desktop',
+        proxyDurationSec: proxy.durationSec,
+      })
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          or(
+            isNull(clipperClips.proxySource),
+            eq(clipperClips.proxySource, 'desktop'),
+          ),
+        ),
+      )
+      .returning({ id: clipperClips.id });
+    return accepted.length > 0;
+  }
+
+  /** Forgets a recorder's proxy that failed its checks (never the pipeline's own). */
+  async dropProxy(clipId: string): Promise<void> {
+    await this.db
+      .update(clipperClips)
+      .set({ proxySource: null, proxyDurationSec: null })
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          eq(clipperClips.proxySource, 'desktop'),
+        ),
       );
   }
 

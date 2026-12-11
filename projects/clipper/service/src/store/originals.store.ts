@@ -575,6 +575,8 @@ export class OriginalsStore {
         rawSizeBytes: null,
         proxyBucket: null,
         proxyKey: null,
+        proxySource: null,
+        proxyDurationSec: null,
         thumbnailBucket: null,
         thumbnailKey: null,
       })

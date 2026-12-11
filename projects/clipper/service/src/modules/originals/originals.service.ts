@@ -14,6 +14,7 @@ import {
   createCutS3Key,
   createCutThumbnailS3Key,
   createProxyS3Key,
+  PROXY_SPEC_VERSION,
   createRawS3Key,
   createRawThumbnailS3Key,
   type Detect,
@@ -323,36 +324,53 @@ export class OriginalsService {
         proxy,
         durationSec: clip.durationSec,
       });
+      // The clip's recorder's proxy, or the one the pipeline made, is used again if it's still
+      // there: its proxy is only deleted with its original.
+      const reuse = await this.hasProxy(clip, proxy);
+      const analyze = jobStep(
+        CLIPPER_QUEUE_CONFIG,
+        'analyze',
+        {
+          clipJobId,
+          runId,
+          detect: true,
+          proxyUploaded: reuse ? true : undefined,
+        },
+        {
+          ...CLIPPER_JOB_OPTIONS.analyze,
+          // Its owner is waiting in the editor.
+          priority: CLIPPER_PRIORITY.auto,
+          onFailure: 'run-parent',
+        },
+      );
+      const finalize = pipeEnd(
+        CLIPPER_QUEUE_CONFIG,
+        'finalizeDetect',
+        { clipJobId },
+        CLIPPER_JOB_OPTIONS.finalizeDetect,
+      );
       // Every job's ID is the clip job's, so a retried request adds nothing twice; the proxy's
       // ffmpeg job gets its own.
-      await this.flows.addPipe({
-        idempotencyKey: clipJobId,
-        steps: [
-          this.ffmpeg.step(proxyJob, {
-            jobId: `${clipJobId}-proxy`,
-            onFailure: 'run-parent',
-          }),
-          jobStep(
-            CLIPPER_QUEUE_CONFIG,
-            'analyze',
-            { clipJobId, runId, detect: true },
-            {
-              ...CLIPPER_JOB_OPTIONS.analyze,
-              // Its owner is waiting in the editor.
-              priority: CLIPPER_PRIORITY.auto,
+      if (reuse) {
+        await this.flows.addPipe({
+          idempotencyKey: clipJobId,
+          steps: [analyze, finalize],
+        });
+      } else {
+        await this.flows.addPipe({
+          idempotencyKey: clipJobId,
+          steps: [
+            this.ffmpeg.step(proxyJob, {
+              jobId: `${clipJobId}-proxy`,
               onFailure: 'run-parent',
-            },
-          ),
-          pipeEnd(
-            CLIPPER_QUEUE_CONFIG,
-            'finalizeDetect',
-            { clipJobId },
-            CLIPPER_JOB_OPTIONS.finalizeDetect,
-          ),
-        ],
-      });
+            }),
+            analyze,
+            finalize,
+          ],
+        });
+      }
       this.logger.log(
-        `Clip ${clip.id}: auto detecting, clip job ${clipJobId} in run ${runId}`,
+        `Clip ${clip.id}: auto detecting, clip job ${clipJobId} in run ${runId}${reuse ? ', from its proxy' : ''}`,
       );
     } catch (error) {
       if (retry) throw error;
@@ -363,6 +381,24 @@ export class OriginalsService {
       if (run) reportRunFinished(this.logger, this.trackingService, run);
       throw error;
     }
+  }
+
+  /**
+   * Whether the clip's proxy from its recorder or its pipeline is at `proxy`, to analyze again.
+   * One made to an older spec version is made again.
+   */
+  private async hasProxy(
+    clip: ClipRow,
+    proxy: { bucket: string; key: string },
+  ): Promise<boolean> {
+    if (clip.proxySource === null) return false;
+    if (
+      clip.proxySource === 'desktop' &&
+      clip.proxyVersion !== PROXY_SPEC_VERSION
+    ) {
+      return false;
+    }
+    return (await this.s3.headObject(proxy)) !== null;
   }
 
   /**

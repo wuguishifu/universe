@@ -34,6 +34,11 @@ export const CLIPPER_QUEUE_CONFIG = {
        */
       cutLater: z.literal(true).optional(),
       /**
+       * In the pipeline or an auto detect, when the clip's proxy was uploaded by its recorder (or
+       * made earlier) rather than by an ffmpeg child: there's no child to check.
+       */
+      proxyUploaded: z.literal(true).optional(),
+      /**
        * In an auto detect: the proxy is made by its ffmpeg child first, like the pipeline's, but
        * nothing is cut, so it returns nothing.
        */
