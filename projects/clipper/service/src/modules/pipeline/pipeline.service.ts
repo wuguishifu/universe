@@ -118,8 +118,15 @@ export class PipelineService {
     }
     // A recorder's proxy was checked against the length it said the original is; now the original
     // is here, that's checked too.
+    // Only the first time it's sent with its original: not for a retry, or a clip already cut.
     const desktop = clip.proxySource === 'desktop';
-    if (desktop) await this.checkOriginalLength(clip, raw);
+    const firstWithOriginal =
+      clip.pipelineStage === null ||
+      clip.pipelineStage === 'analyzing' ||
+      clip.pipelineStage === 'awaiting_original';
+    if (desktop && firstWithOriginal) {
+      await this.checkOriginalLength(clip, raw);
+    }
     const processed = await this.send(clip, {
       raw: { ...raw, sizeBytes: head.sizeBytes },
       proxyJob: desktop ? undefined : proxyJob,

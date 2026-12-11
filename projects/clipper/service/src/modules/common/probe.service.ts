@@ -81,13 +81,14 @@ export class ProbeService implements OnModuleInit {
   }
 }
 
-/** ffprobe's path, if it's beside ffmpeg (or, for a bare `ffmpeg`, on the PATH like it). */
+/**
+ * ffprobe's path, if it's beside ffmpeg: its name swapped in for ffmpeg's, keeping the rest as
+ * written, so `./ffmpeg` gives `./ffprobe` and a bare `ffmpeg` (found on the PATH) a bare `ffprobe`.
+ */
 export function ffprobeNextTo(ffmpegPath: string): string {
-  const dir = path.dirname(ffmpegPath);
-  const name = path.basename(ffmpegPath).replace(/ffmpeg/i, 'ffprobe');
-  return dir === '.' && !ffmpegPath.startsWith('.')
-    ? name
-    : path.join(dir, name);
+  const name = path.basename(ffmpegPath);
+  const dir = ffmpegPath.slice(0, ffmpegPath.length - name.length);
+  return dir + name.replace(/ffmpeg/i, 'ffprobe');
 }
 
 /** What's read of ffprobe's JSON; it has much more, which is ignored. */
