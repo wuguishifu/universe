@@ -168,7 +168,7 @@ impl Tools {
             "-profile:v",
             "main",
             "-maxrate",
-            &format!("{}k", spec.video_kbps * 3 / 2),
+            &format!("{}k", spec.max_video_kbps),
             "-bufsize",
             &format!("{}k", spec.video_kbps * 3),
             "-g",
@@ -313,13 +313,16 @@ fn read_code(picture: &[u8], width: usize, height: usize) -> i64 {
 /// The bitrates clipper-service asks for a clip this long (`proxyRequest`).
 fn spec_for(duration_sec: f64) -> ProxySpec {
     let budget_kbps = MAX_BYTES * 8.0 / 1000.0 / duration_sec;
+    let video_kbps = 400.min((budget_kbps - 64.0).floor() as u32);
     ProxySpec {
         max_width: 854,
         max_height: 480,
         fps: 4,
         gop: 8,
-        video_kbps: 400.min((budget_kbps - 64.0).floor() as u32),
+        video_kbps,
+        max_video_kbps: video_kbps * 3 / 2,
         audio_kbps: 64,
+        max_bytes: MAX_BYTES as u64,
         version: 1,
     }
 }
@@ -432,7 +435,7 @@ fn compare(tools: &Tools, original: &Path, expect: Expect) {
     assert!((made.duration_sec - length).abs() < 0.05);
 
     let bytes = std::fs::metadata(&output).unwrap().len();
-    let budget = f64::from(spec.video_kbps * 3 / 2 + spec.audio_kbps) * 1000.0 / 8.0 * length;
+    let budget = f64::from(spec.max_video_kbps + spec.audio_kbps) * 1000.0 / 8.0 * length;
     assert_eq!(made.bytes, bytes);
     assert!(
         (bytes as f64) <= budget.min(MAX_BYTES),

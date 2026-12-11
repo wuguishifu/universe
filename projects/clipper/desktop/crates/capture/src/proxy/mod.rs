@@ -54,8 +54,12 @@ pub struct ProxySpec {
     /// The video's average bitrate, in kbps: what's left of the size budget for this clip's
     /// length once the audio's taken out.
     pub video_kbps: u32,
+    /// The most the video's bitrate can peak at, in kbps (FFmpeg's `-maxrate`).
+    pub max_video_kbps: u32,
     /// Mono AAC's bitrate, in kbps: 48 to 192, in steps of 8.
     pub audio_kbps: u32,
+    /// The largest proxy clipper-service takes.
+    pub max_bytes: u64,
     /// Which encode this is, so clipper-service can tell a proxy made to an old spec.
     pub version: u32,
 }
@@ -236,6 +240,14 @@ pub fn make_with(
         return Err(format!("Couldn't write the proxy: {error}").into());
     }
     let bytes = std::fs::metadata(output).map_or(0, |m| m.len());
+    if bytes > spec.max_bytes {
+        let _ = std::fs::remove_file(output);
+        return Err(format!(
+            "The proxy came out at {bytes} bytes, over the {} it can be",
+            spec.max_bytes
+        )
+        .into());
+    }
     let video_end = (video.first_slot + video.frames.len() as i64) as f64 / f64::from(spec.fps);
     let audio_end = audio.as_ref().map_or(0.0, |a| {
         (a.start + (a.packets.len() as i64 * i64::from(crate::audio_encode::SAMPLES_PER_PACKET)))
@@ -260,6 +272,8 @@ fn check(spec: &ProxySpec) -> Result<(), ProxyError> {
         && spec.max_width >= 2
         && spec.max_height >= 2
         && spec.video_kbps >= 1
+        && spec.max_video_kbps >= spec.video_kbps
+        && spec.max_bytes > 0
         && (48..=192).contains(&spec.audio_kbps);
     if fine {
         Ok(())
@@ -361,6 +375,7 @@ fn encode_video(
         fps: spec.fps,
         gop: spec.gop,
         bitrate: spec.video_kbps * 1000,
+        max_bitrate: spec.max_video_kbps * 1000,
     })?;
     let mut picker = Picker {
         fps: spec.fps,
@@ -543,6 +558,18 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_spec_clipper_service_sends() {
+        let spec: ProxySpec = serde_json::from_str(
+            r#"{"version":1,"maxWidth":854,"maxHeight":480,"fps":4,"gop":8,"videoKbps":400,
+            "maxVideoKbps":600,"audioKbps":64,"maxBytes":18874368,"contentType":"video/mp4"}"#,
+        )
+        .unwrap();
+        assert_eq!(spec.max_video_kbps, 600);
+        assert_eq!(spec.max_bytes, 18 * 1024 * 1024);
+        assert!(check(&spec).is_ok());
+    }
+
+    #[test]
     fn refuses_a_spec_it_cant_make() {
         let spec = ProxySpec {
             max_width: 854,
@@ -550,6 +577,8 @@ mod tests {
             fps: 4,
             gop: 8,
             video_kbps: 300,
+            max_video_kbps: 450,
+            max_bytes: 18 * 1024 * 1024,
             audio_kbps: 64,
             version: 1,
         };

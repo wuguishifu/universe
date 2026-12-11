@@ -760,8 +760,10 @@ pub struct EncodeSettings {
     pub size: (u32, u32),
     pub fps: u32,
     pub gop: u32,
-    /// Bits a second.
+    /// Bits a second, on average.
     pub bitrate: u32,
+    /// The most bits a second it peaks at.
+    pub max_bitrate: u32,
 }
 
 /// Windows' software H.264 encoder: Main profile, no B-frames, peak-constrained VBR.
@@ -785,7 +787,7 @@ impl Encoder {
             .cast()
             .map_err(win("the H.264 encoder takes no settings"))?;
         unsafe {
-            // Up to half again over the average, with a buffer of three seconds' worth: as the
+            // Peaks up to the spec's maximum, with a buffer of three seconds' worth: as the
             // FFmpeg proxy's -maxrate and -bufsize.
             let peak = codec
                 .SetValue(
@@ -795,7 +797,7 @@ impl Encoder {
                 .and_then(|()| {
                     codec.SetValue(
                         &CODECAPI_AVEncCommonMaxBitRate,
-                        &variant_u32(settings.bitrate / 2 * 3),
+                        &variant_u32(settings.max_bitrate.max(settings.bitrate)),
                     )
                 });
             if peak.is_err() {

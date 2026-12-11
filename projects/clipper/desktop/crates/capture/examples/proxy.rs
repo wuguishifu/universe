@@ -22,6 +22,8 @@ fn main() {
         fps: 4,
         gop: 8,
         video_kbps: kbps,
+        max_video_kbps: kbps * 3 / 2,
+        max_bytes: 18 * 1024 * 1024,
         audio_kbps: 64,
         version: 1,
     };
