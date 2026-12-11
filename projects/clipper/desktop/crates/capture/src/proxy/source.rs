@@ -108,8 +108,7 @@ impl<'a> Source<'a> {
         let audio = movie
             .tracks
             .iter()
-            .find(|t| &t.handler == b"soun")
-            .filter(|t| !t.samples.is_empty())
+            .find(|t| &t.handler == b"soun" && !t.samples.is_empty())
             .map(|t| (t, timeline(t)));
         Ok(Self {
             video,

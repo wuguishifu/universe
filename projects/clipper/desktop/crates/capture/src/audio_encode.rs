@@ -33,8 +33,19 @@ const AAC_ENCODER: GUID = GUID::from_u128(0x93af0c51_2275_45d2_a35b_f2ba21caed00
 pub const BITRATE: u32 = 192_000;
 /// Samples (per channel) in an AAC frame.
 pub const SAMPLES_PER_PACKET: u32 = 1024;
-/// AAC-LC, 48 kHz, stereo: the `AudioSpecificConfig` an MP4 carries, if the encoder doesn't say.
-const DEFAULT_CONFIG: [u8; 2] = [0x11, 0x90];
+/// The `AudioSpecificConfig` for AAC-LC at `sample_rate` with `channels`: what an MP4 carries if
+/// the encoder doesn't say.
+fn default_config(sample_rate: u32, channels: u16) -> Vec<u8> {
+    const RATES: [u32; 13] = [
+        96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+    ];
+    // The encoder only takes 44.1 and 48 kHz.
+    let rate = RATES.iter().position(|&r| r == sample_rate).unwrap_or(3) as u16;
+    // Object type 2 (AAC-LC, 5 bits), the rate's index (4), the channel configuration (4), then
+    // three bits of flags, all 0.
+    let bits = (2 << 11) | (rate << 7) | ((channels & 0xf) << 3);
+    bits.to_be_bytes().to_vec()
+}
 
 pub struct AacEncoder {
     transform: IMFTransform,
@@ -143,7 +154,7 @@ impl AacEncoder {
                 unsafe { t.GetBlob(&MF_MT_USER_DATA, &mut blob, Some(&mut len)) }.ok()?;
                 specific_config(&blob[..len as usize])
             })
-            .unwrap_or_else(|| DEFAULT_CONFIG.to_vec());
+            .unwrap_or_else(|| default_config(sample_rate, channels));
         let info =
             unsafe { transform.GetOutputStreamInfo(0) }.map_err(win("output stream info"))?;
         unsafe {
@@ -394,6 +405,13 @@ impl AudioSink for AacSink {
 mod tests {
     use super::*;
 
+    #[test]
+    fn describes_the_format_it_was_asked_for() {
+        assert_eq!(default_config(48_000, 2), [0x11, 0x90]);
+        assert_eq!(default_config(48_000, 1), [0x11, 0x88]);
+        assert_eq!(default_config(44_100, 1), [0x12, 0x08]);
+    }
+
     fn frame(l: f32, r: f32) -> Vec<u8> {
         [l.to_le_bytes(), r.to_le_bytes()].concat()
     }
@@ -450,7 +468,10 @@ mod tests {
             packets.extend(encoder.encode(pts, piece).unwrap());
         }
         packets.extend(encoder.finish().unwrap());
-        assert_eq!(encoder.specific_config(), DEFAULT_CONFIG);
+        assert_eq!(
+            encoder.specific_config(),
+            default_config(SAMPLE_RATE, CHANNELS)
+        );
         // A second is 46.875 packets of 1024 samples.
         assert!((46..=49).contains(&packets.len()), "{}", packets.len());
         // Timed from the first input, a packet's length apart, without rounding adding up.

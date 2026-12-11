@@ -20,7 +20,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use super::ProxyError;
 use super::source::{Timeline, aac_config, read_sample, rescale};
 use crate::Timestamp;
-use crate::audio_encode::{AacEncoder, SAMPLES_PER_PACKET};
+use crate::audio_encode::AacEncoder;
 use crate::cut::SourceTrack;
 use crate::d3d::win;
 
@@ -31,7 +31,7 @@ pub struct Audio {
     /// The encoder's `AudioSpecificConfig`.
     pub config: Vec<u8>,
     pub sample_rate: u32,
-    /// AAC packets of [`SAMPLES_PER_PACKET`] samples each.
+    /// AAC packets of [`crate::audio_encode::SAMPLES_PER_PACKET`] samples each.
     pub packets: Vec<Vec<u8>>,
     /// Where the first packet's first sample is, in samples from the proxy's start: negative
     /// for the encoder's priming, which the MP4's edit list skips.
@@ -81,9 +81,10 @@ pub fn encode(
         packets.extend(encoder.encode_pcm16(Timestamp(0), chunk)?);
     }
     packets.extend(encoder.finish()?);
-    // Windows' encoder puts out one packet of its own (its priming) before the first that holds
-    // the input: the first packet's samples are before the audio starts.
-    let start = mono.start - i64::from(SAMPLES_PER_PACKET) * PRIMING_PACKETS;
+    // Decoded, the first packet starts with the input's first sample: Windows' encoder adds no
+    // priming of its own that an edit list would need to skip (measured: the proxy's sound lines
+    // up with FFmpeg's to the millisecond; see tests/proxy.rs).
+    let start = mono.start;
     Ok(Some(Audio {
         config: encoder.specific_config().to_vec(),
         sample_rate: rate,
@@ -91,9 +92,6 @@ pub fn encode(
         start,
     }))
 }
-
-/// Packets Windows' AAC encoder puts out before the first holding its input.
-const PRIMING_PACKETS: i64 = 0;
 
 /// Decoded audio as it's collected: mixed down to mono and trimmed to the edit list.
 struct Mono {

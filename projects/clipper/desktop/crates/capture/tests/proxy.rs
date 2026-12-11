@@ -295,7 +295,8 @@ fn showing(frames: &[(f64, Vec<u8>)], at: f64) -> &[u8] {
 
 /// The time a frame shows, from its row of blocks: the middle of each block, light or dark.
 fn read_code(picture: &[u8], width: usize, height: usize) -> i64 {
-    // The blocks are the top third of the picture.
+    // The blocks fill the top third of the picture; this reads the middle half of them, away
+    // from their edges.
     let (top, bottom) = (height / 12, height / 4);
     (0..16).fold(0, |code, bit| {
         let x = (2 * bit + 1) * width / 32;
