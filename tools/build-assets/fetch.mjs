@@ -8,7 +8,13 @@
 // without access to the bucket still runs, without the asset.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 
 import { buildAssets, getObject } from './s3.mjs';
 
@@ -48,5 +54,8 @@ try {
     console.error(`ERROR: ${message}`);
     process.exit(1);
   }
+  // An older file left from before the pointer moved isn't what the pointer names: drop it, so the
+  // build goes without rather than shipping the old asset.
+  rmSync(outPath, { force: true });
   console.warn(`WARNING: ${message}\nWARNING: building without ${outPath}`);
 }
