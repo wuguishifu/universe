@@ -212,14 +212,14 @@ export class PipelineStore {
     });
   }
 
-  /** Clip jobs whose clips have waited for their originals since before `before`. */
-  async awaitingSince(before: Date): Promise<string[]> {
+  /** Clip jobs whose clips have been at `stage` since before `before`. */
+  async atStageSince(stage: PipelineStage, before: Date): Promise<string[]> {
     const rows = await this.db
       .select({ clipJobId: clipperClips.pipelineClipJobId })
       .from(clipperClips)
       .where(
         and(
-          eq(clipperClips.pipelineStage, 'awaiting_original'),
+          eq(clipperClips.pipelineStage, stage),
           lt(clipperClips.pipelineUpdatedAt, before),
         ),
       );

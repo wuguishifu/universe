@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
+import { UnrecoverableError } from 'bullmq';
 
 import { S3Service } from '@libs/nest-s3';
 import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
@@ -34,6 +35,9 @@ export const PIPELINE_OPTIONS: RunOptionsInput = {};
 
 /** How long moments found wait for their original before the clip's time through ends failed. */
 export const AWAITING_ORIGINAL_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** How long a clip is 'cutting' before its cut is queued again, in case queueing it failed. */
+export const CUTTING_REQUEUE_MS = 60 * 60 * 1000;
 
 export type Processed = {
   status: 'processing';
@@ -167,7 +171,8 @@ export class PipelineService {
         `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
       );
     }
-    // If it can't be queued, the request fails; the desktop retries it, which queues it again.
+    // If it can't be queued, the request fails; the desktop's retry queues it again, and failing
+    // that, `requeueStuckCuts` does.
     if (added.cut) await this.queueCut(clipJobId);
     return {
       status: 'processing',
@@ -185,12 +190,15 @@ export class PipelineService {
    * Queues the cut of a clip job's saved moments out of its original, then finalize. Adding it
    * again (a retry) is a no-op while its jobs are in Redis.
    *
-   * @throws UnrecoverableError if the clip has no uploaded original.
+   * @throws UnrecoverableError if the clip job has no saved moments, or (from
+   * `pipelineCutRequest`) its clip has no uploaded original.
    */
   async queueCut(clipJobId: string): Promise<void> {
     const saved = await this.pipelineStore.saved(clipJobId);
     if (!saved || saved.segments.length === 0) {
-      throw new Error(`Clip job ${clipJobId} has no moments to cut`);
+      throw new UnrecoverableError(
+        `Clip job ${clipJobId} has no moments to cut`,
+      );
     }
     const request = pipelineCutRequest(saved.clip, saved.runId, saved.segments);
     await this.flows.addPipe({
@@ -223,7 +231,8 @@ export class PipelineService {
   @Interval(60 * 60 * 1000)
   async expireAwaitingOriginal(): Promise<void> {
     try {
-      const clipJobIds = await this.pipelineStore.awaitingSince(
+      const clipJobIds = await this.pipelineStore.atStageSince(
+        'awaiting_original',
         new Date(Date.now() - AWAITING_ORIGINAL_MAX_MS),
       );
       let ended = 0;
@@ -248,6 +257,47 @@ export class PipelineService {
       this.logger.error(
         `Couldn't end clips waiting for their originals: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  /**
+   * Queues again the cuts of clips that have been 'cutting' a long while: one whose cut couldn't
+   * be queued (Redis was down) and whose `process` wasn't retried would otherwise stay there. A cut
+   * that's queued or running is left as it is, since adding its flow again is a no-op.
+   */
+  @Interval(CUTTING_REQUEUE_MS)
+  async requeueStuckCuts(): Promise<void> {
+    let clipJobIds: string[];
+    try {
+      clipJobIds = await this.pipelineStore.atStageSince(
+        'cutting',
+        new Date(Date.now() - CUTTING_REQUEUE_MS),
+      );
+    } catch (error) {
+      this.logger.error(
+        `Couldn't list clips stuck cutting: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return;
+    }
+    for (const clipJobId of clipJobIds) {
+      try {
+        await this.queueCut(clipJobId);
+      } catch (error) {
+        if (error instanceof UnrecoverableError) {
+          // Nothing to cut, or nothing to cut it from: it never will be.
+          await this.pipelineStore
+            .finish(
+              clipJobId,
+              { kind: 'failed', error: `Couldn't cut: ${error.message}` },
+              'cutting',
+            )
+            .catch(() => undefined);
+          continue;
+        }
+        this.logger.error(
+          `Couldn't queue clip job ${clipJobId}'s cut again: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
   }
 }
