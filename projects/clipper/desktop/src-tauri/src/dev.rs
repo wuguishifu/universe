@@ -34,9 +34,11 @@ impl DevAccount {
         let file = std::fs::read_to_string(ENV_FILE)
             .map(|contents| parse_env(&contents))
             .unwrap_or_default();
+        // An empty value counts as unset, so one set empty in the environment falls back to the file.
         let get = |name: &str| {
             std::env::var(name)
                 .ok()
+                .filter(|value| !value.is_empty())
                 .or_else(|| file.get(name).cloned())
                 .filter(|value| !value.is_empty())
         };
