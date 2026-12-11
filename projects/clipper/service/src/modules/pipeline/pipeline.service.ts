@@ -291,7 +291,11 @@ export class PipelineService {
               { kind: 'failed', error: `Couldn't cut: ${error.message}` },
               'cutting',
             )
-            .catch(() => undefined);
+            .catch((finishError: unknown) =>
+              this.logger.error(
+                `Couldn't end clip job ${clipJobId}, which can't be cut: ${finishError instanceof Error ? finishError.message : String(finishError)}`,
+              ),
+            );
           continue;
         }
         this.logger.error(
