@@ -1,9 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { UnrecoverableError } from 'bullmq';
 
 import { S3Service } from '@libs/nest-s3';
-import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
+import { FlowClient, jobStep, pipeEnd, type UniverseQueue } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { FfmpegClient } from '@platform/ffmpeg-client-nest';
 import {
@@ -85,6 +85,11 @@ export class PipelineService {
     private readonly ffmpeg: FfmpegClient,
     private readonly trackingService: TrackingService,
     private readonly environmentService: EnvironmentService,
+    @Inject(CLIPPER_QUEUE_CONFIG.finalize.queueName)
+    private readonly finalizeQueue: UniverseQueue<
+      typeof CLIPPER_QUEUE_CONFIG,
+      'finalize'
+    >,
   ) {}
 
   async process(clip: ClipRow): Promise<ProcessResult> {
@@ -188,7 +193,8 @@ export class PipelineService {
 
   /**
    * Queues the cut of a clip job's saved moments out of its original, then finalize. Adding it
-   * again (a retry) is a no-op while its jobs are in Redis.
+   * again (a retry) is a no-op while its jobs are in Redis, so a finalize that failed for good (it
+   * stays in Redis a week) is retried instead: its cut's result is kept on it.
    *
    * @throws UnrecoverableError if the clip job has no saved moments, or (from
    * `pipelineCutRequest`) its clip has no uploaded original.
@@ -199,6 +205,12 @@ export class PipelineService {
       throw new UnrecoverableError(
         `Clip job ${clipJobId} has no moments to cut`,
       );
+    }
+    const finalize = await this.finalizeQueue.getJob(clipJobId);
+    if (finalize && (await finalize.isFailed())) {
+      await finalize.retry();
+      this.logger.log(`Clip job ${clipJobId}: retrying its failed finalize`);
+      return;
     }
     const request = pipelineCutRequest(saved.clip, saved.runId, saved.segments);
     await this.flows.addPipe({
