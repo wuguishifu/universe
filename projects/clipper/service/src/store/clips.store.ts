@@ -193,19 +193,6 @@ export class ClipsStore {
     return accepted.length > 0;
   }
 
-  /** Forgets a recorder's proxy that failed its checks (never the pipeline's own). */
-  async dropProxy(clipId: string): Promise<void> {
-    await this.db
-      .update(clipperClips)
-      .set({ proxySource: null, proxyDurationSec: null })
-      .where(
-        and(
-          eq(clipperClips.id, clipId),
-          eq(clipperClips.proxySource, 'desktop'),
-        ),
-      );
-  }
-
   /** The user's latest clips, newest first, as they see them. */
   async recent(userId: string, limit: number): Promise<ClipStatus[]> {
     const clips = await this.db

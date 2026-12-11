@@ -68,6 +68,8 @@ export type Added = {
    * already queued is a no-op, so a `process` whose cut couldn't be queued is retried by the next.
    */
   cut: boolean;
+  /** Who makes the clip's proxy now: `proxySource`, unless its recorder's is already in use. */
+  proxySource: 'desktop' | 'ffmpeg';
 };
 
 /** What the pipeline's `analyzed` job does next, once analysis is over. */
@@ -157,6 +159,13 @@ export class PipelineStore {
       // Whatever got it there (its original just arrived, a retry, or sent again to a clip job
       // that had already found its moments), a clip that's 'cutting' has its cut queued.
       const cut = stage === 'cutting';
+      // A recorder's proxy accepted since the caller read the clip, and already sent through with
+      // it, stays the clip's: its flow has no ffmpeg step, so none makes another.
+      const source =
+        current.proxySource === 'desktop' &&
+        current.pipelineClipJobId === job.id
+          ? 'desktop'
+          : proxySource;
       await tx
         .update(clipperClips)
         .set({
@@ -167,7 +176,7 @@ export class PipelineStore {
           }),
           proxyBucket: proxy.bucket,
           proxyKey: proxy.key,
-          proxySource,
+          proxySource: source,
           ...sent,
           ...(awaited && {
             pipelineStage: stage,
@@ -182,6 +191,7 @@ export class PipelineStore {
         stage: stage ?? 'proxying',
         queue: job.state === 'queued',
         cut,
+        proxySource: source,
       };
     });
   }

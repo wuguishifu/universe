@@ -195,6 +195,8 @@ export class PipelineService {
     }
 
     const { clipJobId, runId } = added;
+    // Its recorder's proxy was accepted since `clip` was read, and it's already sent with it.
+    const ffmpegProxy = added.proxySource === 'ffmpeg' ? proxyJob : undefined;
     if (added.queue) {
       // Every job's ID is the clip job's, so adding the flow again (a retried request) is a no-op;
       // the ffmpeg jobs share a queue, so they get their own. A clip with its recorder's proxy is
@@ -207,7 +209,7 @@ export class PipelineService {
           runId,
           pipeline: true,
           cutLater: true,
-          proxyUploaded: proxyJob ? undefined : true,
+          proxyUploaded: ffmpegProxy ? undefined : true,
         },
         {
           ...CLIPPER_JOB_OPTIONS.analyze,
@@ -222,12 +224,12 @@ export class PipelineService {
         { clipJobId },
         CLIPPER_JOB_OPTIONS.analyzed,
       );
-      if (proxyJob) {
+      if (ffmpegProxy) {
         await this.flows.addPipe({
           idempotencyKey: clipJobId,
           steps: [
             // Create the clip proxy for analysis
-            this.ffmpeg.step(proxyJob, {
+            this.ffmpeg.step(ffmpegProxy, {
               jobId: `${clipJobId}-proxy`,
               onFailure: 'run-parent',
             }),
@@ -242,7 +244,7 @@ export class PipelineService {
         });
       }
       this.logger.log(
-        `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}${proxyJob ? '' : ", from its recorder's proxy"}`,
+        `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}${ffmpegProxy ? '' : ", from its recorder's proxy"}`,
       );
     }
     // If it can't be queued, the request fails; the desktop's retry queues it again, and failing

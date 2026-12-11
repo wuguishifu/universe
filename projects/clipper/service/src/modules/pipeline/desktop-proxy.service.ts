@@ -208,12 +208,11 @@ export class DesktopProxyService {
       properties: { clipId: clip.id, version: clip.proxyVersion },
       extra: { problem },
     });
-    await this.clips.dropProxy(clip.id);
-    // Read again: `process` may have given the clip to the pipeline's ffmpeg step during the
-    // check, and that step writes its proxy to the same key, so it's left for that to replace.
-    // Otherwise it's deleted, so a refused proxy isn't left to be read.
+    // Read again: the clip may have a proxy since the check started, the pipeline's ffmpeg step's
+    // or another upload a retried `complete` accepted, at the same key; that's left be. Otherwise
+    // this one's deleted, so a refused proxy isn't left to be read.
     const fresh = await this.clips.find(clip.id);
-    if (fresh?.proxySource !== 'ffmpeg') {
+    if (fresh?.proxySource === null) {
       await this.s3.deleteObjects({
         bucket: this.object(clip).bucket,
         keys: [this.object(clip).key],
