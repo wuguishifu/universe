@@ -135,7 +135,6 @@ export class PipelineStore {
       const awaited =
         current.pipelineClipJobId === job.id && stage === 'awaiting_original';
       if (awaited) stage = 'cutting';
-      const cut = current.pipelineClipJobId === job.id && stage === 'cutting';
       const sent =
         current.pipelineClipJobId === job.id
           ? {}
@@ -148,6 +147,9 @@ export class PipelineStore {
               pipelineError: null,
               pipelineUpdatedAt: new Date(),
             };
+      // Whatever got it there (its original just arrived, a retry, or sent again to a clip job
+      // that had already found its moments), a clip that's 'cutting' has its cut queued.
+      const cut = stage === 'cutting';
       await tx
         .update(clipperClips)
         .set({
