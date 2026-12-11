@@ -7,6 +7,7 @@ mod service_proxy;
 mod settings;
 mod tray;
 mod updater;
+mod variant;
 mod web_sign_in;
 
 use std::path::{Path, PathBuf};
@@ -28,17 +29,16 @@ use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
 use settings::{Settings, tracks_for};
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
 use updater::{UpdateStatus, Updates};
+use variant::Variant;
 use web_sign_in::WebSignIn;
 
 /// How far back a clip can go.
 const BUFFER: Duration = Duration::from_secs(120);
-/// Saves a clip from anywhere, including from inside a game.
-const SAVE_SHORTCUT: (Modifiers, Code, &str) = (Modifiers::ALT, Code::F9, "Alt+F9");
 /// How long Quit waits for a clip that's being written, so it isn't left half-written.
 const QUIT_WAIT: Duration = Duration::from_secs(5);
 /// How often the open windows are looked at for games.
@@ -88,8 +88,11 @@ impl AppState {
 
 struct AppState {
     recorder: Recorder,
-    /// The library folder when none's picked in settings: `Videos\Clipper`.
+    /// The library folder when none's picked in settings: `Videos\Clipper` (`Clipper Dev` for a
+    /// dev build).
     default_library: PathBuf,
+    /// How the shortcut that saves a clip from anywhere is written.
+    save_shortcut: &'static str,
     settings: Mutex<Settings>,
     targets: Mutex<Targets>,
     /// Wakes the games detector, so a change to the pin or the games list applies now.
@@ -146,7 +149,7 @@ fn get_status(state: tauri::State<AppState>) -> Status {
         video_state: recorder.video_state,
         last_error: recorder.last_error,
         library: state.library(),
-        shortcut: SAVE_SHORTCUT.2,
+        shortcut: state.save_shortcut,
     }
 }
 
@@ -330,7 +333,7 @@ async fn sign_out(
 fn start_web_sign_in(app: AppHandle, sign_in: tauri::State<WebSignIn>) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let web_url = get_web_url().ok_or("This build of Clipper doesn't know where Clips is")?;
-    let url = sign_in.start(&web_url)?;
+    let url = sign_in.start(&web_url, &variant::link_scheme(app.config()))?;
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| format!("couldn't open the browser: {e}"))
@@ -666,7 +669,11 @@ pub fn run() {
         )
         .init();
 
-    let shortcut = Shortcut::new(Some(SAVE_SHORTCUT.0), SAVE_SHORTCUT.1);
+    let context = tauri::generate_context!();
+    let variant = Variant::of(context.config());
+    // Saves a clip from anywhere, including from inside a game.
+    let (modifiers, code, save_shortcut) = variant.save_shortcut();
+    let shortcut = Shortcut::new(Some(modifiers), code);
 
     let app = tauri::Builder::default()
         // First, so a second launch hands over before setting anything else up.
@@ -697,7 +704,7 @@ pub fn run() {
         )
         .setup(move |app| {
             let paths = app.path();
-            let default_library = paths.video_dir()?.join("Clipper");
+            let default_library = paths.video_dir()?.join(variant.library_folder());
             // Recording and saving used to go through ffmpeg, in a folder of files that can still
             // be there.
             let buffer = paths.app_local_data_dir()?.join("buffer");
@@ -720,7 +727,7 @@ pub fn run() {
                     .ok()
                     .and_then(|store| store.get(settings::STORE_KEY)),
             );
-            tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, "starting Clipper");
+            tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, ?variant, "starting Clipper");
 
             // Only release builds have the updater's config (see src/updater.rs).
             if app.config().plugins.0.contains_key("updater") {
@@ -763,6 +770,7 @@ pub fn run() {
             app.manage(AppState {
                 recorder,
                 default_library,
+                save_shortcut,
                 settings: Mutex::new(settings),
                 targets: Mutex::default(),
                 wake_games: Mutex::new(wake_games),
@@ -772,10 +780,10 @@ pub fn run() {
 
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             if let Err(e) = app.global_shortcut().register(shortcut) {
-                tracing::error!(error = %e, shortcut = SAVE_SHORTCUT.2, "couldn't register the save shortcut");
+                tracing::error!(error = %e, shortcut = save_shortcut, "couldn't register the save shortcut");
             }
 
-            app.manage(Tray::create(app.handle(), SAVE_SHORTCUT.2, on_tray_menu)?);
+            app.manage(Tray::create(app.handle(), save_shortcut, on_tray_menu)?);
             follow_recorder(app.handle().clone());
             updater::start(app.handle().clone());
             // tauri.conf.json doesn't make the window (`create: false`), so it's made the same way
@@ -789,14 +797,9 @@ pub fn run() {
                 window.state::<ResultsState>().refresh();
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let keep_loaded = window
-                    .state::<AppState>()
-                    .settings
-                    .lock()
-                    .unwrap()
-                    .general
-                    .keep_window_loaded;
-                tray::on_close_requested(window, api, keep_loaded, SAVE_SHORTCUT.2);
+                let state = window.state::<AppState>();
+                let keep_loaded = state.settings.lock().unwrap().general.keep_window_loaded;
+                tray::on_close_requested(window, api, keep_loaded, state.save_shortcut);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -833,7 +836,7 @@ pub fn run() {
             download_update,
             install_update
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Clipper");
 
     app.run(|app, event| match event {

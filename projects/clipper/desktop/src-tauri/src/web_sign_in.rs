@@ -2,8 +2,9 @@
 //! coming back with a one-time code (platform/convex/app/convex/access/desktopSignIn.ts).
 //!
 //! 1. `start` makes a random verifier, keeps it here, and opens clipper-web's `/desktop-sign-in`
-//!    with its SHA-256 (the challenge).
-//! 2. The page's **Open in Clipper** opens `clipper://sign-in?code=…`, which Windows hands to
+//!    with its SHA-256 (the challenge) and this build's link scheme: `clipper`, or `clipper-dev`
+//!    for a dev build (`crate::variant::link_scheme`).
+//! 2. The page's **Open in Clipper** opens `<scheme>://sign-in?code=…`, which Windows hands to
 //!    Clipper (registered by the installer, or by `register` in a debug build). A second launch
 //!    with the link passes it to the running Clipper (single-instance's `deep-link` feature).
 //! 3. `open_urls` signs in with the code and the verifier. Only the Clipper that started the
@@ -19,8 +20,6 @@ use tauri::{AppHandle, Emitter, Manager, Url};
 
 use crate::account::{Account, StepResult};
 
-/// What `tauri.conf.json` registers Clipper for.
-const SCHEME: &str = "clipper";
 const SIGN_IN_HOST: &str = "sign-in";
 /// Sent with a message when a sign-in from the browser fails, for Settings → Account to show.
 pub const FAILED_EVENT: &str = "web-sign-in-failed";
@@ -39,13 +38,14 @@ pub struct WebSignIn {
 }
 
 impl WebSignIn {
-    /// The page on clipper-web (`web_url`) to sign in at, after keeping a new verifier for it.
-    pub fn start(&self, web_url: &str) -> Result<String, String> {
+    /// The page on clipper-web (`web_url`) to sign in at, after keeping a new verifier for it. The
+    /// page links back with `scheme`.
+    pub fn start(&self, web_url: &str, scheme: &str) -> Result<String, String> {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|e| format!("couldn't start signing in: {e}"))?;
         let verifier = URL_SAFE_NO_PAD.encode(bytes);
         let url = format!(
-            "{web_url}/desktop-sign-in?challenge={}",
+            "{web_url}/desktop-sign-in?challenge={}&scheme={scheme}",
             challenge(&verifier)
         );
         *self.pending.lock().unwrap() = Some(Pending {
@@ -67,9 +67,9 @@ fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// The code in a `clipper://sign-in?code=…` link, or None for any other link.
-fn sign_in_code(url: &Url) -> Option<String> {
-    if url.scheme() != SCHEME || url.host_str() != Some(SIGN_IN_HOST) {
+/// The code in a `<scheme>://sign-in?code=…` link, or None for any other link.
+fn sign_in_code(url: &Url, scheme: &str) -> Option<String> {
+    if url.scheme() != scheme || url.host_str() != Some(SIGN_IN_HOST) {
         return None;
     }
     url.query_pairs()
@@ -78,14 +78,14 @@ fn sign_in_code(url: &Url) -> Option<String> {
         .filter(|code| !code.is_empty())
 }
 
-/// Lets Windows open `clipper://` links with this build. The installer registers the installed
+/// Lets Windows open this build's links (`clipper-dev://` with tauri.dev.conf.json). The installer registers the installed
 /// Clipper, so this is only for `tauri dev`.
 pub fn register(app: &AppHandle) {
     #[cfg(debug_assertions)]
     {
         use tauri_plugin_deep_link::DeepLinkExt;
         if let Err(error) = app.deep_link().register_all() {
-            tracing::warn!(%error, "couldn't register the clipper:// links");
+            tracing::warn!(%error, "couldn't register Clipper's links");
         }
     }
     #[cfg(not(debug_assertions))]
@@ -94,8 +94,9 @@ pub fn register(app: &AppHandle) {
 
 /// Links Windows opened Clipper with while it was running.
 pub fn open_urls(app: &AppHandle, urls: Vec<Url>) {
+    let scheme = crate::variant::link_scheme(app.config());
     for url in urls {
-        let Some(code) = sign_in_code(&url) else {
+        let Some(code) = sign_in_code(&url, &scheme) else {
             tracing::debug!(%url, "ignoring a link Clipper doesn't know");
             continue;
         };
@@ -145,7 +146,9 @@ mod tests {
     #[test]
     fn reads_the_code_from_a_sign_in_link() {
         let url = Url::parse("clipper://sign-in?code=abc123").unwrap();
-        assert_eq!(sign_in_code(&url).as_deref(), Some("abc123"));
+        assert_eq!(sign_in_code(&url, "clipper").as_deref(), Some("abc123"));
+        let url = Url::parse("clipper-dev://sign-in?code=abc123").unwrap();
+        assert_eq!(sign_in_code(&url, "clipper-dev").as_deref(), Some("abc123"));
     }
 
     #[test]
@@ -155,17 +158,26 @@ mod tests {
             "https://sign-in?code=abc123",
             "clipper://sign-in",
             "clipper://sign-in?code=",
+            // Another build's link.
+            "clipper-dev://sign-in?code=abc123",
         ] {
-            assert_eq!(sign_in_code(&Url::parse(link).unwrap()), None, "{link}");
+            assert_eq!(
+                sign_in_code(&Url::parse(link).unwrap(), "clipper"),
+                None,
+                "{link}"
+            );
         }
     }
 
     #[test]
     fn a_verifier_is_only_good_once() {
         let sign_in = WebSignIn::default();
-        let url = sign_in.start("https://example.com").unwrap();
-        assert!(url.starts_with("https://example.com/desktop-sign-in?challenge="));
-        assert_eq!(url.len() - url.find('=').unwrap() - 1, 43);
+        let url = sign_in.start("https://example.com", "clipper-dev").unwrap();
+        let url = Url::parse(&url).unwrap();
+        assert_eq!(url.path(), "/desktop-sign-in");
+        let query: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(query["challenge"].len(), 43);
+        assert_eq!(query["scheme"], "clipper-dev");
         assert!(sign_in.take().is_some());
         assert!(sign_in.take().is_none());
     }

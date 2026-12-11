@@ -9,7 +9,7 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "tauri dev",
+        "command": "tauri dev --config src-tauri/tauri.dev.conf.json",
         "cwd": "projects/clipper/desktop"
       }
     },
