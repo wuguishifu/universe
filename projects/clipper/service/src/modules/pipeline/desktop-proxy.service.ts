@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 
-import { InjectS3, S3Service } from '@libs/nest-s3';
+import { InjectS3, S3ObjectNotFoundError, S3Service } from '@libs/nest-s3';
 import { TrackingService } from '@platform/analytics-client-nest';
 import {
   type CompletedProxy,
@@ -182,7 +182,13 @@ export class DesktopProxyService {
     const workDir = await mkdtemp(path.join(tmpdir(), 'clipper-proxy-'));
     try {
       const file = path.join(workDir, 'proxy.mp4');
-      await this.s3.downloadToFile(upload.bucket, upload.key, file);
+      // Gone since `head`: another `complete` took it (or it was refused), and decided for it.
+      try {
+        await this.s3.downloadToFile(upload.bucket, upload.key, file);
+      } catch (error) {
+        if (error instanceof S3ObjectNotFoundError) return { kind: 'missing' };
+        throw error;
+      }
       let probed;
       try {
         probed = await this.probe.probe(file);
@@ -214,6 +220,7 @@ export class DesktopProxyService {
         });
       } catch (error) {
         if (isPreconditionFailed(error)) return { kind: 'replaced' };
+        if (isNotFound(error)) return { kind: 'missing' };
         throw error;
       }
       // A download that read a newer upload than `head` was refused by the copy; one that read
@@ -275,14 +282,32 @@ export class DesktopProxyService {
   }
 }
 
+function httpStatusOf(error: unknown): number | undefined {
+  if (
+    error instanceof Error &&
+    '$metadata' in error &&
+    typeof error.$metadata === 'object' &&
+    error.$metadata !== null &&
+    'httpStatusCode' in error.$metadata &&
+    typeof error.$metadata.httpStatusCode === 'number'
+  ) {
+    return error.$metadata.httpStatusCode;
+  }
+  return undefined;
+}
+
 function isPreconditionFailed(error: unknown): boolean {
   return (
-    error instanceof Error &&
-    (error.name === 'PreconditionFailed' ||
-      ('$metadata' in error &&
-        typeof error.$metadata === 'object' &&
-        error.$metadata !== null &&
-        'httpStatusCode' in error.$metadata &&
-        error.$metadata.httpStatusCode === 412))
+    (error instanceof Error && error.name === 'PreconditionFailed') ||
+    httpStatusOf(error) === 412
+  );
+}
+
+/** A copy whose source is gone. */
+function isNotFound(error: unknown): boolean {
+  return (
+    (error instanceof Error &&
+      (error.name === 'NoSuchKey' || error.name === 'NotFound')) ||
+    httpStatusOf(error) === 404
   );
 }

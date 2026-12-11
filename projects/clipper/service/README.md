@@ -268,7 +268,7 @@ clipper-web or clipper-desktop (as the signed-in user)
 
   POST   /api/originals/:clipId/detect   ─► ask where its moments are, without cutting, as a pipe:
 
-         1. ffmpeg-worker: proxy   original ─► proxies/<clipId>.mp4 (skipped if it's still there)
+         1. ffmpeg-worker: proxy   original ─► proxies/<clipId>.mp4 (skipped if its recorded proxy is still there)
          2. analyze (clipper)      as for a run; saves the moments as the clip job's segments
          3. finalizeDetect         ends the detect failed if analyze didn't end it
 
