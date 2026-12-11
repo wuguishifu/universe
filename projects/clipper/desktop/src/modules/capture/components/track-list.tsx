@@ -86,7 +86,10 @@ export function TrackList({ status }: { status: CaptureStatus }) {
       </div>
       {tracks.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No audio is recorded: every audio track is switched off.
+          {/* Without a source the recorder has no tracks, whatever the settings say. */}
+          {status.source
+            ? 'No audio is recorded: every audio track is switched off.'
+            : "Nothing is being recorded, so there's no audio yet."}
         </p>
       ) : (
         <ul className="flex flex-col gap-1 text-sm">
