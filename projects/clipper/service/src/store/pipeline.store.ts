@@ -114,8 +114,8 @@ export class PipelineStore {
         .onConflictDoNothing({
           target: [clipperClipJobs.runId, clipperClipJobs.clipId],
         });
-      const [job] = await tx
-        .select()
+      const [found] = await tx
+        .select({ id: clipperClipJobs.id })
         .from(clipperClipJobs)
         .where(
           and(
@@ -123,6 +123,9 @@ export class PipelineStore {
             eq(clipperClipJobs.clipId, clip.id),
           ),
         );
+      // Its state is read under its lock (before the clip's, as everywhere), so an `analyzed`
+      // that ends it meanwhile is either seen here or sees this clip pointing at it.
+      const job = found && (await lockClipJob(tx, found.id))?.job;
       const [current] = await tx
         .select()
         .from(clipperClips)
