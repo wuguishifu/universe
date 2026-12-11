@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type {
@@ -131,17 +131,50 @@ export class ClipsStore {
       );
   }
 
-  /** Saves which spec version the recorder is making the clip's proxy to, as it signs its upload. */
-  async signProxy(clipId: string, version: number): Promise<void> {
-    await this.db
+  /**
+   * Saves which spec version the recorder is making the clip's proxy to, as it signs its upload,
+   * unless the clip has a proxy, or the pipeline's ffmpeg step makes it one (its proxy has the
+   * same key). Whether it may upload one.
+   */
+  async signProxy(clipId: string, version: number): Promise<boolean> {
+    const signed = await this.db
       .update(clipperClips)
       .set({ proxyVersion: version })
-      .where(eq(clipperClips.id, clipId));
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          isNull(clipperClips.proxySource),
+          isNull(clipperClips.pipelineClipJobId),
+        ),
+      )
+      .returning({ id: clipperClips.id });
+    return signed.length > 0;
+  }
+
+  /**
+   * Saves the original's length as ffprobe read it, unless it's been saved. Whether this saved it,
+   * so it's reported once.
+   */
+  async saveOriginalDuration(
+    clipId: string,
+    durationSec: number,
+  ): Promise<boolean> {
+    const saved = await this.db
+      .update(clipperClips)
+      .set({ originalDurationSec: durationSec })
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          isNull(clipperClips.originalDurationSec),
+        ),
+      )
+      .returning({ id: clipperClips.id });
+    return saved.length > 0;
   }
 
   /**
    * Trusts the recorder's proxy that passed its checks, unless the pipeline's ffmpeg step makes
-   * the clip's proxy instead. Whether it's the clip's proxy now.
+   * the clip's proxy instead, or another check trusted it first. Whether this trusted it.
    */
   async acceptProxy(
     clipId: string,
@@ -155,15 +188,7 @@ export class ClipsStore {
         proxySource: 'desktop',
         proxyDurationSec: proxy.durationSec,
       })
-      .where(
-        and(
-          eq(clipperClips.id, clipId),
-          or(
-            isNull(clipperClips.proxySource),
-            eq(clipperClips.proxySource, 'desktop'),
-          ),
-        ),
-      )
+      .where(and(eq(clipperClips.id, clipId), isNull(clipperClips.proxySource)))
       .returning({ id: clipperClips.id });
     return accepted.length > 0;
   }

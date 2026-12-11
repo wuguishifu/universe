@@ -84,7 +84,9 @@ export class DesktopProxyService {
     }
     const refused = this.refusal(clip, version);
     if (refused) return { refused };
-    await this.clips.signProxy(clip.id, version);
+    if (!(await this.clips.signProxy(clip.id, version))) {
+      return { refused: 'The pipeline already makes this clip its own proxy' };
+    }
     return {
       url: await this.publicS3.getSignedPutUrl({
         ...this.object(clip),
@@ -142,8 +144,8 @@ export class DesktopProxyService {
 
   /**
    * What's wrong with the uploaded proxy, or null; trusts it if nothing is, unless the pipeline's
-   * ffmpeg step took the clip during the check (also null: it wasn't refused, and `complete` says
-   * the pipeline makes its own).
+   * ffmpeg step took the clip during the check, or another check trusted it first (also null: it
+   * wasn't refused, and `complete` says which).
    */
   private async check(clip: ClipRow): Promise<string | null> {
     const object = this.object(clip);

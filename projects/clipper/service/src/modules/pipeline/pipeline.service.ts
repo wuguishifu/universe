@@ -18,6 +18,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
+import { ClipsStore } from '../../store/clips.store';
 import type { ClipRow } from '../../store/db';
 import { PipelineStore } from '../../store/pipeline.store';
 import { SettingsStore } from '../../store/settings.store';
@@ -88,6 +89,7 @@ export class PipelineService {
     private readonly trackingService: TrackingService,
     private readonly environmentService: EnvironmentService,
     private readonly probe: ProbeService,
+    private readonly clipsStore: ClipsStore,
     @Inject(CLIPPER_QUEUE_CONFIG.finalize.queueName)
     private readonly finalizeQueue: UniverseQueue<
       typeof CLIPPER_QUEUE_CONFIG,
@@ -118,14 +120,8 @@ export class PipelineService {
     }
     // A recorder's proxy was checked against the length it said the original is; now the original
     // is here, that's checked too.
-    // Only the first time it's sent with its original: not for a retry, or a clip already cut.
     const desktop = clip.proxySource === 'desktop';
-    const firstWithOriginal =
-      clip.pipelineStage === null ||
-      clip.pipelineStage === 'proxying' ||
-      clip.pipelineStage === 'analyzing' ||
-      clip.pipelineStage === 'awaiting_original';
-    if (desktop && firstWithOriginal) {
+    if (desktop && clip.originalDurationSec === null) {
       await this.checkOriginalLength(clip, raw);
     }
     const processed = await this.send(clip, {
@@ -274,6 +270,10 @@ export class PipelineService {
     try {
       const url = await this.s3.getSignedUrl(raw, { expiresInSeconds: 300 });
       const { durationSec } = await this.probe.probe(url);
+      // Once: a retry, or a second request at once, doesn't report it again.
+      if (!(await this.clipsStore.saveOriginalDuration(clip.id, durationSec))) {
+        return;
+      }
       const off = Math.abs(durationSec - clip.durationSec);
       if (off <= PROXY_TOLERANCE.durationSec) return;
       this.logger.warn(

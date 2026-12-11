@@ -150,6 +150,11 @@ export const clipperClips = clipperPgSchema.table(
     proxyVersion: integer('proxy_version'),
     /** A recorder's proxy's duration, as probed, to check against the original once it's here. */
     proxyDurationSec: doublePrecision('proxy_duration_sec'),
+    /**
+     * The original's length as ffprobe read it, for a clip with its recorder's proxy: checked
+     * against the length the recorder gave, once.
+     */
+    originalDurationSec: doublePrecision('original_duration_sec'),
     /** A frame of the original, which the recorder uploads with it, for the list of originals. */
     thumbnailBucket: text('thumbnail_bucket'),
     thumbnailKey: text('thumbnail_key'),
