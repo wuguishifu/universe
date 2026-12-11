@@ -288,9 +288,19 @@ export class DesktopProxyService {
     await this.deleteUpload(clip);
   }
 
+  /**
+   * Deletes the clip's upload, once it's been decided on. Only tidying: whatever was decided
+   * stands, so failing is logged, and the upload goes with the original.
+   */
   private async deleteUpload(clip: Pick<ClipRow, 'id'>): Promise<void> {
     const { bucket, key } = this.upload(clip);
-    await this.s3.deleteObjects({ bucket, keys: [key] });
+    try {
+      await this.s3.deleteObjects({ bucket, keys: [key] });
+    } catch (error) {
+      this.logger.warn(
+        `Clip ${clip.id}: couldn't delete its proxy upload: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private upload(clip: Pick<ClipRow, 'id'>) {
