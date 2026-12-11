@@ -107,6 +107,10 @@ pub type TrackStates = Arc<Mutex<Vec<TrackState>>>;
 
 /// How long a source that isn't there waits before trying again.
 const RETRY: Duration = Duration::from_secs(1);
+/// How long a microphone can send nothing before it's reconnected. A working one sends audio
+/// all the time, silence included; one that's stopped (e.g. unplugged and plugged back in so
+/// quickly that its old client never reported an error) won't send any again.
+const MIC_STALLED: Duration = Duration::from_secs(2);
 
 fn frames(duration: Duration) -> usize {
     (duration.as_secs_f64() * f64::from(SAMPLE_RATE)) as usize
@@ -286,6 +290,10 @@ struct Connected {
     events: bool,
     /// The process being captured, which ends the capture when it exits.
     process: Option<u32>,
+    /// The device being captured, which ends the capture when it's no longer active.
+    device: Option<wasapi::Device>,
+    /// Whether it always sends audio, so sending none means it's stopped: see [`MIC_STALLED`].
+    always_sends: bool,
 }
 
 /// Why a source can't be captured right now.
@@ -314,7 +322,7 @@ fn connect(source: &AudioSource) -> Result<Connected, NotConnected> {
     let fail =
         |what: &'static str| move |e: wasapi::WasapiError| Unavailable(format!("{what} ({e})"));
 
-    let (mut client, mode, events, process) = match source {
+    let (mut client, mode, events, process, device) = match source {
         AudioSource::Desktop | AudioSource::Microphone { .. } => {
             let enumerator =
                 DeviceEnumerator::new().map_err(fail("couldn't list audio devices"))?;
@@ -352,7 +360,7 @@ fn connect(source: &AudioSource) -> Result<Connected, NotConnected> {
                 autoconvert: true,
                 buffer_duration_hns: 10_000_000,
             };
-            (client, mode, false, None)
+            (client, mode, false, None, Some(device))
         }
         AudioSource::App { name, .. } | AudioSource::Program { name, .. } => {
             let pid = match source {
@@ -368,7 +376,7 @@ fn connect(source: &AudioSource) -> Result<Connected, NotConnected> {
                 autoconvert: true,
                 buffer_duration_hns: 0,
             };
-            (client, mode, true, Some(pid))
+            (client, mode, true, Some(pid), None)
         }
     };
     // Capturing from a render device is loopback.
@@ -379,6 +387,8 @@ fn connect(source: &AudioSource) -> Result<Connected, NotConnected> {
         client,
         events,
         process,
+        device,
+        always_sends: matches!(source, AudioSource::Microphone { .. }),
     })
 }
 
@@ -422,7 +432,9 @@ fn supervise_source(
 }
 
 /// Reads from a connected source into `queue` until `stop` is set or its process exits
-/// (`Ok`), or it fails, e.g. the device was unplugged (`Err`).
+/// (`Ok`), or it fails, e.g. the device was unplugged (`Err`). An unplugged device doesn't
+/// always fail its client: it's also given up on when it's no longer active, or, for a
+/// microphone, when it's sent nothing for [`MIC_STALLED`].
 fn stream(connected: &Connected, queue: &Queue, stop: &AtomicBool) -> Result<(), String> {
     let client = &connected.client;
     let event = if connected.events {
@@ -443,6 +455,7 @@ fn stream(connected: &Connected, queue: &Queue, stop: &AtomicBool) -> Result<(),
 
     let mut local = VecDeque::new();
     let mut checked = Instant::now();
+    let mut last_audio = Instant::now();
     let result = (|| {
         while !stop.load(Ordering::Relaxed) {
             match &event {
@@ -463,15 +476,24 @@ fn stream(connected: &Connected, queue: &Queue, stop: &AtomicBool) -> Result<(),
                     .map_err(wasapi_err("stopped"))?;
             }
             if !local.is_empty() {
+                last_audio = Instant::now();
                 queue.lock().unwrap().extend(local.drain(..));
             }
-            // Process loopback carries on, silently, after its process exits.
-            if let Some(pid) = connected.process
-                && checked.elapsed() >= RETRY
-            {
+            if connected.always_sends && last_audio.elapsed() >= MIC_STALLED {
+                return Err("stopped sending audio".into());
+            }
+            if checked.elapsed() >= RETRY {
                 checked = Instant::now();
-                if !process::process_alive(pid) {
+                // Process loopback carries on, silently, after its process exits.
+                if let Some(pid) = connected.process
+                    && !process::process_alive(pid)
+                {
                     return Ok(());
+                }
+                if let Some(device) = &connected.device
+                    && !matches!(device.get_state(), Ok(wasapi::DeviceState::Active))
+                {
+                    return Err("disconnected".into());
                 }
             }
         }
