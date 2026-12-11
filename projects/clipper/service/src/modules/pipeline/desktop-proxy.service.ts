@@ -8,7 +8,7 @@ import { InjectS3, S3ObjectNotFoundError, S3Service } from '@libs/nest-s3';
 import { TrackingService } from '@platform/analytics-client-nest';
 import {
   type CompletedProxy,
-  createProxyS3Key,
+  createDesktopProxyS3Key,
   createProxyUploadS3Key,
   PROXY,
   PROXY_SPEC_VERSION,
@@ -207,7 +207,8 @@ export class DesktopProxyService {
       if (problem !== null) {
         // What was read may be a newer upload than `head`, so it's only refused if it's the same.
         const now = await this.s3.headObject(upload);
-        return now?.etag === head.etag
+        if (!now) return { kind: 'missing' };
+        return now.etag === head.etag
           ? { kind: 'problem', problem }
           : { kind: 'replaced' };
       }
@@ -224,7 +225,9 @@ export class DesktopProxyService {
         throw error;
       }
       // A download that read a newer upload than `head` was refused by the copy; one that read
-      // the same bytes is what was copied.
+      // the same bytes is what was copied. A check that loses to the ffmpeg step or another check
+      // leaves its copy, which nothing reads, for the original's deletion to remove: another
+      // check's accepted copy may be the same key.
       const accepted = await this.clips.acceptProxy(clip.id, {
         ...this.object(clip),
         durationSec: probed.durationSec,
@@ -274,10 +277,11 @@ export class DesktopProxyService {
     };
   }
 
+  /** Where a proxy that passed is copied to, and read from once it's trusted. */
   private object(clip: Pick<ClipRow, 'id'>) {
     return {
       bucket: this.environmentService.environment.clipperS3Bucket,
-      key: createProxyS3Key(clip.id),
+      key: createDesktopProxyS3Key(clip.id),
     };
   }
 }

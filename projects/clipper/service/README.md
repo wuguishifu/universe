@@ -96,9 +96,11 @@ the original uploads.
 - `GET /proxy` gives the spec: `PRESETS.proxy` with the video bitrate for the clip's length, and
   `PROXY_SPEC_VERSION`. A clip too long for a proxy is 422, as `process` would be.
 - The recorder PUTs it to `proxies/<clipId>.upload.mp4`, never the clip's proxy: only what passes
-  is copied to `proxies/<clipId>.mp4` (conditioned on the upload's ETag, so one uploaded again
-  during its check isn't trusted on the old check), so what analysis reads is never something a
-  recorder can still overwrite. The upload is deleted either way.
+  is copied to `proxies/<clipId>.desktop.mp4` (conditioned on the upload's ETag, so one uploaded
+  again during its check isn't trusted on the old check), so what analysis reads is never
+  something a recorder can still overwrite, nor what the ffmpeg step writes
+  (`proxies/<clipId>.mp4`). A checked upload is deleted, passed or refused; one uploaded again
+  during its check is left for the next `complete`.
 - `POST /proxy/complete` downloads it and checks it with ffprobe (`proxy-checks.ts`): an MP4 within
   the size limit, one H.264 video stream within the spec's size and frame rate, at most one mono
   AAC stream, starting at 0s and within half a second of the clip's length. If it passes, the clip

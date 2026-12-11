@@ -107,6 +107,7 @@ export class PipelineStore {
     clip: ClipRow;
     /** Missing when a recorder's proxy starts it before its original is uploaded. */
     raw?: S3Object;
+    /** Where the ffmpeg step writes the proxy; only saved when it makes it. */
     proxy: { bucket: string; key: string };
     proxySource: 'desktop' | 'ffmpeg';
     options: RunOptions;
@@ -174,8 +175,11 @@ export class PipelineStore {
             rawKey: raw.key,
             rawSizeBytes: raw.sizeBytes,
           }),
-          proxyBucket: proxy.bucket,
-          proxyKey: proxy.key,
+          // A recorder's proxy is where `acceptProxy` recorded it.
+          ...(source === 'ffmpeg' && {
+            proxyBucket: proxy.bucket,
+            proxyKey: proxy.key,
+          }),
           proxySource: source,
           ...sent,
           ...(awaited && {

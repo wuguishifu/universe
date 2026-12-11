@@ -13,6 +13,7 @@ import {
   createCutEmbedS3Key,
   createCutS3Key,
   createCutThumbnailS3Key,
+  createDesktopProxyS3Key,
   createProxyS3Key,
   createProxyUploadS3Key,
   PROXY_SPEC_VERSION,
@@ -200,7 +201,14 @@ export class OriginalsService {
     const row = await this.store.find(userId, clipId);
     if (!row) return { kind: 'not_found' };
     const bucket = this.environmentService.environment.clipperS3Bucket;
-    const proxy = { bucket, key: createProxyS3Key(clipId) };
+    // Its recorder's proxy, if that's the one it has; otherwise where the ffmpeg step makes one.
+    const proxy =
+      row.clip.proxySource === 'desktop' &&
+      row.clip.proxyVersion === PROXY_SPEC_VERSION &&
+      row.clip.proxyBucket !== null &&
+      row.clip.proxyKey !== null
+        ? { bucket: row.clip.proxyBucket, key: row.clip.proxyKey }
+        : { bucket, key: createProxyS3Key(clipId) };
     // As the pipeline does: one too long to proxy can't be analyzed, and would only fail, so it's
     // refused before anything's saved. Only its length matters here, so the proxy stands in for its
     // original.
@@ -288,6 +296,7 @@ export class OriginalsService {
       { bucket, key: createRawS3Key(clip.id) },
       { bucket, key: createProxyS3Key(clip.id) },
       { bucket, key: createProxyUploadS3Key(clip.id) },
+      { bucket, key: createDesktopProxyS3Key(clip.id) },
       { bucket, key: createRawThumbnailS3Key(clip.id) },
       { bucket: clip.rawBucket, key: clip.rawKey },
       { bucket: clip.proxyBucket, key: clip.proxyKey },
