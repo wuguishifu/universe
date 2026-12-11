@@ -190,6 +190,7 @@ export type ClipList = {
 export type PipelineStage =
   | 'proxying'
   | 'analyzing'
+  | 'awaiting_original'
   | 'cutting'
   | 'ready'
   | 'nothing_found'

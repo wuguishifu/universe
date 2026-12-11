@@ -28,6 +28,7 @@ export const clipperPgSchema = pgSchema('clipper');
 export const CLIPPER_PIPELINE_STAGES = [
   'proxying',
   'analyzing',
+  'awaiting_original',
   'cutting',
   'ready',
   'nothing_found',
@@ -45,7 +46,12 @@ export const clipperPipelineStage = clipperPgSchema.enum(
  * one owner's ask, from the editor, for where the moments in an original are, without cutting
  * them.
  */
-export const CLIPPER_RUN_SOURCES = ['manual', 'auto', 'edit', 'detect'] as const;
+export const CLIPPER_RUN_SOURCES = [
+  'manual',
+  'auto',
+  'edit',
+  'detect',
+] as const;
 export const clipperRunSource = clipperPgSchema.enum(
   'run_source',
   CLIPPER_RUN_SOURCES,

@@ -1,0 +1,1 @@
+ALTER TYPE "clipper"."pipeline_stage" ADD VALUE 'awaiting_original' BEFORE 'cutting';

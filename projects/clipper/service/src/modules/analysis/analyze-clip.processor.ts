@@ -12,9 +12,6 @@ import {
 import {
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueueJob,
-  createCutEmbedS3Key,
-  createCutS3Key,
-  createCutThumbnailS3Key,
   NO_USAGE,
   runOptionsSchema,
   type Segment,
@@ -27,7 +24,7 @@ import {
   type Started as StartResult,
 } from '../../store/clip-jobs.store';
 import { PipelineStore } from '../../store/pipeline.store';
-import { cutRequest } from '../pipeline/pipeline-requests';
+import { pipelineCutRequest } from '../pipeline/pipeline-cut';
 
 import { AnalysisError, AnalysisService } from './analysis.service';
 import { optionLabels, reportRunFinished } from './run-finished';
@@ -70,8 +67,9 @@ export class AnalyzeClipProcessor
   }
 
   /**
-   * In the pipeline (`job.data.pipeline`), the proxy is made by this job's ffmpeg child first, and
-   * what it returns is the ffmpeg request that cuts the moments out, or a skip. In an auto detect
+   * In the pipeline (`job.data.pipeline`), the proxy is made by this job's ffmpeg child first. With
+   * `cutLater` it returns nothing: its `analyzed` parent reads what it saved. A pipeline job from
+   * before that returns the ffmpeg request that cuts the moments out, or a skip. In an auto detect
    * (`job.data.detect`) the proxy is made first too, but nothing is cut: the moments it saves are
    * the editor's hints.
    */
@@ -79,8 +77,10 @@ export class AnalyzeClipProcessor
     job: ClipperQueueJob<'analyze'>,
     token?: string,
   ): Promise<FfmpegRequestOrSkip | undefined> {
-    const { clipJobId, runId, pipeline, detect } = job.data;
-    if (pipeline || detect) await this.checkProxy(job);
+    const { clipJobId, runId, detect, cutLater } = job.data;
+    // Returns the cut only in a pipeline from before the cut had its own flow.
+    const pipeline = job.data.pipeline && !cutLater;
+    if (job.data.pipeline || detect) await this.checkProxy(job);
     const dailySpendLimitUsd =
       this.environmentService.environment.clipperDailySpendLimitUsd;
     const start = await this.clipJobs.start(clipJobId, dailySpendLimitUsd);
@@ -215,31 +215,7 @@ export class AnalyzeClipProcessor
     runId: string,
     segments: Segment[],
   ): FfmpegRequestOrSkip {
-    const { raw } = clip;
-    if (!raw) {
-      throw new UnrecoverableError(
-        `Clip ${clip.clipId} has no uploaded original to cut`,
-      );
-    }
-    return cutRequest({
-      raw: { bucket: raw.bucket, key: raw.key },
-      durationSec: clip.durationSec,
-      segments,
-      output: (index) => ({
-        video: {
-          bucket: raw.bucket,
-          key: createCutS3Key(clip.clipId, runId, index),
-        },
-        thumbnail: {
-          bucket: raw.bucket,
-          key: createCutThumbnailS3Key(clip.clipId, runId, index),
-        },
-        embed: {
-          bucket: raw.bucket,
-          key: createCutEmbedS3Key(clip.clipId, runId, index),
-        },
-      }),
-    });
+    return pipelineCutRequest(clip, runId, segments);
   }
 
   private async recordFailure(

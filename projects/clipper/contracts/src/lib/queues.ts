@@ -17,8 +17,8 @@ export const CLIPPER_QUEUE_CONFIG = {
    * same one twice queues it once. Everything else (the clip, the run's options) is read from
    * Convex when the job starts, so a cancelled run's jobs see it.
    *
-   * In the pipeline it's a flow job between the ffmpeg jobs that make the proxy (its child) and cut
-   * the moments out (its parent), and returns the cut's ffmpeg request.
+   * In the pipeline it's a flow job after the ffmpeg job that makes the proxy (its child), and
+   * before the `analyzed` job (its parent); see `cutLater`.
    */
   analyze: {
     queueName: 'analyze',
@@ -28,6 +28,12 @@ export const CLIPPER_QUEUE_CONFIG = {
       runId: z.string(),
       pipeline: z.literal(true).optional(),
       /**
+       * In the pipeline, with the cut left to its own flow (queued once the moments are saved and
+       * the original is uploaded): returns nothing, and the pipeline's `analyzed` job follows it.
+       * Without it, a pipeline job from before the split returns the cut's request.
+       */
+      cutLater: z.literal(true).optional(),
+      /**
        * In an auto detect: the proxy is made by its ffmpeg child first, like the pipeline's, but
        * nothing is cut, so it returns nothing.
        */
@@ -35,6 +41,16 @@ export const CLIPPER_QUEUE_CONFIG = {
     }),
     /** Nothing outside the pipeline. */
     resultsSchema: ffmpegRequestOrSkipSchema.optional(),
+  },
+  /**
+   * The end of the pipeline's analysis flow (proxy, then analyze), which always runs. Moments found
+   * go on to the cut flow, now if the original is uploaded or once it is; nothing found, or a
+   * failure, ends the clip's time through the pipeline here. Job ID: the clip job's.
+   */
+  analyzed: {
+    queueName: 'analyzed',
+    jobName: 'pipeline-analyzed',
+    jobSchema: z.object({ clipJobId: z.string() }),
   },
   /**
    * The pipeline's last job, which always runs: saves the cuts (or why there are none) to the clip,
@@ -116,6 +132,13 @@ export const CLIPPER_JOB_OPTIONS = {
   analyze: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 15_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Postgres, or Redis when it queues the cut.
+  analyzed: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
   },

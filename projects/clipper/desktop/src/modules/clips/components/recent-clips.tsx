@@ -29,6 +29,7 @@ const STATE_LABEL: Record<ClipState, string> = {
 const STAGE_LABEL: Record<PipelineStage, string> = {
   proxying: 'Preparing',
   analyzing: 'Finding moments',
+  awaiting_original: 'Waiting for upload',
   cutting: 'Cutting',
   ready: 'Ready',
   nothing_found: 'Nothing found',

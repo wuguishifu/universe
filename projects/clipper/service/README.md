@@ -18,13 +18,19 @@ client (e.g. clipper-desktop)
      POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME,
      and the thumbnail is recorded if it's there
   3. POST /api/clips/:clipId/process ─► a clip job in the latest 'auto' run if it has
-     PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then a pipe
-     (a flow whose jobs run in turn):
+     PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then two pipes
+     (flows whose jobs run in turn). Analysis:
 
      1. ffmpeg-worker: proxy    original ─► proxies/<clipId>.mp4
-     2. analyze (clipper)       as for a run; returns the cut's request, or a skip
-     3. ffmpeg-worker: cut      runs the request analyze returns
-     4. finalize (clipper)      saves the cuts and the clip's stage; always runs
+     2. analyze (clipper)       as for a run; saves the moments it found
+     3. analyzed (clipper)      always runs: ends the clip if nothing was found or it failed,
+                                otherwise queues the cut, or waits for the original
+
+     Then, once there are moments and the original is uploaded (whichever comes last, `analyzed`
+     or `process`, queues it), the cut:
+
+     1. ffmpeg-worker: cut      the saved moments out of the original
+     2. finalize (clipper)      saves the cuts and the clip's stage; always runs
 
   4. GET /api/clips/:clipId, or poll GET /api/clips/recent, for the stage and cuts
 ```
@@ -50,9 +56,13 @@ client (e.g. clipper-desktop)
   cut by hand. Otherwise it's 202 `{ status: 'processing', ... }`.
 - A clip's status has `original`, where its original is for the editor (see Originals).
 
-- The clip's `pipeline.stage` goes `proxying` → `analyzing` → `cutting` → `ready`, `nothing_found`,
-  `failed` (with `failedAt`, the stage it failed in) or `cancelled`. Finalize is the only job that
-  ends it, and every step is set to let the next one run whatever failed, so it always runs.
+- The clip's `pipeline.stage` goes `proxying` → `analyzing` → (`awaiting_original` →) `cutting` →
+  `ready`, `nothing_found`, `failed` (with `failedAt`, the stage it failed in) or `cancelled`.
+  `analyzed` ends it when there's nothing to cut, and finalize when there is; every step is set to
+  let the next one run whatever failed, so one of them always does. Moments wait in
+  `awaiting_original` only if analysis finishes before the original is uploaded, and for 7 days at
+  most: then the clip ends `failed`. The two meet under the clip's row lock, so the cut is queued
+  once.
 - The proxy hears only the original's first audio track, since recorders put a mix of every source
   there. Cuts are re-encoded so they start exactly where they should, at the original's resolution
   with every audio track, into `cuts/<clipId>/<runId>/<n>.mp4`, with half a second either side.
@@ -67,7 +77,7 @@ client (e.g. clipper-desktop)
   private, or public if the owner's settings say so. When a clip goes
   through again and ends `ready` or `nothing_found`, its earlier cuts are marked superseded rather
   than deleted, so links to them keep working; a clip's status lists only its latest cuts.
-- Every job in the flow has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
+- Every job in the flows has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
   retrying `process` doesn't queue it twice. A clip that's been through with the current options
   isn't sent again; changing `PIPELINE_OPTIONS` ([pipeline.service.ts](src/modules/pipeline/pipeline.service.ts))
   or `PROMPT_VERSION` starts a new auto run, and sends a clip through again.
