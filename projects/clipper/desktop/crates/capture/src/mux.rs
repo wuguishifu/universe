@@ -55,6 +55,10 @@ pub(crate) enum Kind {
     Audio {
         title: String,
         config: Vec<u8>,
+        channels: u16,
+        sample_rate: u32,
+        /// Bits a second, for the header.
+        bitrate: u32,
     },
     /// A track copied from another MP4 (see crate::cut): its sample description and media
     /// header as they were.
@@ -273,6 +277,9 @@ fn audio_track(audio: &AudioTrack, origin: Timestamp) -> Track {
         kind: Kind::Audio {
             title: audio.title.to_owned(),
             config: audio.config.to_vec(),
+            channels: crate::audio::CHANNELS,
+            sample_rate: SAMPLE_RATE,
+            bitrate: crate::audio_encode::BITRATE,
         },
         timescale: SAMPLE_RATE,
         samples: packets
@@ -547,7 +554,13 @@ fn edts(track: &Track) -> Vec<u8> {
 fn stsd(kind: &Kind) -> Vec<u8> {
     let entry = match kind {
         Kind::Video { size, sps, pps } => avc1(*size, sps, pps),
-        Kind::Audio { config, .. } => mp4a(config),
+        Kind::Audio {
+            config,
+            channels,
+            sample_rate,
+            bitrate,
+            ..
+        } => mp4a(config, *channels, *sample_rate, *bitrate),
         Kind::Copied { entry, .. } => entry.clone(),
     };
     full_box(b"stsd", 0, 0, &[&1u32.to_be_bytes()[..], &entry].concat())
@@ -624,8 +637,7 @@ fn descriptor(tag: u8, contents: &[u8]) -> Vec<u8> {
     [&[tag][..], &length, contents].concat()
 }
 
-fn mp4a(config: &[u8]) -> Vec<u8> {
-    let bitrate = 192_000u32;
+fn mp4a(config: &[u8], channels: u16, sample_rate: u32, bitrate: u32) -> Vec<u8> {
     let decoder_config = descriptor(
         0x04,
         &Fields::default()
@@ -652,11 +664,11 @@ fn mp4a(config: &[u8]) -> Vec<u8> {
             .zeros(6)
             .u16(1) // data reference index
             .zeros(8)
-            .u16(2) // channels
+            .u16(channels)
             .u16(16) // sample size
             .u16(0)
             .u16(0)
-            .u32(SAMPLE_RATE << 16)
+            .u32(sample_rate << 16)
             .bytes(&full_box(b"esds", 0, 0, &es))
             .0,
     )

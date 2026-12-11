@@ -185,7 +185,12 @@ unsafe fn copy_rows(scanline0: *const u8, pitch: i32, row: usize, height: u32, o
 }
 
 /// B, G, R, unused pixels as a JPEG, scaled down to `max_width` if wider.
-fn encode(bgrx: &[u8], width: u32, height: u32, max_width: u32) -> Result<Vec<u8>, String> {
+pub(crate) fn encode(
+    bgrx: &[u8],
+    width: u32,
+    height: u32,
+    max_width: u32,
+) -> Result<Vec<u8>, String> {
     let rgb: Vec<u8> = bgrx
         .as_chunks::<4>()
         .0

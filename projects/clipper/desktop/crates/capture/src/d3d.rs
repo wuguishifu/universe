@@ -113,6 +113,16 @@ pub fn device_for_monitor(monitor: HMONITOR) -> Result<Gpu, String> {
     create(chosen.map(|a| &a.adapter))
 }
 
+/// A device on Windows' default GPU, or as [`ADAPTER_ENV`] says: for work that isn't tied to a
+/// window.
+pub fn default_device() -> Result<Gpu, String> {
+    let adapters = adapters()?;
+    let names: Vec<&str> = adapters.iter().map(|a| a.name.as_str()).collect();
+    let wanted = std::env::var(ADAPTER_ENV).ok();
+    let chosen = pick(&names, &vec![false; names.len()], wanted.as_deref()).map(|i| &adapters[i]);
+    create(chosen.map(|a| &a.adapter))
+}
+
 fn create(adapter: Option<&IDXGIAdapter>) -> Result<Gpu, String> {
     let (mut device, mut context) = (None, None);
     unsafe {
