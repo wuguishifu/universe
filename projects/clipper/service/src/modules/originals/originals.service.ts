@@ -14,6 +14,7 @@ import {
   createCutS3Key,
   createCutThumbnailS3Key,
   createProxyS3Key,
+  createProxyUploadS3Key,
   PROXY_SPEC_VERSION,
   createRawS3Key,
   createRawThumbnailS3Key,
@@ -286,6 +287,7 @@ export class OriginalsService {
     const objects = [
       { bucket, key: createRawS3Key(clip.id) },
       { bucket, key: createProxyS3Key(clip.id) },
+      { bucket, key: createProxyUploadS3Key(clip.id) },
       { bucket, key: createRawThumbnailS3Key(clip.id) },
       { bucket: clip.rawBucket, key: clip.rawKey },
       { bucket: clip.proxyBucket, key: clip.proxyKey },

@@ -9,6 +9,7 @@ import { TrackingService } from '@platform/analytics-client-nest';
 import {
   type CompletedProxy,
   createProxyS3Key,
+  createProxyUploadS3Key,
   PROXY,
   PROXY_SPEC_VERSION,
   type ProxySpec,
@@ -28,6 +29,15 @@ import { proxyProblem } from './proxy-checks';
 const PROXY_URL_TTL_SEC = 15 * 60;
 
 export type Refused = { refused: string };
+
+/** How a check of an uploaded proxy came out. */
+type Checked =
+  /** It passed and is the clip's proxy now, or the clip got one another way meanwhile. */
+  | { kind: 'done' }
+  | { kind: 'missing' }
+  /** It was uploaded again while it was checked: nothing was decided about either. */
+  | { kind: 'replaced' }
+  | { kind: 'problem'; problem: string };
 
 /**
  * Proxies recorders make themselves, to the same spec as the pipeline's ffmpeg step, and upload
@@ -89,7 +99,7 @@ export class DesktopProxyService {
     }
     return {
       url: await this.publicS3.getSignedPutUrl({
-        ...this.object(clip),
+        ...this.upload(clip),
         contentType: PROXY.contentType,
         contentLength: sizeBytes,
         expiresInSec: PROXY_URL_TTL_SEC,
@@ -107,10 +117,20 @@ export class DesktopProxyService {
     if (clip.proxySource !== 'desktop') {
       const refused = this.refusal(clip, clip.proxyVersion);
       if (refused) return { refused };
-      const problem = await this.check(clip);
-      if (problem !== null) {
-        await this.refuse(clip, problem);
-        return { refused: `The proxy was refused: ${problem}` };
+      const checked = await this.check(clip);
+      switch (checked.kind) {
+        case 'missing':
+          return { refused: "The proxy wasn't uploaded" };
+        case 'replaced':
+          return {
+            refused:
+              'The proxy was uploaded again while it was checked; complete it again',
+          };
+        case 'problem':
+          await this.refuse(clip, checked.problem);
+          return { refused: `The proxy was refused: ${checked.problem}` };
+        case 'done':
+          break;
       }
     }
     const fresh = (await this.clips.find(clip.id)) ?? clip;
@@ -143,28 +163,34 @@ export class DesktopProxyService {
   }
 
   /**
-   * What's wrong with the uploaded proxy, or null; trusts it if nothing is, unless the pipeline's
-   * ffmpeg step took the clip during the check, or another check trusted it first (also null: it
-   * wasn't refused, and `complete` says which).
+   * Checks the upload. If it passes, the bytes checked are copied to the clip's proxy, only if the
+   * upload hasn't changed since (its ETag), and trusted unless the clip got a proxy meanwhile (the
+   * pipeline's ffmpeg step's, or another check's), which is as good.
    */
-  private async check(clip: ClipRow): Promise<string | null> {
-    const object = this.object(clip);
-    const head = await this.s3.headObject(object);
-    if (!head) return "it wasn't uploaded";
+  private async check(clip: ClipRow): Promise<Checked> {
+    const upload = this.upload(clip);
+    const head = await this.s3.headObject(upload);
+    if (!head) return { kind: 'missing' };
     const spec = this.spec(clip);
-    if ('refused' in spec) return spec.refused;
+    if ('refused' in spec) return { kind: 'problem', problem: spec.refused };
     if (head.sizeBytes > spec.maxBytes) {
-      return `it's ${head.sizeBytes} bytes, over ${spec.maxBytes}`;
+      return {
+        kind: 'problem',
+        problem: `it's ${head.sizeBytes} bytes, over ${spec.maxBytes}`,
+      };
     }
     const workDir = await mkdtemp(path.join(tmpdir(), 'clipper-proxy-'));
     try {
       const file = path.join(workDir, 'proxy.mp4');
-      await this.s3.downloadToFile(object.bucket, object.key, file);
+      await this.s3.downloadToFile(upload.bucket, upload.key, file);
       let probed;
       try {
         probed = await this.probe.probe(file);
       } catch (error) {
-        return `ffprobe couldn't read it: ${error instanceof Error ? error.message : String(error)}`;
+        return {
+          kind: 'problem',
+          problem: `ffprobe couldn't read it: ${error instanceof Error ? error.message : String(error)}`,
+        };
       }
       const problem = proxyProblem({
         probed,
@@ -172,15 +198,32 @@ export class DesktopProxyService {
         sizeBytes: head.sizeBytes,
         clipDurationSec: clip.durationSec,
       });
-      if (problem !== null) return problem;
-      if (
-        !(await this.clips.acceptProxy(clip.id, {
-          ...object,
-          durationSec: probed.durationSec,
-        }))
-      ) {
-        return null;
+      if (problem !== null) {
+        // What was read may be a newer upload than `head`, so it's only refused if it's the same.
+        const now = await this.s3.headObject(upload);
+        return now?.etag === head.etag
+          ? { kind: 'problem', problem }
+          : { kind: 'replaced' };
       }
+      try {
+        await this.s3.copyObject({
+          from: upload,
+          to: this.object(clip),
+          contentType: PROXY.contentType,
+          ifMatch: head.etag,
+        });
+      } catch (error) {
+        if (isPreconditionFailed(error)) return { kind: 'replaced' };
+        throw error;
+      }
+      // A download that read a newer upload than `head` was refused by the copy; one that read
+      // the same bytes is what was copied.
+      const accepted = await this.clips.acceptProxy(clip.id, {
+        ...this.object(clip),
+        durationSec: probed.durationSec,
+      });
+      await this.deleteUpload(clip);
+      if (!accepted) return { kind: 'done' };
       this.logger.log(
         `Clip ${clip.id}: took its recorder's proxy (${head.sizeBytes} bytes, ${probed.durationSec.toFixed(2)}s)`,
       );
@@ -193,7 +236,7 @@ export class DesktopProxyService {
           clipDurationSec: clip.durationSec,
         },
       });
-      return null;
+      return { kind: 'done' };
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
@@ -208,16 +251,20 @@ export class DesktopProxyService {
       properties: { clipId: clip.id, version: clip.proxyVersion },
       extra: { problem },
     });
-    // Read again: the clip may have a proxy since the check started, the pipeline's ffmpeg step's
-    // or another upload a retried `complete` accepted, at the same key; that's left be. Otherwise
-    // this one's deleted, so a refused proxy isn't left to be read.
-    const fresh = await this.clips.find(clip.id);
-    if (fresh?.proxySource === null) {
-      await this.s3.deleteObjects({
-        bucket: this.object(clip).bucket,
-        keys: [this.object(clip).key],
-      });
-    }
+    // Only the upload: the clip's proxy is only ever bytes that passed, or ffmpeg's.
+    await this.deleteUpload(clip);
+  }
+
+  private async deleteUpload(clip: Pick<ClipRow, 'id'>): Promise<void> {
+    const { bucket, key } = this.upload(clip);
+    await this.s3.deleteObjects({ bucket, keys: [key] });
+  }
+
+  private upload(clip: Pick<ClipRow, 'id'>) {
+    return {
+      bucket: this.environmentService.environment.clipperS3Bucket,
+      key: createProxyUploadS3Key(clip.id),
+    };
   }
 
   private object(clip: Pick<ClipRow, 'id'>) {
@@ -226,4 +273,16 @@ export class DesktopProxyService {
       key: createProxyS3Key(clip.id),
     };
   }
+}
+
+function isPreconditionFailed(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'PreconditionFailed' ||
+      ('$metadata' in error &&
+        typeof error.$metadata === 'object' &&
+        error.$metadata !== null &&
+        'httpStatusCode' in error.$metadata &&
+        error.$metadata.httpStatusCode === 412))
+  );
 }

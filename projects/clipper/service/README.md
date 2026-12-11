@@ -95,13 +95,17 @@ the original uploads.
 
 - `GET /proxy` gives the spec: `PRESETS.proxy` with the video bitrate for the clip's length, and
   `PROXY_SPEC_VERSION`. A clip too long for a proxy is 422, as `process` would be.
+- The recorder PUTs it to `proxies/<clipId>.upload.mp4`, never the clip's proxy: only what passes
+  is copied to `proxies/<clipId>.mp4` (conditioned on the upload's ETag, so one uploaded again
+  during its check isn't trusted on the old check), so what analysis reads is never something a
+  recorder can still overwrite. The upload is deleted either way.
 - `POST /proxy/complete` downloads it and checks it with ffprobe (`proxy-checks.ts`): an MP4 within
   the size limit, one H.264 video stream within the spec's size and frame rate, at most one mono
   AAC stream, starting at 0s and within half a second of the clip's length. If it passes, the clip
   is marked `proxy_source = 'desktop'` and, with AI clips on, gets its clip job now: its analysis
   flow is the pipeline's without the ffmpeg step (`proxyUploaded` on the analyze job). Then
   `process`, once the original is uploaded, sends the same flow (a no-op) and the two meet as
-  above. If it fails, the object is deleted, it's 422 with why, and `process` makes the proxy with
+  above. If it fails, it's 422 with why, and `process` makes the proxy with
   ffmpeg as before (`proxy_source = 'ffmpeg'`). Retrying a completed one is safe.
 - A proxy isn't taken for a clip that's already been through the pipeline, been cut by hand, or for
   a spec version that isn't the current one. Bump `PROXY_SPEC_VERSION` when the spec changes in a
