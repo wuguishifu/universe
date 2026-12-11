@@ -78,6 +78,10 @@ export class DesktopProxyService {
     clip: ClipRow,
     { sizeBytes, version }: SignProxy,
   ): Promise<SignedProxy | Refused> {
+    // One that's been checked and is being analyzed isn't replaced by one that hasn't.
+    if (clip.proxySource === 'desktop') {
+      return { refused: "This clip's proxy is already uploaded and checked" };
+    }
     const refused = this.refusal(clip, version);
     if (refused) return { refused };
     await this.clips.signProxy(clip.id, version);
@@ -136,7 +140,11 @@ export class DesktopProxyService {
     return null;
   }
 
-  /** What's wrong with the uploaded proxy, or null; trusts it if nothing is. */
+  /**
+   * What's wrong with the uploaded proxy, or null; trusts it if nothing is, unless the pipeline's
+   * ffmpeg step took the clip during the check (also null: it wasn't refused, and `complete` says
+   * the pipeline makes its own).
+   */
   private async check(clip: ClipRow): Promise<string | null> {
     const object = this.object(clip);
     const head = await this.s3.headObject(object);
@@ -169,7 +177,7 @@ export class DesktopProxyService {
           durationSec: probed.durationSec,
         }))
       ) {
-        return 'the pipeline makes this clip its own proxy';
+        return null;
       }
       this.logger.log(
         `Clip ${clip.id}: took its recorder's proxy (${head.sizeBytes} bytes, ${probed.durationSec.toFixed(2)}s)`,

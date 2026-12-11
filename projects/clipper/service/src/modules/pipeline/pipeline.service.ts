@@ -122,6 +122,7 @@ export class PipelineService {
     const desktop = clip.proxySource === 'desktop';
     const firstWithOriginal =
       clip.pipelineStage === null ||
+      clip.pipelineStage === 'proxying' ||
       clip.pipelineStage === 'analyzing' ||
       clip.pipelineStage === 'awaiting_original';
     if (desktop && firstWithOriginal) {
