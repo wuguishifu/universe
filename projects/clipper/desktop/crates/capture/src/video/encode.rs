@@ -7,30 +7,33 @@
 //! every second of capture time, so a clip can start within a second of where it's asked to.
 //! Frames carry their own timestamps (variable frame rate); the frame rate given is a hint.
 
+use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::sync::Once;
 use std::time::Duration;
 
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Foundation::E_UNEXPECTED;
+use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
 use windows::Win32::Media::MediaFoundation::{
     CODECAPI_AVEncCommonMeanBitRate, CODECAPI_AVEncCommonRateControlMode,
     CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVEncMPVGOPSize,
     CODECAPI_AVEncVideoForceKeyFrame, CODECAPI_AVLowLatencyMode, ICodecAPI, IMFActivate,
     IMFAttributes, IMFDXGIDeviceManager, IMFMediaEventGenerator, IMFMediaType, IMFSample,
-    IMFTransform, METransformDrainComplete, METransformHaveOutput, METransformNeedInput,
-    MF_E_NO_EVENTS_AVAILABLE, MF_E_TRANSFORM_STREAM_CHANGE, MF_EVENT_FLAG_NO_WAIT, MF_EVENT_TYPE,
-    MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
-    MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_MT_TRANSFER_FUNCTION,
-    MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_VIDEO_PRIMARIES, MF_MT_YUV_MATRIX, MF_TRANSFORM_ASYNC_UNLOCK,
-    MF_VERSION, MFCreateAttributes, MFCreateDXGIDeviceManager, MFCreateDXGISurfaceBuffer,
-    MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFMediaType_Video,
-    MFNominalRange_16_235, MFSTARTUP_FULL, MFSampleExtension_CleanPoint, MFStartup,
-    MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_ADAPTER_LUID, MFT_ENUM_FLAG_HARDWARE,
-    MFT_ENUM_FLAG_SORTANDFILTER, MFT_FRIENDLY_NAME_Attribute, MFT_MESSAGE_COMMAND_DRAIN,
-    MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_END_OF_STREAM,
-    MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_MESSAGE_SET_D3D_MANAGER, MFT_OUTPUT_DATA_BUFFER,
-    MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MFT_REGISTER_TYPE_INFO, MFTEnum2, MFVideoFormat_H264,
-    MFVideoFormat_NV12, MFVideoInterlace_Progressive, MFVideoPrimaries_BT709, MFVideoTransFunc_709,
+    IMFTransform, MEError, METransformDrainComplete, METransformHaveOutput, METransformMarker,
+    METransformNeedInput, MF_E_NO_EVENTS_AVAILABLE, MF_E_TRANSFORM_STREAM_CHANGE,
+    MF_EVENT_FLAG_NO_WAIT, MF_EVENT_TYPE, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+    MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO,
+    MF_MT_SUBTYPE, MF_MT_TRANSFER_FUNCTION, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_VIDEO_PRIMARIES,
+    MF_MT_YUV_MATRIX, MF_TRANSFORM_ASYNC_UNLOCK, MF_VERSION, MFCreateAttributes,
+    MFCreateDXGIDeviceManager, MFCreateDXGISurfaceBuffer, MFCreateMediaType, MFCreateMemoryBuffer,
+    MFCreateSample, MFMediaType_Video, MFNominalRange_16_235, MFSTARTUP_FULL,
+    MFSampleExtension_CleanPoint, MFStartup, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_ADAPTER_LUID,
+    MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_SORTANDFILTER, MFT_FRIENDLY_NAME_Attribute,
+    MFT_MESSAGE_COMMAND_DRAIN, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,
+    MFT_MESSAGE_NOTIFY_END_OF_STREAM, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
+    MFT_MESSAGE_SET_D3D_MANAGER, MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_PROVIDES_SAMPLES,
+    MFT_REGISTER_TYPE_INFO, MFTEnum2, MFVideoFormat_H264, MFVideoFormat_NV12,
+    MFVideoInterlace_Progressive, MFVideoPrimaries_BT709, MFVideoTransFunc_709,
     MFVideoTransferMatrix_BT709, eAVEncCommonRateControlMode_CBR, eAVEncH264VProfile_High,
 };
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
@@ -197,6 +200,24 @@ fn friendly_name(activate: &IMFActivate) -> String {
     text
 }
 
+/// How many recent encoder steps [`MfEncoder`] remembers, to log when it fails.
+const HISTORY: usize = 32;
+
+/// What's known about an input texture, logged when it changes: (width, height, DXGI format,
+/// bind flags, misc flags).
+type InputDesc = (u32, u32, i32, u32, u32);
+
+fn event_name(kind: MF_EVENT_TYPE) -> String {
+    match kind {
+        k if k == METransformNeedInput => "need-input".into(),
+        k if k == METransformHaveOutput => "have-output".into(),
+        k if k == METransformDrainComplete => "drain-complete".into(),
+        k if k == METransformMarker => "marker".into(),
+        k if k == MEError => "error".into(),
+        k => format!("event {}", k.0),
+    }
+}
+
 pub struct MfEncoder {
     transform: IMFTransform,
     events: IMFMediaEventGenerator,
@@ -214,6 +235,13 @@ pub struct MfEncoder {
     /// How many frames the encoder has asked for and not been given.
     wants: u32,
     drained: bool,
+    /// Frames given to the encoder and taken out of it, for the logs.
+    frames_in: u64,
+    frames_out: u64,
+    /// The last few things the encoder did, logged if it fails.
+    history: VecDeque<String>,
+    /// The last input texture's description, to log when it changes.
+    input_desc: Option<InputDesc>,
 }
 
 // Media Foundation objects are free-threaded; the encoder is only used from one thread at a time.
@@ -311,7 +339,36 @@ impl MfEncoder {
             last_keyframe_forced: None,
             wants: 0,
             drained: false,
+            frames_in: 0,
+            frames_out: 0,
+            history: VecDeque::with_capacity(HISTORY),
+            input_desc: None,
         })
+    }
+
+    /// Remembers `step` for the logs if the encoder fails.
+    fn note(&mut self, step: impl Into<String>) {
+        if self.history.len() == HISTORY {
+            self.history.pop_front();
+        }
+        self.history.push_back(step.into());
+    }
+
+    /// Logs what led up to a failure: the encoder's state and its last few steps.
+    fn log_failure(&self, error: &str) {
+        tracing::warn!(
+            encoder = %self.name,
+            error,
+            size = ?self.config.size,
+            fps = self.config.fps,
+            provides_samples = self.provides_samples,
+            frames_in = self.frames_in,
+            frames_out = self.frames_out,
+            wants = self.wants,
+            input = ?self.input_desc,
+            history = %self.history.iter().cloned().collect::<Vec<_>>().join(", "),
+            "the encoder failed"
+        );
     }
 
     /// Handles the encoder's next event: blocking until there is one if `wait`, else returning
@@ -328,6 +385,23 @@ impl MfEncoder {
             Err(e) => return Err(format!("the encoder stopped: {e}")),
         };
         let kind = MF_EVENT_TYPE(unsafe { event.GetType() }.map_err(win("event type"))? as i32);
+        let status = unsafe { event.GetStatus() }.map_err(win("event status"))?;
+        self.note(if status.is_ok() {
+            event_name(kind)
+        } else {
+            format!("{} ({status})", event_name(kind))
+        });
+        tracing::trace!(event = %event_name(kind), %status, wants = self.wants, "encoder event");
+        // The encoder reports what went wrong on the event: neither failed event can be acted on.
+        if kind == MEError || status.is_err() {
+            let error = format!(
+                "the encoder sent {} with {}",
+                event_name(kind),
+                windows::core::Error::from(status)
+            );
+            self.log_failure(&error);
+            return Err(error);
+        }
         if kind == METransformNeedInput {
             self.wants += 1;
         } else if kind == METransformHaveOutput {
@@ -341,7 +415,7 @@ impl MfEncoder {
     fn take_output(&mut self, out: &mut Vec<EncodedFrame>) -> Result<(), String> {
         // A format change is followed by asking again: the event that said there's a frame was
         // used up by the first try, and the encoder won't send it again.
-        for _ in 0..4 {
+        for attempt in 0..4 {
             let sample = if self.provides_samples {
                 None
             } else {
@@ -368,15 +442,56 @@ impl MfEncoder {
                 Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
                     let offered = unsafe { self.transform.GetOutputAvailableType(0, 0) }
                         .map_err(win("the encoder's new output type"))?;
+                    let size = unsafe { offered.GetUINT64(&MF_MT_FRAME_SIZE) }
+                        .map(|v| ((v >> 32) as u32, v as u32))
+                        .ok();
+                    tracing::debug!(
+                        encoder = %self.name,
+                        attempt,
+                        frames_in = self.frames_in,
+                        frames_out = self.frames_out,
+                        ?size,
+                        "the encoder changed its output format"
+                    );
+                    self.note(format!("stream-change (attempt {attempt})"));
                     unsafe { self.transform.SetOutputType(0, &offered, 0) }
                         .map_err(win("couldn't take the encoder's new output type"))?;
                     continue;
                 }
-                Err(e) => return Err(format!("couldn't get an encoded frame: {e}")),
+                // Asked again after a format change, but this encoder sends another
+                // have-output event for the frame rather than keeping it for the asking: take it
+                // then. (Asynchronous encoders fail like this when nothing's ready.)
+                Err(e) if attempt > 0 && e.code() == E_UNEXPECTED => {
+                    tracing::debug!(
+                        encoder = %self.name,
+                        "no frame right after the format change; waiting for the encoder's next"
+                    );
+                    self.note("waiting after stream-change");
+                    return Ok(());
+                }
+                Err(e) => {
+                    let error = format!("couldn't get an encoded frame: {e}");
+                    self.note(format!(
+                        "ProcessOutput failed (attempt {attempt}, status {status:#x}, \
+                         buffer status {:#x})",
+                        buffer.dwStatus
+                    ));
+                    self.log_failure(&error);
+                    return Err(error);
+                }
                 Ok(()) => {}
             }
             if let Some(sample) = sample {
-                out.push(self.read_sample(&sample)?);
+                let frame = self.read_sample(&sample)?;
+                self.frames_out += 1;
+                self.note(format!(
+                    "output {}{}",
+                    frame.data.len(),
+                    if frame.keyframe { " key" } else { "" }
+                ));
+                out.push(frame);
+            } else {
+                self.note("output (no sample)");
             }
             return Ok(());
         }
@@ -457,6 +572,28 @@ impl VideoEncoder for MfEncoder {
         init_com();
         let mut out = Vec::new();
         let origin = *self.origin.get_or_insert(pts);
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        unsafe { texture.GetDesc(&mut desc) };
+        let input = (
+            desc.Width,
+            desc.Height,
+            desc.Format.0,
+            desc.BindFlags,
+            desc.MiscFlags,
+        );
+        if self.input_desc != Some(input) {
+            tracing::debug!(
+                encoder = %self.name,
+                size = ?(desc.Width, desc.Height),
+                format = desc.Format.0,
+                bind_flags = format_args!("{:#x}", desc.BindFlags),
+                misc_flags = format_args!("{:#x}", desc.MiscFlags),
+                expected = ?self.config.size,
+                frames_in = self.frames_in,
+                "encoder input"
+            );
+            self.input_desc = Some(input);
+        }
         while self.wants == 0 {
             self.pump(true, &mut out)?;
         }
@@ -482,11 +619,15 @@ impl VideoEncoder for MfEncoder {
             sample
                 .SetSampleDuration(Timestamp::TICKS_PER_SECOND / i64::from(self.config.fps.max(1)))
                 .map_err(win("SetSampleDuration"))?;
-            self.transform
-                .ProcessInput(0, &sample, 0)
-                .map_err(win("couldn't encode a frame"))?;
+            self.transform.ProcessInput(0, &sample, 0).map_err(|e| {
+                let error = format!("couldn't encode a frame: {e}");
+                self.log_failure(&error);
+                error
+            })?;
         }
         self.wants -= 1;
+        self.frames_in += 1;
+        self.note(format!("input {}", (pts.0 - origin.0) / 10_000));
         while self.pump(false, &mut out)? {}
         Ok(out)
     }
