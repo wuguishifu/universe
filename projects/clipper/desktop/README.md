@@ -46,12 +46,29 @@ running locally on :3008. Share links and **Open in browser** point at `CLIPPER_
 same way (clipper-web running locally on :4206 in a debug build); without one, they're hidden.
 
 ```bash
-pnpm nx dev clipper-desktop       # tauri dev: Vite on :4212 plus the app, reloading on changes
+pnpm nx dev clipper-desktop       # tauri dev, as Clipper Dev: Vite on :4212 plus the app, reloading on changes
 pnpm nx build clipper-desktop     # tauri build: an NSIS installer in target/release/bundle
 pnpm nx test clipper-desktop      # cargo test --workspace
 pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
+
+### Clipper Dev
+
+`nx dev` runs with src-tauri/tauri.dev.conf.json, which makes the app **Clipper Dev**
+(`dev.wuguishifu.clipper.dev`), so it can run next to an installed Clipper without touching it
+(src-tauri/src/variant.rs):
+
+|                                                              | Clipper                                                                     | Clipper Dev                                       |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------- |
+| App data (`clips.sqlite3`, `preferences.json`, window state) | `%LOCALAPPDATA%\dev.wuguishifu.clipper`, `%APPDATA%\dev.wuguishifu.clipper` | the same, under `dev.wuguishifu.clipper.dev`      |
+| Session in Credential Manager                                | `dev.wuguishifu.clipper/convex-refresh-token`                               | `dev.wuguishifu.clipper.dev/convex-refresh-token` |
+| Sign-in links                                                | `clipper://`                                                                | `clipper-dev://`                                  |
+| Default library                                              | `Videos\Clipper`                                                            | `Videos\Clipper Dev`                              |
+| Save shortcut                                                | Alt+F9                                                                      | Alt+Shift+F9                                      |
+
+The single-instance lock follows the identifier too, so launching one doesn't just bring the other
+forward.
 
 ## Releases
 
@@ -280,19 +297,20 @@ one), where someone may already be signed in (src-tauri/src/web_sign_in.rs):
 
 1. Rust makes a random verifier, keeps it in memory, and opens `/desktop-sign-in` with its SHA-256.
 2. The page's **Open in Clipper** makes a one-time code tied to that hash
-   (platform/convex/app/convex/access/desktopSignIn.ts) and opens `clipper://sign-in?code=…`.
+   (platform/convex/app/convex/access/desktopSignIn.ts) and opens `clipper://sign-in?code=…`
+   (`clipper-dev://` when the dev build sent `scheme=clipper-dev`; the page takes only those two).
 3. Windows starts Clipper with the link, which hands it to the running one, and it signs in with
    the code and the verifier (Convex Auth's `desktop` provider). This PC gets a session of its own,
    not the browser's.
 
-The installer registers `clipper://`; `nx dev` registers it for the dev build, so whichever ran
-last opens the links. A link only works in the Clipper that started the sign-in, once, within
+The installer registers `clipper://`; `nx dev` registers `clipper-dev://` for Clipper Dev, so each
+build gets its own links. A link only works in the Clipper that started the sign-in, once, within
 five minutes of the page making it.
 
 Rust makes every call (src-tauri/src/account), over Convex's HTTP API, so the UI never holds a
 token. The JWT stays in memory and is refreshed a minute before it expires; the refresh token
 (which Convex Auth replaces on every refresh) is kept in Windows Credential Manager, as
-`dev.wuguishifu.clipper/convex-refresh-token`, so a session outlives the app. Signing out ends the
+`<identifier>/convex-refresh-token`, so a session outlives the app. Signing out ends the
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
 Settings → Cloud holds the account's settings on clipper-service (finding clips with AI,
@@ -339,7 +357,7 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
    doesn't make it again, and removed once the clip's sent or deleted. Any step that fails is
    logged, and the service makes its own proxy from the original instead.
    The same decode gives a frame from the middle of the clip, which goes up next (`POST
-   …/thumbnail`, then a PUT straight to storage): a JPEG at most 1280 wide, which the service
+…/thumbnail`, then a PUT straight to storage): a JPEG at most 1280 wide, which the service
    lists the original by. Without a proxy it's decoded on its own
    (crates/capture/src/video/thumbnail.rs). One that can't be made or uploaded is logged, and the
    clip uploads without it.

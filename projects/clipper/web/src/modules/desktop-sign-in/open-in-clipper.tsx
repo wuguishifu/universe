@@ -18,14 +18,29 @@ import {
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
-/** The link clipper-desktop is registered for (src-tauri/src/web_sign_in.rs). */
-const DESKTOP_SIGN_IN_URL = 'clipper://sign-in';
+/**
+ * The link schemes clipper-desktop registers (src-tauri/src/variant.rs): `clipper` for Clipper,
+ * `clipper-dev` for a dev build. Only these, so the page can't be made to open any other app.
+ */
+const DESKTOP_SCHEMES = ['clipper', 'clipper-dev'] as const;
+type DesktopScheme = (typeof DESKTOP_SCHEMES)[number];
+
+/** The scheme in `?scheme=`, or `clipper` for anything else (older builds don't send one). */
+export function desktopScheme(scheme: unknown): DesktopScheme {
+  return DESKTOP_SCHEMES.find((known) => known === scheme) ?? 'clipper';
+}
 
 /**
  * Hands clipper-desktop a code to sign in with, as whoever's signed in here. The code is made when
  * it's clicked, not when the page loads, so leaving the page open doesn't leave one lying around.
  */
-export function OpenInClipper({ challenge }: { challenge: string | null }) {
+export function OpenInClipper({
+  challenge,
+  scheme,
+}: {
+  challenge: string | null;
+  scheme: DesktopScheme;
+}) {
   const viewer = useQuery(api.access.viewer.status, { app: 'clipper' });
   const createCode = useMutation(api.access.desktopSignIn.create);
   const [state, setState] = useState<'idle' | 'pending' | 'opened'>('idle');
@@ -49,7 +64,7 @@ export function OpenInClipper({ challenge }: { challenge: string | null }) {
     setState('pending');
     try {
       const { code } = await createCode({ app: 'clipper', challenge });
-      window.location.href = `${DESKTOP_SIGN_IN_URL}?${new URLSearchParams({ code })}`;
+      window.location.href = `${scheme}://sign-in?${new URLSearchParams({ code })}`;
       setState('opened');
     } catch {
       setError("Couldn't make a sign-in link. Try again.");

@@ -68,12 +68,13 @@ impl TrayStatus {
         }
     }
 
-    fn tooltip(&self) -> String {
+    /// What hovering the icon shows, for the app called `name` (Clipper, or Clipper Dev).
+    fn tooltip(&self, name: &str) -> String {
         match self {
-            Self::Recording(Some(title)) => format!("Clipper: recording {title}"),
-            Self::Recording(None) => "Clipper: recording".into(),
-            Self::NotRecording => "Clipper: not recording".into(),
-            Self::NoWindow => "Clipper: waiting for a game".into(),
+            Self::Recording(Some(title)) => format!("{name}: recording {title}"),
+            Self::Recording(None) => format!("{name}: recording"),
+            Self::NotRecording => format!("{name}: not recording"),
+            Self::NoWindow => format!("{name}: waiting for a game"),
         }
     }
 
@@ -97,6 +98,8 @@ pub struct Tray {
     save: MenuItem<tauri::Wry>,
     recording_icon: Image<'static>,
     idle_icon: Image<'static>,
+    /// The app's name, from its config: Clipper, or Clipper Dev.
+    name: String,
     /// What the tray shows now, so it's only changed when that does.
     shown: Mutex<Option<TrayStatus>>,
 }
@@ -114,6 +117,7 @@ impl Tray {
             .ok_or_else(|| tauri::Error::AssetNotFound("the app's icon".into()))?
             .to_owned();
         let idle_icon = greyed(&recording_icon);
+        let name = app.package_info().name.clone();
 
         let status = TrayStatus::NoWindow;
         let status_item = MenuItem::new(app, status.menu_text(), false, None::<&str>)?;
@@ -138,13 +142,13 @@ impl Tray {
                     None::<&str>,
                 )?,
                 &PredefinedMenuItem::separator(app)?,
-                &MenuItem::with_id(app, item::SHOW, "Show Clipper", true, None::<&str>)?,
-                &MenuItem::with_id(app, item::QUIT, "Quit Clipper", true, None::<&str>)?,
+                &MenuItem::with_id(app, item::SHOW, format!("Show {name}"), true, None::<&str>)?,
+                &MenuItem::with_id(app, item::QUIT, format!("Quit {name}"), true, None::<&str>)?,
             ],
         )?;
         let icon = TrayIconBuilder::with_id("clipper")
             .icon(idle_icon.clone())
-            .tooltip(status.tooltip())
+            .tooltip(status.tooltip(&name))
             .menu(&menu)
             // Left-click opens the window; the menu is on right-click.
             .show_menu_on_left_click(false)
@@ -167,6 +171,7 @@ impl Tray {
             save,
             recording_icon,
             idle_icon,
+            name,
             shown: Mutex::new(Some(status)),
         })
     }
@@ -180,7 +185,7 @@ impl Tray {
         let recording = status.recording();
         let _ = self.status.set_text(status.menu_text());
         let _ = self.save.set_enabled(recording);
-        let _ = self.icon.set_tooltip(Some(status.tooltip()));
+        let _ = self.icon.set_tooltip(Some(status.tooltip(&self.name)));
         if shown.as_ref().map(TrayStatus::recording) != Some(recording) {
             let icon = if recording {
                 &self.recording_icon
@@ -274,7 +279,7 @@ fn still_running_notice(app: &AppHandle, shortcut: &str) {
     }
     notify(
         app,
-        "Clipper is still running",
+        &format!("{} is still running", app.package_info().name),
         &format!("It keeps recording from the tray. Press {shortcut} to save a clip."),
     );
     store.set(NOTICE_KEY, true);
@@ -298,7 +303,11 @@ mod tests {
     fn says_what_is_recorded() {
         let status = TrayStatus::new(true, Some(" VALORANT "), true);
         assert_eq!(status.menu_text(), "Recording · VALORANT");
-        assert_eq!(status.tooltip(), "Clipper: recording VALORANT");
+        assert_eq!(status.tooltip("Clipper"), "Clipper: recording VALORANT");
+        assert_eq!(
+            status.tooltip("Clipper Dev"),
+            "Clipper Dev: recording VALORANT"
+        );
         assert_eq!(
             TrayStatus::new(true, Some(""), true).menu_text(),
             "Recording"

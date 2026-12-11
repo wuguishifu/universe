@@ -2,7 +2,7 @@
 //! invite-only rules as the web apps (platform/convex/app/convex/auth.ts), and a `clipper` grant
 //! to use it. Rust owns the session so the UI never holds a token: the JWT (an hour) stays in
 //! memory, and the refresh token (which Convex Auth swaps for a new one on every refresh) in
-//! Windows Credential Manager.
+//! Windows Credential Manager, apart for each build (`crate::variant::credential_target`).
 
 mod convex;
 mod credentials;
@@ -114,6 +114,8 @@ struct Session {
 pub struct Account {
     app: AppHandle,
     convex: Option<ConvexHttp>,
+    /// Where the refresh token is kept in Credential Manager.
+    credential_target: String,
     session: Mutex<Session>,
 }
 
@@ -122,6 +124,7 @@ impl Account {
         let url = convex_url();
         tracing::info!(convex = ?url, "account");
         Self {
+            credential_target: crate::variant::credential_target(app.config()),
             app,
             convex: url.as_deref().map(ConvexHttp::new),
             session: Mutex::new(Session::default()),
@@ -171,7 +174,7 @@ impl Account {
     pub async fn token(&self) -> Result<Option<String>, String> {
         let convex = self.convex.as_ref().ok_or("Clipper can't sign in")?;
         let mut session = self.session.lock().await;
-        load(&mut session);
+        load(&mut session, &self.credential_target);
         if let Some(jwt) = &session.jwt
             && jwt.expires_at > SystemTime::now() + REFRESH_MARGIN
         {
@@ -193,7 +196,7 @@ impl Account {
             Err(CallError::Function { message, .. })
                 if message.contains("Can't parse refresh token") =>
             {
-                clear(&mut session);
+                clear(&mut session, &self.credential_target);
                 self.changed();
                 return Ok(None);
             }
@@ -202,12 +205,12 @@ impl Account {
         match answer.tokens {
             Some(tokens) => {
                 let token = tokens.token.clone();
-                keep(&mut session, tokens);
+                keep(&mut session, &self.credential_target, tokens);
                 Ok(Some(token))
             }
             // Convex Auth no longer takes it: signed out elsewhere, expired, or the account's gone.
             None => {
-                clear(&mut session);
+                clear(&mut session, &self.credential_target);
                 self.changed();
                 Ok(None)
             }
@@ -299,7 +302,7 @@ impl Account {
     }
 
     async fn forget(&self) {
-        clear(&mut *self.session.lock().await);
+        clear(&mut *self.session.lock().await, &self.credential_target);
         self.changed();
     }
 
@@ -327,7 +330,7 @@ impl Account {
             (Some(tokens), _) => {
                 let mut session = self.session.lock().await;
                 session.loaded = true;
-                keep(&mut session, tokens);
+                keep(&mut session, &self.credential_target, tokens);
                 drop(session);
                 self.changed();
                 Ok(StepResult::SignedIn)
@@ -340,19 +343,19 @@ impl Account {
     }
 }
 
-fn load(session: &mut Session) {
+fn load(session: &mut Session, target: &str) {
     if session.loaded {
         return;
     }
     session.loaded = true;
-    match credentials::load() {
+    match credentials::load(target) {
         Ok(token) => session.refresh_token = token,
         Err(error) => tracing::warn!(%error, "couldn't read the saved session"),
     }
 }
 
-fn keep(session: &mut Session, tokens: Tokens) {
-    if let Err(error) = credentials::save(&tokens.refresh_token) {
+fn keep(session: &mut Session, target: &str, tokens: Tokens) {
+    if let Err(error) = credentials::save(target, &tokens.refresh_token) {
         // Still signed in until Clipper closes.
         tracing::warn!(%error, "couldn't save the session");
     }
@@ -364,10 +367,10 @@ fn keep(session: &mut Session, tokens: Tokens) {
     session.refresh_token = Some(tokens.refresh_token);
 }
 
-fn clear(session: &mut Session) {
+fn clear(session: &mut Session, target: &str) {
     session.jwt = None;
     session.refresh_token = None;
-    if let Err(error) = credentials::delete() {
+    if let Err(error) = credentials::delete(target) {
         tracing::warn!(%error, "couldn't forget the session");
     }
 }

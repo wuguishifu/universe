@@ -1,5 +1,6 @@
 //! The refresh token, in Windows Credential Manager (a generic credential for this user on this
-//! PC), so a session outlives the app without its token sitting in a file.
+//! PC), so a session outlives the app without its token sitting in a file. Each build keeps its
+//! own, at a target named for its identifier (`crate::variant::credential_target`).
 
 use windows::Win32::Foundation::ERROR_NOT_FOUND;
 use windows::Win32::Security::Credentials::{
@@ -8,10 +9,8 @@ use windows::Win32::Security::Credentials::{
 };
 use windows::core::{HSTRING, PWSTR};
 
-const TARGET: &str = "dev.wuguishifu.clipper/convex-refresh-token";
-
-pub fn save(secret: &str) -> Result<(), String> {
-    let target = HSTRING::from(TARGET);
+pub fn save(target: &str, secret: &str) -> Result<(), String> {
+    let target = HSTRING::from(target);
     let mut blob = secret.as_bytes().to_vec();
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
@@ -25,8 +24,8 @@ pub fn save(secret: &str) -> Result<(), String> {
     unsafe { CredWriteW(&credential, 0) }.map_err(|e| format!("couldn't save the session: {e}"))
 }
 
-pub fn load() -> Result<Option<String>, String> {
-    let target = HSTRING::from(TARGET);
+pub fn load(target: &str) -> Result<Option<String>, String> {
+    let target = HSTRING::from(target);
     let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
     // SAFETY: on success `credential` points to a CREDENTIALW that's ours until CredFree.
     match unsafe { CredReadW(&target, CRED_TYPE_GENERIC, None, &mut credential) } {
@@ -51,8 +50,8 @@ pub fn load() -> Result<Option<String>, String> {
     }
 }
 
-pub fn delete() -> Result<(), String> {
-    let target = HSTRING::from(TARGET);
+pub fn delete(target: &str) -> Result<(), String> {
+    let target = HSTRING::from(target);
     // SAFETY: only reads `target`.
     match unsafe { CredDeleteW(&target, CRED_TYPE_GENERIC, None) } {
         Ok(()) => Ok(()),
