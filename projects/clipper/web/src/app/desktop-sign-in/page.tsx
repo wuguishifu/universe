@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
 
-import {
-  desktopScheme,
-  OpenInClipper,
-} from '../../modules/desktop-sign-in/open-in-clipper';
+import { desktopScheme } from '../../modules/desktop-sign-in/desktop-scheme';
+import { OpenInClipper } from '../../modules/desktop-sign-in/open-in-clipper';
 
 export const metadata: Metadata = { title: 'Sign in to Clipper' };
 

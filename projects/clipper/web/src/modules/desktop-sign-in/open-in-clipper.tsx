@@ -18,17 +18,7 @@ import {
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
-/**
- * The link schemes clipper-desktop registers (src-tauri/src/variant.rs): `clipper` for Clipper,
- * `clipper-dev` for a dev build. Only these, so the page can't be made to open any other app.
- */
-const DESKTOP_SCHEMES = ['clipper', 'clipper-dev'] as const;
-type DesktopScheme = (typeof DESKTOP_SCHEMES)[number];
-
-/** The scheme in `?scheme=`, or `clipper` for anything else (older builds don't send one). */
-export function desktopScheme(scheme: unknown): DesktopScheme {
-  return DESKTOP_SCHEMES.find((known) => known === scheme) ?? 'clipper';
-}
+import type { DesktopScheme } from './desktop-scheme';
 
 /**
  * Hands clipper-desktop a code to sign in with, as whoever's signed in here. The code is made when
