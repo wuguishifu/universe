@@ -131,6 +131,68 @@ export class ClipsStore {
       );
   }
 
+  /**
+   * Saves which spec version the recorder is making the clip's proxy to, as it signs its upload,
+   * unless the clip has a proxy, or the pipeline's ffmpeg step makes it one (its proxy has the
+   * same key). Whether it may upload one.
+   */
+  async signProxy(clipId: string, version: number): Promise<boolean> {
+    const signed = await this.db
+      .update(clipperClips)
+      .set({ proxyVersion: version })
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          isNull(clipperClips.proxySource),
+          isNull(clipperClips.pipelineClipJobId),
+        ),
+      )
+      .returning({ id: clipperClips.id });
+    return signed.length > 0;
+  }
+
+  /**
+   * Saves the original's length as ffprobe read it, unless it's been saved. Whether this saved it,
+   * so it's reported once.
+   */
+  async saveOriginalDuration(
+    clipId: string,
+    durationSec: number,
+  ): Promise<boolean> {
+    const saved = await this.db
+      .update(clipperClips)
+      .set({ originalDurationSec: durationSec })
+      .where(
+        and(
+          eq(clipperClips.id, clipId),
+          isNull(clipperClips.originalDurationSec),
+        ),
+      )
+      .returning({ id: clipperClips.id });
+    return saved.length > 0;
+  }
+
+  /**
+   * Trusts the recorder's proxy that passed its checks, unless the pipeline's ffmpeg step makes
+   * the clip's proxy instead, or another check trusted it first. Whether this trusted it.
+   */
+  async acceptProxy(
+    clipId: string,
+    proxy: { bucket: string; key: string; durationSec: number },
+  ): Promise<boolean> {
+    const accepted = await this.db
+      .update(clipperClips)
+      .set({
+        proxyBucket: proxy.bucket,
+        proxyKey: proxy.key,
+        proxySource: 'desktop',
+        proxyDurationSec: proxy.durationSec,
+      })
+      .where(and(eq(clipperClips.id, clipId), isNull(clipperClips.proxySource)))
+      .returning({ id: clipperClips.id });
+    return accepted.length > 0;
+  }
+
   /** The user's latest clips, newest first, as they see them. */
   async recent(userId: string, limit: number): Promise<ClipStatus[]> {
     const clips = await this.db

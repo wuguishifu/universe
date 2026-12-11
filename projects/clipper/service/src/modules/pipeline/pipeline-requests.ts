@@ -63,6 +63,27 @@ export const PRESETS = {
 } as const;
 
 /**
+ * The proxy's video bitrate for a clip this long: PRESETS.proxy's, or less so a long clip still
+ * fits its target size.
+ *
+ * @throws if the clip is too long for a proxy Gemini can take inline.
+ */
+export function proxyVideoKbps(durationSec: number): number {
+  const { proxy: preset } = PRESETS;
+  const budgetKbps = (preset.targetBytes * 8) / 1000 / durationSec;
+  const videoKbps = Math.min(
+    preset.videoKbps,
+    Math.floor(budgetKbps - preset.audioKbps),
+  );
+  if (videoKbps < preset.minVideoKbps) {
+    throw new Error(
+      `${Math.round(durationSec)}s is too long for an inline proxy (it would need ${videoKbps}kbps video)`,
+    );
+  }
+  return videoKbps;
+}
+
+/**
  * Gemini's copy of the original: small, the original's timeline, and only its first audio track.
  * Recordings put a mix of every source first (players play the first track), so that's what's
  * heard; mixing every track would count the sources the mix already has twice.
@@ -79,16 +100,7 @@ export function proxyRequest({
   durationSec: number;
 }): FfmpegRequest {
   const { proxy: preset } = PRESETS;
-  const budgetKbps = (preset.targetBytes * 8) / 1000 / durationSec;
-  const videoKbps = Math.min(
-    preset.videoKbps,
-    Math.floor(budgetKbps - preset.audioKbps),
-  );
-  if (videoKbps < preset.minVideoKbps) {
-    throw new Error(
-      `${Math.round(durationSec)}s is too long for an inline proxy (it would need ${videoKbps}kbps video)`,
-    );
-  }
+  const videoKbps = proxyVideoKbps(durationSec);
   const scale = `scale=w='min(iw,${preset.maxWidth})':h='min(ih,${preset.maxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
 
   return {

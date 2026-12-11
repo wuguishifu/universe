@@ -35,6 +35,22 @@ export function createProxyS3Key(clipId: string) {
 }
 
 /**
+ * Where a recorder uploads the clip's proxy to be checked. Only what passes is copied to
+ * `createDesktopProxyS3Key`, so what's read there is never what a recorder can still overwrite.
+ */
+export function createProxyUploadS3Key(clipId: string) {
+  return `proxies/${clipId}.upload.mp4`;
+}
+
+/**
+ * A recorder's proxy that passed its checks: its own key, so it and the pipeline's ffmpeg step
+ * (`createProxyS3Key`) never write over each other.
+ */
+export function createDesktopProxyS3Key(clipId: string) {
+  return `proxies/${clipId}.desktop.mp4`;
+}
+
+/**
  * The original recording, uploaded for the pipeline to proxy and cut: always as a multipart upload,
  * in parts of `partBytes` (the last one shorter), so an upload that's cut off resumes where it was.
  */

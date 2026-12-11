@@ -363,11 +363,14 @@ export class S3Service {
     to,
     contentType,
     contentDisposition,
+    ifMatch,
   }: {
     from: { bucket: string; key: string };
     to: { bucket: string; key: string };
     contentType: string;
     contentDisposition?: string;
+    /** Copy only if `from`'s ETag is still this; otherwise S3 refuses (412 PreconditionFailed). */
+    ifMatch?: string;
   }): Promise<void> {
     await this.s3Client.send(
       new CopyObjectCommand({
@@ -377,6 +380,7 @@ export class S3Service {
         MetadataDirective: 'REPLACE',
         ContentType: contentType,
         ContentDisposition: contentDisposition,
+        CopySourceIfMatch: ifMatch,
       }),
     );
   }

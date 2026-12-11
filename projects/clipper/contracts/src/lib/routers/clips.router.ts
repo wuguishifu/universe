@@ -4,14 +4,18 @@ import { c } from '../contract';
 import { signedThumbnailSchema, signThumbnailSchema } from '../originals';
 import {
   clipStatusSchema,
+  completedProxySchema,
   createClipSchema,
   createdClipSchema,
   errorSchema,
   aiDisabledClipSchema,
   MAX_RECENT_CLIPS,
   processingClipSchema,
+  proxySpecSchema,
   signedPartsSchema,
+  signedProxySchema,
   signPartsSchema,
+  signProxySchema,
   uploadPartsSchema,
 } from '../pipeline';
 
@@ -117,6 +121,47 @@ export const clipsRouter = c.router(
       pathParams: clipParams,
       body: signThumbnailSchema,
       responses: { 200: signedThumbnailSchema, 404: errorSchema },
+    },
+    proxySpec: {
+      method: 'GET',
+      path: '/:clipId/proxy',
+      description:
+        "How to make the clip's proxy for Gemini, for a recorder that makes its own: upload it before the original, so it's analyzed while the original uploads.",
+      pathParams: clipParams,
+      responses: {
+        200: proxySpecSchema,
+        404: errorSchema,
+        /** It's too long for a proxy Gemini can take; upload only the original. */
+        422: errorSchema,
+      },
+    },
+    signProxy: {
+      method: 'POST',
+      path: '/:clipId/proxy',
+      description:
+        "A URL to PUT the clip's proxy to, made to the spec GET /:clipId/proxy gave. Then complete it.",
+      pathParams: clipParams,
+      body: signProxySchema,
+      responses: {
+        200: signedProxySchema,
+        404: errorSchema,
+        /** Its spec version isn't the current one, or the clip is too long; skip the proxy. */
+        422: errorSchema,
+      },
+    },
+    completeProxy: {
+      method: 'POST',
+      path: '/:clipId/proxy/complete',
+      description:
+        "Checks the uploaded proxy against its spec and the clip. If it passes and its owner has AI clips on, the clip's analysis starts; upload and process the original as usual either way. If it fails, it's removed and the pipeline makes its own. Safe to retry.",
+      pathParams: clipParams,
+      body: c.noBody(),
+      responses: {
+        200: completedProxySchema,
+        404: errorSchema,
+        /** It failed its checks (`message` says which), or wasn't uploaded: the pipeline makes its own. */
+        422: errorSchema,
+      },
     },
     process: {
       method: 'POST',

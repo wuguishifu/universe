@@ -40,6 +40,13 @@ export const clipperPipelineStage = clipperPgSchema.enum(
   CLIPPER_PIPELINE_STAGES,
 );
 
+/** Who made a clip's proxy: the recorder that uploaded it, or the pipeline's ffmpeg step. */
+export const CLIPPER_PROXY_SOURCES = ['desktop', 'ffmpeg'] as const;
+export const clipperProxySource = clipperPgSchema.enum(
+  'proxy_source',
+  CLIPPER_PROXY_SOURCES,
+);
+
 /**
  * 'auto' runs are the pipeline's, one per set of options; 'manual' ones rerun a run's clips; an
  * 'edit' run is one owner's cut, made by hand from one original in the editor; a 'detect' run is
@@ -134,6 +141,20 @@ export const clipperClips = clipperPgSchema.table(
     rawSizeBytes: bigint('raw_size_bytes', { mode: 'number' }),
     proxyBucket: text('proxy_bucket'),
     proxyKey: text('proxy_key'),
+    /**
+     * Who made the proxy at `proxy_key`: set once a recorder's upload passes its checks, or when
+     * the pipeline queues its ffmpeg step. Null while there's none to trust.
+     */
+    proxySource: clipperProxySource('proxy_source'),
+    /** The spec version a recorder's proxy was made to (PROXY_SPEC_VERSION). */
+    proxyVersion: integer('proxy_version'),
+    /** A recorder's proxy's duration, as probed, to check against the original once it's here. */
+    proxyDurationSec: doublePrecision('proxy_duration_sec'),
+    /**
+     * The original's length as ffprobe read it, for a clip with its recorder's proxy: checked
+     * against the length the recorder gave, once.
+     */
+    originalDurationSec: doublePrecision('original_duration_sec'),
     /** A frame of the original, which the recorder uploads with it, for the list of originals. */
     thumbnailBucket: text('thumbnail_bucket'),
     thumbnailKey: text('thumbnail_key'),

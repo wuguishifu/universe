@@ -366,6 +366,8 @@ export class OriginalsStore {
       options: RunOptions;
       promptVersion: number;
       proxy: { bucket: string; key: string };
+      /** Who made (or makes) the proxy at `proxy`. */
+      proxySource: 'desktop' | 'ffmpeg';
       tooLong: boolean;
     },
   ): Promise<StartedDetect | null> {
@@ -433,6 +435,7 @@ export class OriginalsStore {
             // Where analyze reads the proxy from, once the flow's ffmpeg job has made it.
             proxyBucket: run.proxy.bucket,
             proxyKey: run.proxy.key,
+            proxySource: run.proxySource,
           })
           .where(eq(clipperClips.id, clip.id))
           .returning();
@@ -575,6 +578,8 @@ export class OriginalsStore {
         rawSizeBytes: null,
         proxyBucket: null,
         proxyKey: null,
+        proxySource: null,
+        proxyDurationSec: null,
         thumbnailBucket: null,
         thumbnailKey: null,
       })

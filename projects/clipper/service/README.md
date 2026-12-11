@@ -15,6 +15,10 @@ client (e.g. clipper-desktop)
   2. GET /api/clips/:clipId/parts ─► the parts S3 already has (after a restart)
      POST /api/clips/:clipId/parts (part numbers + each part's CRC64-NVME) ─► URLs to PUT them to
      POST /api/clips/:clipId/thumbnail (its size) ─► a URL to PUT a JPEG frame of the original to
+     Optionally, before the parts, the clip's proxy (see "Recorders' proxies"):
+     GET /api/clips/:clipId/proxy ─► the spec to make it to
+     POST /api/clips/:clipId/proxy (its size, the spec's version) ─► a URL to PUT it to
+     POST /api/clips/:clipId/proxy/complete ─► it's checked, and its analysis starts
      POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME,
      and the thumbnail is recorded if it's there
   3. POST /api/clips/:clipId/process ─► a clip job in the latest 'auto' run if it has
@@ -82,6 +86,37 @@ client (e.g. clipper-desktop)
   isn't sent again; changing `PIPELINE_OPTIONS` ([pipeline.service.ts](src/modules/pipeline/pipeline.service.ts))
   or `PROMPT_VERSION` starts a new auto run, and sends a clip through again.
 - Needs the [ffmpeg worker](../../../platform/ffmpeg/worker) on the same Redis, with VideoToolbox.
+
+### Recorders' proxies
+
+A recorder (clipper-desktop) can make the clip's proxy itself and upload it before the original,
+so the worker doesn't download the whole original to make one, and Gemini looks at the clip while
+the original uploads.
+
+- `GET /proxy` gives the spec: `PRESETS.proxy` with the video bitrate for the clip's length, and
+  `PROXY_SPEC_VERSION`. A clip too long for a proxy is 422, as `process` would be.
+- The recorder PUTs it to `proxies/<clipId>.upload.mp4`, never the clip's proxy: only what passes
+  is copied to `proxies/<clipId>.desktop.mp4` (conditioned on the upload's ETag, so one uploaded
+  again during its check isn't trusted on the old check), so what analysis reads is never
+  something a recorder can still overwrite, nor what the ffmpeg step writes
+  (`proxies/<clipId>.mp4`). An upload is deleted once it's decided on, passed or refused (or refused unchecked); one uploaded again
+  during its check is left for the next `complete`.
+- `POST /proxy/complete` downloads it and checks it with ffprobe (`proxy-checks.ts`): an MP4 within
+  the size limit, one H.264 video stream within the spec's size and frame rate, at most one mono
+  AAC stream, starting at 0s and within half a second of the clip's length. If it passes, the clip
+  is marked `proxy_source = 'desktop'` and, with AI clips on, gets its clip job now: its analysis
+  flow is the pipeline's without the ffmpeg step (`proxyUploaded` on the analyze job). Then
+  `process`, once the original is uploaded, sends the same flow (a no-op) and the two meet as
+  above. If it fails, it's 422 with why, and `process` makes the proxy with
+  ffmpeg as before (`proxy_source = 'ffmpeg'`). Retrying a completed one is safe.
+- A proxy isn't taken for a clip that's already been through the pipeline, been cut by hand, or for
+  a spec version that isn't the current one. Bump `PROXY_SPEC_VERSION` when the spec changes in a
+  way older recorders' proxies wouldn't meet.
+- `process` ffprobes the original of a clip with a recorder's proxy and reports
+  (`clipper_proxy-original-mismatch`) if its length isn't the one the recorder gave.
+- ffprobe is looked for next to `FFMPEG_PATH` (its name with `ffmpeg` swapped for `ffprobe`), or at
+  `FFPROBE_PATH`, which a name without `ffmpeg` in it needs. Without it, every recorder's
+  proxy is refused, and clips go through the ffmpeg step.
 
 ## Indexing
 
@@ -236,7 +271,7 @@ clipper-web or clipper-desktop (as the signed-in user)
 
   POST   /api/originals/:clipId/detect   ─► ask where its moments are, without cutting, as a pipe:
 
-         1. ffmpeg-worker: proxy   original ─► proxies/<clipId>.mp4
+         1. ffmpeg-worker: proxy   original ─► proxies/<clipId>.mp4 (skipped if its recorded proxy is still there)
          2. analyze (clipper)      as for a run; saves the moments as the clip job's segments
          3. finalizeDetect         ends the detect failed if analyze didn't end it
 

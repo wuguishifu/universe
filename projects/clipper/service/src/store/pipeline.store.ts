@@ -68,6 +68,8 @@ export type Added = {
    * already queued is a no-op, so a `process` whose cut couldn't be queued is retried by the next.
    */
   cut: boolean;
+  /** Who makes the clip's proxy now: `proxySource`, unless its recorder's is already in use. */
+  proxySource: 'desktop' | 'ffmpeg';
 };
 
 /** What the pipeline's `analyzed` job does next, once analysis is over. */
@@ -87,7 +89,8 @@ export class PipelineStore {
   constructor(@Inject(UNIVERSE_DB) private readonly db: UniverseDb) {}
 
   /**
-   * Sends an uploaded recording through the pipeline: saves where its original and proxy are, and
+   * Sends a recording through the pipeline: saves where its original (once uploaded) and proxy are
+   * and who makes the proxy (a recorder that uploaded one, or the pipeline's ffmpeg step), and
    * gives it a clip job in the 'auto' run with these options and prompt version (made if there
    * isn't one, so changing either starts a new run). A clip that's been through with these options
    * isn't queued again, while a retried request (the flow may not have been added) is, which is a
@@ -97,12 +100,16 @@ export class PipelineStore {
     clip,
     raw,
     proxy,
+    proxySource,
     options,
     promptVersion,
   }: {
     clip: ClipRow;
-    raw: S3Object;
+    /** Missing when a recorder's proxy starts it before its original is uploaded. */
+    raw?: S3Object;
+    /** Where the ffmpeg step writes the proxy; only saved when it makes it. */
     proxy: { bucket: string; key: string };
+    proxySource: 'desktop' | 'ffmpeg';
     options: RunOptions;
     promptVersion: number;
   }): Promise<Added> {
@@ -153,14 +160,27 @@ export class PipelineStore {
       // Whatever got it there (its original just arrived, a retry, or sent again to a clip job
       // that had already found its moments), a clip that's 'cutting' has its cut queued.
       const cut = stage === 'cutting';
+      // A recorder's proxy accepted since the caller read the clip, and already sent through with
+      // it, stays the clip's: its flow has no ffmpeg step, so none makes another.
+      const source =
+        current.proxySource === 'desktop' &&
+        current.pipelineClipJobId === job.id
+          ? 'desktop'
+          : proxySource;
       await tx
         .update(clipperClips)
         .set({
-          rawBucket: raw.bucket,
-          rawKey: raw.key,
-          rawSizeBytes: raw.sizeBytes,
-          proxyBucket: proxy.bucket,
-          proxyKey: proxy.key,
+          ...(raw && {
+            rawBucket: raw.bucket,
+            rawKey: raw.key,
+            rawSizeBytes: raw.sizeBytes,
+          }),
+          // A recorder's proxy is where `acceptProxy` recorded it.
+          ...(source === 'ffmpeg' && {
+            proxyBucket: proxy.bucket,
+            proxyKey: proxy.key,
+          }),
+          proxySource: source,
           ...sent,
           ...(awaited && {
             pipelineStage: stage,
@@ -175,6 +195,7 @@ export class PipelineStore {
         stage: stage ?? 'proxying',
         queue: job.state === 'queued',
         cut,
+        proxySource: source,
       };
     });
   }

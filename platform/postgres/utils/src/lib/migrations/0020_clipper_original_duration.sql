@@ -1,0 +1,1 @@
+ALTER TABLE "clipper"."clips" ADD COLUMN "original_duration_sec" double precision;

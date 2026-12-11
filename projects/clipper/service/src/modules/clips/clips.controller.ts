@@ -8,6 +8,7 @@ import {
   CallerParam,
   TokenOrUserGuard,
 } from '../../auth/token-or-user.guard';
+import { DesktopProxyService } from '../pipeline/desktop-proxy.service';
 import { PipelineService } from '../pipeline/pipeline.service';
 
 import { ClipsService } from './clips.service';
@@ -36,7 +37,53 @@ export class ClipsController {
   constructor(
     private readonly clipsService: ClipsService,
     private readonly pipelineService: PipelineService,
+    private readonly desktopProxy: DesktopProxyService,
   ) {}
+
+  @TsRestHandler(router.proxySpec)
+  public proxySpec(@CallerParam() caller: Caller) {
+    return tsRestHandler(router.proxySpec, async ({ params: { clipId } }) => {
+      const clip = await this.clipsService.find(caller, clipId);
+      if (!clip) return notFound(clipId);
+      const spec = this.desktopProxy.spec(clip);
+      if ('refused' in spec) {
+        return { status: 422, body: { message: spec.refused } };
+      }
+      return { status: 200, body: spec };
+    });
+  }
+
+  @TsRestHandler(router.signProxy)
+  public signProxy(@CallerParam() caller: Caller) {
+    return tsRestHandler(
+      router.signProxy,
+      async ({ params: { clipId }, body }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) return notFound(clipId);
+        const signed = await this.desktopProxy.sign(clip, body);
+        if ('refused' in signed) {
+          return { status: 422, body: { message: signed.refused } };
+        }
+        return { status: 200, body: signed };
+      },
+    );
+  }
+
+  @TsRestHandler(router.completeProxy)
+  public completeProxy(@CallerParam() caller: Caller) {
+    return tsRestHandler(
+      router.completeProxy,
+      async ({ params: { clipId } }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) return notFound(clipId);
+        const completed = await this.desktopProxy.complete(clip);
+        if ('refused' in completed) {
+          return { status: 422, body: { message: completed.refused } };
+        }
+        return { status: 200, body: completed };
+      },
+    );
+  }
 
   @TsRestHandler(router.create)
   public create(@CallerParam() caller: Caller) {

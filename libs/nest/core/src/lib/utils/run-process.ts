@@ -5,6 +5,8 @@ export class ProcessError extends Error {
     message: string,
     /** Last part of stderr, for logs and error messages. */
     readonly stderrTail: string,
+    /** Its exit code, if it ran and exited by itself (not timed out or failed to start). */
+    readonly exitCode?: number,
   ) {
     super(stderrTail ? `${message}: ${stderrTail}` : message);
   }
@@ -69,7 +71,13 @@ export function runProcess(
           new ProcessError(`${command} timed out after ${timeoutMs}ms`, tail),
         );
       } else if (code !== 0) {
-        reject(new ProcessError(`${command} exited with code ${code}`, tail));
+        reject(
+          new ProcessError(
+            `${command} exited with code ${code}`,
+            tail,
+            code ?? undefined,
+          ),
+        );
       } else {
         resolve(Buffer.concat(stdout).toString('utf8'));
       }
