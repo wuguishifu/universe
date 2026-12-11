@@ -5,12 +5,13 @@ import { originalStatusSchema } from './originals';
 import { CLIP_CATEGORIES } from './outcome';
 
 /**
- * Where a recording is in the pipeline: proxied, analyzed, then its moments cut out. The last four
- * are final.
+ * Where a recording is in the pipeline: proxied, analyzed, then its moments cut out. Moments found
+ * before its original is uploaded wait for it in 'awaiting_original'. The last four are final.
  */
 export const PIPELINE_STAGES = [
   'proxying',
   'analyzing',
+  'awaiting_original',
   'cutting',
   'ready',
   'nothing_found',

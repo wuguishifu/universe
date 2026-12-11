@@ -127,6 +127,13 @@
       "when": 1796877455100,
       "tag": "0017_clipper_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796973948070,
+      "tag": "0018_clipper_awaiting_original",
+      "breakpoints": true
     }
   ]
 }

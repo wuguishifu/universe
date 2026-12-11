@@ -431,6 +431,7 @@
       "enum": [
         "proxying",
         "analyzing",
+        "awaiting_original",
         "cutting",
         "ready",
         "nothing_found",

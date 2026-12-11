@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
@@ -62,7 +62,23 @@ export type Added = {
   stage: PipelineStage;
   /** Whether to queue the pipeline's flow: only while its clip job is still queued. */
   queue: boolean;
+  /**
+   * Whether to queue its cut: its moments were found before its original was uploaded, and this
+   * moved it from 'awaiting_original' to 'cutting'.
+   */
+  cut: boolean;
 };
+
+/** What the pipeline's `analyzed` job does next, once analysis is over. */
+export type Analyzed =
+  /** The clip has been sent through again since, or its time through has already ended. */
+  | { kind: 'gone' }
+  /** Moments found and the original is uploaded: queue the cut (again, for a retry). */
+  | { kind: 'cut' }
+  /** Moments found, but the original isn't uploaded yet: its `process` queues the cut. */
+  | { kind: 'awaiting_original' }
+  /** Nothing found, cancelled or failed: end its time through the pipeline. */
+  | { kind: 'end' };
 
 /** Clips' times through the pipeline: proxy, analyze, cut, finalize. */
 @Injectable()
@@ -114,6 +130,10 @@ export class PipelineStore {
       if (!job || !current) throw new Error(`Clip ${clip.id} vanished`);
 
       let stage = current.pipelineStage;
+      // Its moments were found before its original was here; now it is, they can be cut.
+      const cut =
+        current.pipelineClipJobId === job.id && stage === 'awaiting_original';
+      if (cut) stage = 'cutting';
       const sent =
         current.pipelineClipJobId === job.id
           ? {}
@@ -135,6 +155,7 @@ export class PipelineStore {
           proxyBucket: proxy.bucket,
           proxyKey: proxy.key,
           ...sent,
+          ...(cut && { pipelineStage: stage, pipelineUpdatedAt: new Date() }),
         })
         .where(eq(clipperClips.id, clip.id));
       return {
@@ -143,8 +164,81 @@ export class PipelineStore {
         runCreated: created,
         stage: stage ?? 'proxying',
         queue: job.state === 'queued',
+        cut,
       };
     });
+  }
+
+  /**
+   * Moves a clip whose cut couldn't be queued back to waiting for it, so its next `process` tries
+   * again.
+   */
+  async uncut(clipJobId: string): Promise<void> {
+    if (!isUuid(clipJobId)) return;
+    await this.db
+      .update(clipperClips)
+      .set({
+        pipelineStage: 'awaiting_original',
+        pipelineUpdatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(clipperClips.pipelineClipJobId, clipJobId),
+          eq(clipperClips.pipelineStage, 'cutting'),
+        ),
+      );
+  }
+
+  /**
+   * After a clip job's analysis (from the pipeline's `analyzed` job): moves a clip whose moments
+   * were found on to 'cutting' if its original is uploaded, or to 'awaiting_original' if it isn't.
+   * Under the clip's lock, like `add`, so exactly one of them sees both the moments and the
+   * original. Safe to retry.
+   */
+  async analyzed(clipJobId: string): Promise<Analyzed> {
+    return await this.db.transaction(async (tx) => {
+      const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
+      if (!locked) throw new Error(`No clip job ${clipJobId}`);
+      const { job } = locked;
+      const [clip] = await tx
+        .select()
+        .from(clipperClips)
+        .where(eq(clipperClips.id, job.clipId))
+        .for('no key update');
+      if (
+        !clip ||
+        clip.pipelineClipJobId !== job.id ||
+        !clip.pipelineStage ||
+        FINAL_STAGES.includes(clip.pipelineStage)
+      ) {
+        return { kind: 'gone' };
+      }
+      if (job.state !== 'done' || job.outcome !== 'found')
+        return { kind: 'end' };
+      const original = rawOf(clip) !== undefined && clip.rawDeletedAt === null;
+      const stage: PipelineStage = original ? 'cutting' : 'awaiting_original';
+      if (clip.pipelineStage !== stage) {
+        await tx
+          .update(clipperClips)
+          .set({ pipelineStage: stage, pipelineUpdatedAt: new Date() })
+          .where(eq(clipperClips.id, clip.id));
+      }
+      return { kind: original ? 'cut' : 'awaiting_original' };
+    });
+  }
+
+  /** Clip jobs whose clips have waited for their originals since before `before`. */
+  async awaitingSince(before: Date): Promise<string[]> {
+    const rows = await this.db
+      .select({ clipJobId: clipperClips.pipelineClipJobId })
+      .from(clipperClips)
+      .where(
+        and(
+          eq(clipperClips.pipelineStage, 'awaiting_original'),
+          lt(clipperClips.pipelineUpdatedAt, before),
+        ),
+      );
+    return rows.flatMap(({ clipJobId }) => (clipJobId ? [clipJobId] : []));
   }
 
   /**
@@ -249,6 +343,7 @@ export class PipelineStore {
    */
   async saved(clipJobId: string): Promise<{
     state: string;
+    runId: string;
     segments: Segment[];
     clip: { clipId: string; durationSec: number; raw?: S3Object };
   } | null> {
@@ -266,6 +361,7 @@ export class PipelineStore {
       .orderBy(asc(clipperSegments.index));
     return {
       state: row.job.state,
+      runId: row.job.runId,
       segments: segments.map(toSegment),
       clip: {
         clipId: row.clip.id,

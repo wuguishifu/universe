@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 
 import { S3Service } from '@libs/nest-s3';
 import { FlowClient, jobStep, pipeEnd } from '@libs/queue';
 import { TrackingService } from '@platform/analytics-client-nest';
 import { FfmpegClient } from '@platform/ffmpeg-client-nest';
-import { ffmpegRequestOrSkipSchema } from '@platform/ffmpeg-contracts';
 import {
   CLIPPER_JOB_OPTIONS,
   CLIPPER_PRIORITY,
@@ -23,6 +23,7 @@ import { SettingsStore } from '../../store/settings.store';
 import { PROMPT_VERSION } from '../analysis/prompt';
 import { isClipOriginal } from '../common/original';
 
+import { pipelineCutRequest } from './pipeline-cut';
 import { proxyRequest } from './pipeline-requests';
 
 /**
@@ -30,6 +31,9 @@ import { proxyRequest } from './pipeline-requests';
  * runs stay comparable.
  */
 export const PIPELINE_OPTIONS: RunOptionsInput = {};
+
+/** How long moments found wait for their original before the clip's time through ends failed. */
+export const AWAITING_ORIGINAL_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Processed = {
   status: 'processing';
@@ -52,13 +56,18 @@ export type ProcessResult =
   | { status: 'too_long'; message: string };
 
 /**
- * Sends recordings through the pipeline, when their owner has AI clips on, as one flow per clip
- * whose jobs run in turn:
+ * Sends recordings through the pipeline, when their owner has AI clips on, as two flows per clip
+ * whose jobs run in turn. Analysis:
  *
  *   1. ffmpeg: proxy        the original → the proxy Gemini sees
- *   2. analyze (clipper)    Gemini; returns the cut's request, or a skip
- *   3. ffmpeg: cut          runs the request analyze returns
- *   4. finalize (clipper)   saves the outcome to the clip; always runs
+ *   2. analyze (clipper)    Gemini; saves the moments it found
+ *   3. analyzed (clipper)   always runs: ends the clip's time through if nothing was found (or it
+ *                           failed); otherwise queues the cut, or waits for the original
+ *
+ * Then, once there are moments and the original is uploaded (whichever comes last queues it), cut:
+ *
+ *   1. ffmpeg: cut          the moments out of the original
+ *   2. finalize (clipper)   saves the cuts to the clip; always runs
  */
 @Injectable()
 export class PipelineService {
@@ -125,7 +134,7 @@ export class PipelineService {
     const { clipJobId, runId } = added;
     if (added.queue) {
       // Every job's ID is the clip job's, so adding the flow again (a retried request) is a no-op;
-      // the two ffmpeg jobs share a queue, so they get their own.
+      // the ffmpeg jobs share a queue, so they get their own.
       await this.flows.addPipe({
         idempotencyKey: clipJobId,
         steps: [
@@ -138,31 +147,34 @@ export class PipelineService {
           jobStep(
             CLIPPER_QUEUE_CONFIG,
             'analyze',
-            { clipJobId, runId, pipeline: true },
+            { clipJobId, runId, pipeline: true, cutLater: true },
             {
               ...CLIPPER_JOB_OPTIONS.analyze,
               priority: CLIPPER_PRIORITY.auto,
-              // With `pipeline` set it always returns the cut's request, or a skip.
-              returns: ffmpegRequestOrSkipSchema,
+              onFailure: 'run-parent',
             },
           ),
-          // Trim the clip according to Gemini's output
-          this.ffmpeg.deferredStep({
-            jobId: `${clipJobId}-cut`,
-            onFailure: 'run-parent',
-          }),
-          // Save the cuts, and end the clip's time through the pipeline
+          // Cut what it found, once the original is here, or end the clip's time through
           pipeEnd(
             CLIPPER_QUEUE_CONFIG,
-            'finalize',
+            'analyzed',
             { clipJobId },
-            CLIPPER_JOB_OPTIONS.finalize,
+            CLIPPER_JOB_OPTIONS.analyzed,
           ),
         ],
       });
       this.logger.log(
         `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
       );
+    }
+    if (added.cut) {
+      try {
+        await this.queueCut(clipJobId);
+      } catch (error) {
+        // Back to waiting, so the next `process` (the desktop retries) queues it.
+        await this.pipelineStore.uncut(clipJobId);
+        throw error;
+      }
     }
     return {
       status: 'processing',
@@ -174,5 +186,67 @@ export class PipelineService {
         queued: added.queue,
       },
     };
+  }
+
+  /**
+   * Queues the cut of a clip job's saved moments out of its original, then finalize. Adding it
+   * again (a retry) is a no-op while its jobs are in Redis.
+   *
+   * @throws UnrecoverableError if the clip has no uploaded original.
+   */
+  async queueCut(clipJobId: string): Promise<void> {
+    const saved = await this.pipelineStore.saved(clipJobId);
+    if (!saved || saved.segments.length === 0) {
+      throw new Error(`Clip job ${clipJobId} has no moments to cut`);
+    }
+    const request = pipelineCutRequest(saved.clip, saved.runId, saved.segments);
+    await this.flows.addPipe({
+      idempotencyKey: clipJobId,
+      steps: [
+        // Trim the clip according to Gemini's output
+        this.ffmpeg.step(request, {
+          jobId: `${clipJobId}-cut`,
+          onFailure: 'run-parent',
+        }),
+        // Save the cuts, and end the clip's time through the pipeline
+        pipeEnd(
+          CLIPPER_QUEUE_CONFIG,
+          'finalize',
+          { clipJobId },
+          CLIPPER_JOB_OPTIONS.finalize,
+        ),
+      ],
+    });
+    this.logger.log(
+      `Clip job ${clipJobId}: cutting ${saved.segments.length} moment(s)`,
+    );
+  }
+
+  /**
+   * Ends, failed, the clips whose moments have waited too long for their originals (the upload was
+   * turned off, or the file deleted). Safe on every replica at once: `finish` checks each again.
+   */
+  @Interval(60 * 60 * 1000)
+  async expireAwaitingOriginal(): Promise<void> {
+    try {
+      const clipJobIds = await this.pipelineStore.awaitingSince(
+        new Date(Date.now() - AWAITING_ORIGINAL_MAX_MS),
+      );
+      for (const clipJobId of clipJobIds) {
+        await this.pipelineStore.finish(clipJobId, {
+          kind: 'failed',
+          error: "Its original wasn't uploaded within 7 days",
+        });
+      }
+      if (clipJobIds.length > 0) {
+        this.logger.warn(
+          `Ended ${clipJobIds.length} clip(s) whose originals never arrived`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Couldn't end clips waiting for their originals: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
