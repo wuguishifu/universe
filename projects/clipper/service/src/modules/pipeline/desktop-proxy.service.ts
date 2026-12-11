@@ -123,8 +123,14 @@ export class DesktopProxyService {
       }
       const checked = await this.check(clip);
       switch (checked.kind) {
-        case 'missing':
-          return { refused: "The proxy wasn't uploaded" };
+        case 'missing': {
+          // Another `complete` may have taken it (and deleted the upload) meanwhile.
+          const now = await this.clips.find(clip.id);
+          if (now?.proxySource !== 'desktop') {
+            return { refused: "The proxy wasn't uploaded" };
+          }
+          break;
+        }
         case 'replaced':
           return {
             refused:
