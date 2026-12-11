@@ -312,6 +312,25 @@ jobs:
           fi
           pnpm exec tauri build "${ARGS[@]}"
 
+      # clipper-desktop's dev sign-in (src-tauri/src/dev.rs and its Dev screen) is only in debug
+      # builds and development bundles. Fail if any of it, or the names of its secrets, made it in.
+      - name: Check for dev-only code
+        if: matrix.target.built && matrix.target.project == 'clipper-desktop'
+        env:
+          EXE: ${{ steps.crate.outputs.workspace }}/target/release/clipper-desktop.exe
+          WEB: dist/projects/clipper/desktop
+        run: |
+          if [ ! -f "$EXE" ] || [ ! -d "$WEB" ]; then
+            echo "::error::expected $EXE and $WEB to check"
+            exit 1
+          fi
+          FOUND=$(grep -rlaE 'CLIPPER_DEV_|dev_sign_in' "$EXE" "$WEB" || true)
+          if [ -n "$FOUND" ]; then
+            echo "::error::dev-only code made it into the release build: $FOUND"
+            exit 1
+          fi
+          echo "No dev-only code in $EXE or $WEB"
+
       - name: Collect installers
         if: matrix.target.built
         env:

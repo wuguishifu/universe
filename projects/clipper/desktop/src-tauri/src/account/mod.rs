@@ -301,6 +301,15 @@ impl Account {
         self.forget().await;
     }
 
+    /// Whether a session's kept in Credential Manager (or signed in since), without checking it
+    /// still works.
+    #[cfg(debug_assertions)]
+    pub async fn has_saved_session(&self) -> bool {
+        let mut session = self.session.lock().await;
+        load(&mut session, &self.credential_target);
+        session.refresh_token.is_some()
+    }
+
     async fn forget(&self) {
         clear(&mut *self.session.lock().await, &self.credential_target);
         self.changed();

@@ -70,6 +70,27 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 The single-instance lock follows the identifier too, so launching one doesn't just bring the other
 forward.
 
+### Testing with Claude
+
+Claude can try Clipper Dev end to end (with computer use) signed in as a dev user, without anyone
+typing a password. The dev user is an account on the dev Convex deployment with only the `clipper`
+grant. Its email and password are in Infisical's **dev** environment at `projects/clipper/desktop`
+(`CLIPPER_DEV_EMAIL`, `CLIPPER_DEV_PASSWORD`), and `nx setup environment` writes them into
+`.env.local` with `ENVIRONMENT=development` only.
+
+1. Set `CLIPPER_DEV_AUTO_SIGN_IN=1` (in Infisical, or in the environment), and run
+   `nx setup environment`.
+2. Run `pnpm nx dev clipper-desktop`. At startup it signs in as the dev user, unless a session's
+   already saved; the log says `dev auto sign-in: signed in as the dev user`.
+3. Only **Clipper Dev** is touched: its own app data, library and Credential Manager entry (see
+   above). An installed Clipper keeps its session.
+
+The sidebar's **Dev** screen (`/dev`) shows the account's email, whether it has the `clipper`
+grant, and the Convex URL, with **Sign in as dev user** and **Sign out**. Rust reads the account
+when it's asked for (src-tauri/src/dev.rs, from the environment or `.env.local`), never when it's
+built, and the module, its commands and the Dev screen are only in debug builds and development
+bundles. Release builds have none of it, which the release workflow checks for.
+
 ## Releases
 
 Merging a change that affects Clipper to main builds the NSIS installer on Windows and publishes it

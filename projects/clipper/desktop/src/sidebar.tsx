@@ -1,6 +1,7 @@
 import {
   Film,
   FileVideo,
+  FlaskConical,
   House,
   type LucideIcon,
   Settings,
@@ -35,6 +36,10 @@ const screens: Page[] = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/library', label: 'Clips', icon: Film },
   { to: '/originals', label: 'Original Files', icon: FileVideo },
+  // Only in development, like its route (see router.tsx).
+  ...(import.meta.env.DEV
+    ? [{ to: '/dev', label: 'Dev', icon: FlaskConical }]
+    : []),
 ];
 
 // Whether the sidebar's expanded, kept between launches. Local storage rather than the settings
