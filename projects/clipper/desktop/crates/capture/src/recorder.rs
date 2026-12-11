@@ -542,6 +542,8 @@ fn run_once(
         ?tracks,
         adapter = gpu.adapter,
         encoder = encoder.name(),
+        ?input,
+        ?area,
         ?size,
         bitrate = encoder_config.bitrate,
         "recording"
