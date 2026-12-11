@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import path from 'path';
 
-import { runProcess } from '@libs/nest-core';
+import { ProcessError, runProcess } from '@libs/nest-core';
 
 import { EnvironmentService } from '../../config/environment';
 
@@ -61,25 +61,46 @@ export class ProbeService implements OnModuleInit {
     }
   }
 
-  /** @throws if ffprobe isn't available, can't read `input` (a path or URL), or times out. */
+  /**
+   * @throws UnreadableMediaError if ffprobe can't make sense of `input` (a path or URL); anything
+   * else if it isn't available, can't be run, or times out.
+   */
   async probe(input: string): Promise<Probed> {
     if (!this.available) throw new Error('ffprobe is not available');
-    const stdout = await runProcess(
-      this.command,
-      [
-        '-v',
-        'error',
-        '-print_format',
-        'json',
-        '-show_format',
-        '-show_streams',
-        input,
-      ],
-      { timeoutMs: PROBE_TIMEOUT_MS },
-    );
-    return parseProbe(stdout);
+    let stdout: string;
+    try {
+      stdout = await runProcess(
+        this.command,
+        [
+          '-v',
+          'error',
+          '-print_format',
+          'json',
+          '-show_format',
+          '-show_streams',
+          input,
+        ],
+        { timeoutMs: PROBE_TIMEOUT_MS },
+      );
+    } catch (error) {
+      // It ran and gave up on the file: a verdict on the file, not on ffprobe.
+      if (error instanceof ProcessError && error.exitCode !== undefined) {
+        throw new UnreadableMediaError(error.message);
+      }
+      throw error;
+    }
+    try {
+      return parseProbe(stdout);
+    } catch (error) {
+      throw new UnreadableMediaError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 }
+
+/** ffprobe ran, but couldn't make sense of the file. */
+export class UnreadableMediaError extends Error {}
 
 /**
  * ffprobe's path, if it's beside ffmpeg: its name swapped in for ffmpeg's, keeping the rest as

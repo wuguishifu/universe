@@ -20,7 +20,7 @@ import {
 import { EnvironmentService, PUBLIC_S3_STORE } from '../../config/environment';
 import { ClipsStore } from '../../store/clips.store';
 import type { ClipRow } from '../../store/db';
-import { ProbeService } from '../common/probe.service';
+import { ProbeService, UnreadableMediaError } from '../common/probe.service';
 
 import { PRESETS, proxyVideoKbps } from './pipeline-requests';
 import { PipelineService } from './pipeline.service';
@@ -193,10 +193,13 @@ export class DesktopProxyService {
       try {
         probed = await this.probe.probe(file);
       } catch (error) {
-        return {
-          kind: 'problem',
-          problem: `ffprobe couldn't read it: ${error instanceof Error ? error.message : String(error)}`,
-        };
+        // A timeout or a crash says nothing about the file: the request fails, to try again.
+        if (!(error instanceof UnreadableMediaError)) throw error;
+        return await this.refusalOf(
+          clip,
+          head.etag,
+          `ffprobe couldn't read it: ${error.message}`,
+        );
       }
       const problem = proxyProblem({
         probed,
@@ -204,14 +207,8 @@ export class DesktopProxyService {
         sizeBytes: head.sizeBytes,
         clipDurationSec: clip.durationSec,
       });
-      if (problem !== null) {
-        // What was read may be a newer upload than `head`, so it's only refused if it's the same.
-        const now = await this.s3.headObject(upload);
-        if (!now) return { kind: 'missing' };
-        return now.etag === head.etag
-          ? { kind: 'problem', problem }
-          : { kind: 'replaced' };
-      }
+      if (problem !== null)
+        return await this.refusalOf(clip, head.etag, problem);
       try {
         await this.s3.copyObject({
           from: upload,
@@ -250,6 +247,22 @@ export class DesktopProxyService {
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * A problem with the upload `etag` names, unless it's gone or been uploaded again since: what
+   * was read may be a newer upload than the one headed, so it's only refused if it's the same.
+   */
+  private async refusalOf(
+    clip: ClipRow,
+    etag: string,
+    problem: string,
+  ): Promise<Checked> {
+    const now = await this.s3.headObject(this.upload(clip));
+    if (!now) return { kind: 'missing' };
+    return now.etag === etag
+      ? { kind: 'problem', problem }
+      : { kind: 'replaced' };
   }
 
   private async refuse(clip: ClipRow, problem: string): Promise<void> {

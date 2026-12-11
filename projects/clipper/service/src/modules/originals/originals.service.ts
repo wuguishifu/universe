@@ -202,13 +202,17 @@ export class OriginalsService {
     if (!row) return { kind: 'not_found' };
     const bucket = this.environmentService.environment.clipperS3Bucket;
     // Its recorder's proxy, if that's the one it has; otherwise where the ffmpeg step makes one.
-    const proxy =
+    // One made to an older spec is replaced by the ffmpeg step's, which the clip then records.
+    const desktop =
       row.clip.proxySource === 'desktop' &&
       row.clip.proxyVersion === PROXY_SPEC_VERSION &&
       row.clip.proxyBucket !== null &&
-      row.clip.proxyKey !== null
+      row.clip.proxyKey !== null;
+    const proxy =
+      desktop && row.clip.proxyBucket !== null && row.clip.proxyKey !== null
         ? { bucket: row.clip.proxyBucket, key: row.clip.proxyKey }
         : { bucket, key: createProxyS3Key(clipId) };
+    const proxySource = desktop ? 'desktop' : 'ffmpeg';
     // As the pipeline does: one too long to proxy can't be analyzed, and would only fail, so it's
     // refused before anything's saved. Only its length matters here, so the proxy stands in for its
     // original.
@@ -222,6 +226,7 @@ export class OriginalsService {
       options: runOptionsSchema.parse(PIPELINE_OPTIONS),
       promptVersion: PROMPT_VERSION,
       proxy,
+      proxySource,
       tooLong: tooLong !== null,
     });
     if (!started) return { kind: 'not_found' };
