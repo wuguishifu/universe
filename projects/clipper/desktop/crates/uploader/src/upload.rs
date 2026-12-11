@@ -1,14 +1,17 @@
-//! One clip's upload: create it in clipper-service (which dedupes on checksum and size), PUT
-//! whichever parts it doesn't have yet straight to storage, and complete it. Stopping anywhere is
-//! fine: the next try asks the service which parts it has and goes on. Processing it is up to the
-//! caller (`Service::process`).
+//! One clip's upload: create it in clipper-service (which dedupes on checksum and size), upload
+//! its Gemini proxy (so its analysis starts while the original uploads) and its thumbnail, PUT
+//! whichever of the original's parts it doesn't have yet straight to storage, and complete it.
+//! Stopping anywhere is fine: the next try asks the service which parts it has and goes on.
+//! Processing it is up to the caller (`Service::process`).
 
 use std::future::Future;
 use std::io::SeekFrom;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use clipper_contracts::{CreateClip, ProcessedClip, SignParts, SignPartsPartsItem, SignThumbnail};
+use clipper_contracts::{
+    CreateClip, ProcessedClip, ProxySpec, SignParts, SignPartsPartsItem, SignProxy, SignThumbnail,
+};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::task::JoinSet;
 
@@ -34,8 +37,23 @@ pub struct Clip {
     pub game: Option<String>,
     /// Local time with no offset, like `2026-12-05T21:04:11`.
     pub recorded_at: Option<String>,
-    /// A JPEG frame of it, which the service lists the original by. Uploaded with it if there's
-    /// one; a clip uploads fine without.
+}
+
+/// Makes what's uploaded with a clip from its file. A clip uploads fine without either: the
+/// service makes its own proxy, and lists the original without a thumbnail.
+pub trait ClipMedia: Sync {
+    /// The clip's proxy for Gemini, made to `spec`, and its thumbnail from the same decode.
+    fn proxy(&self, spec: &ProxySpec) -> impl Future<Output = Result<MadeProxy, String>> + Send;
+    /// A JPEG frame of it, which the service lists the original by, when there's no proxy made
+    /// to take it from.
+    fn thumbnail(&self) -> impl Future<Output = Option<Vec<u8>>> + Send;
+}
+
+/// A proxy made to the service's spec.
+#[derive(Debug, Clone)]
+pub struct MadeProxy {
+    pub path: PathBuf,
+    /// The clip's thumbnail, if it was taken while the proxy was made.
     pub thumbnail: Option<Vec<u8>>,
 }
 
@@ -68,12 +86,14 @@ impl From<ServiceError> for UploadError {
     }
 }
 
-/// Uploads `clip`, if the service doesn't have it already. Its clip ID. `on_progress` gets the bytes the service has, after each part.
-/// `on_created` gets the clip's ID as soon as there is one.
+/// Uploads `clip`, if the service doesn't have it already, with its proxy and thumbnail from
+/// `media`. Its clip ID. `on_created` gets the clip's ID as soon as there is one; `on_progress`
+/// gets the bytes of the original the service has, after each part.
 pub async fn upload(
     service: &Service,
     tokens: &impl TokenSource,
     clip: &Clip,
+    media: &impl ClipMedia,
     on_created: impl Fn(&str) + Sync,
     on_progress: impl Fn(u64) + Sync,
 ) -> Result<String, UploadError> {
@@ -84,8 +104,13 @@ pub async fn upload(
         let created = service.create(&token(tokens).await?, &create).await?;
         on_created(&created.clip_id);
         if !created.uploaded {
-            // Before the parts: completing the upload is what records it.
-            if let Some(jpeg) = &clip.thumbnail {
+            // Before the parts, so Gemini looks at the clip while they upload.
+            let thumbnail = match upload_proxy(service, tokens, &created.clip_id, media).await {
+                Some(jpeg) => Some(jpeg),
+                None => media.thumbnail().await,
+            };
+            // Before the parts too: completing the upload is what records it.
+            if let Some(jpeg) = &thumbnail {
                 upload_thumbnail(service, tokens, &created.clip_id, jpeg).await;
             }
             match upload_parts(service, tokens, clip, &created.clip_id, &on_progress).await {
@@ -140,6 +165,88 @@ fn create_clip(clip: &Clip) -> Result<CreateClip, UploadError> {
     });
     // Goes through serde so the contract's limits (size, duration, checksum shape) are checked.
     serde_json::from_value(json).map_err(|error| invalid(error.to_string()))
+}
+
+/// Makes the clip's proxy to the service's spec, uploads it, and has the service check it (and,
+/// with AI clips on, start analyzing it). Whatever goes wrong, the service makes its own proxy
+/// from the original, so it's only logged. The thumbnail taken while making it, if it was made.
+async fn upload_proxy(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip_id: &str,
+    media: &impl ClipMedia,
+) -> Option<Vec<u8>> {
+    let spec = async {
+        let token = token(tokens).await.map_err(|error| error.to_string())?;
+        service
+            .proxy_spec(&token, clip_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+    .await;
+    let spec = match spec {
+        Ok(spec) => spec,
+        Err(error) => {
+            tracing::info!(clip_id, %error, "no proxy for this clip; the service makes its own");
+            return None;
+        }
+    };
+    let made = match media.proxy(&spec).await {
+        Ok(made) => made,
+        Err(error) => {
+            tracing::warn!(clip_id, %error, "couldn't make the clip's proxy; the service makes its own");
+            return None;
+        }
+    };
+    match send_proxy(service, tokens, clip_id, &spec, &made.path).await {
+        Ok(analyzing) => tracing::info!(clip_id, analyzing, "uploaded the clip's proxy"),
+        Err(error) => {
+            tracing::warn!(clip_id, %error, "the clip's proxy didn't make it; the service makes its own")
+        }
+    }
+    made.thumbnail
+}
+
+/// Signs, PUTs and completes the proxy at `path`. Whether its analysis started.
+async fn send_proxy(
+    service: &Service,
+    tokens: &impl TokenSource,
+    clip_id: &str,
+    spec: &ProxySpec,
+    path: &Path,
+) -> Result<bool, String> {
+    let bytes = tokio::fs::read(path)
+        .await
+        .map_err(|error| format!("couldn't read it: {error}"))?;
+    let max_bytes = u64::try_from(spec.max_bytes).unwrap_or(0);
+    let size_bytes = std::num::NonZeroU64::new(bytes.len() as u64)
+        .filter(|size| size.get() <= max_bytes)
+        .ok_or_else(|| format!("its size ({} bytes) is out of range", bytes.len()))?;
+    let version = u64::try_from(spec.version)
+        .ok()
+        .and_then(std::num::NonZeroU64::new)
+        .ok_or_else(|| format!("the spec's version ({}) is out of range", spec.version))?;
+    let sign = SignProxy {
+        size_bytes,
+        version,
+    };
+    let signed = service
+        .sign_proxy(
+            &token(tokens).await.map_err(|e| e.to_string())?,
+            clip_id,
+            &sign,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    service
+        .put_part(&signed.url, &signed.headers, bytes)
+        .await
+        .map_err(|error| error.to_string())?;
+    let completed = service
+        .complete_proxy(&token(tokens).await.map_err(|e| e.to_string())?, clip_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(completed.analyzing)
 }
 
 /// The service's limit on a thumbnail (MAX_ORIGINAL_THUMBNAIL_BYTES in projects/clipper/contracts).
@@ -358,7 +465,6 @@ mod tests {
             duration_sec: 12.5,
             game: Some("Valorant".into()),
             recorded_at: Some("2026-12-05T21:04:11".into()),
-            thumbnail: None,
         };
         assert!(create_clip(&clip).is_ok());
         let too_long = Clip {

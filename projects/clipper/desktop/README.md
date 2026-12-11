@@ -329,11 +329,20 @@ there afterwards. Recording the desktop or any other window doesn't hold them up
 1. The first time, it reads the file's CRC64-NVME (S3's `x-amz-checksum-crc64nvme`), size, and
    duration (from the MP4's `mvhd`, so no ffprobe), and keeps them in the queue.
 2. `POST /api/clips` creates the clip, or finds it if the same file was sent before (by checksum
-   and size), and starts or picks up its multipart upload. If it isn't uploaded yet, a frame from
-   the middle of the clip goes up first (`POST …/thumbnail`, then a PUT straight to storage): a
-   JPEG at most 1280 wide that Media Foundation decodes
-   (crates/capture/src/video/thumbnail.rs), which the service lists the original by. One that
-   can't be made or uploaded is logged, and the clip uploads without it.
+   and size), and starts or picks up its multipart upload. If it isn't uploaded yet, its Gemini
+   proxy goes up first: `GET …/proxy` gives the spec (422 for a clip too long for one), Media
+   Foundation makes the proxy to it (crates/capture/src/proxy) in a few seconds a minute of
+   recording, `POST …/proxy` signs a PUT straight to storage, and `POST …/proxy/complete` has the
+   service check it and, with AI clips on, start analyzing it while the original uploads. The
+   proxy is made whatever the AI setting, since the editor's auto detect uses it too. It's kept
+   in `proxies` next to the database, by clip and spec, so an upload that stops and starts again
+   doesn't make it again, and removed once the clip's sent or deleted. Any step that fails is
+   logged, and the service makes its own proxy from the original instead.
+   The same decode gives a frame from the middle of the clip, which goes up next (`POST
+   …/thumbnail`, then a PUT straight to storage): a JPEG at most 1280 wide, which the service
+   lists the original by. Without a proxy it's decoded on its own
+   (crates/capture/src/video/thumbnail.rs). One that can't be made or uploaded is logged, and the
+   clip uploads without it.
 3. `GET /api/clips/:clipId/parts` says which 16 MiB parts the service has. The rest are read three
    at a time, signed (`POST …/parts`, with each part's CRC64-NVME) and PUT straight to storage,
    each retried with backoff. `POST …/complete` checks them against the whole file's checksum.

@@ -8,12 +8,13 @@ mod store;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use clipper_contracts::ProcessedClip;
 use clipper_uploader::service::Service;
-use clipper_uploader::upload::{self, TokenSource, UploadError};
+use clipper_uploader::upload::{self, ClipMedia, MadeProxy, TokenSource, UploadError};
 use clipper_uploader::{checksum, mp4};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -78,6 +79,9 @@ pub struct Clips {
     store: Mutex<Store>,
     /// Where the frames clips on this PC are listed by are kept, by clip.
     thumbnails: PathBuf,
+    /// Where clips' Gemini proxies are kept while they upload, by clip and spec, so an upload
+    /// that stops and starts again doesn't make its proxy again.
+    proxies: PathBuf,
     /// The files whose thumbnails are being made (or failed), so each is made once. By file
     /// rather than id: a later clip can be given a deleted one's id.
     making_thumbnails: Mutex<HashSet<PathBuf>>,
@@ -103,6 +107,7 @@ impl Clips {
         Ok(Self {
             store: Mutex::new(store),
             thumbnails: db.with_file_name("thumbnails"),
+            proxies: db.with_file_name("proxies"),
             making_thumbnails: Mutex::default(),
             service: url.as_deref().map(Service::new),
             wake: Notify::new(),
@@ -181,15 +186,37 @@ impl Clips {
     /// deleted clip's id to the next one, and a thumbnail still being made for the old clip must
     /// never be taken (or removed) as the new one's.
     fn thumbnail_path(&self, id: i64, path: &Path) -> PathBuf {
-        // FNV-1a, so the name stays the same across runs (and Rust versions).
-        let hash = path
-            .as_os_str()
-            .as_encoded_bytes()
-            .iter()
-            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            });
-        self.thumbnails.join(format!("{id}-{hash:016x}.jpg"))
+        self.thumbnails.join(format!("{}.jpg", file_key(id, path)))
+    }
+
+    /// Where a clip's proxy made to `spec` goes (its thumbnail beside it, as `.jpg`): named by its
+    /// file as well as its id, like its thumbnail, and by the spec, so one made to another isn't
+    /// taken for it.
+    fn proxy_path(
+        &self,
+        id: i64,
+        path: &Path,
+        spec: &clipper_capture::proxy::ProxySpec,
+    ) -> PathBuf {
+        self.proxies.join(format!(
+            "{}-v{}-{}k.mp4",
+            file_key(id, path),
+            spec.version,
+            spec.video_kbps
+        ))
+    }
+
+    /// Removes the proxies made for a clip, once it's sent or deleted.
+    fn remove_proxies(&self, id: i64, path: &Path) {
+        let prefix = format!("{}-", file_key(id, path));
+        let Ok(entries) = std::fs::read_dir(&self.proxies) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// Makes a clip's thumbnail in the background, unless it's already being made.
@@ -202,11 +229,7 @@ impl Clips {
         {
             return;
         }
-        let (app, path, out) = (
-            app.clone(),
-            path.to_owned(),
-            self.thumbnail_path(id, path),
-        );
+        let (app, path, out) = (app.clone(), path.to_owned(), self.thumbnail_path(id, path));
         std::thread::spawn(move || {
             let made = clipper_capture::video::thumbnail::jpeg(
                 &path,
@@ -267,6 +290,7 @@ impl Clips {
             clip.path
         };
         let _ = std::fs::remove_file(self.thumbnail_path(id, Path::new(&clip_path)));
+        self.remove_proxies(id, Path::new(&clip_path));
         self.changed(app);
         Ok(())
     }
@@ -408,7 +432,12 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
 
     clips.update(|store| store.set_state(id, ClipState::Uploading, None));
     clips.changed(app);
-    let thumbnail = thumbnail(id, &path, duration_sec).await;
+    let media = FileMedia {
+        clips,
+        id,
+        path: path.clone(),
+        duration_sec,
+    };
     let upload = upload::Clip {
         path,
         checksum_crc64nvme: checksum,
@@ -416,13 +445,13 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
         duration_sec,
         game: clip.game,
         recorded_at: Some(clip.saved_at),
-        thumbnail,
     };
     let account = app.state::<Account>();
     let uploaded = upload::upload(
         service,
         account.inner(),
         &upload,
+        &media,
         |clip_id| {
             clips.update(|store| store.set_clip_id(id, clip_id));
             clips.changed(app);
@@ -473,6 +502,7 @@ async fn upload_clip(app: &AppHandle, clips: &Clips, service: &Service, clip: Cl
         // Only once it's marked sent: a thumbnail still being made sees that and removes its own
         // file, and one written before then is removed here, so neither is left behind.
         let _ = std::fs::remove_file(clips.thumbnail_path(id, &upload.path));
+        clips.remove_proxies(id, &upload.path);
     }
     clips.changed(app);
     next
@@ -488,6 +518,115 @@ fn delete_file(id: i64, path: &Path) {
             tracing::warn!(id, %error, path = %path.display(), "couldn't delete the sent clip's file")
         }
     }
+}
+
+/// A clip's id and file, as a name for what's made from it: by its file as well as its id, since
+/// SQLite gives a deleted clip's id to the next one.
+fn file_key(id: i64, path: &Path) -> String {
+    // FNV-1a, so the name stays the same across runs (and Rust versions).
+    let hash = path
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{id}-{hash:016x}")
+}
+
+/// A saved clip's file, which its proxy and thumbnail are made from as it uploads.
+struct FileMedia<'a> {
+    clips: &'a Clips,
+    id: i64,
+    path: PathBuf,
+    duration_sec: f64,
+}
+
+/// Sets a flag when dropped: a proxy being made stops if its upload does (a game started).
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+impl ClipMedia for FileMedia<'_> {
+    /// Made with Media Foundation on a background thread (it takes a few seconds a minute of
+    /// recording), with the thumbnail from the same decode, and kept until the clip's sent.
+    async fn proxy(&self, spec: &clipper_contracts::ProxySpec) -> Result<MadeProxy, String> {
+        let spec = capture_spec(spec)?;
+        let out = self.clips.proxy_path(self.id, &self.path, &spec);
+        let jpeg = out.with_extension("jpg");
+        if out.is_file() {
+            return Ok(MadeProxy {
+                path: out,
+                thumbnail: std::fs::read(&jpeg).ok(),
+            });
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _cancel = CancelOnDrop(cancel.clone());
+        let (path, duration_sec, made) = (self.path.clone(), self.duration_sec, out.clone());
+        let started = std::time::Instant::now();
+        let thumbnail = tauri::async_runtime::spawn_blocking(move || {
+            if let Some(dir) = made.parent() {
+                std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+            }
+            // Only a whole proxy is ever at `made`, for the next try to take.
+            let partial = made.with_extension("partial.mp4");
+            let proxy = clipper_capture::proxy::make(
+                &path,
+                &partial,
+                &spec,
+                clipper_capture::proxy::ThumbnailSpec {
+                    at_sec: duration_sec / 2.0,
+                    max_width: THUMBNAIL_MAX_WIDTH,
+                },
+                &cancel,
+            )
+            .map_err(|error| error.to_string())?;
+            let _ = std::fs::write(made.with_extension("jpg"), &proxy.thumbnail);
+            std::fs::rename(&partial, &made).map_err(|error| error.to_string())?;
+            Ok::<_, String>(proxy.thumbnail)
+        })
+        .await
+        .map_err(|error| format!("making the proxy stopped: {error}"))??;
+        tracing::info!(id = self.id, elapsed = ?started.elapsed(), "made the clip's proxy");
+        Ok(MadeProxy {
+            path: out,
+            thumbnail: Some(thumbnail),
+        })
+    }
+
+    async fn thumbnail(&self) -> Option<Vec<u8>> {
+        thumbnail(self.id, &self.path, self.duration_sec).await
+    }
+}
+
+/// The service's spec as the encoder takes it.
+fn capture_spec(
+    spec: &clipper_contracts::ProxySpec,
+) -> Result<clipper_capture::proxy::ProxySpec, String> {
+    let small = |name: &str, value: i64| {
+        u32::try_from(value)
+            .map_err(|_| format!("the proxy spec's {name} ({value}) is out of range"))
+    };
+    Ok(clipper_capture::proxy::ProxySpec {
+        max_width: small("maxWidth", spec.max_width)?,
+        max_height: small("maxHeight", spec.max_height)?,
+        fps: small("fps", spec.fps)?,
+        gop: small("gop", spec.gop)?,
+        video_kbps: small("videoKbps", spec.video_kbps)?,
+        max_video_kbps: small("maxVideoKbps", spec.max_video_kbps)?,
+        audio_kbps: small("audioKbps", spec.audio_kbps)?,
+        max_bytes: u64::try_from(spec.max_bytes).map_err(|_| {
+            format!(
+                "the proxy spec's maxBytes ({}) is out of range",
+                spec.max_bytes
+            )
+        })?,
+        version: small("version", spec.version)?,
+    })
 }
 
 /// A frame from the middle of the clip, which the service lists its original by. The clip uploads

@@ -3,15 +3,20 @@
 //! web app's session has one), not the API token.
 //!
 //!   CLIPPER_SERVICE_URL=http://localhost:3008 CLIPPER_USER_TOKEN=... \
-//!     cargo run -p clipper-uploader --example upload -- clip.mp4 [--thumbnail frame.jpg] [--process]
+//!     cargo run -p clipper-uploader --example upload -- clip.mp4 [--thumbnail frame.jpg] \
+//!       [--proxy proxy.mp4] [--process]
 //!
 //! `--thumbnail` uploads a JPEG as the original's thumbnail, as the app does with a frame it
-//! decodes. `--process` sends it to be analyzed and cut afterwards, which spends Gemini credit.
+//! decodes. `--proxy` uploads an MP4 already made to the service's spec as the clip's Gemini proxy
+//! (clipper-capture's `proxy` example makes one), as the app does with the one it makes; with AI
+//! clips on, that starts its analysis. `--process` sends it to be analyzed and cut afterwards; both
+//! spend Gemini credit.
 
 use std::path::PathBuf;
 
+use clipper_contracts::ProxySpec;
 use clipper_uploader::service::Service;
-use clipper_uploader::upload::{self, Clip, TokenSource};
+use clipper_uploader::upload::{self, Clip, ClipMedia, MadeProxy, TokenSource};
 use clipper_uploader::{checksum, mp4};
 
 struct UserToken(String);
@@ -22,13 +27,36 @@ impl TokenSource for UserToken {
     }
 }
 
+/// What's given on the command line.
+struct Files {
+    thumbnail: Option<Vec<u8>>,
+    proxy: Option<PathBuf>,
+}
+
+impl ClipMedia for Files {
+    async fn proxy(&self, spec: &ProxySpec) -> Result<MadeProxy, String> {
+        println!("proxy spec: {spec:?}");
+        let path = self.proxy.clone().ok_or("no --proxy")?;
+        Ok(MadeProxy {
+            path,
+            thumbnail: None,
+        })
+    }
+
+    async fn thumbnail(&self) -> Option<Vec<u8>> {
+        self.thumbnail.clone()
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), String> {
-    const USAGE: &str = "usage: upload <clip.mp4> [--thumbnail <frame.jpg>] [--process]";
+    const USAGE: &str =
+        "usage: upload <clip.mp4> [--thumbnail <frame.jpg>] [--proxy <proxy.mp4>] [--process]";
     let mut args = std::env::args().skip(1);
     let path = PathBuf::from(args.next().ok_or(USAGE)?);
     let mut process = false;
     let mut thumbnail = None;
+    let mut proxy = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--process" => process = true,
@@ -36,6 +64,7 @@ async fn main() -> Result<(), String> {
                 let file = args.next().ok_or(USAGE)?;
                 thumbnail = Some(std::fs::read(&file).map_err(|error| format!("{file}: {error}"))?);
             }
+            "--proxy" => proxy = Some(PathBuf::from(args.next().ok_or(USAGE)?)),
             _ => return Err(USAGE.into()),
         }
     }
@@ -60,12 +89,12 @@ async fn main() -> Result<(), String> {
         duration_sec,
         game: None,
         recorded_at: None,
-        thumbnail,
     };
     let clip_id = upload::upload(
         &service,
         &token,
         &clip,
+        &Files { thumbnail, proxy },
         |clip_id| println!("clip {clip_id}"),
         |bytes| println!("{bytes} of {size_bytes} bytes uploaded"),
     )
