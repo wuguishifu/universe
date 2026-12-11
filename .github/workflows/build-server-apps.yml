@@ -96,12 +96,24 @@ jobs:
           image: ${{ env.IMAGE_NAMESPACE }}/${{ matrix.app.imageName }}
           version: ${{ steps.version.outputs.tag }}
 
+      # Every app gets the build-assets bucket's settings and read-only key (tools/build-assets);
+      # a Dockerfile that doesn't declare them ignores them. Secrets go in as BuildKit secrets, so
+      # they never land in an image layer.
       - name: Build docker image
+        env:
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
         run: |
           docker build \
             -f "./${{ matrix.app.root }}/Dockerfile" \
             --build-arg VERSION="${{ steps.version.outputs.version }}" \
             --build-arg VERSION_TAG="${{ steps.version.outputs.tag }}" \
+            --build-arg CI=true \
+            --build-arg BUILD_ASSETS_S3_BUCKET="${{ vars.BUILD_ASSETS_S3_BUCKET }}" \
+            --build-arg BUILD_ASSETS_S3_ENDPOINT="${{ vars.BUILD_ASSETS_S3_ENDPOINT }}" \
+            --build-arg BUILD_ASSETS_S3_REGION="${{ vars.BUILD_ASSETS_S3_REGION }}" \
+            --secret id=S3_ACCESS_KEY_ID,env=S3_ACCESS_KEY_ID \
+            --secret id=S3_SECRET_ACCESS_KEY,env=S3_SECRET_ACCESS_KEY \
             -t "${{ steps.docker_version.outputs.image }}" \
             -t "${{ steps.docker_version.outputs.image-latest }}" \
             .

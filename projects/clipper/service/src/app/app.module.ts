@@ -20,6 +20,7 @@ import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
 import { CutsModule } from '../modules/cuts/cuts.module';
+import { GamesModule } from '../modules/games/games.module';
 import { IndexingWorkersModule } from '../modules/indexing/indexing-workers.module';
 import { OriginalsModule } from '../modules/originals/originals.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
@@ -92,6 +93,7 @@ import { AppController } from './app.controller';
     PipelineModule,
     OriginalsModule,
     SettingsModule,
+    GamesModule,
     IndexingWorkersModule,
   ],
   controllers: [AppController],
