@@ -33,6 +33,13 @@ pub struct Cut {
 pub fn cut(input: &Path, output: &Path, start_sec: f64, end_sec: f64) -> Result<Cut, String> {
     let mut file = File::open(input).map_err(|e| format!("Couldn't open the recording: {e}"))?;
     let movie = read_movie(&mut file)?;
+    if movie
+        .tracks
+        .iter()
+        .any(|t| t.samples.iter().any(|s| s.composition != 0))
+    {
+        return Err("The recording's video has B-frames, which can't be cut here".into());
+    }
     let length = movie.duration_sec();
     let video = movie
         .tracks
@@ -189,10 +196,10 @@ fn copy(file: &mut File, source: &SourceTrack, picked: Picked) -> Result<Track, 
     })
 }
 
-struct Movie {
-    timescale: u32,
-    duration: u64,
-    tracks: Vec<SourceTrack>,
+pub(crate) struct Movie {
+    pub timescale: u32,
+    pub duration: u64,
+    pub tracks: Vec<SourceTrack>,
 }
 
 impl Movie {
@@ -201,18 +208,20 @@ impl Movie {
     }
 }
 
-struct SourceTrack {
-    handler: [u8; 4],
-    title: String,
-    timescale: u32,
-    size: (u32, u32),
-    entry: Vec<u8>,
-    media_header: Vec<u8>,
+pub(crate) struct SourceTrack {
+    pub handler: [u8; 4],
+    pub title: String,
+    pub timescale: u32,
+    pub size: (u32, u32),
+    /// The `stsd` entry (`avc1`, `mp4a`…), whole.
+    pub entry: Vec<u8>,
+    pub media_header: Vec<u8>,
     /// How long the movie plays before the track starts, in the movie's timescale.
-    empty: u64,
+    pub empty: u64,
     /// Where in its media the track starts playing, in its timescale.
-    skip: i64,
-    samples: Vec<SourceSample>,
+    pub skip: i64,
+    /// In the order they're decoded.
+    pub samples: Vec<SourceSample>,
 }
 
 impl SourceTrack {
@@ -236,17 +245,20 @@ impl SourceTrack {
     }
 }
 
-struct SourceSample {
-    offset: u64,
-    size: u32,
-    /// When it's decoded (and shown), in the track's timescale.
-    time: i64,
-    duration: u32,
-    keyframe: bool,
+pub(crate) struct SourceSample {
+    pub offset: u64,
+    pub size: u32,
+    /// When it's decoded, in the track's timescale.
+    pub time: i64,
+    /// How long after it's decoded it's shown (`ctts`), in the track's timescale: 0 without
+    /// B-frames, which is all [`cut`] takes.
+    pub composition: i32,
+    pub duration: u32,
+    pub keyframe: bool,
 }
 
 /// The movie's header, read from the file's `moov` (wherever it is).
-fn read_movie(file: &mut File) -> Result<Movie, String> {
+pub(crate) fn read_movie(file: &mut File) -> Result<Movie, String> {
     let moov = read_top_box(file, b"moov")?.ok_or("The recording has no header (moov)")?;
     let mvhd = find(&moov, &[b"mvhd"]).ok_or("The recording has no movie header")?;
     let mut r = Reader::new(mvhd);
@@ -325,18 +337,21 @@ fn read_track(trak: &[u8], movie_timescale: u32) -> Result<SourceTrack, String> 
         .and_then(|entries| boxes_whole(entries).next())
         .ok_or_else(|| missing("sample description"))?
         .to_vec();
+    let mut samples = read_samples(stbl)?;
     if let Some(ctts) = find(stbl, &[b"ctts"]) {
-        // Offsets that are all zero (some writers include them anyway) change nothing.
+        // Version 0's offsets are unsigned but written as signed by most muxers, as version 1's
+        // are: either way, read as signed.
         let mut r = Reader::new(ctts);
         r.skip(4)?;
+        let mut at = 0;
         for _ in 0..r.u32()? {
-            r.skip(4)?;
-            if r.u32()? != 0 {
-                return Err("The recording's video has B-frames, which can't be cut here".into());
+            let (count, offset) = (r.u32()? as usize, r.u32()? as i32);
+            for sample in samples.iter_mut().skip(at).take(count) {
+                sample.composition = offset;
             }
+            at += count;
         }
     }
-    let samples = read_samples(stbl)?;
     Ok(SourceTrack {
         handler,
         title,
@@ -461,6 +476,7 @@ fn read_samples(stbl: &[u8]) -> Result<Vec<SourceSample>, String> {
                 offset,
                 size: sizes[n],
                 time,
+                composition: 0,
                 duration,
                 keyframe: keyframes[n],
             });
@@ -539,7 +555,7 @@ fn boxes_whole(data: &[u8]) -> impl Iterator<Item = &[u8]> {
 }
 
 /// The contents of the first box on `path`, going down a level for each.
-fn find<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
+pub(crate) fn find<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
     path.iter().try_fold(data, |data, kind| {
         boxes(data)
             .find(|(k, _)| k == *kind)

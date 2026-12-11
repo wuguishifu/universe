@@ -5,7 +5,7 @@
 //! and an audio track per source ([`audio`], [`audio_encode`]) in memory, encoded, each stream in
 //! its own [`ReplayBuffer`] on one shared clock, and writes clips from them as MP4s ([`mux`]),
 //! with a loudness-normalized Mix of the tracks first ([`mix`]). [`cut`] cuts part of a clip into
-//! a new one without decoding it.
+//! a new one without decoding it. [`proxy`] makes the small copy of a recording Gemini watches.
 
 pub mod audio;
 pub mod audio_encode;
@@ -15,6 +15,7 @@ pub mod d3d;
 pub mod mix;
 pub mod mux;
 mod process;
+pub mod proxy;
 mod recorder;
 mod source;
 mod time;

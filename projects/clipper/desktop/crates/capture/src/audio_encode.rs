@@ -29,15 +29,28 @@ use crate::{Packet, ReplayBuffer, Timestamp};
 
 /// Windows' AAC encoder (`CLSID_AACMFTEncoder`).
 const AAC_ENCODER: GUID = GUID::from_u128(0x93af0c51_2275_45d2_a35b_f2ba21caed00);
-/// 192 kbps, in the bytes a second the encoder is told.
-const BYTES_PER_SECOND: u32 = 24_000;
+/// The recorder's tracks' bitrate, in bits a second.
+pub const BITRATE: u32 = 192_000;
 /// Samples (per channel) in an AAC frame.
 pub const SAMPLES_PER_PACKET: u32 = 1024;
-/// AAC-LC, 48 kHz, stereo: the `AudioSpecificConfig` an MP4 carries, if the encoder doesn't say.
-const DEFAULT_CONFIG: [u8; 2] = [0x11, 0x90];
+/// The `AudioSpecificConfig` for AAC-LC at `sample_rate` with `channels`: what an MP4 carries if
+/// the encoder doesn't say.
+fn default_config(sample_rate: u32, channels: u16) -> Vec<u8> {
+    const RATES: [u32; 13] = [
+        96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+    ];
+    // The encoder only takes 44.1 and 48 kHz.
+    let rate = RATES.iter().position(|&r| r == sample_rate).unwrap_or(3) as u16;
+    // Object type 2 (AAC-LC, 5 bits), the rate's index (4), the channel configuration (4), then
+    // three bits of flags, all 0.
+    let bits = (2 << 11) | (rate << 7) | ((channels & 0xf) << 3);
+    bits.to_be_bytes().to_vec()
+}
 
 pub struct AacEncoder {
     transform: IMFTransform,
+    sample_rate: u32,
+    channels: u16,
     provides_samples: bool,
     output_buffer_size: u32,
     config: Vec<u8>,
@@ -58,6 +71,8 @@ unsafe impl Send for AacEncoder {}
 
 fn audio_type(
     subtype: GUID,
+    sample_rate: u32,
+    channels: u16,
     configure: impl Fn(&IMFMediaType) -> windows::core::Result<()>,
 ) -> Result<IMFMediaType, String> {
     let t = unsafe { MFCreateMediaType() }.map_err(win("MFCreateMediaType"))?;
@@ -65,8 +80,8 @@ fn audio_type(
         t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)
             .and_then(|()| t.SetGUID(&MF_MT_SUBTYPE, &subtype))
             .and_then(|()| t.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16))
-            .and_then(|()| t.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, SAMPLE_RATE))
-            .and_then(|()| t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, u32::from(CHANNELS)))
+            .and_then(|()| t.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, sample_rate))
+            .and_then(|()| t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, u32::from(channels)))
     }
     .and_then(|()| configure(&t))
     .map_err(win("couldn't describe the audio"))?;
@@ -94,31 +109,42 @@ fn to_pcm16(samples: &[u8], out: &mut Vec<u8>) {
 }
 
 impl AacEncoder {
+    /// The recorder's: 48 kHz stereo at 192 kbps.
     pub fn new() -> Result<Self, String> {
+        Self::with_format(SAMPLE_RATE, CHANNELS, BITRATE)
+    }
+
+    /// AAC-LC at `bitrate` bits a second, from 16-bit PCM at `sample_rate` (44.1 or 48 kHz) with
+    /// `channels` channels. Windows' encoder takes 96 to 192 kbps for stereo, and down to 48 for
+    /// mono, in steps of 8 kbps.
+    pub fn with_format(sample_rate: u32, channels: u16, bitrate: u32) -> Result<Self, String> {
         init_com();
         start_media_foundation()?;
         let transform: IMFTransform =
             unsafe { CoCreateInstance(&AAC_ENCODER, None, CLSCTX_INPROC_SERVER) }
                 .map_err(win("Windows' AAC encoder isn't available"))?;
-        let output = audio_type(MFAudioFormat_AAC, |t| unsafe {
-            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, BYTES_PER_SECOND)?;
+        let output = audio_type(MFAudioFormat_AAC, sample_rate, channels, |t| unsafe {
+            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bitrate / 8)?;
             // Raw AAC frames, no ADTS headers: the MP4 carries the configuration.
             t.SetUINT32(&MF_MT_AAC_PAYLOAD_TYPE, 0)?;
             // AAC profile, level 2.
             t.SetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29)
         })?;
-        let input = audio_type(MFAudioFormat_PCM, |t| unsafe {
-            let block = 2 * u32::from(CHANNELS);
+        let input = audio_type(MFAudioFormat_PCM, sample_rate, channels, |t| unsafe {
+            let block = 2 * u32::from(channels);
             t.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, block)?;
-            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, block * SAMPLE_RATE)
+            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, block * sample_rate)
         })?;
         unsafe {
-            transform
-                .SetInputType(0, &input, 0)
-                .map_err(win("the AAC encoder won't take 48 kHz stereo"))?;
-            transform
-                .SetOutputType(0, &output, 0)
-                .map_err(win("the AAC encoder won't encode at 192 kbps"))?;
+            transform.SetInputType(0, &input, 0).map_err(|e| {
+                format!("the AAC encoder won't take {sample_rate} Hz, {channels} channels: {e}")
+            })?;
+            transform.SetOutputType(0, &output, 0).map_err(|e| {
+                format!(
+                    "the AAC encoder won't encode {channels} channels at {} kbps: {e}",
+                    bitrate / 1000
+                )
+            })?;
         }
         let config = unsafe { transform.GetOutputCurrentType(0) }
             .ok()
@@ -128,7 +154,7 @@ impl AacEncoder {
                 unsafe { t.GetBlob(&MF_MT_USER_DATA, &mut blob, Some(&mut len)) }.ok()?;
                 specific_config(&blob[..len as usize])
             })
-            .unwrap_or_else(|| DEFAULT_CONFIG.to_vec());
+            .unwrap_or_else(|| default_config(sample_rate, channels));
         let info =
             unsafe { transform.GetOutputStreamInfo(0) }.map_err(win("output stream info"))?;
         unsafe {
@@ -141,6 +167,8 @@ impl AacEncoder {
         }
         Ok(Self {
             transform,
+            sample_rate,
+            channels,
             provides_samples: info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32 != 0,
             output_buffer_size: info.cbSize.max(8192),
             config,
@@ -160,30 +188,39 @@ impl AacEncoder {
     /// Encodes stereo `f32` samples, the first captured at `pts`, and returns the packets that
     /// are done. Audio is taken as continuous: `pts` only matters for the first call.
     pub fn encode(&mut self, pts: Timestamp, samples: &[u8]) -> Result<Vec<Packet>, String> {
+        let mut pcm = std::mem::take(&mut self.pcm);
+        to_pcm16(samples, &mut pcm);
+        let encoded = self.encode_pcm16(pts, &pcm);
+        self.pcm = pcm;
+        encoded
+    }
+
+    /// Encodes interleaved 16-bit samples (little-endian bytes), the first at `pts`, as
+    /// [`Self::encode`] does.
+    pub fn encode_pcm16(&mut self, pts: Timestamp, pcm: &[u8]) -> Result<Vec<Packet>, String> {
         init_com();
         let origin = *self.origin.get_or_insert(pts);
-        to_pcm16(samples, &mut self.pcm);
-        let frames = (self.pcm.len() / (2 * usize::from(CHANNELS))) as u64;
+        let frames = (pcm.len() / (2 * usize::from(self.channels))) as u64;
         if frames == 0 {
             return Ok(Vec::new());
         }
         let sample = unsafe { MFCreateSample() }.map_err(win("MFCreateSample"))?;
-        let buffer = unsafe { MFCreateMemoryBuffer(self.pcm.len() as u32) }
+        let buffer = unsafe { MFCreateMemoryBuffer(pcm.len() as u32) }
             .map_err(win("MFCreateMemoryBuffer"))?;
         unsafe {
             let mut data = std::ptr::null_mut();
             buffer.Lock(&mut data, None, None).map_err(win("Lock"))?;
-            std::ptr::copy_nonoverlapping(self.pcm.as_ptr(), data, self.pcm.len());
+            std::ptr::copy_nonoverlapping(pcm.as_ptr(), data, pcm.len());
             buffer.Unlock().map_err(win("Unlock"))?;
             buffer
-                .SetCurrentLength(self.pcm.len() as u32)
+                .SetCurrentLength(pcm.len() as u32)
                 .map_err(win("SetCurrentLength"))?;
             sample.AddBuffer(&buffer).map_err(win("AddBuffer"))?;
             sample
-                .SetSampleTime(ticks(self.samples_in))
+                .SetSampleTime(ticks(self.samples_in, self.sample_rate))
                 .map_err(win("SetSampleTime"))?;
             sample
-                .SetSampleDuration(ticks(frames))
+                .SetSampleDuration(ticks(frames, self.sample_rate))
                 .map_err(win("SetSampleDuration"))?;
         }
         self.samples_in += frames;
@@ -246,7 +283,12 @@ impl AacEncoder {
                 let mut packet = read_packet(&sample)?;
                 let first = *self.first_packet.get_or_insert(packet.pts.0);
                 packet.pts = Timestamp(
-                    origin.0 + first + ticks(self.packets_out * u64::from(SAMPLES_PER_PACKET)),
+                    origin.0
+                        + first
+                        + ticks(
+                            self.packets_out * u64::from(SAMPLES_PER_PACKET),
+                            self.sample_rate,
+                        ),
                 );
                 self.packets_out += 1;
                 out.push(packet);
@@ -256,8 +298,8 @@ impl AacEncoder {
 }
 
 /// `frames` samples' worth of time, in [`Timestamp`] ticks.
-fn ticks(frames: u64) -> i64 {
-    (u128::from(frames) * Timestamp::TICKS_PER_SECOND as u128 / u128::from(SAMPLE_RATE)) as i64
+fn ticks(frames: u64, sample_rate: u32) -> i64 {
+    (u128::from(frames) * Timestamp::TICKS_PER_SECOND as u128 / u128::from(sample_rate)) as i64
 }
 
 /// A packet as the encoder made it, timed from the first input.
@@ -363,6 +405,13 @@ impl AudioSink for AacSink {
 mod tests {
     use super::*;
 
+    #[test]
+    fn describes_the_format_it_was_asked_for() {
+        assert_eq!(default_config(48_000, 2), [0x11, 0x90]);
+        assert_eq!(default_config(48_000, 1), [0x11, 0x88]);
+        assert_eq!(default_config(44_100, 1), [0x12, 0x08]);
+    }
+
     fn frame(l: f32, r: f32) -> Vec<u8> {
         [l.to_le_bytes(), r.to_le_bytes()].concat()
     }
@@ -419,7 +468,10 @@ mod tests {
             packets.extend(encoder.encode(pts, piece).unwrap());
         }
         packets.extend(encoder.finish().unwrap());
-        assert_eq!(encoder.specific_config(), DEFAULT_CONFIG);
+        assert_eq!(
+            encoder.specific_config(),
+            default_config(SAMPLE_RATE, CHANNELS)
+        );
         // A second is 46.875 packets of 1024 samples.
         assert!((46..=49).contains(&packets.len()), "{}", packets.len());
         // Timed from the first input, a packet's length apart, without rounding adding up.
@@ -427,7 +479,7 @@ mod tests {
         for (n, packet) in packets.iter().enumerate() {
             assert_eq!(
                 packet.pts.0 - start.0,
-                ticks(n as u64 * u64::from(SAMPLES_PER_PACKET))
+                ticks(n as u64 * u64::from(SAMPLES_PER_PACKET), SAMPLE_RATE)
             );
         }
         assert!(packets.iter().all(|p| !p.data.is_empty()));
