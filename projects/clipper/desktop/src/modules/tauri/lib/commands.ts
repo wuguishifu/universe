@@ -365,6 +365,27 @@ export const commands = {
   installUpdate: () => invoke<void>('install_update'),
 };
 
+/** Mirrors `DevInfo` in src-tauri/src/dev.rs. Never the dev user's password. */
+export type DevInfo = {
+  /** Whether both the dev user's email and password are set. */
+  configured: boolean;
+  email: string | null;
+  autoSignIn: boolean;
+  convexUrl: string | null;
+  account: AccountStatus;
+};
+
+/**
+ * The Rust commands only debug builds have (src-tauri/src/dev.rs), which refuse to run except as
+ * Clipper Dev. Apart from `commands` so a production bundle, which never imports them, drops them.
+ */
+export const devCommands = {
+  devInfo: () => invoke<DevInfo>('dev_info'),
+  /** Signs in as the dev user, with the password Rust reads from .env.local. */
+  devSignIn: () => invoke<StepResult>('dev_sign_in'),
+  devSignOut: () => invoke<void>('dev_sign_out'),
+};
+
 /** Mirrors `UpdateStatus` in src-tauri/src/updater.rs. */
 export type UpdateStatus = {
   currentVersion: string;

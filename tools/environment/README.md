@@ -96,6 +96,12 @@ Add an `environment-config.json` to the root of any app that needs environment v
 
 `secretsPaths` lists the Infisical paths to load secrets from. Paths are applied in order, so a key in a later path overrides the same key in an earlier one. Omit it if the app has no secrets.
 
+A path that only some environments have in Infisical is an object naming them, so the others don't fail looking for it:
+
+```json
+"secretsPaths": [{ "path": "projects/clipper/desktop", "environments": ["development"] }]
+```
+
 **Every secrets path also needs a local stand-in** in [`local/secrets.yaml`](./local/secrets.yaml), under the same path and with the same keys:
 
 ```yaml

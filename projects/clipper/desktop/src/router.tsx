@@ -25,6 +25,19 @@ export const router = createHashRouter([
         path: 'originals/local/:clipId',
         element: <OriginalScreen local />,
       },
+      // Signing in as the dev user. Vite makes `import.meta.env.DEV` false in production, which
+      // drops the route and the screen's chunk from the bundle.
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: 'dev',
+              lazy: async () => ({
+                Component: (await import('./modules/dev/components/dev-screen'))
+                  .DevScreen,
+              }),
+            },
+          ]
+        : []),
     ],
   },
 ]);

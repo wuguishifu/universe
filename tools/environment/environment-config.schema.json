@@ -9,10 +9,32 @@
       "type": "string"
     },
     "secretsPaths": {
-      "description": "Infisical paths for secrets to load.",
+      "description": "Infisical paths for secrets to load. A path that only some environments have is an object naming them.",
       "type": "array",
       "items": {
-        "type": "string"
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "environments"],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "environments": {
+                "description": "The ENVIRONMENT values to load it for.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["development", "production"]
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "hasConvex": {

@@ -114,6 +114,21 @@ for (const configFile of new Set(configFiles)) {
     );
   }
 
+  for (const entry of config.secretsPaths ?? []) {
+    const valid =
+      typeof entry === 'string' ||
+      (typeof entry?.path === 'string' &&
+        Array.isArray(entry.environments) &&
+        entry.environments.length > 0 &&
+        entry.environments.every((env) => env in INFISICAL_ENVIRONMENT_MAP));
+    if (!valid) {
+      fail(
+        `${configFile} has an invalid secretsPaths entry: ${JSON.stringify(entry)}\n` +
+          '       entries are a path, or { "path": ..., "environments": [...] }',
+      );
+    }
+  }
+
   apps.push({ dir: dirname(configFile), config });
 }
 
@@ -149,13 +164,21 @@ if (ENVIRONMENT !== 'production' && !isLocal && isSelfHosted(readConvexEnv())) {
 
 const stripLeadingSlash = (path) => path.replace(/^\//, '');
 
+// an app's secrets paths for this ENVIRONMENT: an object entry only loads for the environments it
+// names, since a path that's only in dev Infisical would fail a production setup
+const secretsPathsFor = (config) =>
+  (config.secretsPaths ?? [])
+    .filter(
+      (entry) =>
+        typeof entry === 'string' || entry.environments.includes(ENVIRONMENT),
+    )
+    .map((entry) =>
+      stripLeadingSlash(typeof entry === 'string' ? entry : entry.path),
+    );
+
 // collect the unique infisical paths across all apps so each one is fetched once
 const allSecretsPaths = [
-  ...new Set(
-    apps.flatMap(({ config }) =>
-      (config.secretsPaths ?? []).map(stripLeadingSlash),
-    ),
-  ),
+  ...new Set(apps.flatMap(({ config }) => secretsPathsFor(config))),
 ];
 
 // local mode: every secrets path has a committed stand-in in local/secrets.yaml
@@ -284,8 +307,8 @@ for (const { dir, config } of apps) {
   // the presence of `secretsPaths` means the app has secrets
   // paths are layered in order, later paths override earlier ones
   if (config.secretsPaths) {
-    const secretLines = config.secretsPaths.flatMap((path) =>
-      secretsByPath.get(stripLeadingSlash(path)).split('\n'),
+    const secretLines = secretsPathsFor(config).flatMap((path) =>
+      secretsByPath.get(path).split('\n'),
     );
     lines.push(...dedupeDotenv(secretLines));
   }

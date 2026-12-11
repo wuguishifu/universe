@@ -1,5 +1,8 @@
 mod account;
 mod clips;
+// Signing in as the dev user, which release builds leave out entirely.
+#[cfg(debug_assertions)]
+mod dev;
 mod games;
 mod library;
 mod results;
@@ -767,6 +770,8 @@ pub fn run() {
             clips::start_worker(app.handle().clone());
             app.manage(ResultsState::new());
             results::start(app.handle().clone());
+            #[cfg(debug_assertions)]
+            dev::auto_sign_in(app.handle());
             app.manage(AppState {
                 recorder,
                 default_library,
@@ -826,6 +831,12 @@ pub fn run() {
             request_password_reset,
             reset_password,
             sign_out,
+            #[cfg(debug_assertions)]
+            dev::dev_info,
+            #[cfg(debug_assertions)]
+            dev::dev_sign_in,
+            #[cfg(debug_assertions)]
+            dev::dev_sign_out,
             start_web_sign_in,
             send_service_request,
             get_web_url,

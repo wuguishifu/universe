@@ -1,5 +1,8 @@
 {
   "$schema": "../../../tools/environment/environment-config.schema.json",
+  "secretsPaths": [
+    { "path": "projects/clipper/desktop", "environments": ["development"] }
+  ],
   "hasConvex": true,
   "publicPrefix": "CLIPPER_"
 }
