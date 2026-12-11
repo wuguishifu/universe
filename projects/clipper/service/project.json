@@ -4,7 +4,14 @@
   "sourceRoot": "projects/clipper/service/src",
   "projectType": "application",
   "tags": ["scope:server"],
+  "implicitDependencies": ["clipper-games"],
   "targets": {
+    "build": {
+      "dependsOn": [
+        "^build",
+        { "projects": ["clipper-games"], "target": "fetch" }
+      ]
+    },
     "serve": {
       "executor": "@nx/js:node",
       "defaultConfiguration": "development",

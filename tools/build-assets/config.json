@@ -1,0 +1,4 @@
+{
+  "bucket": "universe-build-assets",
+  "secretsPath": "platform/s3"
+}

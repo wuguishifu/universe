@@ -251,6 +251,13 @@ clipper-web or clipper-desktop (as the signed-in user)
 
 Each applies from then on: turning one off leaves what it already made.
 
+## Games
+
+`GET /api/games` is the list of games recorders detect ([clipper-games](../games)), built into
+the image. It's public, since recorders fetch it before anyone signs in. It's gzipped for clients
+that take it, with an `ETag` for `If-None-Match` (304), and 503 when the build couldn't fetch the
+list.
+
 ## Originals
 
 The owner's originals, and an editor that cuts one by hand, once. Once the cut is uploaded, the
@@ -339,6 +346,8 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 4. The [transcription worker](../../../platform/transcription/worker) and the
    [embeddings worker](../../../platform/embeddings/worker) (text role) on the same Redis, for
    indexing. `CLIPPER_EMBEDDING_MODEL` has to match the embeddings worker's `EMBEDDING_MODEL`.
+5. The games list: the build fetches it (`nx fetch clipper-games`, see
+   [tools/build-assets](../../../tools/build-assets)) and goes on without it if it can't.
 
 ```sh
 pnpm nx serve clipper-service

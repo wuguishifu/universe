@@ -1,0 +1,28 @@
+{
+  "name": "clipper-games",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "targets": {
+    "fetch": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/build-assets/fetch.mjs projects/clipper/games/source.json projects/clipper/games/games.json"
+      }
+    },
+    "refresh": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node projects/clipper/games/refresh.mjs"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"*.spec.mjs\"",
+        "cwd": "projects/clipper/games"
+      }
+    }
+  }
+}
