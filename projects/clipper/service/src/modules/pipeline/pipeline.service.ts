@@ -167,15 +167,8 @@ export class PipelineService {
         `Clip ${clip.id} (${clip.game ?? 'unknown game'}): clip job ${clipJobId} in run ${runId}`,
       );
     }
-    if (added.cut) {
-      try {
-        await this.queueCut(clipJobId);
-      } catch (error) {
-        // Back to waiting, so the next `process` (the desktop retries) queues it.
-        await this.pipelineStore.uncut(clipJobId);
-        throw error;
-      }
-    }
+    // If it can't be queued, the request fails; the desktop retries it, which queues it again.
+    if (added.cut) await this.queueCut(clipJobId);
     return {
       status: 'processing',
       processed: {
@@ -224,7 +217,8 @@ export class PipelineService {
 
   /**
    * Ends, failed, the clips whose moments have waited too long for their originals (the upload was
-   * turned off, or the file deleted). Safe on every replica at once: `finish` checks each again.
+   * turned off, or the file deleted). Safe on every replica at once: `finish` checks each is still
+   * waiting under its lock.
    */
   @Interval(60 * 60 * 1000)
   async expireAwaitingOriginal(): Promise<void> {
@@ -232,15 +226,22 @@ export class PipelineService {
       const clipJobIds = await this.pipelineStore.awaitingSince(
         new Date(Date.now() - AWAITING_ORIGINAL_MAX_MS),
       );
+      let ended = 0;
       for (const clipJobId of clipJobIds) {
-        await this.pipelineStore.finish(clipJobId, {
-          kind: 'failed',
-          error: "Its original wasn't uploaded within 7 days",
-        });
+        // Only if it's still waiting: its original may have arrived since it was listed.
+        const { stage } = await this.pipelineStore.finish(
+          clipJobId,
+          {
+            kind: 'failed',
+            error: "Its original wasn't uploaded within 7 days",
+          },
+          'awaiting_original',
+        );
+        if (stage === 'failed') ended++;
       }
-      if (clipJobIds.length > 0) {
+      if (ended > 0) {
         this.logger.warn(
-          `Ended ${clipJobIds.length} clip(s) whose originals never arrived`,
+          `Ended ${ended} clip(s) whose originals never arrived`,
         );
       }
     } catch (error) {

@@ -63,8 +63,9 @@ export type Added = {
   /** Whether to queue the pipeline's flow: only while its clip job is still queued. */
   queue: boolean;
   /**
-   * Whether to queue its cut: its moments were found before its original was uploaded, and this
-   * moved it from 'awaiting_original' to 'cutting'.
+   * Whether to queue its cut: its moments were found before its original was uploaded (this moved
+   * it from 'awaiting_original' to 'cutting'), or it's already 'cutting'. Queueing a cut that's
+   * already queued is a no-op, so a `process` whose cut couldn't be queued is retried by the next.
    */
   cut: boolean;
 };
@@ -131,9 +132,10 @@ export class PipelineStore {
 
       let stage = current.pipelineStage;
       // Its moments were found before its original was here; now it is, they can be cut.
-      const cut =
+      const awaited =
         current.pipelineClipJobId === job.id && stage === 'awaiting_original';
-      if (cut) stage = 'cutting';
+      if (awaited) stage = 'cutting';
+      const cut = current.pipelineClipJobId === job.id && stage === 'cutting';
       const sent =
         current.pipelineClipJobId === job.id
           ? {}
@@ -155,7 +157,10 @@ export class PipelineStore {
           proxyBucket: proxy.bucket,
           proxyKey: proxy.key,
           ...sent,
-          ...(cut && { pipelineStage: stage, pipelineUpdatedAt: new Date() }),
+          ...(awaited && {
+            pipelineStage: stage,
+            pipelineUpdatedAt: new Date(),
+          }),
         })
         .where(eq(clipperClips.id, clip.id));
       return {
@@ -167,26 +172,6 @@ export class PipelineStore {
         cut,
       };
     });
-  }
-
-  /**
-   * Moves a clip whose cut couldn't be queued back to waiting for it, so its next `process` tries
-   * again.
-   */
-  async uncut(clipJobId: string): Promise<void> {
-    if (!isUuid(clipJobId)) return;
-    await this.db
-      .update(clipperClips)
-      .set({
-        pipelineStage: 'awaiting_original',
-        pipelineUpdatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(clipperClips.pipelineClipJobId, clipJobId),
-          eq(clipperClips.pipelineStage, 'cutting'),
-        ),
-      );
   }
 
   /**
@@ -252,6 +237,8 @@ export class PipelineStore {
   async finish(
     clipJobId: string,
     result: FinishResult,
+    /** Ends it only if it's still at this stage, checked under its lock. */
+    onlyAt?: PipelineStage,
   ): Promise<{
     stage: PipelineStage | null;
     superseded: boolean;
@@ -271,7 +258,10 @@ export class PipelineStore {
         // Sent through again since; that time's finalize job will end it.
         return { stage: null, superseded: true, userId: clip?.userId ?? null };
       }
-      if (FINAL_STAGES.includes(clip.pipelineStage)) {
+      if (
+        FINAL_STAGES.includes(clip.pipelineStage) ||
+        (onlyAt !== undefined && clip.pipelineStage !== onlyAt)
+      ) {
         return {
           stage: clip.pipelineStage,
           superseded: false,
