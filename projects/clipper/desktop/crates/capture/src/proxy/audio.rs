@@ -33,8 +33,8 @@ pub struct Audio {
     pub sample_rate: u32,
     /// AAC packets of [`crate::audio_encode::SAMPLES_PER_PACKET`] samples each.
     pub packets: Vec<Vec<u8>>,
-    /// Where the first packet's first sample is, in samples from the proxy's start: negative
-    /// for the encoder's priming, which the MP4's edit list skips.
+    /// Where the first packet's first sample is, in samples from the proxy's start (0, or later
+    /// for a track that starts after the video).
     pub start: i64,
 }
 

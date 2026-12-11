@@ -61,7 +61,9 @@ pub fn rescale(value: i64, num: i64, den: i64) -> i64 {
 /// When a track starts playing as FFmpeg reports it (its `start_time`), in ticks from the
 /// movie's start: the first sample still playing when its edit starts, from where it does.
 fn start(track: &SourceTrack, movie_timescale: u32) -> Option<i64> {
-    let empty = rescale(track.empty as i64, TICKS, i64::from(movie_timescale));
+    // A timescale of 0 is a broken file; taken as 1, as the timelines do, rather than dividing
+    // by it.
+    let empty = rescale(track.empty as i64, TICKS, i64::from(movie_timescale.max(1)));
     let first = track
         .samples
         .iter()
@@ -69,7 +71,7 @@ fn start(track: &SourceTrack, movie_timescale: u32) -> Option<i64> {
         .filter(|&(at, end)| end > track.skip || at >= track.skip)
         .map(|(at, _)| at.max(track.skip))
         .min()?;
-    Some(empty + rescale(first - track.skip, TICKS, i64::from(track.timescale)))
+    Some(empty + rescale(first - track.skip, TICKS, i64::from(track.timescale.max(1))))
 }
 
 /// When a sample is shown and stops being shown, in its track's timescale.

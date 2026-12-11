@@ -16,8 +16,10 @@ use clipper_capture::proxy::{self, Decode, ProxyError, ProxySpec, ThumbnailSpec}
 const KNOWN_FFMPEG: &str = "C:/Program Files/CLI/ffmpeg-9.0.1-full_build/bin";
 /// clipper-contracts' PROXY.maxBytes.
 const MAX_BYTES: f64 = 18.0 * 1024.0 * 1024.0;
-/// One of the proxy's frames, in centiseconds.
-const PROXY_FRAME_CS: i64 = 25;
+/// How far apart, in centiseconds, the times the two proxies show at once can be: one of the
+/// recording's frames (3.3 cs), well under one of the proxy's (25 cs), so picking the
+/// neighbouring proxy frame fails.
+const FRAME_TOLERANCE_CS: i64 = 4;
 const RATE: usize = 48_000;
 
 fn ffmpeg_dir() -> Option<PathBuf> {
@@ -492,7 +494,7 @@ fn compare(tools: &Tools, original: &Path, expect: Expect) {
                 eprintln!("{name} at {at:.2}s: {ours}cs, FFmpeg's {theirs}cs");
             }
             assert!(
-                (ours - theirs).abs() <= PROXY_FRAME_CS,
+                (ours - theirs).abs() <= FRAME_TOLERANCE_CS,
                 "{name} at {at}s: shows {ours}cs, FFmpeg's {theirs}cs"
             );
         }
