@@ -151,7 +151,11 @@ function ClipDuration() {
             setDragging(byPointer.current ? snapClipSeconds(seconds) : seconds)
           }
           onValueCommit={([seconds = value]) => {
-            dispatch(setClipSeconds(seconds));
+            dispatch(
+              setClipSeconds(
+                byPointer.current ? snapClipSeconds(seconds) : seconds,
+              ),
+            );
             setDragging(null);
           }}
         />
