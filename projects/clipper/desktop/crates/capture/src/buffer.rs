@@ -39,6 +39,13 @@ impl ReplayBuffer {
         self.window
     }
 
+    /// Changes how much is kept. A shorter window drops what's now too old right away; a longer
+    /// one keeps more from now on (what was already dropped is gone).
+    pub fn set_window(&mut self, window: Duration) {
+        self.window = window;
+        self.evict();
+    }
+
     /// Bytes of packet data held.
     pub fn bytes(&self) -> usize {
         self.bytes
@@ -169,5 +176,30 @@ mod tests {
 
         // Asking for more than is held gives everything.
         assert_eq!(buffer.last(Duration::from_secs(600)).len(), 30);
+    }
+
+    #[test]
+    fn shrinks_and_grows_its_window() {
+        let mut buffer = ReplayBuffer::new(Duration::from_secs(60));
+        fill(&mut buffer, 30, 4, 1);
+        assert_eq!(buffer.len(), 30);
+
+        // Shorter: what's older than the new window goes now, a GOP at a time (newest is 29s,
+        // the GOP holding 19s starts at 16s).
+        buffer.set_window(Duration::from_secs(10));
+        assert_eq!(buffer.packets.front().unwrap().pts, Timestamp(16 * SECOND));
+        assert_eq!(buffer.bytes(), buffer.len());
+
+        // Longer: nothing comes back, but more is kept from now on.
+        buffer.set_window(Duration::from_secs(60));
+        for s in 30..50 {
+            buffer.push(Packet {
+                pts: Timestamp(s * SECOND),
+                keyframe: s % 4 == 0,
+                data: vec![0; 1].into(),
+            });
+        }
+        assert_eq!(buffer.packets.front().unwrap().pts, Timestamp(16 * SECOND));
+        assert_eq!(buffer.len(), 34);
     }
 }

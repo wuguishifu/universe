@@ -1,6 +1,6 @@
 # clipper-desktop
 
-Clipper for Windows: keeps the last two minutes of gameplay and saves them as clips. Each audio
+Clipper for Windows: keeps the last few minutes of gameplay (up to two, set in Settings → Video) and saves them as clips. Each audio
 source goes on its own track, plus one mixed, loudness-normalized track. Signed in, it uploads
 clips to [clipper-service](../service/README.md), which finds the moments worth posting, and
 shows what it found as it happens. Its library of cuts, and the editor that cuts a recording by
@@ -49,6 +49,7 @@ same way (clipper-web running locally on :4206 in a debug build); without one, t
 pnpm nx dev clipper-desktop       # tauri dev, as Clipper Dev: Vite on :4212 plus the app, reloading on changes
 pnpm nx build clipper-desktop     # tauri build: an NSIS installer in target/release/bundle
 pnpm nx test clipper-desktop      # cargo test --workspace
+pnpm nx test-web clipper-desktop  # the UI's *.spec.ts, with Node's test runner
 pnpm nx check-rust clipper-desktop
 pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 ```
@@ -207,8 +208,10 @@ it. Settings → Games → **Show a notice when recording starts** turns it off.
 ## How capture works
 
 `Recorder` (crates/capture/src/recorder.rs) captures and encodes inside Clipper, and keeps the last
-2 minutes of every stream in memory, encoded (`ReplayBuffer`: about 225 MB a minute of 4K video at
-30 Mbps, 1.4 MB per audio track). Nothing is written to disk until a clip is saved.
+clip length (Settings → Video, 0:10 to 2:00, default 2:00) of every stream in memory, encoded
+(`ReplayBuffer`: about 225 MB a minute of 4K video at 30 Mbps, 1.4 MB per audio track). Nothing is
+written to disk until a clip is saved. Changing the clip length resizes the buffers in place: a
+shorter one drops older footage right away, a longer one fills as it records.
 
 - **Video:** one window, or the desktop (the primary monitor, mouse cursor included), picked as in
   [What's recorded](#whats-recorded). Switching starts the buffer over. The desktop is recorded at

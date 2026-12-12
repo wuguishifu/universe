@@ -15,7 +15,8 @@
 //! or a "not in focus" card while minimized), so the buffer keeps everything before and after. The
 //! same goes for a capture that stops (it's started again) and a GPU that's reset (the video is
 //! started again on a new device). Changing the source, tracks or resolution starts over with
-//! empty buffers; so does an error, after a pause.
+//! empty buffers; so does an error, after a pause. Changing how far back a clip goes doesn't:
+//! the buffers are resized where they are (see [`Recorder::set_window`]).
 
 use std::fs;
 use std::io::BufWriter;
@@ -64,7 +65,7 @@ const MIN_VIDEO_BITRATE: u32 = 8_000_000;
 
 #[derive(Clone, Debug)]
 pub struct RecorderConfig {
-    /// How far back a clip can go.
+    /// How far back a clip can go, to start with (see [`Recorder::set_window`]).
     pub window: Duration,
     /// The highest frame rate recorded.
     pub framerate: u32,
@@ -124,6 +125,8 @@ fn video_bitrate(size: (u32, u32), full: u32) -> u32 {
 
 #[derive(Default)]
 struct State {
+    /// How far back a clip goes.
+    window: Duration,
     source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
@@ -131,6 +134,19 @@ struct State {
     max_height: Option<u32>,
     run: Option<Run>,
     last_error: Option<String>,
+}
+
+impl Run {
+    /// Keeps `window` of video in the run's buffers, and a little more audio.
+    fn set_window(&self, window: Duration) {
+        self.video.lock().unwrap().set_window(window);
+        for buffer in self.audio.lock().unwrap().iter_mut() {
+            buffer.set_window(window + AUDIO_EXTRA);
+        }
+        if let Some(mix) = &self.mix {
+            mix.lock().unwrap().set_window(window + AUDIO_EXTRA);
+        }
+    }
 }
 
 impl State {
@@ -195,13 +211,14 @@ impl Recorder {
         max_height: Option<u32>,
     ) -> Self {
         let shared = Arc::new(Shared {
-            config,
             state: Mutex::new(State {
+                window: config.window,
                 source,
                 tracks,
                 max_height,
                 ..State::default()
             }),
+            config,
             stop: AtomicBool::new(false),
             restart: AtomicBool::new(false),
         });
@@ -224,7 +241,7 @@ impl Recorder {
                     .lock()
                     .unwrap()
                     .span()
-                    .min(self.shared.config.window)
+                    .min(state.window)
                     .as_secs_f64()
             }),
             last_error: state.last_error.clone(),
@@ -263,14 +280,33 @@ impl Recorder {
         self.shared.restart.store(true, Ordering::Relaxed);
     }
 
-    /// The packets a clip saved now holds.
+    /// How far back a clip goes from now on. Applies to what's being recorded, without starting
+    /// over: a shorter window drops what's older right away; a longer one fills as it records.
+    pub fn set_window(&self, window: Duration) {
+        let mut state = self.shared.state.lock().unwrap();
+        if state.window == window {
+            return;
+        }
+        state.window = window;
+        if let Some(run) = &state.run {
+            run.set_window(window);
+        }
+    }
+
+    /// How far back a clip goes.
+    pub fn window(&self) -> Duration {
+        self.shared.state.lock().unwrap().window
+    }
+
+    /// The packets a clip saved now holds: no more than the window.
     fn snapshot(&self) -> Result<Snapshot, String> {
         let state = self.shared.state.lock().unwrap();
         let Some(source) = state.source.as_ref() else {
             return Err("Pick something to record first.".into());
         };
         let run = state.run.as_ref().ok_or_else(|| nothing_recorded(source))?;
-        let video = run.video.lock().unwrap().last(self.shared.config.window);
+        let window = state.window;
+        let video = run.video.lock().unwrap().last(window);
         if video.is_empty() {
             return Err(nothing_recorded(source));
         }
@@ -280,13 +316,12 @@ impl Recorder {
             .lock()
             .unwrap()
             .iter()
-            .map(|b| b.last(self.shared.config.window + AUDIO_EXTRA))
+            .map(|b| b.last(window + AUDIO_EXTRA))
             .collect();
-        let mix = run.mix.as_ref().map(|b| {
-            b.lock()
-                .unwrap()
-                .last(self.shared.config.window + AUDIO_EXTRA)
-        });
+        let mix = run
+            .mix
+            .as_ref()
+            .map(|b| b.lock().unwrap().last(window + AUDIO_EXTRA));
         Ok(Snapshot {
             video,
             audio,
@@ -505,16 +540,18 @@ fn run_once(
     let encoder = MfEncoder::new(&gpu, encoder_config.clone())?;
     let video_state = Arc::new(Mutex::new(VideoState::Live));
 
-    let video = Arc::new(Mutex::new(ReplayBuffer::new(config.window)));
+    // The window as it is now: if it changes before this run is stored, it's applied then.
+    let window = shared.state.lock().unwrap().window;
+    let video = Arc::new(Mutex::new(ReplayBuffer::new(window)));
     let audio_buffers = Arc::new(Mutex::new(
         tracks
             .iter()
-            .map(|_| ReplayBuffer::new(config.window + AUDIO_EXTRA))
+            .map(|_| ReplayBuffer::new(window + AUDIO_EXTRA))
             .collect::<Vec<_>>(),
     ));
     let mixed = audio::mixed_tracks(tracks);
-    let mix = (!mixed.is_empty())
-        .then(|| Arc::new(Mutex::new(ReplayBuffer::new(config.window + AUDIO_EXTRA))));
+    let mix =
+        (!mixed.is_empty()).then(|| Arc::new(Mutex::new(ReplayBuffer::new(window + AUDIO_EXTRA))));
     let mut sink = AacSink::new(
         audio_buffers.clone(),
         mix.clone().map(|buffer| (mixed, buffer)),
@@ -554,7 +591,7 @@ fn run_once(
         // `run` under this lock, so a switch while this run was starting can't leave this run's
         // buffers saveable under the new source's name. (The video loop then ends this run.)
         if state.wants(source, tracks, max_height) {
-            state.run = Some(Run {
+            let run = Run {
                 video: video.clone(),
                 audio: audio_buffers,
                 mix,
@@ -564,7 +601,9 @@ fn run_once(
                 track_states,
                 tracks: tracks.to_vec(),
                 video_state: video_state.clone(),
-            });
+            };
+            run.set_window(state.window);
+            state.run = Some(run);
             state.last_error = None;
         }
     }

@@ -45,8 +45,6 @@ use updater::{UpdateStatus, Updates};
 use variant::Variant;
 use web_sign_in::WebSignIn;
 
-/// How far back a clip can go.
-const BUFFER: Duration = Duration::from_secs(120);
 /// How long Quit waits for a clip that's being written, so it isn't left half-written.
 const QUIT_WAIT: Duration = Duration::from_secs(5);
 /// How often the open windows are looked at for games.
@@ -147,7 +145,7 @@ fn get_status(state: tauri::State<AppState>) -> Status {
     let mode = state.targets.lock().unwrap().mode();
     Status {
         version: env!("CARGO_PKG_VERSION"),
-        buffer_seconds: BUFFER.as_secs(),
+        buffer_seconds: state.recorder.window().as_secs(),
         recording: recorder.recording,
         source: recorder.source,
         mode,
@@ -181,6 +179,8 @@ fn apply_capture(state: &AppState, settings: &Settings, settings_changed: bool) 
     state
         .recorder
         .set_capture(wanted, tracks, settings.video.max_height);
+    // Doesn't start the buffer over, so it's no matter that this is sent with every change.
+    state.recorder.set_window(settings.video.clip_duration());
 }
 
 /// Pins what's recorded, whatever games are running, or with `None` unpins it so games and the
@@ -194,7 +194,8 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 }
 
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
-/// tracks or the resolution, the buffer starts over; a change to the games list applies now.
+/// tracks or the resolution, the buffer starts over; a change to the clip duration or the games
+/// list applies now.
 #[tauri::command]
 fn apply_settings(
     state: tauri::State<AppState>,
@@ -791,7 +792,7 @@ pub fn run() {
             let (wake_games, games_woken) = mpsc::channel();
             let recorder = Recorder::start(
                 RecorderConfig {
-                    window: BUFFER,
+                    window: settings.video.clip_duration(),
                     framerate: 60,
                     video_bitrate: 30_000_000,
                 },
