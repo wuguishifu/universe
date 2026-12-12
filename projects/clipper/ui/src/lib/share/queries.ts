@@ -36,6 +36,38 @@ export function shareQuery(client: ClipperClient, cutId: string) {
   });
 }
 
+/**
+ * Saves the cut: asks for a URL that downloads it under its title, and hands it to `open`. Anyone
+ * who can see the cut can download it; the service says when they can't. Fails when either does,
+ * so whoever clicked Download hears why.
+ */
+export function useDownloadCut(
+  cutId: string,
+  open: (url: string) => void | Promise<void>,
+) {
+  const client = useClipperClient();
+  return useMutation({
+    mutationFn: async () => {
+      const response = await reach(() =>
+        client.cuts.download({ params: { cutId } }),
+      );
+      if (response.status === 404) {
+        throw new ClipperServiceError(
+          'failed',
+          "This clip can't be downloaded anymore.",
+          response.status,
+        );
+      }
+      if (response.status !== 200) throw responseError(response);
+      try {
+        await open(response.body.url);
+      } catch {
+        throw new ClipperServiceError('failed', "Couldn't open the download.");
+      }
+    },
+  });
+}
+
 export function useShare(cutId: string) {
   const client = useClipperClient();
   return useQuery(shareQuery(client, cutId));

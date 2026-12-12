@@ -12,17 +12,13 @@ import {
   Spinner,
 } from '@libs/web-ui';
 
-import { useClipperUi } from '../providers/clipper-ui-provider';
+import { useOpenExternal } from '../providers/clipper-ui-provider';
 
 import { useDeleteOriginal, useDownloadOriginal } from './queries';
 
 /** Saves the original, through the app's `openExternal` (or by going to its URL). */
 export function useSaveOriginal(clipId: string) {
-  const { openExternal } = useClipperUi();
-  const download = useDownloadOriginal(
-    clipId,
-    openExternal ?? ((url) => window.location.assign(url)),
-  );
+  const download = useDownloadOriginal(clipId, useOpenExternal());
   return { ...download, save: () => download.mutate() };
 }
 

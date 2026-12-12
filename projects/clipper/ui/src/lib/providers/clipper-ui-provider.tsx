@@ -85,6 +85,15 @@ export function useClipperUi(): ClipperUi {
 }
 
 /**
+ * Opens a URL outside the app (see `openExternal`), as a download is: left out, the page goes to
+ * it, which a download (`Content-Disposition: attachment`) leaves the page on.
+ */
+export function useOpenExternal(): (url: string) => void | Promise<void> {
+  const { openExternal } = useClipperUi();
+  return openExternal ?? ((url) => window.location.assign(url));
+}
+
+/**
  * Props for a link to `href` that navigates with the app's `navigate` rather than the `Link`'s
  * own, so a view change doesn't go through the app's server. Modified clicks (a new tab, say) are
  * left to the browser.

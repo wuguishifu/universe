@@ -461,6 +461,61 @@ fn reveal_local_cut(clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
     clips.reveal_local_cut(id)
 }
 
+/// Saves a copy of a clip on this PC where the user picks. False if the dialog's cancelled.
+#[tauri::command]
+async fn save_local_clip_as(app: AppHandle, id: i64) -> Result<bool, String> {
+    let source = app.state::<Clips>().local_clip_path(id)?;
+    save_copy_as(&app, source).await
+}
+
+/// Saves a copy of a cut made on this PC where the user picks. False if the dialog's cancelled.
+#[tauri::command]
+async fn save_local_cut_as(app: AppHandle, id: i64) -> Result<bool, String> {
+    let source = app.state::<Clips>().local_cut_path(id)?;
+    save_copy_as(&app, source).await
+}
+
+/// Asks where to save a copy of `source`, under its own name to start with, and copies it there.
+/// The webview can't save a file it plays from the asset protocol, so Rust does. False if the
+/// dialog's cancelled.
+async fn save_copy_as(app: &AppHandle, source: PathBuf) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if !source.is_file() {
+        return Err(format!("{} isn't there anymore", source.display()));
+    }
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Save a copy")
+        .add_filter("MP4 video", &["mp4"]);
+    if let Some(name) = source.file_name() {
+        dialog = dialog.set_file_name(name.to_string_lossy());
+    }
+    let (send, receive) = tokio::sync::oneshot::channel();
+    dialog.save_file(move |path| {
+        let _ = send.send(path);
+    });
+    let Some(target) = receive
+        .await
+        .ok()
+        .flatten()
+        .and_then(|path| path.into_path().ok())
+    else {
+        return Ok(false);
+    };
+    // Saving it over itself would leave an empty file.
+    if target == source {
+        return Ok(true);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::copy(&source, &target)
+            .map(|_| true)
+            .map_err(|error| format!("Couldn't save {}: {error}", target.display()))
+    })
+    .await
+    .map_err(|error| format!("Saving stopped: {error}"))?
+}
+
 /// Queues a clip to upload: one that wasn't, or whose upload failed.
 #[tauri::command]
 fn upload_clip(app: AppHandle, clips: tauri::State<Clips>, id: i64) -> Result<(), String> {
@@ -881,6 +936,8 @@ pub fn run() {
             list_local_cuts,
             delete_local_cut,
             reveal_local_cut,
+            save_local_clip_as,
+            save_local_cut_as,
             upload_clip,
             get_results,
             account_status,

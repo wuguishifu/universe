@@ -28,7 +28,24 @@ export class MediaSigner {
       expiresInSeconds: (2 * SIGNING_WINDOW_MS) / 1000,
     });
   }
+
+  /**
+   * A URL that saves the object as `filename` rather than playing it. It's opened as soon as it's
+   * handed out, so it needn't be cached, and lasts only long enough to start the download.
+   */
+  async signDownload(
+    object: { bucket: string; key: string },
+    filename: string,
+  ): Promise<string> {
+    return await this.publicS3.getSignedUrl(object, {
+      inline: false,
+      filename,
+      expiresInSeconds: DOWNLOAD_URL_TTL_SEC,
+    });
+  }
 }
+
+const DOWNLOAD_URL_TTL_SEC = 15 * 60;
 
 function windowStart(now: number): number {
   return Math.floor(now / SIGNING_WINDOW_MS) * SIGNING_WINDOW_MS;

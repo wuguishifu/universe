@@ -332,6 +332,11 @@ export const commands = {
   deleteLocalCut: (id: number) => invoke<void>('delete_local_cut', { id }),
   /** Shows a cut made on this PC in Explorer. */
   revealLocalCut: (id: number) => invoke<void>('reveal_local_cut', { id }),
+  /** Saves a copy of a clip on this PC where the user picks; false if they cancel. */
+  saveLocalClipAs: (id: number) =>
+    invoke<boolean>('save_local_clip_as', { id }),
+  /** Saves a copy of a cut made on this PC where the user picks; false if they cancel. */
+  saveLocalCutAs: (id: number) => invoke<boolean>('save_local_cut_as', { id }),
   /** Queues a clip to upload: one that wasn't, or whose upload failed. */
   uploadClip: (id: number) => invoke<void>('upload_clip', { id }),
   getResults: () => invoke<Results>('get_results'),

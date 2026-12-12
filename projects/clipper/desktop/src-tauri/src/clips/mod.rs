@@ -325,6 +325,14 @@ impl Clips {
         self.wake.notify_one();
     }
 
+    /// Where a clip on this PC is, to save a copy of: not one that's been uploaded (and deleted).
+    pub fn local_clip_path(&self, id: i64) -> Result<PathBuf, String> {
+        self.with(|store| store.get(id))?
+            .filter(|clip| !matches!(clip.state, ClipState::Sent))
+            .map(|clip| PathBuf::from(clip.path))
+            .ok_or_else(|| "That clip isn't on this PC anymore".into())
+    }
+
     fn with<T>(&self, f: impl FnOnce(&Store) -> rusqlite::Result<T>) -> Result<T, String> {
         let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
         f(&store).map_err(|error| format!("Couldn't read the clip queue: {error}"))

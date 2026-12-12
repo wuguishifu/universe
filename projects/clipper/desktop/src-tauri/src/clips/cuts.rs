@@ -171,6 +171,13 @@ impl Clips {
         Ok(())
     }
 
+    /// Where a cut made on this PC is, to save a copy of.
+    pub fn local_cut_path(&self, id: i64) -> Result<PathBuf, String> {
+        self.with(|store| store.cut(id))?
+            .map(|cut| PathBuf::from(cut.path))
+            .ok_or_else(|| "That cut isn't on this PC anymore".into())
+    }
+
     /// Opens Explorer on the cut's folder, with it selected.
     pub fn reveal_local_cut(&self, id: i64) -> Result<(), String> {
         let cut = self

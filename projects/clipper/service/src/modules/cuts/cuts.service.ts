@@ -39,6 +39,7 @@ import {
 import { indexStatus } from '../indexing/index-document';
 import { IndexingService, messageOf } from '../indexing/indexing.service';
 
+import { canDownloadCut, cutFilename } from './download';
 import { SEARCH_INSTRUCTION } from './search';
 
 /**
@@ -240,6 +241,30 @@ export class CutsService {
       isOwner,
       videoUrl,
       thumbnailUrl,
+    };
+  }
+
+  /**
+   * A URL that saves the cut's video under its title, or null when `viewerId` (null when signed
+   * out) can't download it: only the owner can download a private cut (see canDownloadCut).
+   */
+  async download(
+    cutId: string,
+    viewerId: string | null,
+  ): Promise<{ url: string } | null> {
+    const found = await this.cuts.find(cutId);
+    if (!found) return null;
+    const { cut, clip } = found;
+    if (
+      !canDownloadCut(
+        { visibility: cut.visibility, ownerId: clip.userId },
+        viewerId,
+      )
+    ) {
+      return null;
+    }
+    return {
+      url: await this.signer.signDownload(videoOf(cut), cutFilename(cut.title)),
     };
   }
 

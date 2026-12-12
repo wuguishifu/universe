@@ -25,11 +25,13 @@ import {
 } from '@libs/web-ui';
 import type { OriginalDetail } from '@projects/clipper-contracts';
 
+import { DownloadButton } from '../download/download-button';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 import { clipperKeys } from '../service/keys';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { Editor } from './editor';
+import { useSaveOriginal } from './original-actions';
 import { useEditOriginal, useOriginal, useOriginalUrl } from './queries';
 
 /**
@@ -86,6 +88,7 @@ export function OriginalEditor({
 /** The editor, once there's a URL to play the original from. */
 function LoadedEditor({ original }: { original: OriginalDetail }) {
   const url = useOriginalUrl(original.clipId, true);
+  const download = useSaveOriginal(original.clipId);
   // A video that fails gets one fresh URL (its URL may have expired); failing again, it says so.
   const retried = useRef(false);
   const [broken, setBroken] = useState(false);
@@ -109,10 +112,17 @@ function LoadedEditor({ original }: { original: OriginalDetail }) {
           <AlertTitle>The recording won&apos;t play</AlertTitle>
           <AlertDescription>
             It may be in a format this browser can&apos;t play. You can still
-            download it from Originals.
+            download it.
           </AlertDescription>
         </Alert>
       )}
+      <div className="flex justify-end">
+        <DownloadButton
+          pending={download.isPending}
+          error={download.error}
+          onClick={download.save}
+        />
+      </div>
       <Editor
         original={original}
         videoUrl={url.data.url}

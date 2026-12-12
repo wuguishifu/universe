@@ -7,6 +7,7 @@ import type { Share } from '@projects/clipper-contracts';
 
 import { formatDuration, formatRecordedDate } from '../../format';
 
+import { DownloadCutButton } from './cut-actions';
 import { OwnerControls } from './owner-controls';
 import { TranscriptPanel } from './transcript-panel';
 
@@ -112,9 +113,12 @@ export function ClipView({
               .join(' · ')}
           </p>
         </div>
-        <Badge variant="secondary" className="self-start capitalize">
-          {share.category}
-        </Badge>
+        <div className="flex items-start gap-2 self-start">
+          <DownloadCutButton cutId={share.cutId} />
+          <Badge variant="secondary" className="mt-1 capitalize">
+            {share.category}
+          </Badge>
+        </div>
       </div>
       {share.isOwner && (
         <TranscriptPanel

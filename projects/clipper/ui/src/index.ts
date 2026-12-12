@@ -1,4 +1,5 @@
 export * from './format';
+export * from './lib/download/download-button';
 export * from './lib/library/clip-grid';
 export * from './lib/library/index-status';
 export * from './lib/library/library';
@@ -29,6 +30,7 @@ export * from './lib/settings/queries';
 export * from './lib/settings/settings';
 export * from './lib/share/clip';
 export * from './lib/share/clip-view';
+export * from './lib/share/cut-actions';
 export * from './lib/share/queries';
 export * from './lib/share/transcript-panel';
 export * from './lib/users/queries';
