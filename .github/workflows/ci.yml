@@ -5,28 +5,24 @@ name: CI
 # nothing they cover is affected.
 on:
   pull_request:
-  # Runs on main too so PRs, which can only restore caches saved on their own branch or on main,
-  # start from warm caches.
-  push:
-    branches:
-      - main
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number }}
   # A new push to a PR replaces the run for the old one.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   # Projects whose test target needs another OS. The checks job skips their tests, and each has its
   # own job below; their other targets still run in the checks job.
   NATIVE_TEST_PROJECTS: clipper-desktop,sapphire-vault
 
-# Every job compares HEAD with HEAD^1. For a PR, HEAD is GitHub's merge of the PR into its base, and
-# its first parent is the base, so HEAD^1..HEAD is exactly what the PR changes. On main, merges are
-# squashed, so HEAD^1 is the commit before the merge. Either way a two-commit checkout is enough.
+# Every job compares HEAD with HEAD^1. HEAD is GitHub's merge of the PR into its base, and its first
+# parent is the base, so HEAD^1..HEAD is exactly what the PR changes and a two-commit checkout is
+# enough.
 jobs:
   checks:
     name: Lint, typecheck, circular deps and test
@@ -119,13 +115,13 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # Saved from main only: each Tauri target dir is large, and PRs restore main's.
+      # A PR can only restore caches saved on its own branch, so the first run on each PR builds
+      # from scratch and later pushes reuse it.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: projects/clipper/desktop -> target
           key: test
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # tauri::generate_context! fails to compile when frontendDist (src-tauri/tauri.conf.json)
       # doesn't exist. The tests don't use the UI, so an empty one does instead of a vite build.
