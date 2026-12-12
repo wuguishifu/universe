@@ -24,9 +24,13 @@ module.exports = {
         },
       ],
       tsConfig: './tsconfig.app.json',
-      // The games list (nx fetch clipper-games, which the build depends on), served by
-      // GET /api/games. Skipped when it couldn't be fetched, and the route answers 503.
-      assets: [{ input: '../games', glob: 'games.json', output: '.' }],
+      // The games list and its icons (nx fetch clipper-games, which the build depends on), served
+      // by GET /api/games and POST /api/games/icons. Skipped when they couldn't be fetched: the
+      // list answers 503, and there are no icons.
+      assets: [
+        { input: '../games', glob: 'games.json', output: '.' },
+        { input: '../games', glob: 'icons.json', output: '.' },
+      ],
       outputHashing: 'none',
       generatePackageJson: true,
     }),

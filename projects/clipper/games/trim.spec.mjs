@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { trim } from './trim.mjs';
+import { trim, trimIcons } from './trim.mjs';
 
 const exe = (name, os = 'win32', is_launcher = false) => ({
   name,
@@ -68,4 +68,63 @@ test('sorts games so the same list trims to the same bytes', () => {
       ['b', 'b.exe'],
     ],
   );
+});
+
+const HASH = 'c1864b38910c209afd5bf6423b672022';
+
+test('keeps the icons of games in the list, apart from it', () => {
+  const apps = [
+    {
+      name: 'VALORANT',
+      id: '700136079562375258',
+      icon_hash: HASH,
+      executables: [exe('valorant.exe')],
+    },
+    { name: 'No icon', id: '2', executables: [exe('none.exe')] },
+    {
+      name: 'Odd hash',
+      id: '3',
+      icon_hash: '../x',
+      executables: [exe('odd.exe')],
+    },
+    {
+      name: 'Not a game',
+      id: '4',
+      icon_hash: HASH,
+      executables: [exe('x.app', 'darwin')],
+    },
+    {
+      name: '__proto__',
+      id: '5',
+      icon_hash: `a_${HASH}`,
+      executables: [exe('proto.exe')],
+    },
+  ];
+  const trimmed = trim(apps, 'v');
+  // The games list itself is as it was.
+  assert.deepEqual(
+    trimmed.games.map(([name]) => name),
+    ['No icon', 'Odd hash', 'VALORANT', '__proto__'],
+  );
+  const { version, icons } = trimIcons(apps, trimmed);
+  assert.equal(version, 'v');
+  assert.deepEqual(Object.entries(icons), [
+    ['VALORANT', `700136079562375258/${HASH}`],
+    ['__proto__', `5/a_${HASH}`],
+  ]);
+  assert.equal(
+    JSON.stringify(icons),
+    `{"VALORANT":"700136079562375258/${HASH}","__proto__":"5/a_${HASH}"}`,
+  );
+});
+
+test('picks one icon for a name, whatever order Discord lists them in', () => {
+  const apps = [
+    { name: 'Dup', id: '20', icon_hash: HASH, executables: [exe('b.exe')] },
+    { name: 'Dup', id: '10', icon_hash: HASH, executables: [exe('a.exe')] },
+  ];
+  const once = JSON.stringify(trimIcons(apps, trim(apps, 'v')));
+  const reversed = [...apps].reverse();
+  assert.equal(once, JSON.stringify(trimIcons(reversed, trim(reversed, 'v'))));
+  assert.equal(JSON.parse(once).icons.Dup, `10/${HASH}`);
 });

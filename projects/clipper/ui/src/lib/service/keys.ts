@@ -45,6 +45,8 @@ export const clipperKeys = createQueryKeys('clipper', {
   originalUrl: (clipId: string) => [clipId],
   /** The signed-in user's settings. */
   settings: null,
+  /** Games' icons, by their names, sorted. */
+  gameIcons: (names: string[]) => [names],
   /** What's on the user's device (see ClipperLocalProvider). */
   local: {
     queryKey: null,

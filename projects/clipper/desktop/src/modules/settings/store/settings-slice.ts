@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '../../store';
+import { clampClipSeconds, MAX_CLIP_SECONDS } from '../lib/clip-duration';
 
 /**
  * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
@@ -25,6 +26,12 @@ export type SettingsState = {
      * keeping its shape. Null records at the window's own size.
      */
     maxHeight: number | null;
+    /**
+     * How far back a saved clip goes, in seconds (see lib/clip-duration.ts for the range).
+     * Changing it doesn't start the buffer over: a shorter one drops what's older right away, a
+     * longer one fills as it records.
+     */
+    clipSeconds: number;
   };
   uploads: {
     /**
@@ -106,7 +113,7 @@ const initialState: SettingsState = {
     microphoneDevice: null,
     microphoneDeviceName: null,
   },
-  video: { maxHeight: null },
+  video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
   general: { keepWindowLoaded: false },
   games: { list: [], detect: true, recordDesktop: true },
@@ -138,6 +145,10 @@ export const settingsSlice = createSlice({
     /** Null for the window's own size. */
     setMaxHeight(state, action: PayloadAction<number | null>) {
       state.video.maxHeight = action.payload;
+    },
+    /** Kept in range, in whole seconds. (The slider snaps a drag to its ticks itself.) */
+    setClipSeconds(state, action: PayloadAction<number>) {
+      state.video.clipSeconds = clampClipSeconds(action.payload);
     },
     setUploadsEnabled(state, action: PayloadAction<boolean>) {
       state.uploads.enabled = action.payload;
@@ -195,6 +206,7 @@ export const {
   setAudioTrack,
   setMicrophoneDevice,
   setMaxHeight,
+  setClipSeconds,
   setUploadsEnabled,
   setKeepWindowLoaded,
   addGame,

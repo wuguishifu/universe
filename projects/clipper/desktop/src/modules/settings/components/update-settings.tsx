@@ -176,8 +176,8 @@ function AvailableCard({ update }: { update: AvailableUpdate }) {
       {(download.state === 'ready' || download.state === 'installing') && (
         <p className="text-muted-foreground text-sm">
           Installing closes Clipper and opens it again on the new version, so
-          the last two minutes it's holding for a clip are lost. If you don't
-          install it now, it installs the next time Clipper's reopened.
+          the footage it's holding for a clip is lost. If you don't install it
+          now, it installs the next time Clipper's reopened.
         </p>
       )}
 

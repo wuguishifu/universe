@@ -1,5 +1,6 @@
 export * from './format';
 export * from './lib/download/download-button';
+export * from './lib/games/game-icon';
 export * from './lib/library/clip-grid';
 export * from './lib/library/index-status';
 export * from './lib/library/library';

@@ -1,4 +1,5 @@
 export * from './lib/clips';
+export * from './lib/games';
 export * from './lib/library';
 export * from './lib/options';
 export * from './lib/originals';

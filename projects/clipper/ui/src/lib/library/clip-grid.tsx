@@ -36,6 +36,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { formatDuration, formatRecordedDate } from '../../format';
+import { GameIcon, useGameIcons } from '../games/game-icon';
 import { LocalCutCard } from '../local/local-cut';
 import { LocationBadge } from '../local/local-original-card';
 import type { LocalCut } from '../providers/clipper-local-provider';
@@ -255,6 +256,7 @@ function LibraryToolbar({
   if (view.game !== undefined && !games.some((g) => g.game === view.game)) {
     games.push({ game: view.game, count: 0 });
   }
+  const icons = useGameIcons(games.map(({ game }) => game));
   const categories: { category: string; count: number }[] = [
     ...(filters?.categories ?? []),
   ];
@@ -291,6 +293,7 @@ function LibraryToolbar({
           <SelectItem value={ALL}>All games</SelectItem>
           {games.map(({ game, count }) => (
             <SelectItem key={game} value={game}>
+              <GameIcon src={icons.get(game)} />
               {game}
               <FacetCount count={count} />
             </SelectItem>

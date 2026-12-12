@@ -53,6 +53,13 @@
         "cwd": "projects/clipper/desktop"
       }
     },
+    "test-web": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --import @swc-node/register/esm-register --test \"src/**/*.spec.ts\"",
+        "cwd": "projects/clipper/desktop"
+      }
+    },
     "tauri": {
       "executor": "nx:run-commands",
       "options": {
