@@ -216,12 +216,29 @@ pub fn isolate(samples: &[f32], attenuation_limit_db: f32) -> Result<Vec<f32>, S
 /// What to multiply a voice by to bring it to [`MODEL_LUFS`], short of its peaks going over
 /// [`MODEL_PEAK`]; 1 if it's silent.
 fn level_gain(samples: &[f32]) -> f32 {
-    let Some(loudness) = mix::loudness(samples) else {
+    gain_to(samples, MODEL_LUFS, MODEL_PEAK)
+}
+
+/// What to multiply stereo `samples` by to bring them to `lufs`, short of their peaks going over
+/// `peak`; 1 if they're digital silence.
+fn gain_to(samples: &[f32], lufs: f64, peak: f32) -> f32 {
+    let Some(level) = level(samples) else {
         return 1.0;
     };
-    let peak = samples.iter().fold(0.0f32, |p, s| p.max(s.abs()));
-    let gain = 10f32.powf((MODEL_LUFS - loudness) as f32 / 20.0);
-    gain.min(MODEL_PEAK / peak)
+    let highest = samples.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+    let gain = 10f32.powf((lufs - level) as f32 / 20.0);
+    gain.min(peak / highest)
+}
+
+/// How loud stereo `samples` are: their integrated loudness, or, for a voice too quiet for that
+/// (all of it under the -70 LUFS absolute gate), their RMS level in dBFS, which is near enough
+/// for turning it up; `None` for digital silence.
+fn level(samples: &[f32]) -> Option<f64> {
+    mix::loudness(samples).or_else(|| {
+        let power = samples.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>()
+            / samples.len().max(1) as f64;
+        (power > 0.0).then(|| 10.0 * power.log10())
+    })
 }
 
 #[cfg(test)]
@@ -326,7 +343,8 @@ mod tests {
     #[test]
     fn cleans_a_quiet_voice_like_a_loud_one() {
         // A microphone 40 dB quieter comes out 40 dB quieter, and cleaned the same: not taken
-        // for noise from end to end.
+        // for noise from end to end. So does one 80 dB quieter, under the loudness meter's
+        // -70 LUFS gate.
         let noisy: Vec<f32> = speech(3.0, 0.1)
             .iter()
             .zip(hiss(3.0, 0.003))
@@ -340,6 +358,12 @@ mod tests {
         let settled = SAMPLE_RATE as usize;
         let apart = rms_db(&loud[settled..]) - rms_db(&quiet[settled..]);
         assert!((apart - 40.0).abs() < 0.5, "{apart:.2} dB apart");
+
+        let faint: Vec<f32> = noisy.iter().map(|s| s * 0.0001).collect();
+        assert_eq!(mix::loudness(&faint), None);
+        let faint = isolate(&faint, STRONGEST_DB).unwrap();
+        let apart = rms_db(&loud[settled..]) - rms_db(&faint[settled..]);
+        assert!((apart - 80.0).abs() < 0.5, "{apart:.2} dB apart");
     }
 
     /// How long a two-minute clip's voice takes: `cargo test -p clipper-capture --release --lib
