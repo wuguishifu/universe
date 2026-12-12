@@ -229,7 +229,7 @@ export function AudioSettings() {
       >
         <ToggleRow
           title="Normalize volume"
-          description="Brings each source to about the same loudness before mixing. Only the mixed track changes: the separate tracks stay as recorded."
+          description="Brings each source to about the same loudness before mixing. Only the mixed track changes: the separate tracks stay as recorded, and clips are the same size."
           checked={audio.normalizeVolume}
           onChange={(on) => dispatch(setNormalizeVolume(on))}
         />
