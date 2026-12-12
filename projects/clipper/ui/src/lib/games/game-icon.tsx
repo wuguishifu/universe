@@ -1,3 +1,5 @@
+'use client';
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { useState } from 'react';
