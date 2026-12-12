@@ -26,6 +26,14 @@ export const cutsRouter = c.router(
       pathParams: cutParams,
       responses: { 200: shareSchema, 404: errorSchema },
     },
+    download: {
+      method: 'GET',
+      path: '/:cutId/download',
+      description:
+        "A short-lived URL that saves the cut's video under its title. Its owner can always download it, and anyone else once it's public; a private cut is a 404 to everyone else, as its share page is. A signed-in user's token is optional.",
+      pathParams: cutParams,
+      responses: { 200: z.object({ url: z.string() }), 404: errorSchema },
+    },
     update: {
       method: 'PATCH',
       path: '/:cutId',

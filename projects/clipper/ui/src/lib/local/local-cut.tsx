@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  DownloadIcon,
   FileQuestionIcon,
   FilmIcon,
   FolderOpenIcon,
@@ -56,6 +57,7 @@ import {
   useLocalCut,
   useLocalCuts,
   useRevealLocalCut,
+  useSaveLocalCutAs,
 } from './queries';
 
 /** Why a cut on the device can't be shared. */
@@ -230,6 +232,7 @@ export function LocalClip({
   const navigate = useNavigate();
   const cut = useLocalCut(id);
   const reveal = useRevealLocalCut(id);
+  const saveAs = useSaveLocalCutAs(id);
   const [deleting, setDeleting] = useState(false);
   const [broken, setBroken] = useState(false);
 
@@ -301,6 +304,14 @@ export function LocalClip({
               <TooltipContent>{NO_SHARE}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <Button
+            variant="outline"
+            disabled={saveAs.isPending}
+            onClick={() => saveAs.mutate()}
+          >
+            {saveAs.isPending ? <Spinner /> : <DownloadIcon />}
+            Save as…
+          </Button>
           <Button variant="outline" onClick={() => reveal.mutate()}>
             <FolderOpenIcon />
             Show in folder
@@ -317,6 +328,9 @@ export function LocalClip({
       </div>
       {reveal.error && (
         <p className="text-sm text-destructive">{reveal.error.message}</p>
+      )}
+      {saveAs.error && (
+        <p className="text-sm text-destructive">{saveAs.error.message}</p>
       )}
       <DeleteLocalCutDialog
         id={id}

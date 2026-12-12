@@ -30,6 +30,15 @@ export class CutsController {
     });
   }
 
+  @UseGuards(OptionalUserGuard)
+  @TsRestHandler(router.download)
+  public download(@OptionalUserId() viewerId: string | null) {
+    return tsRestHandler(router.download, async ({ params: { cutId } }) => {
+      const download = await this.cutsService.download(cutId, viewerId);
+      return download ? { status: 200, body: download } : notFound(cutId);
+    });
+  }
+
   @UseGuards(ConvexJwtGuard)
   @TsRestHandler(router.update)
   public update(@UserId() userId: string) {

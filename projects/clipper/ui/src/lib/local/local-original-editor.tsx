@@ -17,12 +17,13 @@ import {
 } from '@libs/web-ui';
 import type { OriginalDetail } from '@projects/clipper-contracts';
 
+import { DownloadButton } from '../download/download-button';
 import { Editor } from '../originals/editor';
 import { EditorSkeleton } from '../originals/original-editor';
 import type { LocalOriginal } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
-import { useLocalOriginal } from './queries';
+import { useLocalOriginal, useSaveLocalOriginalAs } from './queries';
 
 /**
  * The editor for a recording on this device (see ClipperLocalProvider), played from the device. It
@@ -37,6 +38,7 @@ export function LocalOriginalEditor({
 }) {
   const original = useLocalOriginal(id);
   const [broken, setBroken] = useState(false);
+  const saveAs = useSaveLocalOriginalAs(id);
 
   if (original.data === undefined) {
     return original.isError ? (
@@ -61,6 +63,15 @@ export function LocalOriginalEditor({
           </AlertDescription>
         </Alert>
       )}
+      <div className="flex justify-end">
+        <DownloadButton
+          pending={saveAs.isPending}
+          error={saveAs.error}
+          onClick={() => saveAs.mutate()}
+        >
+          Save as…
+        </DownloadButton>
+      </div>
       <Editor
         // A new recording starts the editor over.
         key={original.data.id}

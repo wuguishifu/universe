@@ -69,6 +69,7 @@ export function useLocalSource(): ClipperLocalSource {
         list: () =>
           commands.listLocalClips().then((clips) => clips.map(asLocalOriginal)),
         delete: (id) => commands.deleteLocalClip(Number(id)),
+        saveAs: (id) => commands.saveLocalClipAs(Number(id)),
         upload: canUpload ? (id) => commands.uploadClip(Number(id)) : undefined,
         cut: (id, edit) =>
           commands.cutLocalClip(Number(id), edit).then(asLocalCut),
@@ -77,6 +78,7 @@ export function useLocalSource(): ClipperLocalSource {
         list: () =>
           commands.listLocalCuts().then((cuts) => cuts.map(asLocalCut)),
         delete: (id) => commands.deleteLocalCut(Number(id)),
+        saveAs: (id) => commands.saveLocalCutAs(Number(id)),
         reveal: (id) => commands.revealLocalCut(Number(id)),
       },
       routes: { original: localOriginalRoute, cut: localCutRoute },

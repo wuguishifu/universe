@@ -175,3 +175,33 @@ export function useRevealLocalCut(id: string) {
     },
   });
 }
+
+/** Saves a copy of a recording on the device where the user picks. */
+export function useSaveLocalOriginalAs(id: string) {
+  const local = useClipperLocal();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      try {
+        await local?.originals.saveAs(id);
+      } catch (error) {
+        throw new Error(String(error));
+      }
+    },
+  });
+}
+
+/** Saves a copy of a cut on the device where the user picks. */
+export function useSaveLocalCutAs(id: string) {
+  const local = useClipperLocal();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      try {
+        await local?.cuts.saveAs(id);
+      } catch (error) {
+        throw new Error(String(error));
+      }
+    },
+  });
+}

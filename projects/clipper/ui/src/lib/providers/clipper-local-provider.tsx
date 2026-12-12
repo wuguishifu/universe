@@ -69,6 +69,8 @@ export type ClipperLocalSource = {
      * now, like when nobody's signed in.
      */
     upload?: (id: string) => Promise<void>;
+    /** Saves a copy of its file where the user picks. Resolves false if they cancel. */
+    saveAs: (id: string) => Promise<boolean>;
     /** Cuts part of it into a new file on the device, keeping the recording. */
     cut: (id: string, edit: LocalEdit) => Promise<LocalCut>;
   };
@@ -77,6 +79,8 @@ export type ClipperLocalSource = {
     list: () => Promise<LocalCut[]>;
     /** Deletes the cut's file from the device. */
     delete: (id: string) => Promise<void>;
+    /** Saves a copy of the cut's file where the user picks. Resolves false if they cancel. */
+    saveAs: (id: string) => Promise<boolean>;
     /** Shows the cut's file where it is (in Explorer, say). */
     reveal: (id: string) => Promise<void>;
   };
