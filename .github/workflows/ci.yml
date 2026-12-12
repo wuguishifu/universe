@@ -115,8 +115,6 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # A PR can only restore caches saved on its own branch, so the first run on each PR builds
-      # from scratch and later pushes reuse it.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
