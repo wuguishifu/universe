@@ -68,6 +68,13 @@ export type SettingsState = {
     /** Updates to every change's release (prereleases), not only the stable ones. */
     prereleases: boolean;
   };
+  notice: {
+    /**
+     * Shows a notice over a game (its name, and the save shortcut) once it's started recording
+     * (see src-tauri/src/notice.rs).
+     */
+    enabled: boolean;
+  };
 };
 
 /** Whether to record a program whenever it's running, or never to. */
@@ -105,6 +112,7 @@ const initialState: SettingsState = {
   games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
+  notice: { enabled: true },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -177,6 +185,9 @@ export const settingsSlice = createSlice({
     setPrereleaseUpdates(state, action: PayloadAction<boolean>) {
       state.updates.prereleases = action.payload;
     },
+    setNoticeEnabled(state, action: PayloadAction<boolean>) {
+      state.notice.enabled = action.payload;
+    },
   },
 });
 
@@ -194,6 +205,7 @@ export const {
   setLibraryFolder,
   setAutoDownloadUpdates,
   setPrereleaseUpdates,
+  setNoticeEnabled,
 } = settingsSlice.actions;
 
 export function selectSettings(state: RootState): SettingsState {

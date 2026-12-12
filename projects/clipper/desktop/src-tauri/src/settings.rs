@@ -25,6 +25,20 @@ pub struct Settings {
     pub games: GameSettings,
     pub library: LibrarySettings,
     pub updates: UpdateSettings,
+    pub notice: NoticeSettings,
+}
+
+/// The notice shown over a game when it starts recording (see crate::notice).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NoticeSettings {
+    pub enabled: bool,
+}
+
+impl Default for NoticeSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 /// How Clipper updates itself (see crate::updater).
@@ -324,5 +338,9 @@ mod tests {
         assert_eq!(old.library.folder, None);
         let library = from_store(Some(json!({ "library": { "folder": "D:\\Clips" } })));
         assert_eq!(library.library.folder.as_deref(), Some("D:\\Clips"));
+        // The recording notice is shown until it's switched off.
+        assert!(old.notice.enabled);
+        let notice = from_store(Some(json!({ "notice": { "enabled": false } })));
+        assert!(!notice.notice.enabled);
     }
 }

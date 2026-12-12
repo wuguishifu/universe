@@ -193,6 +193,17 @@ The home screen and the tray say which of these it is. A game that can't be capt
 as administrator, say) stays picked, with the error shown, rather than the desktop being recorded
 instead.
 
+### The recording notice
+
+When a game starts recording (one the detector picked, listed or known: not the desktop or a pin), a notice with its
+name, "Recording" and the save shortcut shows in the top-left of its monitor for 4 seconds
+(src-tauri/src/notice.rs, drawn by notice.html). It waits until the recorder has been capturing
+the game's window, with frames coming in, for 2 seconds, and a session that ends or switches games
+before then gets none. It's a window of its own: transparent, on top, out of the taskbar,
+click-through and never activated, so it can't take focus from a fullscreen game. Window capture
+records only the game's window, so it isn't in clips; an exclusive-fullscreen game is drawn over
+it. Settings → Games → **Show a notice when recording starts** turns it off.
+
 ## How capture works
 
 `Recorder` (crates/capture/src/recorder.rs) captures and encodes inside Clipper, and keeps the last

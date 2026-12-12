@@ -17,7 +17,7 @@ applySettingsListener.startListening.withTypes<RootState, AppDispatch>()({
     current.settings !== previous.settings,
   effect: (_action, api) => {
     // Without redux-persist's `_persist`, which isn't a setting.
-    const { audio, video, uploads, general, games, library, updates } =
+    const { audio, video, uploads, general, games, library, updates, notice } =
       selectSettings(api.getState());
     void commands.applySettings({
       audio,
@@ -27,6 +27,7 @@ applySettingsListener.startListening.withTypes<RootState, AppDispatch>()({
       games,
       library,
       updates,
+      notice,
     });
   },
 });
