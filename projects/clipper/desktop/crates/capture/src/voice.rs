@@ -269,7 +269,9 @@ pub fn trial(samples: &[f32]) -> Result<Trial, String> {
         .iter()
         .flat_map(|(_, take)| take.iter())
         .fold(0.0f32, |p, s| p.max(s.abs()));
-    let gain = mix::loudness(samples).map_or(1.0, |l| 10f32.powf((TRIAL_LUFS - l) as f32 / 20.0));
+    // By the recording's own level (see `level`, so a voice too quiet to measure is turned up too),
+    // short of the loudest take clipping.
+    let gain = level(samples).map_or(1.0, |l| 10f32.powf((TRIAL_LUFS - l) as f32 / 20.0));
     let gain = gain.min(TRIAL_PEAK / peak.max(f32::EPSILON));
     for (_, take) in &mut takes {
         for s in take.iter_mut() {
@@ -498,6 +500,14 @@ mod tests {
         // The strongest take has the least noise left in it.
         let settled = SAMPLE_RATE as usize;
         assert!(rms_db(&trial.takes[1].1[settled..]) < rms_db(&trial.takes[4].1[settled..]));
+
+        // A voice too quiet for the loudness meter is turned up about the same: by its RMS
+        // level, which counts the gaps between words, so within a few dB.
+        let faint: Vec<f32> = noisy.iter().map(|s| s * 0.01).collect();
+        assert_eq!(mix::loudness(&faint), None);
+        let faint_trial = super::trial(&faint).unwrap();
+        let apart = rms_db(&trial.takes[0].1) - rms_db(&faint_trial.takes[0].1);
+        assert!(apart.abs() < 3.0, "{apart:.2} dB apart");
     }
 
     #[test]
