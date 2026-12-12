@@ -41,3 +41,38 @@ export const trim = (applications, version) => {
   );
   return { version, games };
 };
+
+/** A Discord snowflake, and an icon hash: hex, sometimes `a_`-prefixed for an animated icon. */
+const SNOWFLAKE = /^\d{1,20}$/;
+const ICON_HASH = /^(a_)?[0-9a-f]{32}$/;
+
+/**
+ * `{ version, icons: { name: "<application id>/<icon hash>", ... } }`: each game of `trimmed` that
+ * has an icon on Discord's CDN (`https://cdn.discordapp.com/app-icons/<id>/<hash>.png`). It's a
+ * file of its own rather than more fields in the games list, so the list recorders download stays
+ * as it was. Where Discord has two apps of one name with icons, the first by id (as text) wins, so
+ * the same list always gives the same bytes.
+ */
+export const trimIcons = (applications, trimmed) => {
+  const wanted = new Set(trimmed.games.map(([name]) => name));
+  const candidates = [];
+  for (const application of applications) {
+    const { name, id, icon_hash: hash } = application;
+    if (
+      wanted.has(name) &&
+      typeof id === 'string' &&
+      SNOWFLAKE.test(id) &&
+      typeof hash === 'string' &&
+      ICON_HASH.test(hash)
+    ) {
+      candidates.push([name, `${id}/${hash}`]);
+    }
+  }
+  candidates.sort((a, b) => compare(a[0], b[0]) || compare(a[1], b[1]));
+  // No prototype, so a game called `__proto__` is just a key.
+  const icons = Object.create(null);
+  for (const [name, icon] of candidates) {
+    if (!Object.hasOwn(icons, name)) icons[name] = icon;
+  }
+  return { version: trimmed.version, icons };
+};

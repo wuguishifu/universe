@@ -34,6 +34,7 @@ import {
 import type { Original } from '@projects/clipper-contracts';
 
 import { formatDuration } from '../../format';
+import { GameIcon, useGameIcons } from '../games/game-icon';
 import { Grid, LibraryPagination } from '../library/clip-grid';
 import { Thumbnail } from '../library/thumbnail';
 import { LocalOriginalCard, LocationBadge } from '../local/local-original-card';
@@ -101,6 +102,11 @@ export function Originals() {
   for (const { game } of local.data ?? []) {
     if (game !== null) localGames.set(game, (localGames.get(game) ?? 0) + 1);
   }
+  const icons = useGameIcons([
+    ...(games.data?.games ?? []).map(({ game }) => game),
+    ...localGames.keys(),
+    ...(view.game === undefined ? [] : [view.game]),
+  ]);
 
   if (!hasLocal && page.data === undefined) {
     return page.isError ? (
@@ -221,6 +227,7 @@ export function Originals() {
             <SelectItem value={ALL}>All games</SelectItem>
             {gameOptions.map(({ game, count }) => (
               <SelectItem key={game} value={game}>
+                <GameIcon src={icons.get(game)} />
                 {game}
                 <span className="text-muted-foreground tabular-nums [[data-slot=select-value]_&]:hidden">
                   {count.toLocaleString()}

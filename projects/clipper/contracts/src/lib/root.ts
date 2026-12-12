@@ -1,6 +1,7 @@
 import { c } from './contract';
 import { clipsRouter } from './routers/clips.router';
 import { cutsRouter } from './routers/cuts.router';
+import { gamesRouter } from './routers/games.router';
 import { libraryRouter } from './routers/library.router';
 import { originalsRouter } from './routers/originals.router';
 import { runsRouter } from './routers/runs.router';
@@ -16,6 +17,7 @@ export const clipperRootRouter = c.router(
     originals: originalsRouter,
     settings: settingsRouter,
     users: usersRouter,
+    games: gamesRouter,
   },
   {
     pathPrefix: '/api',

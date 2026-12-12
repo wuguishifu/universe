@@ -7,7 +7,11 @@
       "cache": false,
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/build-assets/fetch.mjs projects/clipper/games/source.json projects/clipper/games/games.json"
+        "commands": [
+          "node tools/build-assets/fetch.mjs projects/clipper/games/source.json projects/clipper/games/games.json",
+          "node tools/build-assets/fetch.mjs projects/clipper/games/icons.source.json projects/clipper/games/icons.json"
+        ],
+        "parallel": false
       }
     },
     "refresh": {
