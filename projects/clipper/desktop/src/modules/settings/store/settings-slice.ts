@@ -7,6 +7,12 @@ import { clampClipSeconds, MAX_CLIP_SECONDS } from '../lib/clip-duration';
 export type VoiceIsolation = 'off' | 'auto' | 'fixed';
 
 /**
+ * Whether Clipper starts when the user signs in to Windows, and if so whether it opens its window
+ * or stays in the tray. Mirrors `Startup` in src-tauri/src/settings.rs.
+ */
+export type Startup = 'off' | 'open' | 'minimized';
+
+/**
  * The fixed strengths offered, strongest first: the most noise is turned down by, in dB.
  * Mirrors `STRENGTHS_DB` in crates/capture/src/voice.rs.
  */
@@ -76,6 +82,8 @@ export type SettingsState = {
      * webview's memory, and the UI loads again when it's opened.
      */
     keepWindowLoaded: boolean;
+    /** Launch at startup: see `Startup` (and src-tauri/src/startup.rs). */
+    startup: Startup;
   };
   games: {
     /**
@@ -147,7 +155,7 @@ const initialState: SettingsState = {
   },
   video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
-  general: { keepWindowLoaded: false },
+  general: { keepWindowLoaded: false, startup: 'off' },
   games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
@@ -204,6 +212,9 @@ export const settingsSlice = createSlice({
     setKeepWindowLoaded(state, action: PayloadAction<boolean>) {
       state.general.keepWindowLoaded = action.payload;
     },
+    setStartup(state, action: PayloadAction<Startup>) {
+      state.general.startup = action.payload;
+    },
     /**
      * Records a program whenever it's running, or never records it (`mode`), replacing any choice
      * already made for its executable.
@@ -259,6 +270,7 @@ export const {
   setClipSeconds,
   setUploadsEnabled,
   setKeepWindowLoaded,
+  setStartup,
   addGame,
   removeGame,
   renameGame,

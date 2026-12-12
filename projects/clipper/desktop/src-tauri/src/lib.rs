@@ -11,6 +11,7 @@ mod results;
 mod seen_games;
 mod service_proxy;
 mod settings;
+mod startup;
 mod tray;
 mod updater;
 mod variant;
@@ -206,15 +207,35 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 /// volume", "Voice isolation" or the games list applies now.
 #[tauri::command]
 fn apply_settings(
+    app: AppHandle,
     state: tauri::State<AppState>,
     updates: tauri::State<Updates>,
     settings: Settings,
 ) {
     updates.settings_changed(&settings.updates);
+    sync_startup(&app, settings.general.startup);
     let mut current = state.settings.lock().unwrap();
     *current = settings;
     apply_capture(&state, &current, true);
     let _ = state.wake_games.lock().unwrap().send(());
+}
+
+/// Has Windows start Clipper at sign-in, or not, as `startup` says. A dev build never does: its
+/// exe needs the dev server, so it's only logged.
+fn sync_startup(app: &AppHandle, startup: settings::Startup) {
+    if Variant::of(app.config()) == Variant::Dev {
+        tracing::debug!(?startup, "a dev build doesn't start with Windows");
+        return;
+    }
+    let result = std::env::current_exe()
+        .map_err(|e| e.to_string())
+        .and_then(|exe| {
+            let name = app.package_info().name.as_str();
+            startup::sync(startup::RUN_KEY, name, startup, &exe)
+        });
+    if let Err(error) = result {
+        tracing::error!(error, ?startup, "couldn't update the startup entry");
+    }
 }
 
 /// Looks for games every [`GAMES_TICK`] (or when woken), and records what's wanted: see
@@ -863,7 +884,10 @@ pub fn run() {
                     .ok()
                     .and_then(|store| store.get(settings::STORE_KEY)),
             );
-            tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, ?variant, "starting Clipper");
+            let at_startup = startup::launched_at_startup();
+            tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, ?variant, at_startup, "starting Clipper");
+            sync_startup(app.handle(), settings.general.startup);
+            let open_window = startup::opens_window(settings.general.startup, at_startup);
 
             // Only release builds have the updater's config (see src/updater.rs).
             if app.config().plugins.0.contains_key("updater") {
@@ -937,8 +961,11 @@ pub fn run() {
             notice::follow(app.handle().clone());
             updater::start(app.handle().clone());
             // tauri.conf.json doesn't make the window (`create: false`), so it's made the same way
-            // whether it's the first time or it was closed.
-            tray::show_main(app.handle());
+            // whether it's the first time or it was closed. Started minimized at sign-in, it's
+            // left to the tray until it's opened.
+            if open_window {
+                tray::show_main(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

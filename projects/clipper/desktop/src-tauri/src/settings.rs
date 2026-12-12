@@ -129,6 +129,19 @@ pub struct GeneralSettings {
     /// Closing the window only hides it, so it opens again as it was. Off, closing it frees its
     /// webview's memory, and it loads again when opened.
     pub keep_window_loaded: bool,
+    /// Whether Clipper starts when the user signs in to Windows, and if so whether it opens its
+    /// window or stays in the tray (see crate::startup).
+    pub startup: Startup,
+}
+
+/// "Launch at startup": not at all, opening the window, or in the tray.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Startup {
+    #[default]
+    Off,
+    Open,
+    Minimized,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -429,6 +442,10 @@ mod tests {
         assert!(enabled.uploads.enabled);
         let kept = from_store(Some(json!({ "general": { "keepWindowLoaded": true } })));
         assert!(kept.general.keep_window_loaded);
+        // Clipper doesn't start with Windows until it's asked to.
+        assert_eq!(old.general.startup, Startup::Off);
+        let startup = from_store(Some(json!({ "general": { "startup": "minimized" } })));
+        assert_eq!(startup.general.startup, Startup::Minimized);
         // Updates download by themselves, from stable releases only.
         assert!(old.updates.auto_download && !old.updates.prereleases);
         let updates = from_store(Some(json!({
