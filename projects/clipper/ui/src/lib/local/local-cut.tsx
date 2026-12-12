@@ -44,6 +44,7 @@ import {
 
 import { formatDuration, formatRecordedDate } from '../../format';
 import { Thumbnail } from '../library/thumbnail';
+import { persistVolume } from '../player/use-volume';
 import {
   type LocalCut,
   useClipperLocal,
@@ -262,6 +263,7 @@ export function LocalClip({
       )}
       <video
         key={cut.data.videoUrl}
+        ref={persistVolume}
         src={cut.data.videoUrl}
         poster={cut.data.thumbnailUrl ?? undefined}
         controls
