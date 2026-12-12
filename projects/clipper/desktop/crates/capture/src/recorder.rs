@@ -6,8 +6,10 @@
 //! AAC-encoded ([`crate::audio_encode`]). Every stream is kept in its own [`ReplayBuffer`], on the
 //! one capture clock, and the tracks the mix has are kept raw in one more ([`crate::mix`]). Saving
 //! a clip makes the Mix from that (with "Normalize volume" on, the sources balanced against each
-//! other first, the microphone a little on top: see [`Recorder::set_normalize_sources`]) and writes everything out as an MP4
-//! ([`crate::mux`]), the Mix first.
+//! other first, the microphone a little on top: see [`Recorder::set_normalize_sources`]; with
+//! "Voice isolation" on, the microphone's background noise taken out before that: see
+//! [`Recorder::set_voice_isolation`]) and writes everything out as an MP4 ([`crate::mux`]), the
+//! Mix first.
 //!
 //! Nothing is recorded until a window (or the desktop) is picked, or after the window closes. The
 //! desktop is the primary monitor: if that changes (another monitor is made primary, or its
@@ -41,6 +43,7 @@ use crate::video::capture::Capture;
 use crate::video::convert::{Converter, output_size};
 use crate::video::encode::{EncodedFrame, EncoderConfig, MfEncoder, VideoEncoder};
 use crate::video::pacer::{Fill, Pacer, VideoState};
+use crate::voice;
 use crate::window_list::{WindowInfo, client_area, window_exists, window_minimized};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
@@ -135,6 +138,8 @@ struct State {
     window: Duration,
     /// Whether the Mix makes its sources about as loud as each other.
     normalize_sources: bool,
+    /// How hard the Mix takes the background noise out of the microphone; `None` not at all.
+    voice_isolation: Option<voice::Strength>,
     source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
@@ -239,6 +244,7 @@ struct Snapshot {
     mix: Option<Vec<Packet>>,
     mixed_sources: usize,
     normalize_sources: bool,
+    voice_isolation: Option<voice::Strength>,
     size: (u32, u32),
     tracks: Vec<AudioSource>,
 }
@@ -344,6 +350,17 @@ impl Recorder {
         self.shared.state.lock().unwrap().normalize_sources = on;
     }
 
+    /// How hard clips saved from now on have the microphone's background noise taken out of
+    /// their Mix (see [`crate::voice`]), or `None` for not at all, as it is until this is called.
+    /// Applies to what's already recorded: the Mix is made when a clip is saved. Turning it on
+    /// loads the model in the background, so the next save doesn't wait for it.
+    pub fn set_voice_isolation(&self, strength: Option<voice::Strength>) {
+        if strength.is_some() {
+            voice::warm_up();
+        }
+        self.shared.state.lock().unwrap().voice_isolation = strength;
+    }
+
     /// How far back a clip goes.
     pub fn window(&self) -> Duration {
         self.shared.state.lock().unwrap().window
@@ -380,6 +397,7 @@ impl Recorder {
             mix,
             mixed_sources: run.mixed_sources,
             normalize_sources: state.normalize_sources,
+            voice_isolation: state.voice_isolation,
             size: run.size,
             tracks: run.tracks.clone(),
         })
@@ -417,6 +435,7 @@ impl Recorder {
                     snapshot.mixed_sources,
                     start,
                     snapshot.normalize_sources,
+                    snapshot.voice_isolation,
                     &mixed_voices(&snapshot.tracks),
                 )
             })
@@ -959,6 +978,7 @@ mod tests {
             mix: Some(mix.clone()),
             mixed_sources: 2,
             normalize_sources,
+            voice_isolation: None,
             size: (2, 2),
             tracks: vec![
                 AudioSource::App {
@@ -975,6 +995,7 @@ mod tests {
                 s.mixed_sources,
                 origin,
                 s.normalize_sources,
+                s.voice_isolation,
                 &mixed_voices(&s.tracks),
             )
             .unwrap()

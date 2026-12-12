@@ -20,6 +20,7 @@ mod recorder;
 mod source;
 mod time;
 pub mod video;
+pub mod voice;
 mod window_list;
 
 pub use audio::{

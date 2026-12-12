@@ -8,6 +8,9 @@
 //! loudnesses, at most [`MAX_SOURCE_SHIFT_DB`] either way, and a voice (the microphone) is put
 //! [`VOICE_LIFT_LU`] over that, so speech sits on top of the game rather than level with it. A
 //! voice that's turned up is [`gate`]d first, so the hiss between words isn't turned up with it.
+//!
+//! With "Voice isolation" on, a voice's background noise is taken out before any of that (see
+//! [`crate::voice`]), so it's the voice that's measured and turned up, not its noise.
 //! Only the Mix is changed: each source's own track is encoded as it's captured (see
 //! [`crate::audio_encode::AacSink`]).
 //!
@@ -24,6 +27,7 @@ use ebur128::{EbuR128, Mode};
 
 use crate::audio::{self, BYTES_PER_FRAME, CHANNELS, SAMPLE_RATE};
 use crate::audio_encode::AacEncoder;
+use crate::voice;
 use crate::{Packet, Timestamp};
 
 /// How loud a clip's mix is made: -16 LUFS, as for most streaming and social sites.
@@ -392,18 +396,22 @@ pub fn mix_samples(
 
 /// Makes the Mix from `chunks` (raw stereo `f32` of `sources` sources side by side, from
 /// [`mixed_frames`], continuous from the first), for a clip whose video starts at `start`: the
-/// sources added together (balanced against each other first if `normalize_sources`, with those
-/// `voices` marks put on top), the sum measured from the clip's start, turned up or down, limited,
-/// and encoded.
+/// sources added together (the `voices` with their noise taken out first at `isolation`'s strength,
+/// and all of them balanced against each other if `normalize_sources`, the voices put on top),
+/// the sum measured from the clip's start, turned up or down, limited, and encoded.
 pub fn make(
     chunks: &[Packet],
     sources: usize,
     start: Timestamp,
     normalize_sources: bool,
+    isolation: Option<voice::Strength>,
     voices: &[bool],
 ) -> Result<Mix, String> {
     let first = chunks.first().map_or(start, |c| c.pts);
-    let split = split(chunks, sources);
+    let mut split = split(chunks, sources);
+    if let Some(strength) = isolation {
+        isolate(&mut split, voices, strength);
+    }
     let channels = usize::from(CHANNELS);
     // The frame the clip starts at: audio from before it is kept (the MP4 starts the track there),
     // but doesn't count toward how loud the clip is.
@@ -427,6 +435,32 @@ pub fn make(
         gain_db,
         sources: levels,
     })
+}
+
+/// `sources` with the noise taken out of those `voices` marks, at `strength`. A voice that can't
+/// be cleaned is left as it is: a noisy voice is better than no clip.
+fn isolate(sources: &mut [Vec<f32>], voices: &[bool], strength: voice::Strength) {
+    for (samples, _) in sources
+        .iter_mut()
+        .zip(voices)
+        .filter(|(samples, voice)| **voice && !samples.is_empty())
+    {
+        let started = std::time::Instant::now();
+        let limit_db = strength.limit_db(samples);
+        match voice::isolate(samples, limit_db) {
+            Ok(clean) => {
+                *samples = clean;
+                tracing::debug!(
+                    seconds = samples.len() as f64 / f64::from(CHANNELS) / f64::from(SAMPLE_RATE),
+                    ?strength,
+                    limit_db,
+                    took_ms = started.elapsed().as_millis() as u64,
+                    "isolated a voice"
+                );
+            }
+            Err(e) => tracing::warn!("{e}; mixing the voice as it was"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -805,7 +839,7 @@ mod tests {
         let origin = Timestamp(1_000_000_000);
         let chunks = chunks(&[samples], origin);
         let start = audio::frame_time(origin, 48_000);
-        let mix = make(&chunks, 1, start, false, &[false]).unwrap();
+        let mix = make(&chunks, 1, start, false, None, &[false]).unwrap();
         let measured = mix.loudness.unwrap();
         assert!((measured + 30.0).abs() < 0.5, "{measured}");
         assert_eq!(mix.gain_db, MAX_GAIN_DB);
@@ -827,7 +861,15 @@ mod tests {
             tone_at(3.0, 1000.0, dbfs(-8.0)),
             tone_at(3.0, 1000.0, dbfs(-48.0)),
         ];
-        let mix = make(&chunks(&sources, origin), 2, origin, true, &[false, true]).unwrap();
+        let mix = make(
+            &chunks(&sources, origin),
+            2,
+            origin,
+            true,
+            None,
+            &[false, true],
+        )
+        .unwrap();
         assert_eq!(mix.sources.len(), 2);
         // 40 LU apart, plus the voice's lift: both as far as they go.
         assert_eq!(mix.sources[0].gain_db, -MAX_SOURCE_SHIFT_DB);
@@ -838,5 +880,29 @@ mod tests {
             "{}",
             mix.packets.len()
         );
+    }
+
+    #[test]
+    fn isolates_only_the_voices() {
+        // A game and a hissing microphone: the hiss comes out of the microphone, and the game,
+        // which isn't a voice, is left exactly as it was.
+        let game = tone_at(2.0, 440.0, dbfs(-20.0));
+        let mut state = 0x9e37_79b9_u32;
+        let mic: Vec<f32> = (0..game.len() / 2)
+            .flat_map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                let s = (state as f32 / u32::MAX as f32 * 2.0 - 1.0) * dbfs(-40.0);
+                [s, s]
+            })
+            .collect();
+        let mut sources = vec![game.clone(), mic.clone(), Vec::new()];
+        isolate(&mut sources, &[false, true, true], voice::Strength::Auto);
+        assert_eq!(sources[0], game);
+        assert_eq!(sources[1].len(), mic.len());
+        let settled = SAMPLE_RATE as usize;
+        assert!(rms_db(&sources[1][settled..]) < rms_db(&mic[settled..]) - 20.0);
+        assert!(sources[2].is_empty());
     }
 }

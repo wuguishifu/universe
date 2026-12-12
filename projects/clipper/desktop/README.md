@@ -470,6 +470,10 @@ cargo run --release -p clipper-capture --example record-video -- 10 --window VAL
 `cargo run -p clipper-capture --example cut -- <in.mp4> <out.mp4> <start> <end>` cuts a clip as
 the editor does.
 
+`cargo run -p clipper-capture --example voice -- <out dir> <track.f32>... --voice <mic.f32>`
+remakes a Mix from raw tracks (48 kHz stereo `f32`, e.g. pulled out of a saved clip with ffmpeg)
+without and with voice isolation, to compare them.
+
 `capture-frames` reports what Windows.Graphics.Capture delivers and what the pacer would send,
 without encoding; `record-video` runs the video and audio pipeline without the recorder around it
 and prints how long conversion and encoding take.

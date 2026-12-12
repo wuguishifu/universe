@@ -6,8 +6,14 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# DeepFilterNet3 with its model built in, run on tract: the crates.io release predates both.
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = [
+  "tract",
+  "default-model",
+] }
 ebur128 = { version = "0.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ndarray = "0.15"
 serde.workspace = true
 tracing.workspace = true
 wasapi = "0.27"
