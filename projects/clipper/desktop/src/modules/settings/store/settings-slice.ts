@@ -3,6 +3,20 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../store';
 import { clampClipSeconds, MAX_CLIP_SECONDS } from '../lib/clip-duration';
 
+/** Whether, and how, the microphone's background noise is taken out: see `voiceIsolation`. */
+export type VoiceIsolation = 'off' | 'auto' | 'fixed';
+
+/**
+ * The fixed strengths offered, strongest first: the most noise is turned down by, in dB.
+ * Mirrors `STRENGTHS_DB` in crates/capture/src/voice.rs.
+ */
+export const VOICE_ISOLATION_STRENGTHS = [
+  { db: 30, label: 'Strong' },
+  { db: 18, label: 'Medium' },
+  { db: 12, label: 'Light' },
+  { db: 6, label: 'Gentle' },
+] as const;
+
 /**
  * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
  * change (see apply-settings.ts). Mirrored by `Settings` in src-tauri/src/settings.rs, which reads the persisted copy at
@@ -25,6 +39,15 @@ export type SettingsState = {
      * clip saved, without starting the buffer over.
      */
     normalizeVolume: boolean;
+    /**
+     * Whether, and how hard, the microphone's background noise (hiss, fans, keyboard) is taken
+     * out of a clip's mixed track before it's mixed: 'auto' cleans a noisier microphone harder,
+     * 'fixed' at `voiceIsolationDb`. The microphone's own track is never changed. Applies to the
+     * next clip saved, without starting the buffer over.
+     */
+    voiceIsolation: VoiceIsolation;
+    /** With `voiceIsolation` 'fixed', the most the noise is turned down by, in dB. */
+    voiceIsolationDb: number;
   };
   video: {
     /**
@@ -119,6 +142,8 @@ const initialState: SettingsState = {
     microphoneDevice: null,
     microphoneDeviceName: null,
     normalizeVolume: false,
+    voiceIsolation: 'auto',
+    voiceIsolationDb: 6,
   },
   video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
@@ -151,6 +176,19 @@ export const settingsSlice = createSlice({
     },
     setNormalizeVolume(state, action: PayloadAction<boolean>) {
       state.audio.normalizeVolume = action.payload;
+    },
+    /** Off, automatic, or fixed at a strength in dB. */
+    setVoiceIsolation(
+      state,
+      action: PayloadAction<'off' | 'auto' | { db: number }>,
+    ) {
+      const choice = action.payload;
+      if (typeof choice === 'string') {
+        state.audio.voiceIsolation = choice;
+      } else {
+        state.audio.voiceIsolation = 'fixed';
+        state.audio.voiceIsolationDb = choice.db;
+      }
     },
     /** Null for the window's own size. */
     setMaxHeight(state, action: PayloadAction<number | null>) {
@@ -216,6 +254,7 @@ export const {
   setAudioTrack,
   setMicrophoneDevice,
   setNormalizeVolume,
+  setVoiceIsolation,
   setMaxHeight,
   setClipSeconds,
   setUploadsEnabled,

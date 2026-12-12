@@ -184,6 +184,9 @@ fn apply_capture(state: &AppState, settings: &Settings, settings_changed: bool) 
     state
         .recorder
         .set_normalize_sources(settings.audio.normalize_volume);
+    state
+        .recorder
+        .set_voice_isolation(settings.audio.voice_isolation());
 }
 
 /// Pins what's recorded, whatever games are running, or with `None` unpins it so games and the
@@ -198,7 +201,7 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
 /// tracks or the resolution, the buffer starts over; a change to the clip duration, "Normalize
-/// volume" or the games list applies now.
+/// volume", "Voice isolation" or the games list applies now.
 #[tauri::command]
 fn apply_settings(
     state: tauri::State<AppState>,
@@ -854,6 +857,7 @@ pub fn run() {
                     framerate: 60,
                     video_bitrate: 30_000_000,
                     normalize_sources: settings.audio.normalize_volume,
+                    voice_isolation: settings.audio.voice_isolation(),
                 },
                 // Nothing until the games detector first looks, right after this.
                 None,

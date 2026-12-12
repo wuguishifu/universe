@@ -27,6 +27,8 @@ import {
   setAudioTrack,
   setMicrophoneDevice,
   setNormalizeVolume,
+  setVoiceIsolation,
+  VOICE_ISOLATION_STRENGTHS,
 } from '../store/settings-slice';
 
 /** The option for Windows' default device. Not '': Radix's Select doesn't allow empty values. */
@@ -178,6 +180,58 @@ function MicrophonePicker({ status }: { status: CaptureStatus | undefined }) {
   );
 }
 
+/** How hard the microphone's noise is taken out: off, automatic, or a fixed strength. */
+function VoiceIsolationPicker() {
+  const dispatch = useAppDispatch();
+  const { audio } = useAppSelector(selectSettings);
+  const id = useId();
+  const value =
+    audio.voiceIsolation === 'fixed'
+      ? String(audio.voiceIsolationDb)
+      : audio.voiceIsolation;
+
+  return (
+    <div className="flex items-start gap-4 p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          Strength
+        </label>
+        <p className="text-muted-foreground text-sm">
+          Stronger takes out more noise, but more of your voice with it.
+          Automatic goes stronger the noisier your mic is.
+        </p>
+      </div>
+      <Select
+        value={value}
+        onValueChange={(choice) =>
+          dispatch(
+            setVoiceIsolation(
+              choice === 'off' || choice === 'auto'
+                ? choice
+                : { db: Number(choice) },
+            ),
+          )
+        }
+      >
+        <SelectTrigger id={id} className="w-44">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem value="off">Off</SelectItem>
+            <SelectItem value="auto">Automatic</SelectItem>
+            {VOICE_ISOLATION_STRENGTHS.map(({ db, label }) => (
+              <SelectItem key={db} value={String(db)}>
+                {label} ({db} dB)
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 /** The Audio settings page: which tracks are recorded, and from which microphone. */
 export function AudioSettings() {
   const { status } = useAppSelector(selectCapture);
@@ -233,6 +287,13 @@ export function AudioSettings() {
           checked={audio.normalizeVolume}
           onChange={(on) => dispatch(setNormalizeVolume(on))}
         />
+      </Section>
+
+      <Section
+        title="Voice isolation"
+        description="Takes background noise like hiss, fans and keyboard out of your mic before mixing, so turning a quiet mic up doesn't turn its noise up too. Only the mixed track changes: your mic's own track stays as recorded."
+      >
+        <VoiceIsolationPicker />
       </Section>
 
       <Section

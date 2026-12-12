@@ -292,7 +292,15 @@ shorter one drops older footage right away, a longer one fills as it records.
   4 LU over that, so commentary sits just on top of the game. A microphone that's turned up is
   gated first (a downward expander a little over its noise floor), so the hiss between words isn't
   turned up with it. A source under -65 LUFS is left as it is, and the Mix may come back up past
-  +12 dB by however far a source was turned down. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
+  +12 dB by however far a source was turned down. With **Voice isolation** on (Settings → Audio,
+  Automatic by default), the microphone's background noise is taken out before any of that, with
+  DeepFilterNet3 (the `deep_filter` crate, its model built in, run on tract): brought to an
+  ordinary level for the model and turned back after, cleaned in mono, lined up with the rest by
+  removing the model's delay, and turned down by at most the strength picked (30, 18, 12 or 6 dB:
+  the model's output with that much of the original mixed back in). Automatic measures how far the
+  voice is over its noise floor and cleans a noisier one harder: 30 dB at 30 dB SNR and under, 6
+  dB at 42 dB and over. Two minutes takes about 5 seconds
+  on one core. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON

@@ -79,6 +79,9 @@ pub struct RecorderConfig {
     /// Whether the Mix makes its sources about as loud as each other, to start with (see
     /// [`Recorder::set_normalize_sources`]).
     pub normalize_sources: bool,
+    /// How hard the Mix takes the background noise out of the microphone, to start with (see
+    /// [`Recorder::set_voice_isolation`]).
+    pub voice_isolation: Option<voice::Strength>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -258,10 +261,14 @@ impl Recorder {
         tracks: Vec<AudioSource>,
         max_height: Option<u32>,
     ) -> Self {
+        if config.voice_isolation.is_some() {
+            voice::warm_up();
+        }
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 window: config.window,
                 normalize_sources: config.normalize_sources,
+                voice_isolation: config.voice_isolation,
                 source,
                 tracks,
                 max_height,
@@ -351,7 +358,7 @@ impl Recorder {
     }
 
     /// How hard clips saved from now on have the microphone's background noise taken out of
-    /// their Mix (see [`crate::voice`]), or `None` for not at all, as it is until this is called.
+    /// their Mix (see [`crate::voice`]), or `None` for not at all.
     /// Applies to what's already recorded: the Mix is made when a clip is saved. Turning it on
     /// loads the model in the background, so the next save doesn't wait for it.
     pub fn set_voice_isolation(&self, strength: Option<voice::Strength>) {
