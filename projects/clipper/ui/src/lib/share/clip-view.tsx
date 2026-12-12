@@ -42,7 +42,12 @@ export function ClipView({
   const video = useRef<HTMLVideoElement>(null);
   const videoRef = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
-    return persistVolume(element);
+    const unbind = persistVolume(element);
+    // With a cleanup returned, React calls this on unmount instead of passing null.
+    return () => {
+      unbind?.();
+      video.current = null;
+    };
   }, []);
   // Where to put the video once it has loaded: `startAtSec` the first time, then where it was when
   // a fresh URL replaced one that failed.
