@@ -31,6 +31,8 @@ import {
   VOICE_ISOLATION_STRENGTHS,
 } from '../store/settings-slice';
 
+import { VoiceTest } from './voice-test';
+
 /** The option for Windows' default device. Not '': Radix's Select doesn't allow empty values. */
 const WINDOWS_DEFAULT = 'windows-default';
 
@@ -294,6 +296,7 @@ export function AudioSettings() {
         description="Takes background noise like hiss, fans and keyboard out of your mic before mixing, so turning a quiet mic up doesn't turn its noise up too. Only the mixed track changes: your mic's own track stays as recorded."
       >
         <VoiceIsolationPicker />
+        <VoiceTest />
       </Section>
 
       <Section

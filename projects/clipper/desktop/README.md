@@ -299,7 +299,9 @@ shorter one drops older footage right away, a longer one fills as it records.
   removing the model's delay, and turned down by at most the strength picked (30, 18, 12 or 6 dB:
   the model's output with that much of the original mixed back in). Automatic measures how far the
   voice is over its noise floor and cleans a noisier one harder: 30 dB at 30 dB SNR and under, 6
-  dB at 42 dB and over. Two minutes takes about 5 seconds
+  dB at 42 dB and over. Settings → Audio can record 15 seconds from the microphone and play it back at
+  each strength, turned up alike, to pick one by ear (`src-tauri/src/voice_test.rs`; the takes go
+  in `voice-test` in the app's local data folder and are replaced by the next test). Two minutes takes about 5 seconds
   on one core. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
