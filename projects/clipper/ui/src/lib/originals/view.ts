@@ -1,4 +1,8 @@
-import { MIN_EDIT_SEC, SEGMENT_LIMITS } from '@projects/clipper-contracts';
+import {
+  MIN_EDIT_SEC,
+  type OriginalDetail,
+  SEGMENT_LIMITS,
+} from '@projects/clipper-contracts';
 
 import { parsePage } from '../library/view';
 
@@ -140,6 +144,40 @@ export function formatTimecode(seconds: number): string {
   const minutes = Math.floor(hundredths / 6000);
   const rest = (hundredths % 6000) / 100;
   return `${minutes}:${rest.toFixed(2).padStart(5, '0')}`;
+}
+
+/** Where a cut is in its original, e.g. "0:05.00–0:20.00". */
+export function formatCutRange(cut: CutRange): string {
+  return `${formatTimecode(cut.startSec)}–${formatTimecode(cut.endSec)}`;
+}
+
+/** A cut drawn on an original's timeline: one Clipper made, or one made on the device. */
+export type TimelineCut = CutRange & { id: string; title: string };
+
+/** The cuts Clipper made of an original, as its timeline draws them. */
+export function aiCutsOf(
+  original: Pick<OriginalDetail, 'aiCuts'>,
+): TimelineCut[] {
+  return original.aiCuts.map(({ cutId, title, startSec, endSec }) => ({
+    id: cutId,
+    title,
+    startSec,
+    endSec,
+  }));
+}
+
+/** The original once the cut `cutId` is deleted: without it, and counting one cut fewer. */
+export function withoutAiCut(
+  original: OriginalDetail,
+  cutId: string,
+): OriginalDetail {
+  const aiCuts = original.aiCuts.filter((cut) => cut.cutId !== cutId);
+  if (aiCuts.length === original.aiCuts.length) return original;
+  return {
+    ...original,
+    aiCuts,
+    aiCutCount: Math.max(0, original.aiCutCount - 1),
+  };
 }
 
 /** A file's size, e.g. "2.4 GB" or "812 MB". */

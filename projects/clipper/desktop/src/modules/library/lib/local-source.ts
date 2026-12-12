@@ -37,6 +37,9 @@ function asLocalCut(cut: SavedCut): LocalCut {
     durationSec: cut.durationSec,
     thumbnailUrl: cut.thumbnail && convertFileSrc(cut.thumbnail),
     videoUrl: convertFileSrc(cut.path),
+    originalId: cut.sourceClipId === null ? null : String(cut.sourceClipId),
+    startSec: cut.startSec,
+    endSec: cut.endSec,
   };
 }
 

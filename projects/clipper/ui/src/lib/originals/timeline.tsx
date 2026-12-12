@@ -1,28 +1,43 @@
 'use client';
 
 import { cn } from 'cn';
+import { Trash2Icon } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
 
-import type { OriginalDetail, Suggestion } from '@projects/clipper-contracts';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@libs/web-ui';
+import type { Suggestion } from '@projects/clipper-contracts';
 
 import {
   type CutRange,
+  formatCutRange,
   formatTimecode,
   type Handle,
   suggestionRange,
+  type TimelineCut,
 } from './view';
 
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by
- * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts Clipper made of
- * it as read-only bands, auto detect's suggestions as bands that pick their moment, and the
- * playhead. Pressing anywhere else seeks there.
+ * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts already made of
+ * it as bands, auto detect's suggestions as bands that pick their moment, and the playhead.
+ * Pressing anywhere else, a cut's band included, seeks there. A cut's band is deleted from its
+ * menu (a right-click, or the menu key or Delete while it's focused), which `onDeleteCut` asks
+ * about before anything's deleted.
  */
 export function Timeline({
   durationSec,
   range,
   currentSec,
-  aiCuts,
+  cuts,
+  cutLabel = "Clipper's cut",
+  onDeleteCut,
   suggestions = [],
   onPickSuggestion,
   frameSec,
@@ -33,7 +48,11 @@ export function Timeline({
   durationSec: number;
   range: CutRange;
   currentSec: number;
-  aiCuts: OriginalDetail['aiCuts'];
+  cuts: TimelineCut[];
+  /** What a cut's band is called in its tooltip and menu. */
+  cutLabel?: string;
+  /** Asks to delete a cut; without it, the bands have no menu. */
+  onDeleteCut?: (cut: TimelineCut) => void;
   suggestions?: Suggestion[];
   onPickSuggestion?: (index: number) => void;
   /** How long a frame of the original lasts, for ←/→. */
@@ -119,17 +138,56 @@ export function Timeline({
             right: `calc(100% - ${at(range.endSec)})`,
           }}
         />
-        {aiCuts.map((cut) => (
-          <div
-            key={cut.cutId}
-            className="absolute bottom-1.5 h-2 rounded-sm bg-amber-400/70"
-            style={{
-              left: at(cut.startSec),
-              width: `calc(${at(cut.endSec)} - ${at(cut.startSec)})`,
-            }}
-            title={`Clipper's cut: ${cut.title}`}
-          />
-        ))}
+        {cuts.map((cut) => {
+          const band = (
+            <button
+              key={cut.id}
+              type="button"
+              // Taller than the band it draws, to be easier to right-click.
+              className="group absolute bottom-0.5 flex h-4 cursor-pointer items-end rounded-sm pb-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
+              style={{
+                left: at(cut.startSec),
+                width: `calc(${at(cut.endSec)} - ${at(cut.startSec)})`,
+              }}
+              title={`${cutLabel}: ${cut.title} (${formatCutRange(cut)})${onDeleteCut ? '. Right-click to delete it.' : ''}`}
+              aria-label={`${cutLabel}: ${cut.title}, ${formatCutRange(cut)}`}
+              // A press goes on to the track, which seeks; a click does nothing else.
+              onKeyDown={(event) => {
+                if (
+                  onDeleteCut &&
+                  (event.key === 'Delete' || event.key === 'Backspace')
+                ) {
+                  event.preventDefault();
+                  onDeleteCut(cut);
+                }
+              }}
+            >
+              <span className="h-2 w-full rounded-sm bg-amber-400/70 group-hover:bg-amber-300 group-data-[state=open]:bg-amber-300" />
+            </button>
+          );
+          if (!onDeleteCut) return band;
+          return (
+            <ContextMenu key={cut.id}>
+              <ContextMenuTrigger asChild>{band}</ContextMenuTrigger>
+              <ContextMenuContent className="max-w-72">
+                <ContextMenuLabel className="flex flex-col gap-0.5">
+                  <span className="truncate">{cut.title}</span>
+                  <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                    {formatCutRange(cut)}
+                  </span>
+                </ContextMenuLabel>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => onDeleteCut(cut)}
+                >
+                  <Trash2Icon />
+                  Delete cut
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          );
+        })}
         {suggestions.map((suggestion, index) => {
           // Drawn as the range picking it sets, which a too-short or overlong one isn't.
           const band = suggestionRange(suggestion, durationSec);

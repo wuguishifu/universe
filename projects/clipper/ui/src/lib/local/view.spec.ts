@@ -3,12 +3,13 @@ import { describe, it } from 'node:test';
 
 import type { LocalCut } from '../providers/clipper-local-provider';
 
-import { localCutsFor, withLocalCounts } from './view';
+import { localCutsFor, localCutsOf, withLocalCounts } from './view';
 
 function cut(
   id: string,
   game: string | null,
   category: LocalCut['category'],
+  from: Partial<Pick<LocalCut, 'originalId' | 'startSec' | 'endSec'>> = {},
 ): LocalCut {
   return {
     id,
@@ -19,6 +20,10 @@ function cut(
     durationSec: 10,
     thumbnailUrl: null,
     videoUrl: `asset://${id}`,
+    originalId: null,
+    startSec: 0,
+    endSec: 10,
+    ...from,
   };
 }
 
@@ -101,5 +106,33 @@ describe('withLocalCounts', () => {
         { category: 'clutch', count: 1 },
       ],
     });
+  });
+});
+
+describe('localCutsOf', () => {
+  it("draws only the recording's own cuts, in the order they come in it", () => {
+    const made = [
+      cut('late', 'Valorant', 'funny', {
+        originalId: '7',
+        startSec: 40,
+        endSec: 55,
+      }),
+      cut('other', 'Valorant', 'funny', {
+        originalId: '8',
+        startSec: 0,
+        endSec: 5,
+      }),
+      cut('orphan', 'Valorant', 'funny', { originalId: null }),
+      cut('early', 'Valorant', 'clutch', {
+        originalId: '7',
+        startSec: 5,
+        endSec: 20,
+      }),
+    ];
+    assert.deepEqual(localCutsOf(made, '7'), [
+      { id: 'early', title: 'early', startSec: 5, endSec: 20 },
+      { id: 'late', title: 'late', startSec: 40, endSec: 55 },
+    ]);
+    assert.deepEqual(localCutsOf(made, '9'), []);
   });
 });
