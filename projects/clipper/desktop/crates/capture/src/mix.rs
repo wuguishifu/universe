@@ -3,10 +3,13 @@
 //! measured (EBU R128 integrated loudness, over the clip), turned toward [`TARGET_LUFS`], limited
 //! so peaks stay under [`CEILING`], and encoded to AAC like the other tracks.
 //!
-//! With "Normalize volume" on, each source is first measured on its own and turned toward
-//! [`SOURCE_TARGET_LUFS`] before they're added, so a loud game and a quiet microphone end up about
-//! as loud as each other. Only the Mix is changed: each source's own track is encoded as it's
-//! captured (see [`crate::audio_encode::AacSink`]).
+//! With "Normalize volume" on, each source is first measured on its own and balanced against the
+//! others before they're added (see [`balance`]): each is turned toward the average of their
+//! loudnesses, at most [`MAX_SOURCE_SHIFT_DB`] either way, and a voice (the microphone) is put
+//! [`VOICE_LIFT_LU`] over that, so speech sits on top of the game rather than level with it. A
+//! voice that's turned up is [`gate`]d first, so the hiss between words isn't turned up with it.
+//! Only the Mix is changed: each source's own track is encoded as it's captured (see
+//! [`crate::audio_encode::AacSink`]).
 //!
 //! The samples are kept rather than encoded as they come because the gains depend on the whole
 //! clip: about 23 MB a minute per mixed source, in a [`ReplayBuffer`] of chunks as audio capture
@@ -28,16 +31,30 @@ pub const TARGET_LUFS: f64 = -16.0;
 /// The most a mix is turned up. Quiet clips stay quiet rather than having their noise floor
 /// turned up to full loudness, and silent ones stay silent.
 pub const MAX_GAIN_DB: f64 = 12.0;
-/// How loud each source is made before they're added, with "Normalize volume" on: -23 LUFS, the
-/// EBU R128 reference. Any common level does, as the sum is turned toward [`TARGET_LUFS`] after;
-/// this one leaves headroom for several sources to add up.
-pub const SOURCE_TARGET_LUFS: f64 = -23.0;
-/// The most a source is turned up to meet the others, so a very quiet one isn't turned up into
-/// hiss.
-pub const MAX_SOURCE_GAIN_DB: f64 = 20.0;
+/// The most a source is turned up or down to meet the others, with "Normalize volume" on: two
+/// sources up to twice this apart end up level. Further apart, the quiet one is most likely only
+/// noise, or something nobody meant to be heard.
+pub const MAX_SOURCE_SHIFT_DB: f64 = 20.0;
+/// How far over the others a voice (the microphone) is put, with "Normalize volume" on: commentary
+/// sits a little on top of the game rather than level with it.
+pub const VOICE_LIFT_LU: f64 = 4.0;
 /// A source measured quieter than this (or not at all: below the -70 LUFS absolute gate) is
-/// only noise, or silence, and is left as it is rather than turned up.
-pub const SILENT_BELOW_LUFS: f64 = -60.0;
+/// only noise, or silence: it's left as it is, and doesn't count toward the others' average.
+pub const SILENT_BELOW_LUFS: f64 = -65.0;
+/// The gate's blocks: 10ms.
+const GATE_BLOCK: usize = SAMPLE_RATE as usize / 100;
+/// The gate opens for anything this far over a voice's noise floor...
+const GATE_OVER_NOISE_DB: f64 = 8.0;
+/// ...but always for anything within this of the voice's own loudness, so a voice with no quiet
+/// gaps (no noise floor to find) isn't cut.
+const GATE_UNDER_VOICE_DB: f64 = 12.0;
+/// How long the gate stays open after the voice drops under it (so word endings and short
+/// pauses aren't cut), and how early it opens (so a word's start isn't): 200ms and 20ms.
+const GATE_HOLD_BLOCKS: usize = 20;
+const GATE_EARLY_BLOCKS: usize = 2;
+/// How quickly the gate opens and closes: 5ms and 80ms to get most of the way.
+const GATE_ATTACK_SECONDS: f64 = 0.005;
+const GATE_RELEASE_SECONDS: f64 = 0.08;
 /// The highest a sample goes after the limiter: -1 dBFS.
 pub const CEILING: f32 = 0.891;
 /// How far ahead the limiter looks, so it's turned down by the time a peak arrives rather than
@@ -77,16 +94,16 @@ fn split(chunks: &[Packet], sources: usize) -> Vec<Vec<f32>> {
 }
 
 /// `sources` (stereo, all as long as the first) added together, each times its gain.
-pub fn sum(sources: &[Vec<f32>], gains: &[f32]) -> Vec<f32> {
+pub fn sum<S: AsRef<[f32]>>(sources: &[S], gains: &[f32]) -> Vec<f32> {
     let Some(first) = sources.first() else {
         return Vec::new();
     };
-    (0..first.len())
+    (0..first.as_ref().len())
         .map(|i| {
             sources
                 .iter()
                 .zip(gains)
-                .map(|(source, gain)| source[i] * gain)
+                .map(|(source, gain)| source.as_ref()[i] * gain)
                 .sum()
         })
         .collect()
@@ -107,14 +124,107 @@ pub fn gain_db(loudness: Option<f64>) -> f64 {
     loudness.map_or(0.0, |l| (TARGET_LUFS - l).min(MAX_GAIN_DB))
 }
 
-/// The gain that brings a source measured at `loudness` to [`SOURCE_TARGET_LUFS`], at most
-/// [`MAX_SOURCE_GAIN_DB`]. A source quieter than [`SILENT_BELOW_LUFS`], or unmeasured, is left as
-/// it is.
-pub fn source_gain_db(loudness: Option<f64>) -> f64 {
-    match loudness {
-        Some(l) if l >= SILENT_BELOW_LUFS => (SOURCE_TARGET_LUFS - l).min(MAX_SOURCE_GAIN_DB),
-        _ => 0.0,
+/// The most the Mix is turned up after its sources were balanced: [`MAX_GAIN_DB`], plus however
+/// far the most turned-down source went down, as that's only making room for the others rather
+/// than the clip being quiet.
+pub fn balanced_max_gain_db(levels: &[SourceLevel]) -> f64 {
+    let down = levels.iter().fold(0f64, |m, l| m.max(-l.gain_db));
+    MAX_GAIN_DB + down
+}
+
+/// The gains (dB) that balance sources measured at `loudness` (each a voice or not, by `voices`):
+/// each is turned toward the average loudness of those that aren't silent (see
+/// [`SILENT_BELOW_LUFS`]), a voice to [`VOICE_LIFT_LU`] over it if anything else is playing, and
+/// none more than [`MAX_SOURCE_SHIFT_DB`] either way. Silent and unmeasured sources are left as
+/// they are.
+pub fn balance(loudness: &[Option<f64>], voices: &[bool]) -> Vec<f64> {
+    let audible = |l: &Option<f64>| l.filter(|l| *l >= SILENT_BELOW_LUFS);
+    let heard: Vec<(f64, bool)> = loudness
+        .iter()
+        .zip(voices.iter().copied().chain(std::iter::repeat(false)))
+        .filter_map(|(l, voice)| audible(l).map(|l| (l, voice)))
+        .collect();
+    if heard.is_empty() {
+        return vec![0.0; loudness.len()];
     }
+    let average = heard.iter().map(|(l, _)| l).sum::<f64>() / heard.len() as f64;
+    let others = heard.iter().any(|(_, voice)| !voice);
+    loudness
+        .iter()
+        .zip(voices.iter().copied().chain(std::iter::repeat(false)))
+        .map(|(l, voice)| match audible(l) {
+            Some(l) => {
+                let lift = if voice && others { VOICE_LIFT_LU } else { 0.0 };
+                (average + lift - l).clamp(-MAX_SOURCE_SHIFT_DB, MAX_SOURCE_SHIFT_DB)
+            }
+            None => 0.0,
+        })
+        .collect()
+}
+
+/// Stereo `samples` of a voice measured at `loudness`, with what's under the gate turned down by
+/// `range_db`: the stretches between words, which hold only the microphone's noise floor. The
+/// noise floor is the level 10% of its 10ms blocks are under (digital silence aside); the gate
+/// opens a little over it (see [`GATE_OVER_NOISE_DB`], [`GATE_UNDER_VOICE_DB`]), early and held
+/// open a while, and fades rather than switching.
+pub fn gate(samples: &[f32], loudness: f64, range_db: f64) -> Vec<f32> {
+    let channels = usize::from(CHANNELS);
+    if range_db <= 0.0 {
+        return samples.to_vec();
+    }
+    let levels: Vec<f64> = samples
+        .chunks(GATE_BLOCK * channels)
+        .map(|block| {
+            let power =
+                block.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>() / block.len() as f64;
+            10.0 * power.log10()
+        })
+        .collect();
+    let mut sorted: Vec<f64> = levels.iter().copied().filter(|l| l.is_finite()).collect();
+    if sorted.is_empty() {
+        return samples.to_vec();
+    }
+    sorted.sort_by(f64::total_cmp);
+    let floor = sorted[sorted.len() / 10];
+    let threshold = (floor + GATE_OVER_NOISE_DB).min(loudness - GATE_UNDER_VOICE_DB);
+    let loud: Vec<bool> = levels.iter().map(|l| *l >= threshold).collect();
+    let blocks = loud.len();
+    // Open where any block from GATE_HOLD_BLOCKS before to GATE_EARLY_BLOCKS after is loud.
+    let mut open = vec![false; blocks];
+    let mut last_loud: Option<usize> = None;
+    let mut next_loud: Option<usize> = None;
+    let mut ahead = vec![None; blocks];
+    for b in (0..blocks).rev() {
+        if loud[b] {
+            next_loud = Some(b);
+        }
+        ahead[b] = next_loud;
+    }
+    for b in 0..blocks {
+        if loud[b] {
+            last_loud = Some(b);
+        }
+        let held = last_loud.is_some_and(|l| b - l <= GATE_HOLD_BLOCKS);
+        let early = ahead[b].is_some_and(|n| n - b <= GATE_EARLY_BLOCKS);
+        open[b] = held || early;
+    }
+    let closed = linear(-range_db);
+    let rate = f64::from(SAMPLE_RATE);
+    let attack = (-1.0 / (GATE_ATTACK_SECONDS * rate)).exp() as f32;
+    let release = (-1.0 / (GATE_RELEASE_SECONDS * rate)).exp() as f32;
+    let mut gain = if open.first().copied().unwrap_or(true) {
+        1.0
+    } else {
+        closed
+    };
+    let mut out = Vec::with_capacity(samples.len());
+    for (i, frame) in samples.chunks_exact(channels).enumerate() {
+        let target = if open[i / GATE_BLOCK] { 1.0 } else { closed };
+        let k = if target > gain { attack } else { release };
+        gain = target + (gain - target) * k;
+        out.extend(frame.iter().map(|s| s * gain));
+    }
+    out
 }
 
 fn linear(db: f64) -> f32 {
@@ -209,46 +319,69 @@ pub struct Mix {
 pub struct SourceLevel {
     pub loudness: Option<f64>,
     pub gain_db: f64,
+    /// Whether it's a voice: put a little over the others, and gated when turned up.
+    pub voice: bool,
 }
 
-/// The gains that make each of `sources` about as loud as the others, measured from frame `skip`
-/// (see [`source_gain_db`]).
-pub fn normalize(sources: &[Vec<f32>], skip: usize) -> Vec<SourceLevel> {
+/// How loud each of `sources` is, measured from frame `skip`, and the gain that balances it
+/// against the others (see [`balance`]). `voices` says which are voices.
+pub fn normalize(sources: &[Vec<f32>], skip: usize, voices: &[bool]) -> Vec<SourceLevel> {
     let channels = usize::from(CHANNELS);
-    sources
+    let loudness: Vec<Option<f64>> = sources
         .iter()
-        .map(|samples| {
-            let loudness = loudness(&samples[(skip * channels).min(samples.len())..]);
-            SourceLevel {
-                loudness,
-                gain_db: source_gain_db(loudness),
-            }
+        .map(|samples| loudness(&samples[(skip * channels).min(samples.len())..]))
+        .collect();
+    let gains = balance(&loudness, voices);
+    loudness
+        .into_iter()
+        .zip(gains)
+        .enumerate()
+        .map(|(i, (loudness, gain_db))| SourceLevel {
+            loudness,
+            gain_db,
+            voice: voices.get(i).copied().unwrap_or(false),
         })
         .collect()
 }
 
-/// The Mix's samples, before they're encoded: `sources` added together (each turned toward the
-/// others first if `normalize_sources`), then the sum measured from frame `skip`, turned toward
-/// [`TARGET_LUFS`] and limited.
+/// The Mix's samples, before they're encoded: `sources` added together (balanced against each
+/// other first if `normalize_sources`, with those `voices` marks put over the rest and gated),
+/// then the sum measured from frame `skip`, turned toward [`TARGET_LUFS`] and limited.
 pub fn mix_samples(
     sources: &[Vec<f32>],
     skip: usize,
     normalize_sources: bool,
+    voices: &[bool],
 ) -> (Vec<f32>, Option<f64>, f64, Vec<SourceLevel>) {
-    let levels = if normalize_sources {
-        normalize(sources, skip)
+    let (mut samples, max_gain_db, levels) = if normalize_sources {
+        let levels = normalize(sources, skip, voices);
+        let gated: Vec<Option<Vec<f32>>> = sources
+            .iter()
+            .zip(&levels)
+            .map(|(samples, level)| match level.loudness {
+                Some(l) if level.voice && level.gain_db > 0.0 => {
+                    Some(gate(samples, l, level.gain_db))
+                }
+                _ => None,
+            })
+            .collect();
+        let inputs: Vec<&[f32]> = sources
+            .iter()
+            .zip(&gated)
+            .map(|(s, g)| g.as_deref().unwrap_or(s))
+            .collect();
+        let gains: Vec<f32> = levels.iter().map(|l| linear(l.gain_db)).collect();
+        (sum(&inputs, &gains), balanced_max_gain_db(&levels), levels)
     } else {
-        Vec::new()
+        (
+            sum(sources, &vec![1.0; sources.len()]),
+            MAX_GAIN_DB,
+            Vec::new(),
+        )
     };
-    let gains: Vec<f32> = if normalize_sources {
-        levels.iter().map(|l| linear(l.gain_db)).collect()
-    } else {
-        vec![1.0; sources.len()]
-    };
-    let mut samples = sum(sources, &gains);
     let skip = (skip * usize::from(CHANNELS)).min(samples.len());
     let loudness = loudness(&samples[skip..]);
-    let gain_db = gain_db(loudness);
+    let gain_db = loudness.map_or(0.0, |l| (TARGET_LUFS - l).min(max_gain_db));
     let gain = linear(gain_db);
     for s in &mut samples {
         *s *= gain;
@@ -259,13 +392,15 @@ pub fn mix_samples(
 
 /// Makes the Mix from `chunks` (raw stereo `f32` of `sources` sources side by side, from
 /// [`mixed_frames`], continuous from the first), for a clip whose video starts at `start`: the
-/// sources added together (made about as loud as each other first if `normalize_sources`), the
-/// sum measured from the clip's start, turned up or down, limited, and encoded.
+/// sources added together (balanced against each other first if `normalize_sources`, with those
+/// `voices` marks put on top), the sum measured from the clip's start, turned up or down, limited,
+/// and encoded.
 pub fn make(
     chunks: &[Packet],
     sources: usize,
     start: Timestamp,
     normalize_sources: bool,
+    voices: &[bool],
 ) -> Result<Mix, String> {
     let first = chunks.first().map_or(start, |c| c.pts);
     let split = split(chunks, sources);
@@ -273,7 +408,7 @@ pub fn make(
     // The frame the clip starts at: audio from before it is kept (the MP4 starts the track there),
     // but doesn't count toward how loud the clip is.
     let skip = (start.since(first).as_secs_f64() * f64::from(SAMPLE_RATE)).round() as usize;
-    let (samples, loudness, gain_db, levels) = mix_samples(&split, skip, normalize_sources);
+    let (samples, loudness, gain_db, levels) = mix_samples(&split, skip, normalize_sources, voices);
     drop(split);
 
     let mut encoder = AacEncoder::new()?;
@@ -391,7 +526,7 @@ mod tests {
             [0.1 + 0.25, 0.2 - 0.5, 0.3 + 0.5, 0.4 + 0.5]
         );
         assert_eq!(sum(&sources, &[2.0, 0.0]), [0.2, 0.4, 0.6, 0.8]);
-        assert!(sum(&[], &[]).is_empty());
+        assert!(sum::<Vec<f32>>(&[], &[]).is_empty());
     }
 
     #[test]
@@ -444,31 +579,51 @@ mod tests {
     }
 
     #[test]
-    fn turns_each_source_toward_the_same_level() {
-        assert_eq!(source_gain_db(Some(-23.0)), 0.0);
-        assert_eq!(source_gain_db(Some(-8.0)), -15.0);
-        assert_eq!(source_gain_db(Some(-35.0)), 12.0);
-        // Turned up at most MAX_SOURCE_GAIN_DB, down to SILENT_BELOW_LUFS itself...
-        assert_eq!(source_gain_db(Some(-50.0)), MAX_SOURCE_GAIN_DB);
-        assert_eq!(source_gain_db(Some(-60.0)), MAX_SOURCE_GAIN_DB);
-        // ...and not at all under it, where it's only noise, or silence.
-        assert_eq!(source_gain_db(Some(-65.0)), 0.0);
-        assert_eq!(source_gain_db(None), 0.0);
+    fn balances_sources_around_their_average() {
+        // Two sources 30 LU apart meet in the middle.
+        let gains = balance(&[Some(-10.0), Some(-40.0)], &[false, false]);
+        assert_eq!(gains, [-15.0, 15.0]);
+        // The average is of every source that's heard.
+        let gains = balance(&[Some(-10.0), Some(-20.0), Some(-30.0)], &[false; 3]);
+        assert_eq!(gains, [-10.0, 0.0, 10.0]);
+        // None moves more than MAX_SOURCE_SHIFT_DB either way.
+        let gains = balance(&[Some(-10.0), Some(-60.0)], &[false, false]);
+        assert_eq!(gains, [-MAX_SOURCE_SHIFT_DB, MAX_SOURCE_SHIFT_DB]);
+        // One source on its own is left as it is (the Mix's own gain takes care of it).
+        assert_eq!(balance(&[Some(-30.0)], &[false]), [0.0]);
+    }
+
+    #[test]
+    fn puts_a_voice_over_the_others() {
+        // A loud game and a quiet microphone: the voice ends up VOICE_LIFT_LU over the game.
+        let gains = balance(&[Some(-20.0), Some(-44.0)], &[false, true]);
+        assert_eq!(gains, [-12.0, 12.0 + VOICE_LIFT_LU]);
+        // And a quiet game under a loud microphone the same.
+        let gains = balance(&[Some(-50.0), Some(-24.0)], &[false, true]);
+        assert_eq!(gains, [13.0, -13.0 + VOICE_LIFT_LU]);
+        // With nothing else playing, there's nothing to be over.
+        assert_eq!(balance(&[None, Some(-30.0)], &[false, true]), [0.0, 0.0]);
     }
 
     #[test]
     fn leaves_silent_and_near_silent_sources_alone() {
+        // Silent or only hiss: not turned up, and not counted in the others' average.
+        let gains = balance(&[Some(-20.0), None, Some(-68.0), Some(-30.0)], &[false; 4]);
+        assert_eq!(gains, [-5.0, 0.0, 0.0, 5.0]);
+        assert_eq!(balance(&[None, Some(-70.0)], &[false, true]), [0.0, 0.0]);
+
         let silent = vec![0.0; 2 * 48_000 * 3];
-        // About -66 LUFS: over the absolute gate, but only hiss.
-        let hiss = tone_at(3.0, 1000.0, dbfs(-66.0));
+        // About -68 LUFS: over the absolute gate, but only hiss.
+        let hiss = tone_at(3.0, 1000.0, dbfs(-68.0));
         let game = tone_at(3.0, 1000.0, dbfs(-10.0));
-        let levels = normalize(&[game, silent, hiss], 0);
-        assert!((levels[0].gain_db + 13.0).abs() < 0.1, "{levels:?}");
+        let levels = normalize(&[game, silent, hiss], 0, &[false, false, true]);
+        assert_eq!(levels[0].gain_db, 0.0, "{levels:?}");
         assert_eq!(
             levels[1],
             SourceLevel {
                 loudness: None,
-                gain_db: 0.0
+                gain_db: 0.0,
+                voice: false,
             }
         );
         assert!(
@@ -476,10 +631,26 @@ mod tests {
             "{levels:?}"
         );
         assert_eq!(levels[2].gain_db, 0.0);
+        assert!(levels[2].voice);
+    }
+
+    /// How loud each of `sources` is from frame `skip`, turned by its level's gain.
+    fn after(sources: &[Vec<f32>], levels: &[SourceLevel], skip: usize) -> Vec<f64> {
+        sources
+            .iter()
+            .zip(levels)
+            .map(|(source, level)| {
+                let turned: Vec<f32> = source[2 * skip..]
+                    .iter()
+                    .map(|s| s * linear(level.gain_db))
+                    .collect();
+                loudness(&turned).unwrap()
+            })
+            .collect()
     }
 
     #[test]
-    fn makes_a_loud_game_and_a_quiet_microphone_about_as_loud() {
+    fn puts_a_quiet_microphone_over_a_loud_game() {
         // The game at -8 LUFS, the microphone 30 LU under it, and the clip starting a second in
         // (before that, the microphone's much louder, which mustn't count).
         let game = tone_at(6.0, 1000.0, dbfs(-8.0));
@@ -489,22 +660,14 @@ mod tests {
         ]
         .concat();
         let sources = [game, mic];
-        let (_, _, _, levels) = mix_samples(&sources, 48_000, true);
-        let after: Vec<f64> = sources
-            .iter()
-            .zip(&levels)
-            .map(|(source, level)| {
-                let turned: Vec<f32> = source[2 * 48_000..]
-                    .iter()
-                    .map(|s| s * linear(level.gain_db))
-                    .collect();
-                loudness(&turned).unwrap()
-            })
-            .collect();
-        assert!((after[0] - SOURCE_TARGET_LUFS).abs() < 0.2, "{after:?}");
-        assert!((after[1] - SOURCE_TARGET_LUFS).abs() < 0.2, "{after:?}");
+        let (_, _, _, levels) = mix_samples(&sources, 48_000, true, &[false, true]);
+        let after = after(&sources, &levels, 48_000);
+        assert!(
+            (after[1] - after[0] - VOICE_LIFT_LU).abs() < 0.2,
+            "{after:?}"
+        );
         // Off, they're added as they are: the game drowns the microphone out.
-        let (plain, _, _, none) = mix_samples(&sources, 48_000, false);
+        let (plain, _, _, none) = mix_samples(&sources, 48_000, false, &[false, true]);
         assert!(none.is_empty());
         let mut expected = sum(&sources, &[1.0, 1.0]);
         let gain = linear(gain_db(loudness(&expected[2 * 48_000..])));
@@ -516,14 +679,84 @@ mod tests {
     }
 
     #[test]
+    fn turns_a_balanced_mix_back_up() {
+        // The game turned down 17 dB to meet a quiet microphone: the Mix may come back up by
+        // that much on top of MAX_GAIN_DB, so the clip still ends up at TARGET_LUFS.
+        let game = tone_at(6.0, 1000.0, dbfs(-24.0));
+        let mic = tone_at(6.0, 1500.0, dbfs(-58.0));
+        let (samples, _, gain_db, levels) = mix_samples(&[game, mic], 0, true, &[false, true]);
+        assert!(levels[0].gain_db < -15.0, "{levels:?}");
+        assert!(gain_db > MAX_GAIN_DB, "{gain_db}");
+        let measured = loudness(&samples).unwrap();
+        assert!((measured - TARGET_LUFS).abs() < 0.5, "{measured}");
+        assert_eq!(
+            balanced_max_gain_db(&levels),
+            MAX_GAIN_DB - levels[0].gain_db
+        );
+    }
+
+    #[test]
     fn keeps_a_normalized_mix_under_the_ceiling() {
-        // Two loud sources, both turned toward the same level, then the sum toward TARGET_LUFS.
+        // Two loud sources, balanced, then the sum turned toward TARGET_LUFS.
         let a = tone_at(3.0, 1000.0, dbfs(-1.0));
         let b = tone_at(3.0, 1000.0, dbfs(-2.0));
-        let (samples, loudness, _, _) = mix_samples(&[a, b], 0, true);
+        let (samples, loudness, _, _) = mix_samples(&[a, b], 0, true, &[false, true]);
         let peak = samples.iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(peak <= CEILING + 1e-6, "{peak}");
         assert!(loudness.is_some());
+    }
+
+    /// Speech-like: `words` bursts of a tone at `voice` dBFS, 300ms each with 800ms gaps, over
+    /// a noise floor at `noise` dBFS throughout.
+    fn talking(words: usize, voice: f32, noise: f32) -> Vec<f32> {
+        let mut seed = 1u32;
+        let mut out = Vec::new();
+        for w in 0..2 * words {
+            let burst = if w % 2 == 0 {
+                tone_at(0.3, 300.0, dbfs(voice))
+            } else {
+                vec![0.0; 2 * 48 * 800]
+            };
+            for pair in burst.as_chunks::<2>().0 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let n = dbfs(noise) * ((seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0);
+                out.extend([pair[0] + n, pair[1] + n]);
+            }
+        }
+        out
+    }
+
+    fn rms_db(samples: &[f32]) -> f64 {
+        let power =
+            samples.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>() / samples.len() as f64;
+        10.0 * power.log10()
+    }
+
+    #[test]
+    fn gates_the_noise_between_words() {
+        let voice = talking(6, -30.0, -60.0);
+        let l = loudness(&voice).unwrap();
+        let gated = gate(&voice, l, 15.0);
+        // Mid-gap (well past the hold) the noise is turned down by the range...
+        let gap = 2 * (700 * 48)..2 * (1050 * 48);
+        let down = rms_db(&voice[gap.clone()]) - rms_db(&gated[gap]);
+        assert!((down - 15.0).abs() < 1.0, "{down}");
+        // ...and the words themselves are left alone.
+        let word = 2 * (1120 * 48)..2 * (1380 * 48);
+        let changed = (rms_db(&voice[word.clone()]) - rms_db(&gated[word])).abs();
+        assert!(changed < 0.1, "{changed}");
+        // Nothing to turn down, nothing changes.
+        assert_eq!(gate(&voice, l, 0.0), voice);
+    }
+
+    #[test]
+    fn keeps_a_voice_with_no_gaps_whole() {
+        // A steady voice has no quieter noise floor to find: the gate stays open.
+        let voice = tone_at(3.0, 300.0, dbfs(-30.0));
+        let l = loudness(&voice).unwrap();
+        let gated = gate(&voice, l, 20.0);
+        let changed = (rms_db(&voice) - rms_db(&gated)).abs();
+        assert!(changed < 0.1, "{changed}");
     }
 
     #[test]
@@ -572,7 +805,7 @@ mod tests {
         let origin = Timestamp(1_000_000_000);
         let chunks = chunks(&[samples], origin);
         let start = audio::frame_time(origin, 48_000);
-        let mix = make(&chunks, 1, start, false).unwrap();
+        let mix = make(&chunks, 1, start, false, &[false]).unwrap();
         let measured = mix.loudness.unwrap();
         assert!((measured + 30.0).abs() < 0.5, "{measured}");
         assert_eq!(mix.gain_db, MAX_GAIN_DB);
@@ -592,16 +825,14 @@ mod tests {
         let origin = Timestamp(1_000_000_000);
         let sources = [
             tone_at(3.0, 1000.0, dbfs(-8.0)),
-            tone_at(3.0, 1500.0, dbfs(-48.0)),
+            tone_at(3.0, 1000.0, dbfs(-48.0)),
         ];
-        let mix = make(&chunks(&sources, origin), 2, origin, true).unwrap();
+        let mix = make(&chunks(&sources, origin), 2, origin, true, &[false, true]).unwrap();
         assert_eq!(mix.sources.len(), 2);
-        assert!(
-            (mix.sources[0].gain_db + 15.0).abs() < 0.2,
-            "{:?}",
-            mix.sources
-        );
-        assert_eq!(mix.sources[1].gain_db, MAX_SOURCE_GAIN_DB);
+        // 40 LU apart, plus the voice's lift: both as far as they go.
+        assert_eq!(mix.sources[0].gain_db, -MAX_SOURCE_SHIFT_DB);
+        assert_eq!(mix.sources[1].gain_db, MAX_SOURCE_SHIFT_DB);
+        assert!(mix.sources[1].voice);
         assert!(
             (140..=144).contains(&mix.packets.len()),
             "{}",

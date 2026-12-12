@@ -287,9 +287,12 @@ shorter one drops older footage right away, a longer one fills as it records.
   the clip's first frame (EBU R128 integrated loudness, with the `ebur128` crate) and turned
   toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks: the gain comes down over 5ms
   before a peak and recovers over 50ms. With **Normalize volume** on (Settings → Audio), each
-  source is measured the same way first and turned toward -23 LUFS before they're added, at most
-  +20 dB, so a loud game and a quiet microphone end up about as loud; a source under -60 LUFS is
-  left as it is. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
+  source is measured the same way first and balanced before they're added: each is turned
+  toward the average loudness of the sources (at most 20 dB up or down), and the microphone is put
+  4 LU over that, so commentary sits just on top of the game. A microphone that's turned up is
+  gated first (a downward expander a little over its noise floor), so the hiss between words isn't
+  turned up with it. A source under -65 LUFS is left as it is, and the Mix may come back up past
+  +12 dB by however far a source was turned down. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON
