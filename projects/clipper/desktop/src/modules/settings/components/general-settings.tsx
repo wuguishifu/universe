@@ -6,6 +6,12 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
 } from '@libs/web-ui';
 
@@ -16,7 +22,15 @@ import {
   selectSettings,
   setKeepWindowLoaded,
   setLibraryFolder,
+  setStartup,
+  type Startup,
 } from '../store/settings-slice';
+
+const startupOptions: { value: Startup; label: string }[] = [
+  { value: 'off', label: "Don't launch" },
+  { value: 'open', label: 'Launch' },
+  { value: 'minimized', label: 'Launch minimized' },
+];
 
 /** How Clipper's window behaves. Closing it always leaves Clipper running in the tray. */
 export function GeneralSettings() {
@@ -30,8 +44,49 @@ export function GeneralSettings() {
         </p>
       </div>
       <LibraryFolder />
+      <LaunchAtStartup />
       <KeepWindowLoaded />
     </section>
+  );
+}
+
+function LaunchAtStartup() {
+  const id = useId();
+  const dispatch = useAppDispatch();
+  const { general } = useAppSelector(selectSettings);
+  return (
+    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          Launch at startup
+        </label>
+        <p className="text-muted-foreground text-sm">
+          Start Clipper when you sign in to Windows, so it's recording before
+          you open a game. Minimized, it starts in the tray without opening
+          this window.
+        </p>
+      </div>
+      <Select
+        value={general.startup}
+        onValueChange={(v) => {
+          const option = startupOptions.find((o) => o.value === v);
+          if (option) dispatch(setStartup(option.value));
+        }}
+      >
+        <SelectTrigger id={id} className="w-52 shrink-0" size="default">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {startupOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
