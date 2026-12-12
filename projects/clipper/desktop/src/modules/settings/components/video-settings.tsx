@@ -115,6 +115,12 @@ function ClipDuration() {
   // Only a drag snaps to the ticks. Arrow keys step a second at a time from where the value is,
   // and a step snapped back to the tick it left would never get away from it.
   const byPointer = useRef(false);
+  // A pointer that hasn't moved the value off the saved one (a click on the thumb) leaves it as
+  // it is, so a length set off a tick with the keys isn't snapped by touching it.
+  const snapped = (seconds: number) =>
+    byPointer.current && seconds !== video.clipSeconds
+      ? snapClipSeconds(seconds)
+      : seconds;
 
   return (
     <div className="bg-card flex flex-col gap-4 rounded-lg border p-4">
@@ -147,15 +153,9 @@ function ClipDuration() {
             byPointer.current = false;
           }}
           // One thumb, so one value.
-          onValueChange={([seconds = value]) =>
-            setDragging(byPointer.current ? snapClipSeconds(seconds) : seconds)
-          }
+          onValueChange={([seconds = value]) => setDragging(snapped(seconds))}
           onValueCommit={([seconds = value]) => {
-            dispatch(
-              setClipSeconds(
-                byPointer.current ? snapClipSeconds(seconds) : seconds,
-              ),
-            );
+            dispatch(setClipSeconds(snapped(seconds)));
             setDragging(null);
           }}
         />
