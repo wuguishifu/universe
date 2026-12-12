@@ -72,6 +72,24 @@ export type InputDevice = {
   isCommunicationsDefault: boolean;
 };
 
+/** Mirrors `VoiceTest` in src-tauri/src/voice_test.rs: a voice test, cleaned at every strength. */
+export type VoiceTest = {
+  /** How far the voice was over its noise, in dB; null if it couldn't be told. */
+  snrDb: number | null;
+  /** The strength Automatic would pick for it, in dB. */
+  autoDb: number;
+  /** The recording as it was, then at each strength, strongest first. */
+  takes: VoiceTake[];
+};
+
+/** Mirrors `VoiceTake` in src-tauri/src/voice_test.rs. */
+export type VoiceTake = {
+  /** The most the noise was turned down by, in dB; null for the recording as it was. */
+  strengthDb: number | null;
+  /** The WAV, playable through the asset protocol (`convertFileSrc`). */
+  path: string;
+};
+
 /** Mirrors `VideoState` in crates/capture/src/video/pacer.rs. */
 export type VideoState =
   /** The window, as it draws. */
@@ -317,6 +335,11 @@ export const commands = {
   /** Each track's recent peak, 0 to 1, in the order of `CaptureStatus.tracks`. */
   getLevels: () => invoke<number[]>('get_levels'),
   listMicrophones: () => invoke<InputDevice[]>('list_microphones'),
+  /**
+   * Records a few seconds from the chosen microphone and cleans it at every voice isolation
+   * strength. Resolves once it's recorded and cleaned.
+   */
+  testVoice: () => invoke<VoiceTest>('test_voice'),
   /** Starts saving; the result arrives as a clip event. */
   saveClip: () => invoke<void>('save_clip'),
   listClips: () => invoke<ClipList>('list_clips'),

@@ -14,6 +14,7 @@ mod settings;
 mod tray;
 mod updater;
 mod variant;
+mod voice_test;
 mod web_sign_in;
 
 use std::path::{Path, PathBuf};
@@ -43,6 +44,7 @@ use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
 use updater::{UpdateStatus, Updates};
 use variant::Variant;
+use voice_test::VoiceTest;
 use web_sign_in::WebSignIn;
 
 /// How long Quit waits for a clip that's being written, so it isn't left half-written.
@@ -294,6 +296,29 @@ fn get_game_list_info(known: tauri::State<KnownGames>) -> GameListInfo {
 #[tauri::command]
 fn list_microphones() -> Result<Vec<InputDevice>, String> {
     list_input_devices()
+}
+
+/// Records a few seconds from the chosen microphone and cleans it at every voice isolation
+/// strength, for Settings → Audio to play back (see [`voice_test`]).
+#[tauri::command]
+async fn test_voice(app: AppHandle) -> Result<VoiceTest, String> {
+    let device = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap()
+        .audio
+        .microphone_device
+        .clone();
+    let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let test = tauri::async_runtime::spawn_blocking(move || voice_test::run(device, &data_dir))
+        .await
+        .map_err(|e| format!("The test stopped: {e}"))??;
+    let scope = app.asset_protocol_scope();
+    for take in &test.takes {
+        scope.allow_file(&take.path).map_err(|e| e.to_string())?;
+    }
+    Ok(test)
 }
 
 /// Each track's recent peak (0 to 1), in the order of the status's `tracks`, for meters.
@@ -937,6 +962,7 @@ pub fn run() {
             get_game_list_info,
             get_levels,
             list_microphones,
+            test_voice,
             save_clip,
             list_clips,
             list_local_clips,

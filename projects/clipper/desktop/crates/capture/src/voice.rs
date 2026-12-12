@@ -241,6 +241,50 @@ fn level(samples: &[f32]) -> Option<f64> {
     })
 }
 
+/// How loud a [`trial`]'s takes are played: as loud as a clip's Mix is made.
+const TRIAL_LUFS: f64 = mix::TARGET_LUFS;
+/// ...as long as the loudest take's peaks stay under this.
+const TRIAL_PEAK: f32 = 0.89;
+
+/// One recording of a voice, cleaned at every strength settings offers, to hear which is best.
+#[derive(Clone, Debug)]
+pub struct Trial {
+    /// How far the voice is over its noise (see [`snr_db`]).
+    pub snr_db: Option<f64>,
+    /// The strength [`Strength::Auto`] picks for it.
+    pub auto_db: f32,
+    /// The recording as it was (`None`), then at each of [`STRENGTHS_DB`]: stereo, all turned
+    /// up by one gain, so even a quiet microphone can be heard and they compare fairly.
+    pub takes: Vec<(Option<f32>, Vec<f32>)>,
+}
+
+/// Cleans stereo `samples` of a voice at every strength (see [`Trial`]).
+pub fn trial(samples: &[f32]) -> Result<Trial, String> {
+    let snr_db = snr_db(samples);
+    let mut takes = vec![(None, samples.to_vec())];
+    for db in STRENGTHS_DB {
+        takes.push((Some(db), isolate(samples, db)?));
+    }
+    let peak = takes
+        .iter()
+        .flat_map(|(_, take)| take.iter())
+        .fold(0.0f32, |p, s| p.max(s.abs()));
+    // By the recording's own level (see `level`, so a voice too quiet to measure is turned up too),
+    // short of the loudest take clipping.
+    let gain = level(samples).map_or(1.0, |l| 10f32.powf((TRIAL_LUFS - l) as f32 / 20.0));
+    let gain = gain.min(TRIAL_PEAK / peak.max(f32::EPSILON));
+    for (_, take) in &mut takes {
+        for s in take.iter_mut() {
+            *s *= gain;
+        }
+    }
+    Ok(Trial {
+        snr_db,
+        auto_db: auto_limit_db(snr_db),
+        takes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,6 +475,39 @@ mod tests {
         assert_eq!(auto_limit_db(None), GENTLEST_DB);
         assert_eq!(Strength::Fixed(12.0).limit_db(&[]), 12.0);
         assert_eq!(Strength::Auto.limit_db(&hiss(2.0, 0.01)), STRONGEST_DB);
+    }
+
+    #[test]
+    fn tries_a_voice_at_every_strength() {
+        let noisy: Vec<f32> = speech(3.0, 0.002)
+            .iter()
+            .zip(hiss(3.0, 0.0001))
+            .map(|(a, b)| a + b)
+            .collect();
+        let trial = trial(&noisy).unwrap();
+        let strengths: Vec<Option<f32>> = trial.takes.iter().map(|(db, _)| *db).collect();
+        assert_eq!(
+            strengths,
+            [None, Some(30.0), Some(18.0), Some(12.0), Some(6.0)]
+        );
+        assert_eq!(trial.auto_db, auto_limit_db(trial.snr_db));
+        // A quiet voice is turned up to be heard, the same for every take, and not clipped.
+        let original = &trial.takes[0].1;
+        let gain_db = rms_db(original) - rms_db(&noisy);
+        assert!(gain_db > 20.0, "turned up {gain_db:.1} dB");
+        assert!(trial.takes.iter().all(|(_, take)| take.len() == noisy.len()
+            && take.iter().all(|s| s.abs() <= TRIAL_PEAK + 1e-6)));
+        // The strongest take has the least noise left in it.
+        let settled = SAMPLE_RATE as usize;
+        assert!(rms_db(&trial.takes[1].1[settled..]) < rms_db(&trial.takes[4].1[settled..]));
+
+        // A voice too quiet for the loudness meter is turned up about the same: by its RMS
+        // level, which counts the gaps between words, so within a few dB.
+        let faint: Vec<f32> = noisy.iter().map(|s| s * 0.01).collect();
+        assert_eq!(mix::loudness(&faint), None);
+        let faint_trial = super::trial(&faint).unwrap();
+        let apart = rms_db(&trial.takes[0].1) - rms_db(&faint_trial.takes[0].1);
+        assert!(apart.abs() < 3.0, "{apart:.2} dB apart");
     }
 
     #[test]
