@@ -25,15 +25,28 @@ export function useGameIcons(
 ): ReadonlyMap<string, string> {
   const client = useClipperClient();
   // Sorted, so the same games in another order share the lookup.
-  const names = [...new Set(games)].sort().slice(0, MAX_GAME_ICON_NAMES);
+  const names = [...new Set(games)].sort();
   const query = useQuery({
     queryKey: clipperKeys.gameIcons(names).queryKey,
     queryFn: async ({ signal }): Promise<GameIcons> => {
-      const response = await reach(() =>
-        client.games.icons({ body: { names }, fetchOptions: { signal } }),
+      // The service looks up so many at a time: more are asked for in several lookups.
+      const chunks: string[][] = [];
+      for (let i = 0; i < names.length; i += MAX_GAME_ICON_NAMES) {
+        chunks.push(names.slice(i, i + MAX_GAME_ICON_NAMES));
+      }
+      const found = await Promise.all(
+        chunks.map(async (chunk) => {
+          const response = await reach(() =>
+            client.games.icons({
+              body: { names: chunk },
+              fetchOptions: { signal },
+            }),
+          );
+          if (response.status === 200) return response.body.icons;
+          throw responseError(response);
+        }),
       );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return { icons: Object.fromEntries(found.flatMap(Object.entries)) };
     },
     enabled: names.length > 0,
     staleTime: ICONS_STALE_MS,
