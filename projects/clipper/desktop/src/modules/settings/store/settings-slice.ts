@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '../../store';
-import { MAX_CLIP_SECONDS, snapClipSeconds } from '../lib/clip-duration';
+import { clampClipSeconds, MAX_CLIP_SECONDS } from '../lib/clip-duration';
 
 /**
  * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
@@ -146,9 +146,9 @@ export const settingsSlice = createSlice({
     setMaxHeight(state, action: PayloadAction<number | null>) {
       state.video.maxHeight = action.payload;
     },
-    /** Kept in range, in whole seconds, and snapped to a tick when it's near one. */
+    /** Kept in range, in whole seconds. (The slider snaps a drag to its ticks itself.) */
     setClipSeconds(state, action: PayloadAction<number>) {
-      state.video.clipSeconds = snapClipSeconds(action.payload);
+      state.video.clipSeconds = clampClipSeconds(action.payload);
     },
     setUploadsEnabled(state, action: PayloadAction<boolean>) {
       state.uploads.enabled = action.payload;

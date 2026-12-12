@@ -12,6 +12,15 @@ export const CLIP_TICKS = [30, 60, 90, 120] as const;
 /** How close to a tick, in seconds, a dragged value snaps to it. */
 export const SNAP_SECONDS = 5;
 
+/** `seconds` kept in range and rounded to whole seconds. */
+export function clampClipSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds)) return MAX_CLIP_SECONDS;
+  return Math.min(
+    MAX_CLIP_SECONDS,
+    Math.max(MIN_CLIP_SECONDS, Math.round(seconds)),
+  );
+}
+
 /**
  * `seconds` kept in range and rounded to whole seconds, snapped to the nearest of `ticks` when
  * within `snap` of it.
@@ -21,11 +30,7 @@ export function snapClipSeconds(
   ticks: readonly number[] = CLIP_TICKS,
   snap: number = SNAP_SECONDS,
 ): number {
-  if (!Number.isFinite(seconds)) return MAX_CLIP_SECONDS;
-  const value = Math.min(
-    MAX_CLIP_SECONDS,
-    Math.max(MIN_CLIP_SECONDS, Math.round(seconds)),
-  );
+  const value = clampClipSeconds(seconds);
   let nearest: number | null = null;
   for (const tick of ticks) {
     const distance = Math.abs(tick - value);

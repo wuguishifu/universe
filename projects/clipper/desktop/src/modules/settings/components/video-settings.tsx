@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import {
   Select,
@@ -112,6 +112,9 @@ function ClipDuration() {
   // doesn't drop what's buffered.
   const [dragging, setDragging] = useState<number | null>(null);
   const value = dragging ?? video.clipSeconds;
+  // Only a drag snaps to the ticks. Arrow keys step a second at a time from where the value is,
+  // and a step snapped back to the tick it left would never get away from it.
+  const byPointer = useRef(false);
 
   return (
     <div className="bg-card flex flex-col gap-4 rounded-lg border p-4">
@@ -137,9 +140,15 @@ function ClipDuration() {
           max={MAX_CLIP_SECONDS}
           step={1}
           value={[value]}
+          onPointerDown={() => {
+            byPointer.current = true;
+          }}
+          onKeyDown={() => {
+            byPointer.current = false;
+          }}
           // One thumb, so one value.
           onValueChange={([seconds = value]) =>
-            setDragging(snapClipSeconds(seconds))
+            setDragging(byPointer.current ? snapClipSeconds(seconds) : seconds)
           }
           onValueCommit={([seconds = value]) => {
             dispatch(setClipSeconds(seconds));

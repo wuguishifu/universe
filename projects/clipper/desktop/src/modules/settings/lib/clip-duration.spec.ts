@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  clampClipSeconds,
   formatClipSeconds,
   MAX_CLIP_SECONDS,
   MIN_CLIP_SECONDS,
@@ -35,6 +36,16 @@ describe('snapClipSeconds', () => {
   it('snaps to the nearer tick when two are close', () => {
     assert.equal(snapClipSeconds(14, [10, 20], 5), 10);
     assert.equal(snapClipSeconds(16, [10, 20], 5), 20);
+  });
+});
+
+describe('clampClipSeconds', () => {
+  it('keeps the value in range without snapping', () => {
+    assert.equal(clampClipSeconds(61), 61);
+    assert.equal(clampClipSeconds(59.6), 60);
+    assert.equal(clampClipSeconds(3), MIN_CLIP_SECONDS);
+    assert.equal(clampClipSeconds(121), MAX_CLIP_SECONDS);
+    assert.equal(clampClipSeconds(Number.NaN), MAX_CLIP_SECONDS);
   });
 });
 
