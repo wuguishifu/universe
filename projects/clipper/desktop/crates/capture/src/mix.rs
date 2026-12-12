@@ -396,7 +396,7 @@ pub fn mix_samples(
 
 /// Makes the Mix from `chunks` (raw stereo `f32` of `sources` sources side by side, from
 /// [`mixed_frames`], continuous from the first), for a clip whose video starts at `start`: the
-/// sources added together (the `voices` with their noise taken out first if `isolate_voices`,
+/// sources added together (the `voices` with their noise taken out first at `isolation`'s strength,
 /// and all of them balanced against each other if `normalize_sources`, the voices put on top),
 /// the sum measured from the clip's start, turned up or down, limited, and encoded.
 pub fn make(
@@ -404,13 +404,13 @@ pub fn make(
     sources: usize,
     start: Timestamp,
     normalize_sources: bool,
-    isolate_voices: bool,
+    isolation: Option<voice::Strength>,
     voices: &[bool],
 ) -> Result<Mix, String> {
     let first = chunks.first().map_or(start, |c| c.pts);
     let mut split = split(chunks, sources);
-    if isolate_voices {
-        isolate(&mut split, voices);
+    if let Some(strength) = isolation {
+        isolate(&mut split, voices, strength);
     }
     let channels = usize::from(CHANNELS);
     // The frame the clip starts at: audio from before it is kept (the MP4 starts the track there),
@@ -437,20 +437,23 @@ pub fn make(
     })
 }
 
-/// `sources` with the noise taken out of those `voices` marks. A voice that can't be cleaned is
-/// left as it is: a noisy voice is better than no clip.
-fn isolate(sources: &mut [Vec<f32>], voices: &[bool]) {
+/// `sources` with the noise taken out of those `voices` marks, at `strength`. A voice that can't
+/// be cleaned is left as it is: a noisy voice is better than no clip.
+fn isolate(sources: &mut [Vec<f32>], voices: &[bool], strength: voice::Strength) {
     for (samples, _) in sources
         .iter_mut()
         .zip(voices)
         .filter(|(samples, voice)| **voice && !samples.is_empty())
     {
         let started = std::time::Instant::now();
-        match voice::isolate(samples) {
+        let limit_db = strength.limit_db(samples);
+        match voice::isolate(samples, limit_db) {
             Ok(clean) => {
                 *samples = clean;
                 tracing::debug!(
                     seconds = samples.len() as f64 / f64::from(CHANNELS) / f64::from(SAMPLE_RATE),
+                    ?strength,
+                    limit_db,
                     took_ms = started.elapsed().as_millis() as u64,
                     "isolated a voice"
                 );
@@ -836,7 +839,7 @@ mod tests {
         let origin = Timestamp(1_000_000_000);
         let chunks = chunks(&[samples], origin);
         let start = audio::frame_time(origin, 48_000);
-        let mix = make(&chunks, 1, start, false, false, &[false]).unwrap();
+        let mix = make(&chunks, 1, start, false, None, &[false]).unwrap();
         let measured = mix.loudness.unwrap();
         assert!((measured + 30.0).abs() < 0.5, "{measured}");
         assert_eq!(mix.gain_db, MAX_GAIN_DB);
@@ -863,7 +866,7 @@ mod tests {
             2,
             origin,
             true,
-            false,
+            None,
             &[false, true],
         )
         .unwrap();
@@ -895,7 +898,7 @@ mod tests {
             })
             .collect();
         let mut sources = vec![game.clone(), mic.clone(), Vec::new()];
-        isolate(&mut sources, &[false, true, true]);
+        isolate(&mut sources, &[false, true, true], voice::Strength::Auto);
         assert_eq!(sources[0], game);
         assert_eq!(sources[1].len(), mic.len());
         let settled = SAMPLE_RATE as usize;

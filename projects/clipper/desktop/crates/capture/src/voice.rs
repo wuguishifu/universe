@@ -11,9 +11,11 @@
 //! A voice is brought to an ordinary level for the model and turned back after (see
 //! [`MODEL_LUFS`]), so a quiet microphone comes out as quiet as it went in, only cleaner.
 //!
-//! Noise is turned down by at most [`ATTENUATION_LIMIT_DB`] rather than removed outright: full
-//! suppression can leave a voice sounding hollow, and [`crate::mix::gate`] deals with what's left
-//! between words.
+//! Noise is turned down by at most a limit rather than removed outright: the model's output with
+//! some of the original mixed back in. Full suppression takes some of the voice with the noise,
+//! and [`crate::mix::gate`] deals with what's left between words. The limit is a [`Strength`]:
+//! one picked in settings, or [`Strength::Auto`], which cleans a noisier microphone harder (see
+//! [`auto_limit_db`]).
 
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -25,8 +27,71 @@ use ndarray::{ArrayView2, ArrayViewMut2};
 use crate::audio::{CHANNELS, SAMPLE_RATE};
 use crate::mix;
 
-/// The most noise is turned down by.
-pub const ATTENUATION_LIMIT_DB: f32 = 30.0;
+/// The strengths offered in settings, strongest first: the most noise is turned down by, in dB.
+pub const STRENGTHS_DB: [f32; 4] = [STRONGEST_DB, 18.0, 12.0, GENTLEST_DB];
+/// The strongest [`Strength::Auto`] goes, for a microphone with [`NOISY_SNR_DB`] or less...
+pub const STRONGEST_DB: f32 = 30.0;
+/// ...and the gentlest, for one with [`CLEAN_SNR_DB`] or more. A clean voice has little noise to
+/// lose, and more to lose to the model than it gains.
+pub const GENTLEST_DB: f32 = 6.0;
+/// How far a voice is over its noise floor (see [`snr_db`]) for [`Strength::Auto`] to go
+/// strongest...
+pub const NOISY_SNR_DB: f64 = 30.0;
+/// ...and gentlest. In between, it goes in proportion.
+pub const CLEAN_SNR_DB: f64 = 42.0;
+/// [`snr_db`]'s blocks: 20ms.
+const SNR_BLOCK: usize = SAMPLE_RATE as usize / 50;
+
+/// How hard a voice is cleaned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Strength {
+    /// By how noisy it is: see [`auto_limit_db`].
+    Auto,
+    /// Noise turned down by at most this many dB.
+    Fixed(f32),
+}
+
+impl Strength {
+    /// The most `samples`' noise is turned down by.
+    pub fn limit_db(self, samples: &[f32]) -> f32 {
+        match self {
+            Strength::Auto => auto_limit_db(snr_db(samples)),
+            Strength::Fixed(db) => db,
+        }
+    }
+}
+
+/// How far stereo `samples` of a voice are over their noise floor, in dB: the level 90% of its
+/// 20ms blocks are under (the voice) less the level 10% are under (the noise between words),
+/// digital silence aside. `None` if there's too little to tell.
+pub fn snr_db(samples: &[f32]) -> Option<f64> {
+    let channels = usize::from(CHANNELS);
+    let mut levels: Vec<f64> = samples
+        .chunks_exact(SNR_BLOCK * channels)
+        .map(|block| {
+            let power =
+                block.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>() / block.len() as f64;
+            10.0 * power.log10()
+        })
+        .filter(|l| l.is_finite())
+        .collect();
+    if levels.len() < 10 {
+        return None;
+    }
+    levels.sort_by(f64::total_cmp);
+    Some(levels[levels.len() * 9 / 10] - levels[levels.len() / 10])
+}
+
+/// How hard [`Strength::Auto`] cleans a voice `snr_db` over its noise: [`STRONGEST_DB`] at
+/// [`NOISY_SNR_DB`] and under, [`GENTLEST_DB`] at [`CLEAN_SNR_DB`] and over, in proportion in
+/// between. Unmeasured (silent, or too short), gentlest: there's nothing to clean.
+pub fn auto_limit_db(snr_db: Option<f64>) -> f32 {
+    let Some(snr) = snr_db else {
+        return GENTLEST_DB;
+    };
+    let t = ((snr - NOISY_SNR_DB) / (CLEAN_SNR_DB - NOISY_SNR_DB)).clamp(0.0, 1.0) as f32;
+    STRONGEST_DB + (GENTLEST_DB - STRONGEST_DB) * t
+}
 /// How loud a voice is made for the model, and turned back after: it was trained on speech at
 /// ordinary levels, and takes a very quiet microphone (peaks 40 dB under full scale) for noise
 /// from end to end.
@@ -37,6 +102,7 @@ const MODEL_PEAK: f32 = 0.9;
 /// A voice in mono, to be cleaned, and where to send it back.
 struct Job {
     mono: Vec<f32>,
+    attenuation_limit_db: f32,
     reply: Sender<Result<Vec<f32>, String>>,
 }
 
@@ -67,7 +133,11 @@ fn work(jobs: &Receiver<Job>) {
     for job in jobs {
         // Each voice gets a fresh clone: the model keeps state from one frame to the next.
         let clean = match &model {
-            Ok(model) => run(model.clone(), job.mono),
+            Ok(model) => {
+                let mut model = model.clone();
+                model.set_atten_lim(job.attenuation_limit_db);
+                run(model, job.mono)
+            }
             Err(e) => Err(e.clone()),
         };
         let _ = job.reply.send(clean);
@@ -75,7 +145,7 @@ fn work(jobs: &Receiver<Job>) {
 }
 
 fn load() -> Result<DfTract, String> {
-    let params = RuntimeParams::default_with_ch(1).with_atten_lim(ATTENUATION_LIMIT_DB);
+    let params = RuntimeParams::default_with_ch(1).with_atten_lim(STRONGEST_DB);
     let model = DfTract::new(DfParams::default(), &params)
         .map_err(|e| format!("couldn't load the voice isolation model: {e}"))?;
     if model.sr != SAMPLE_RATE as usize {
@@ -114,9 +184,9 @@ pub fn warm_up() {
     worker();
 }
 
-/// Stereo `samples` of a voice with its background noise taken out: just as long, and lined up
-/// with them.
-pub fn isolate(samples: &[f32]) -> Result<Vec<f32>, String> {
+/// Stereo `samples` of a voice with its background noise turned down by at most
+/// `attenuation_limit_db`: just as long, and lined up with them.
+pub fn isolate(samples: &[f32], attenuation_limit_db: f32) -> Result<Vec<f32>, String> {
     let channels = usize::from(CHANNELS);
     let gain = level_gain(samples);
     let mono = samples
@@ -129,7 +199,13 @@ pub fn isolate(samples: &[f32]) -> Result<Vec<f32>, String> {
         WORKER.lock().unwrap().take();
         "voice isolation stopped".to_string()
     };
-    worker().send(Job { mono, reply }).map_err(|_| stopped())?;
+    worker()
+        .send(Job {
+            mono,
+            attenuation_limit_db,
+            reply,
+        })
+        .map_err(|_| stopped())?;
     let clean = answer.recv().map_err(|_| stopped())??;
     Ok(clean
         .into_iter()
@@ -206,7 +282,7 @@ mod tests {
             .zip(hiss(1.3, 0.01))
             .map(|(a, b)| a + b)
             .collect();
-        let clean = isolate(&noisy).unwrap();
+        let clean = isolate(&noisy, STRONGEST_DB).unwrap();
         assert_eq!(clean.len(), noisy.len());
         assert!(clean.as_chunks::<2>().0.iter().all(|f| f[0] == f[1]));
     }
@@ -214,16 +290,13 @@ mod tests {
     #[test]
     fn takes_out_hiss_on_its_own() {
         let noisy = hiss(3.0, 0.02);
-        let clean = isolate(&noisy).unwrap();
+        let clean = isolate(&noisy, STRONGEST_DB).unwrap();
         // Past the first half second, while it learns what the noise is.
         let settled = SAMPLE_RATE as usize;
         let drop = rms_db(&noisy[settled..]) - rms_db(&clean[settled..]);
         assert!(drop > 20.0, "hiss only down {drop:.1} dB");
         // But not by more than the limit, and a little.
-        assert!(
-            drop < f64::from(ATTENUATION_LIMIT_DB) + 3.0,
-            "down {drop:.1} dB"
-        );
+        assert!(drop < f64::from(STRONGEST_DB) + 3.0, "down {drop:.1} dB");
     }
 
     #[test]
@@ -237,7 +310,7 @@ mod tests {
             .zip(hiss(4.0, 0.003))
             .map(|(a, b)| a + b)
             .collect();
-        let clean = isolate(&noisy).unwrap();
+        let clean = isolate(&noisy, STRONGEST_DB).unwrap();
         let settled = SAMPLE_RATE as usize * 2;
         let (x, v) = (&clean[settled..], &voice[settled..]);
         let dot = |a: &[f32], b: &[f32]| -> f64 {
@@ -260,7 +333,10 @@ mod tests {
             .map(|(a, b)| a + b)
             .collect();
         let quiet: Vec<f32> = noisy.iter().map(|s| s * 0.01).collect();
-        let (loud, quiet) = (isolate(&noisy).unwrap(), isolate(&quiet).unwrap());
+        let (loud, quiet) = (
+            isolate(&noisy, STRONGEST_DB).unwrap(),
+            isolate(&quiet, STRONGEST_DB).unwrap(),
+        );
         let settled = SAMPLE_RATE as usize;
         let apart = rms_db(&loud[settled..]) - rms_db(&quiet[settled..]);
         assert!((apart - 40.0).abs() < 0.5, "{apart:.2} dB apart");
@@ -277,10 +353,10 @@ mod tests {
             .map(|(a, b)| a + b)
             .collect();
         let loading = std::time::Instant::now();
-        isolate(&[]).unwrap();
+        isolate(&[], STRONGEST_DB).unwrap();
         let loaded_in = loading.elapsed();
         let started = std::time::Instant::now();
-        isolate(&noisy).unwrap();
+        isolate(&noisy, STRONGEST_DB).unwrap();
         let took = started.elapsed();
         println!(
             "model loaded in {loaded_in:?}; 120s isolated in {took:?} (real-time factor {:.3})",
@@ -289,9 +365,59 @@ mod tests {
     }
 
     #[test]
+    fn turns_noise_down_no_further_than_the_limit() {
+        let noisy = hiss(3.0, 0.02);
+        let settled = SAMPLE_RATE as usize;
+        let drop = |limit| {
+            let clean = isolate(&noisy, limit).unwrap();
+            rms_db(&noisy[settled..]) - rms_db(&clean[settled..])
+        };
+        let gentle = drop(GENTLEST_DB);
+        assert!(
+            (gentle - f64::from(GENTLEST_DB)).abs() < 1.5,
+            "{gentle:.1} dB"
+        );
+        assert!(drop(12.0) > gentle + 4.0);
+    }
+
+    #[test]
+    fn measures_how_far_a_voice_is_over_its_noise() {
+        // Syllables at -20 dBFS over hiss 40 dB under: about 40 dB apart.
+        let noisy: Vec<f32> = speech(4.0, 0.1)
+            .iter()
+            .zip(hiss(4.0, 0.001))
+            .map(|(a, b)| a + b)
+            .collect();
+        let snr = snr_db(&noisy).unwrap();
+        assert!((30.0..50.0).contains(&snr), "{snr:.1} dB");
+        // Hiss on its own: nothing over the noise.
+        assert!(snr_db(&hiss(4.0, 0.01)).unwrap() < 6.0);
+        assert_eq!(snr_db(&[]), None);
+        assert_eq!(snr_db(&vec![0.0; SAMPLE_RATE as usize * 2]), None);
+    }
+
+    #[test]
+    fn cleans_a_noisier_voice_harder() {
+        assert_eq!(auto_limit_db(Some(10.0)), STRONGEST_DB);
+        assert_eq!(auto_limit_db(Some(NOISY_SNR_DB)), STRONGEST_DB);
+        assert_eq!(auto_limit_db(Some(CLEAN_SNR_DB)), GENTLEST_DB);
+        assert_eq!(auto_limit_db(Some(60.0)), GENTLEST_DB);
+        let middle = auto_limit_db(Some((NOISY_SNR_DB + CLEAN_SNR_DB) / 2.0));
+        assert!((middle - (STRONGEST_DB + GENTLEST_DB) / 2.0).abs() < 1e-4);
+        assert_eq!(auto_limit_db(None), GENTLEST_DB);
+        assert_eq!(Strength::Fixed(12.0).limit_db(&[]), 12.0);
+        assert_eq!(Strength::Auto.limit_db(&hiss(2.0, 0.01)), STRONGEST_DB);
+    }
+
+    #[test]
     fn leaves_silence_silent() {
         let silent = vec![0.0; SAMPLE_RATE as usize * 2];
-        assert!(isolate(&silent).unwrap().iter().all(|s| *s == 0.0));
-        assert!(isolate(&[]).unwrap().is_empty());
+        assert!(
+            isolate(&silent, STRONGEST_DB)
+                .unwrap()
+                .iter()
+                .all(|s| *s == 0.0)
+        );
+        assert!(isolate(&[], STRONGEST_DB).unwrap().is_empty());
     }
 }

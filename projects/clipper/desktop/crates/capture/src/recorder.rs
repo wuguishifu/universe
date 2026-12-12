@@ -8,7 +8,7 @@
 //! a clip makes the Mix from that (with "Normalize volume" on, the sources balanced against each
 //! other first, the microphone a little on top: see [`Recorder::set_normalize_sources`]; with
 //! "Voice isolation" on, the microphone's background noise taken out before that: see
-//! [`Recorder::set_isolate_voices`]) and writes everything out as an MP4 ([`crate::mux`]), the
+//! [`Recorder::set_voice_isolation`]) and writes everything out as an MP4 ([`crate::mux`]), the
 //! Mix first.
 //!
 //! Nothing is recorded until a window (or the desktop) is picked, or after the window closes. The
@@ -138,8 +138,8 @@ struct State {
     window: Duration,
     /// Whether the Mix makes its sources about as loud as each other.
     normalize_sources: bool,
-    /// Whether the Mix takes the background noise out of the microphone.
-    isolate_voices: bool,
+    /// How hard the Mix takes the background noise out of the microphone; `None` not at all.
+    voice_isolation: Option<voice::Strength>,
     source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
@@ -244,7 +244,7 @@ struct Snapshot {
     mix: Option<Vec<Packet>>,
     mixed_sources: usize,
     normalize_sources: bool,
-    isolate_voices: bool,
+    voice_isolation: Option<voice::Strength>,
     size: (u32, u32),
     tracks: Vec<AudioSource>,
 }
@@ -350,16 +350,15 @@ impl Recorder {
         self.shared.state.lock().unwrap().normalize_sources = on;
     }
 
-    /// Whether clips saved from now on have a Mix with the microphone's background noise taken
-    /// out (see [`crate::voice`]). Off until it's turned on. Applies to what's already recorded:
-    /// the Mix is made when a clip is saved. Turning it on loads the model in the background, so
-    /// the next save doesn't wait for it.
-    pub fn set_isolate_voices(&self, on: bool) {
-        let mut state = self.shared.state.lock().unwrap();
-        if on {
+    /// How hard clips saved from now on have the microphone's background noise taken out of
+    /// their Mix (see [`crate::voice`]), or `None` for not at all, as it is until this is called.
+    /// Applies to what's already recorded: the Mix is made when a clip is saved. Turning it on
+    /// loads the model in the background, so the next save doesn't wait for it.
+    pub fn set_voice_isolation(&self, strength: Option<voice::Strength>) {
+        if strength.is_some() {
             voice::warm_up();
         }
-        state.isolate_voices = on;
+        self.shared.state.lock().unwrap().voice_isolation = strength;
     }
 
     /// How far back a clip goes.
@@ -398,7 +397,7 @@ impl Recorder {
             mix,
             mixed_sources: run.mixed_sources,
             normalize_sources: state.normalize_sources,
-            isolate_voices: state.isolate_voices,
+            voice_isolation: state.voice_isolation,
             size: run.size,
             tracks: run.tracks.clone(),
         })
@@ -436,7 +435,7 @@ impl Recorder {
                     snapshot.mixed_sources,
                     start,
                     snapshot.normalize_sources,
-                    snapshot.isolate_voices,
+                    snapshot.voice_isolation,
                     &mixed_voices(&snapshot.tracks),
                 )
             })
@@ -979,7 +978,7 @@ mod tests {
             mix: Some(mix.clone()),
             mixed_sources: 2,
             normalize_sources,
-            isolate_voices: false,
+            voice_isolation: None,
             size: (2, 2),
             tracks: vec![
                 AudioSource::App {
@@ -996,7 +995,7 @@ mod tests {
                 s.mixed_sources,
                 origin,
                 s.normalize_sources,
-                s.isolate_voices,
+                s.voice_isolation,
                 &mixed_voices(&s.tracks),
             )
             .unwrap()
