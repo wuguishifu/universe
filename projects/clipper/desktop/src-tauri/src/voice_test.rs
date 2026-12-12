@@ -21,6 +21,27 @@ use serde::Serialize;
 pub const SECONDS: u64 = 15;
 const DIR: &str = "voice-test";
 
+/// Set while a test runs. A second test at once would delete the first's takes while it's
+/// writing them, or while they're being played; the UI can start one after being closed and
+/// opened again mid-test, as it forgets the one it started.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// The running test's claim on [`RUNNING`], given up when it's dropped.
+struct Running;
+
+impl Running {
+    /// Claims the test, unless one's running.
+    fn claim() -> Option<Self> {
+        (!RUNNING.swap(true, Ordering::AcqRel)).then_some(Running)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.store(false, Ordering::Release);
+    }
+}
+
 /// A finished test. Mirrored by `VoiceTest` in src/modules/tauri/lib/commands.ts.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +76,8 @@ impl AudioSink for Collect {
 /// Records [`SECONDS`] from the microphone `device` (`None` for Windows' default), tries it at
 /// every strength and writes the takes into `data_dir`'s `voice-test` folder.
 pub fn run(device: Option<String>, data_dir: &Path) -> Result<VoiceTest, String> {
+    let _running =
+        Running::claim().ok_or("A mic test is already running: wait for it to finish.")?;
     let samples = record(device)?;
     let trial = voice::trial(&samples)?;
     let dir = data_dir.join(DIR);
@@ -159,6 +182,14 @@ fn wav(samples: &[f32]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runs_one_test_at_a_time() {
+        let first = Running::claim().expect("nothing running yet");
+        assert!(Running::claim().is_none());
+        drop(first);
+        assert!(Running::claim().is_some());
+    }
 
     #[test]
     fn writes_a_float_wav() {
