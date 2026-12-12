@@ -1,8 +1,8 @@
 //! A notice in the top-left of the game's monitor when a game starts recording: its name,
 //! "Recording", and the save shortcut, for [`SHOWN_FOR`].
 //!
-//! It's shown once per game session (a game from the detector, not the desktop, a pin or
-//! waiting), and only once the recorder has been capturing the game's window, with frames coming
+//! It's shown once per game session (a game the detector picked, from the user's list or one
+//! Clipper knows; not the desktop, a pin or waiting), and only once the recorder has been capturing the game's window, with frames coming
 //! in, for [`STABLE`]: a session that ends or switches before then gets none. A game that starts
 //! minimized gets it once its window is drawing.
 //!
@@ -274,6 +274,7 @@ mod tests {
             hwnd,
             title: "VALORANT".into(),
             exe: "VALORANT-Win64-Shipping.exe".into(),
+            path: String::new(),
             pid,
         }
     }

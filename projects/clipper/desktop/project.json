@@ -4,6 +4,7 @@
   "sourceRoot": "projects/clipper/desktop/src",
   "projectType": "application",
   "tags": ["scope:client"],
+  "implicitDependencies": ["clipper-games"],
   "targets": {
     "dev": {
       "executor": "nx:run-commands",

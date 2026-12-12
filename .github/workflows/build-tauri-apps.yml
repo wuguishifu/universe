@@ -296,6 +296,13 @@ jobs:
           SIGNING_KEY: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           SIGNING_PASSWORD: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           PUBLIC_KEY: ${{ matrix.target.updater && secrets.TAURI_SIGNING_PUBLIC_KEY || '' }}
+          # The build-assets bucket and its read-only key (tools/build-assets), for apps whose
+          # build fetches files from it.
+          BUILD_ASSETS_S3_BUCKET: ${{ vars.BUILD_ASSETS_S3_BUCKET }}
+          BUILD_ASSETS_S3_ENDPOINT: ${{ vars.BUILD_ASSETS_S3_ENDPOINT }}
+          BUILD_ASSETS_S3_REGION: ${{ vars.BUILD_ASSETS_S3_REGION }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
         run: |
           ARGS=(--ci)
           if [ "$UPDATER" == "true" ]; then
