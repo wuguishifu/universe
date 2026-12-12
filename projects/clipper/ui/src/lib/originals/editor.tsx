@@ -51,7 +51,8 @@ import {
 
 import { formatDuration } from '../../format';
 import { DeleteLocalOriginalDialog } from '../local/local-original-card';
-import { useCutLocalOriginal } from '../local/queries';
+import { useCutLocalOriginal, useLocalCuts } from '../local/queries';
+import { localCutsOf } from '../local/view';
 import { useVolume } from '../player/use-volume';
 import { volumeStore } from '../player/volume';
 import {
@@ -60,10 +61,12 @@ import {
 } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
+import { DeleteCutDialog } from './delete-cut-dialog';
 import { DeleteOriginalDialog } from './original-actions';
 import { useDetectOriginal, useEditOriginal } from './queries';
 import { Timeline } from './timeline';
 import {
+  aiCutsOf,
   canAutoDetect,
   type CutRange,
   defaultRange,
@@ -74,6 +77,7 @@ import {
   moveHandle,
   nudgeHandle,
   suggestionRange,
+  type TimelineCut,
 } from './view';
 
 /** A frame's length until the video's own frames say otherwise. */
@@ -125,6 +129,12 @@ export function Editor({
   );
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deletingCut, setDeletingCut] = useState<TimelineCut | null>(null);
+  // Without a local source, it never loads, and a recording on the device has no cuts drawn.
+  const localCuts = useLocalCuts();
+  const cuts = local
+    ? localCutsOf(localCuts.data ?? [], local.id)
+    : aiCutsOf(original);
   const player = usePlayer(video);
   const { actions } = player;
   const detecting = original.status === 'detecting';
@@ -292,14 +302,17 @@ export function Editor({
             </div>
           </div>
           {/* Auto detect reads the uploaded original, so a recording on this device can't use it. */}
-          {!local && (
-            <AutoDetect original={original} onPick={pickSuggestion} />
-          )}
+          {!local && <AutoDetect original={original} onPick={pickSuggestion} />}
           <Timeline
             durationSec={durationSec}
             range={range}
             currentSec={player.currentSec}
-            aiCuts={original.aiCuts}
+            cuts={cuts}
+            cutLabel={local ? 'Cut' : "Clipper's cut"}
+            onDeleteCut={(cut) => {
+              actions.pause();
+              setDeletingCut(cut);
+            }}
             suggestions={suggestions}
             onPickSuggestion={(index) => {
               const suggestion = suggestions[index];
@@ -348,6 +361,11 @@ export function Editor({
           edit={{ ...range, title: title.trim(), category, visibility }}
         />
       )}
+      <DeleteCutDialog
+        cut={deletingCut}
+        local={local !== undefined}
+        onClose={() => setDeletingCut(null)}
+      />
       {local ? (
         <DeleteLocalOriginalDialog
           id={local.id}

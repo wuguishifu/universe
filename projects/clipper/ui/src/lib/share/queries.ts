@@ -7,10 +7,12 @@ import {
 
 import type {
   CutTranscript,
+  OriginalDetail,
   Share,
   UpdateCut,
 } from '@projects/clipper-contracts';
 
+import { withoutAiCut } from '../originals/view';
 import {
   type ClipperClient,
   useClipperClient,
@@ -139,8 +141,9 @@ export function useUpdateCut(cutId: string) {
 }
 
 /**
- * Deletes the cut for good. The library loads again without it. The cut's own page isn't loaded
- * again while it's showing (whoever deleted it is about to leave it), only the next time it opens.
+ * Deletes the cut for good. The library, the user's profile and the originals load again without
+ * it, and it's off its original's timeline at once. The cut's own page isn't loaded again while
+ * it's showing (whoever deleted it is about to leave it), only the next time it opens.
  */
 export function useDeleteCut(cutId: string) {
   const client = useClipperClient();
@@ -155,9 +158,17 @@ export function useDeleteCut(cutId: string) {
       throw responseError(response);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: clipperKeys.library.queryKey,
-      });
+      queryClient.setQueriesData<OriginalDetail | null>(
+        { queryKey: clipperKeys.originals._ctx.detail._def },
+        (original) => original && withoutAiCut(original, cutId),
+      );
+      for (const queryKey of [
+        clipperKeys.library.queryKey,
+        clipperKeys.user._def,
+        clipperKeys.originals.queryKey,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
       for (const { queryKey } of [
         clipperKeys.share(cutId),
         clipperKeys.transcript(cutId),

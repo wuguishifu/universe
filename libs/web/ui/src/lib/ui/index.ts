@@ -7,6 +7,7 @@ export * from './card';
 export * from './carousel';
 export * from './chart';
 export * from './collapsible';
+export * from './context-menu';
 export * from './dialog';
 export * from './drawer';
 export * from './dropdown-menu';

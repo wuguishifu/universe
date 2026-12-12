@@ -44,6 +44,14 @@ export type LocalCut = {
   durationSec: number;
   thumbnailUrl: string | null;
   videoUrl: string;
+  /**
+   * The ID of the recording on the device it was cut from, as `LocalOriginal.id`: null once the
+   * device no longer knows it.
+   */
+  originalId: string | null;
+  /** Where in that recording it was cut from, in seconds. */
+  startSec: number;
+  endSec: number;
 };
 
 /** A cut to make of a recording on the device. */

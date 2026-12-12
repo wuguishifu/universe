@@ -2,10 +2,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { createEditSchema } from '@projects/clipper-contracts';
+import {
+  createEditSchema,
+  type OriginalDetail,
+} from '@projects/clipper-contracts';
 
 import {
+  aiCutsOf,
   canAutoDetect,
+  formatCutRange,
   defaultRange,
   defaultTitle,
   formatRecordedAt,
@@ -16,6 +21,7 @@ import {
   originalsHref,
   parseOriginalsView,
   suggestionRange,
+  withoutAiCut,
 } from './view.ts';
 
 const params = (query: string) => new URLSearchParams(query);
@@ -173,5 +179,50 @@ describe('canAutoDetect', () => {
     assert.equal(canAutoDetect({ ...original, status: 'detecting' }), false);
     assert.equal(canAutoDetect({ ...original, aiCutCount: 2 }), false);
     assert.equal(canAutoDetect({ ...original, status: 'processing' }), false);
+  });
+});
+
+describe("an original's cuts", () => {
+  const original: OriginalDetail = {
+    clipId: 'clip-1',
+    game: 'Valorant',
+    recordedAt: null,
+    durationSec: 120,
+    sizeBytes: 1,
+    thumbnailUrl: null,
+    aiCutCount: 2,
+    status: 'ready',
+    detectState: null,
+    detect: null,
+    edit: null,
+    defaultVisibility: 'private',
+    aiCuts: [
+      { cutId: 'a', title: 'Killcam', startSec: 10, endSec: 25 },
+      { cutId: 'b', title: 'Ace', startSec: 105, endSec: 120 },
+    ],
+  };
+
+  it('draws them on the timeline by their cut IDs', () => {
+    assert.deepEqual(aiCutsOf(original), [
+      { id: 'a', title: 'Killcam', startSec: 10, endSec: 25 },
+      { id: 'b', title: 'Ace', startSec: 105, endSec: 120 },
+    ]);
+  });
+
+  it('says where one is', () => {
+    assert.equal(
+      formatCutRange({ startSec: 105, endSec: 120 }),
+      '1:45.00–2:00.00',
+    );
+  });
+
+  it('leaves a deleted one out, and counts one fewer', () => {
+    const after = withoutAiCut(original, 'a');
+    assert.deepEqual(
+      after.aiCuts.map((cut) => cut.cutId),
+      ['b'],
+    );
+    assert.equal(after.aiCutCount, 1);
+    assert.equal(withoutAiCut(original, 'missing'), original);
   });
 });

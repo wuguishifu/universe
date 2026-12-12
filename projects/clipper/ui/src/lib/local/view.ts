@@ -1,6 +1,7 @@
 import type { LibraryFilters } from '@projects/clipper-contracts';
 
 import type { ValidLibraryView } from '../library/view';
+import type { TimelineCut } from '../originals/view';
 import type { LocalCut } from '../providers/clipper-local-provider';
 
 /**
@@ -58,4 +59,15 @@ export function withLocalCounts(
     }
   }
   return { games, categories };
+}
+
+/** The cuts made on the device of the recording `originalId`, as its timeline draws them, in order. */
+export function localCutsOf(
+  cuts: LocalCut[],
+  originalId: string,
+): TimelineCut[] {
+  return cuts
+    .filter((cut) => cut.originalId === originalId)
+    .map(({ id, title, startSec, endSec }) => ({ id, title, startSec, endSec }))
+    .sort((a, b) => a.startSec - b.startSec);
 }
