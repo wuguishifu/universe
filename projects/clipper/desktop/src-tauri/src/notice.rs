@@ -200,8 +200,11 @@ fn show(app: &AppHandle, notice: &Notice, shortcut: &str) {
             return;
         }
     };
+    // Not shown unless it's click-through: it'd take the clicks over the game's corner.
     if let Err(e) = window.set_ignore_cursor_events(true) {
         tracing::warn!(error = %e, "couldn't make the recording notice click-through");
+        let _ = window.destroy();
+        return;
     }
     match window.hwnd() {
         Ok(hwnd) => win::show_over(hwnd.0 as isize, notice.window.hwnd, SIZE, MARGIN),
