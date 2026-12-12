@@ -191,8 +191,6 @@ pub struct Recorder {
     shared: Arc<Shared>,
 }
 
-/// A clip's audio tracks, in the MP4's order: the Mix, then each source's own track as it was
-/// encoded while recording. The Mix is the only one a save changes.
 /// Which of the Mix's sources (in [`audio::mixed_tracks`] order) are voices: the microphone.
 fn mixed_voices(tracks: &[AudioSource]) -> Vec<bool> {
     audio::mixed_tracks(tracks)
@@ -201,6 +199,8 @@ fn mixed_voices(tracks: &[AudioSource]) -> Vec<bool> {
         .collect()
 }
 
+/// A clip's audio tracks, in the MP4's order: the Mix, then each source's own track as it was
+/// encoded while recording. The Mix is the only one a save changes.
 fn audio_tracks<'a>(snapshot: &'a Snapshot, mix: Option<&'a mix::Mix>) -> Vec<AudioTrack<'a>> {
     mix.map(|mix| AudioTrack {
         title: "Mix",
