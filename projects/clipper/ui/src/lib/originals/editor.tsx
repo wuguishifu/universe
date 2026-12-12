@@ -52,6 +52,8 @@ import {
 import { formatDuration } from '../../format';
 import { DeleteLocalOriginalDialog } from '../local/local-original-card';
 import { useCutLocalOriginal } from '../local/queries';
+import { useVolume } from '../player/use-volume';
+import { volumeStore } from '../player/volume';
 import {
   type LocalEdit,
   useClipperLocal,
@@ -761,8 +763,8 @@ function editorKeyTarget(event: KeyboardEvent): boolean {
 function usePlayer(video: React.RefObject<HTMLVideoElement | null>) {
   const [playing, setPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
+  // Shared by every player and kept across pages and reloads (see useVolume).
+  const [{ volume, muted }, setStoredVolume] = useVolume();
   const stopAt = useRef<number | null>(null);
   const frame = useRef(DEFAULT_FRAME_SEC);
   // Where the playhead was, to put it back when the video loads again (on a fresh URL).
@@ -804,6 +806,13 @@ function usePlayer(video: React.RefObject<HTMLVideoElement | null>) {
     id = v.requestVideoFrameCallback(onFrame);
     return () => v.cancelVideoFrameCallback(id);
   }, [video, playing]);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    v.volume = volume;
+    v.muted = muted;
+  }, [video, volume, muted]);
 
   useEffect(() => {
     const v = video.current;
@@ -860,26 +869,18 @@ function usePlayer(video: React.RefObject<HTMLVideoElement | null>) {
         const v = video.current;
         if (v && last.current > 0) v.currentTime = last.current;
       },
-      setVolume: (next: number) => {
-        const v = video.current;
-        if (!v) return;
-        v.volume = next;
-        v.muted = next === 0;
-        setVolume(next);
-        setMuted(next === 0);
-      },
+      setVolume: (next: number) =>
+        setStoredVolume({ volume: next, muted: next === 0 }),
       setMuted: (next: boolean) => {
-        const v = video.current;
-        if (!v) return;
-        v.muted = next;
-        if (!next && v.volume === 0) {
-          v.volume = 1;
-          setVolume(1);
-        }
-        setMuted(next);
+        const { volume: current } = volumeStore.get();
+        // Unmuting at no volume would stay silent, so it comes back at full.
+        setStoredVolume({
+          volume: !next && current === 0 ? 1 : current,
+          muted: next,
+        });
       },
     }),
-    [video],
+    [video, setStoredVolume],
   );
 
   return { playing, currentSec, volume, muted, actions };

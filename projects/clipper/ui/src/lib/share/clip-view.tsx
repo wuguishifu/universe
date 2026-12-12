@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Badge } from '@libs/web-ui';
 import type { Share } from '@projects/clipper-contracts';
 
 import { formatDuration, formatRecordedDate } from '../../format';
+import { persistVolume } from '../player/use-volume';
 
 import { DownloadCutButton } from './cut-actions';
 import { OwnerControls } from './owner-controls';
@@ -40,6 +41,15 @@ export function ClipView({
   // so this can't loop.
   const reloaded = useRef(new Set<string>());
   const video = useRef<HTMLVideoElement>(null);
+  const videoRef = useCallback((element: HTMLVideoElement | null) => {
+    video.current = element;
+    const unbind = persistVolume(element);
+    // With a cleanup returned, React calls this on unmount instead of passing null.
+    return () => {
+      unbind?.();
+      video.current = null;
+    };
+  }, []);
   // Where to put the video once it has loaded: `startAtSec` the first time, then where it was when
   // a fresh URL replaced one that failed.
   const resumeAt = useRef<number | undefined>(startAtSec);
@@ -65,7 +75,7 @@ export function ClipView({
   return (
     <article className="flex flex-col gap-4">
       <video
-        ref={video}
+        ref={videoRef}
         src={media.video}
         poster={media.poster}
         controls
