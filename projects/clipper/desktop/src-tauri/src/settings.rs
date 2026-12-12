@@ -4,6 +4,8 @@
 //! reads that file once at launch, so recording starts with the right tracks before the UI has
 //! loaded (or without it), and is sent every change after that by the UI (`apply_settings`).
 
+use std::time::Duration;
+
 use clipper_capture::{AudioSource, CaptureSource};
 use serde::Deserialize;
 
@@ -11,6 +13,12 @@ use serde::Deserialize;
 pub const STORE_FILE: &str = "preferences.json";
 /// The key redux-persist keeps the settings slice under.
 pub const STORE_KEY: &str = "persist:settings";
+
+/// The shortest a clip can be set to go back. Mirrored by `MIN_CLIP_SECONDS` in
+/// src/modules/settings/lib/clip-duration.ts.
+pub const MIN_CLIP_SECONDS: u32 = 10;
+/// The longest, and the default. Mirrored by `MAX_CLIP_SECONDS` there.
+pub const MAX_CLIP_SECONDS: u32 = 120;
 
 /// Mirrors the settings slice in src/modules/settings/store/settings-slice.ts. Fields the UI keeps
 /// that Rust doesn't need (and redux-persist's own `_persist`) are ignored; missing ones take their
@@ -122,12 +130,48 @@ pub struct GeneralSettings {
     pub keep_window_loaded: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VideoSettings {
     /// The tallest clips are recorded at (720 for 720p, say): a larger window is scaled down to
     /// it. `None` records at the window's own size.
     pub max_height: Option<u32>,
+    /// How far back a saved clip goes, in seconds. Read through [`VideoSettings::clip_duration`],
+    /// which keeps it in range whatever was saved.
+    #[serde(deserialize_with = "whole_seconds")]
+    pub clip_seconds: u32,
+}
+
+impl Default for VideoSettings {
+    fn default() -> Self {
+        Self {
+            max_height: None,
+            clip_seconds: MAX_CLIP_SECONDS,
+        }
+    }
+}
+
+/// A number of seconds, rounded to whole ones; anything that isn't a number is the default, so
+/// one bad value doesn't lose every other setting.
+fn whole_seconds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_f64()
+        .filter(|seconds| seconds.is_finite())
+        // `as` saturates, so a negative or huge number is 0 or u32::MAX: clamped when read.
+        .map_or(MAX_CLIP_SECONDS, |seconds| seconds.round() as u32))
+}
+
+impl VideoSettings {
+    /// How far back a saved clip goes: `clip_seconds`, kept between [`MIN_CLIP_SECONDS`] and
+    /// [`MAX_CLIP_SECONDS`].
+    pub fn clip_duration(&self) -> Duration {
+        Duration::from_secs(
+            self.clip_seconds
+                .clamp(MIN_CLIP_SECONDS, MAX_CLIP_SECONDS)
+                .into(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -261,6 +305,42 @@ mod tests {
         let mut settings = Settings::default();
         settings.audio.microphone = true;
         assert!(tracks_for(None, &settings).is_empty());
+    }
+
+    #[test]
+    fn keeps_the_clip_duration_in_range() {
+        let video = |clip_seconds| VideoSettings {
+            clip_seconds,
+            ..VideoSettings::default()
+        };
+        assert_eq!(
+            VideoSettings::default().clip_duration(),
+            Duration::from_secs(120)
+        );
+        assert_eq!(video(45).clip_duration(), Duration::from_secs(45));
+        assert_eq!(video(0).clip_duration(), Duration::from_secs(10));
+        assert_eq!(video(3).clip_duration(), Duration::from_secs(10));
+        assert_eq!(video(600).clip_duration(), Duration::from_secs(120));
+        // Saved by the UI, or missing from a file saved before there was a choice.
+        let saved = from_store(Some(json!({ "video": { "clipSeconds": 90 } })));
+        assert_eq!(saved.video.clip_duration(), Duration::from_secs(90));
+        let old = from_store(Some(json!({ "video": { "maxHeight": 720 } })));
+        assert_eq!(old.video.clip_duration(), Duration::from_secs(120));
+        // Whatever else was saved: rounded, clamped, or the default, keeping the other settings.
+        let read = |value| {
+            from_store(Some(
+                json!({ "video": { "maxHeight": 720, "clipSeconds": value } }),
+            ))
+            .video
+        };
+        assert_eq!(read(json!(42.4)).clip_duration(), Duration::from_secs(42));
+        assert_eq!(read(json!(-5)).clip_duration(), Duration::from_secs(10));
+        assert_eq!(read(json!(1e12)).clip_duration(), Duration::from_secs(120));
+        assert_eq!(
+            read(json!("soon")).clip_duration(),
+            Duration::from_secs(120)
+        );
+        assert_eq!(read(json!(null)).max_height, Some(720));
     }
 
     #[test]
