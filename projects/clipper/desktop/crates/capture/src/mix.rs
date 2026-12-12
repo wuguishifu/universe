@@ -448,10 +448,10 @@ mod tests {
         assert_eq!(source_gain_db(Some(-23.0)), 0.0);
         assert_eq!(source_gain_db(Some(-8.0)), -15.0);
         assert_eq!(source_gain_db(Some(-35.0)), 12.0);
-        // Turned up at most MAX_SOURCE_GAIN_DB...
+        // Turned up at most MAX_SOURCE_GAIN_DB, down to SILENT_BELOW_LUFS itself...
         assert_eq!(source_gain_db(Some(-50.0)), MAX_SOURCE_GAIN_DB);
-        // ...and not at all when it's only noise, or silence.
         assert_eq!(source_gain_db(Some(-60.0)), MAX_SOURCE_GAIN_DB);
+        // ...and not at all under it, where it's only noise, or silence.
         assert_eq!(source_gain_db(Some(-65.0)), 0.0);
         assert_eq!(source_gain_db(None), 0.0);
     }
