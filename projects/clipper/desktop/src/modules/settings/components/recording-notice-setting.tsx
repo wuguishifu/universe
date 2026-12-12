@@ -22,7 +22,7 @@ export function RecordingNotice() {
           </label>
           <p className="text-muted-foreground text-sm">
             A few seconds after Clipper starts recording a game, a notice with
-            the game&apos;s name and the save shortcut shows in the top-left
+            the game&apos;s name and the save shortcut shows in the top-right
             corner of its screen for a moment. It isn&apos;t in your clips, and
             it doesn&apos;t show over games running in exclusive fullscreen.
           </p>
