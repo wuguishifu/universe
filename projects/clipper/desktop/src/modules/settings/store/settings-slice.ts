@@ -19,6 +19,12 @@ export type SettingsState = {
     microphoneDevice: string | null;
     /** Its name, to show while it's unplugged (and so isn't listed). */
     microphoneDeviceName: string | null;
+    /**
+     * Makes the sources in a clip's mixed track about as loud as each other (by EBU R128
+     * loudness) before they're mixed. The separate tracks are never changed. Applies to the next
+     * clip saved, without starting the buffer over.
+     */
+    normalizeVolume: boolean;
   };
   video: {
     /**
@@ -112,6 +118,7 @@ const initialState: SettingsState = {
     microphone: false,
     microphoneDevice: null,
     microphoneDeviceName: null,
+    normalizeVolume: false,
   },
   video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
@@ -141,6 +148,9 @@ export const settingsSlice = createSlice({
     ) {
       state.audio.microphoneDevice = action.payload?.id ?? null;
       state.audio.microphoneDeviceName = action.payload?.name ?? null;
+    },
+    setNormalizeVolume(state, action: PayloadAction<boolean>) {
+      state.audio.normalizeVolume = action.payload;
     },
     /** Null for the window's own size. */
     setMaxHeight(state, action: PayloadAction<number | null>) {
@@ -205,6 +215,7 @@ export const settingsSlice = createSlice({
 export const {
   setAudioTrack,
   setMicrophoneDevice,
+  setNormalizeVolume,
   setMaxHeight,
   setClipSeconds,
   setUploadsEnabled,

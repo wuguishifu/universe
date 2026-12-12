@@ -156,6 +156,7 @@ fn main() {
             window: Duration::from_secs(120),
             framerate: 60,
             video_bitrate: 30_000_000,
+            normalize_sources: false,
         },
         Some(source),
         tracks,

@@ -4,8 +4,9 @@
 //! Video: Windows.Graphics.Capture frames, paced ([`crate::video::pacer`]), converted and
 //! H.264-encoded on the GPU ([`crate::video`]). Audio: each source captured ([`crate::audio`]) and
 //! AAC-encoded ([`crate::audio_encode`]). Every stream is kept in its own [`ReplayBuffer`], on the
-//! one capture clock, and the tracks the mix has are added up into one more, raw
-//! ([`crate::mix`]). Saving a clip makes the Mix from that and writes everything out as an MP4
+//! one capture clock, and the tracks the mix has are kept raw in one more ([`crate::mix`]). Saving
+//! a clip makes the Mix from that (with "Normalize volume" on, each source made about as loud as
+//! the others first: see [`Recorder::set_normalize_sources`]) and writes everything out as an MP4
 //! ([`crate::mux`]), the Mix first.
 //!
 //! Nothing is recorded until a window (or the desktop) is picked, or after the window closes. The
@@ -72,6 +73,9 @@ pub struct RecorderConfig {
     /// The video's bitrate, in bits a second, at 1440p and above. A smaller video gets less (see
     /// [`video_bitrate`]).
     pub video_bitrate: u32,
+    /// Whether the Mix makes its sources about as loud as each other, to start with (see
+    /// [`Recorder::set_normalize_sources`]).
+    pub normalize_sources: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -99,8 +103,10 @@ struct Run {
     video: Arc<Mutex<ReplayBuffer>>,
     /// One per track, in the order of `tracks`.
     audio: Arc<Mutex<Vec<ReplayBuffer>>>,
-    /// The tracks the mix has, added up, raw; `None` without audio tracks.
+    /// The tracks the mix has, raw and side by side; `None` without audio tracks.
     mix: Option<Arc<Mutex<ReplayBuffer>>>,
+    /// How many tracks the mix has.
+    mixed_sources: usize,
     /// Each track's AAC configuration, for the MP4.
     audio_configs: Vec<Vec<u8>>,
     size: (u32, u32),
@@ -127,6 +133,8 @@ fn video_bitrate(size: (u32, u32), full: u32) -> u32 {
 struct State {
     /// How far back a clip goes.
     window: Duration,
+    /// Whether the Mix makes its sources about as loud as each other.
+    normalize_sources: bool,
     source: Option<CaptureSource>,
     tracks: Vec<AudioSource>,
     /// The tallest the video's recorded at, scaled down from the window's size; `None` for the
@@ -183,6 +191,30 @@ pub struct Recorder {
     shared: Arc<Shared>,
 }
 
+/// A clip's audio tracks, in the MP4's order: the Mix, then each source's own track as it was
+/// encoded while recording. The Mix is the only one a save changes.
+fn audio_tracks<'a>(snapshot: &'a Snapshot, mix: Option<&'a mix::Mix>) -> Vec<AudioTrack<'a>> {
+    mix.map(|mix| AudioTrack {
+        title: "Mix",
+        config: &mix.config,
+        packets: &mix.packets,
+    })
+    .into_iter()
+    .chain(
+        snapshot
+            .tracks
+            .iter()
+            .zip(&snapshot.audio_configs)
+            .zip(&snapshot.audio)
+            .map(|((source, config), packets)| AudioTrack {
+                title: source.title(),
+                config,
+                packets,
+            }),
+    )
+    .collect()
+}
+
 /// Why there's nothing to save from `source` yet.
 fn nothing_recorded(source: &CaptureSource) -> String {
     format!(
@@ -197,6 +229,8 @@ struct Snapshot {
     audio: Vec<Vec<Packet>>,
     audio_configs: Vec<Vec<u8>>,
     mix: Option<Vec<Packet>>,
+    mixed_sources: usize,
+    normalize_sources: bool,
     size: (u32, u32),
     tracks: Vec<AudioSource>,
 }
@@ -213,6 +247,7 @@ impl Recorder {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 window: config.window,
+                normalize_sources: config.normalize_sources,
                 source,
                 tracks,
                 max_height,
@@ -293,6 +328,13 @@ impl Recorder {
         }
     }
 
+    /// Whether clips saved from now on have a Mix whose sources are made about as loud as each
+    /// other before they're added (by EBU R128 loudness, over the clip: see [`crate::mix`]).
+    /// Applies to what's already recorded: the Mix is made when a clip is saved.
+    pub fn set_normalize_sources(&self, on: bool) {
+        self.shared.state.lock().unwrap().normalize_sources = on;
+    }
+
     /// How far back a clip goes.
     pub fn window(&self) -> Duration {
         self.shared.state.lock().unwrap().window
@@ -327,6 +369,8 @@ impl Recorder {
             audio,
             audio_configs: run.audio_configs.clone(),
             mix,
+            mixed_sources: run.mixed_sources,
+            normalize_sources: state.normalize_sources,
             size: run.size,
             tracks: run.tracks.clone(),
         })
@@ -358,32 +402,20 @@ impl Recorder {
         let mix = snapshot
             .mix
             .as_ref()
-            .map(|chunks| mix::make(chunks, start))
+            .map(|chunks| {
+                mix::make(
+                    chunks,
+                    snapshot.mixed_sources,
+                    start,
+                    snapshot.normalize_sources,
+                )
+            })
             .transpose()
             .map_err(|e| format!("couldn't make the mix: {e}"))?;
         let mixed_in = mixing.elapsed();
 
         let writing = Instant::now();
-        let audio: Vec<AudioTrack> = mix
-            .iter()
-            .map(|mix| AudioTrack {
-                title: "Mix",
-                config: &mix.config,
-                packets: &mix.packets,
-            })
-            .chain(
-                snapshot
-                    .tracks
-                    .iter()
-                    .zip(&snapshot.audio_configs)
-                    .zip(&snapshot.audio)
-                    .map(|((source, config), packets)| AudioTrack {
-                        title: source.title(),
-                        config,
-                        packets,
-                    }),
-            )
-            .collect();
+        let audio = audio_tracks(snapshot, mix.as_ref());
         let mut file = BufWriter::new(fs::File::create(out).map_err(|e| e.to_string())?);
         write_mp4(
             &mut file,
@@ -399,6 +431,7 @@ impl Recorder {
         tracing::debug!(
             loudness = ?mix.as_ref().and_then(|m| m.loudness),
             gain_db = mix.as_ref().map(|m| m.gain_db),
+            sources = ?mix.as_ref().map(|m| &m.sources),
             mix_ms = mixed_in.as_millis() as u64,
             write_ms = writing.elapsed().as_millis() as u64,
             "saved clip"
@@ -550,6 +583,7 @@ fn run_once(
             .collect::<Vec<_>>(),
     ));
     let mixed = audio::mixed_tracks(tracks);
+    let mixed_sources = mixed.len();
     let mix =
         (!mixed.is_empty()).then(|| Arc::new(Mutex::new(ReplayBuffer::new(window + AUDIO_EXTRA))));
     let mut sink = AacSink::new(
@@ -595,6 +629,7 @@ fn run_once(
                 video: video.clone(),
                 audio: audio_buffers,
                 mix,
+                mixed_sources,
                 audio_configs,
                 size,
                 levels,
@@ -858,5 +893,95 @@ mod tests {
         assert_eq!(video_bitrate((2, 2), full), MIN_VIDEO_BITRATE);
         // A floor above what was asked for isn't used.
         assert_eq!(video_bitrate((1280, 720), 4_000_000), 4_000_000);
+    }
+
+    #[test]
+    fn normalizing_changes_only_the_mix() {
+        let origin = Timestamp(1_000_000_000);
+        // Two sources, a loud game and a quiet microphone, three seconds of each, side by side as
+        // the mix keeps them, in 10ms chunks.
+        let raw: Vec<u8> = (0..3 * audio::SAMPLE_RATE)
+            .flat_map(|i| {
+                let t = i as f32 * std::f32::consts::TAU / audio::SAMPLE_RATE as f32;
+                let (game, mic) = ((t * 1000.0).sin() * 0.5, (t * 1500.0).sin() * 0.005);
+                [game, game, mic, mic].map(f32::to_le_bytes).concat()
+            })
+            .collect();
+        let mix: Vec<Packet> = raw
+            .chunks(480 * 2 * audio::BYTES_PER_FRAME)
+            .enumerate()
+            .map(|(i, chunk)| Packet {
+                pts: audio::frame_time(origin, i * 480),
+                keyframe: true,
+                data: Arc::from(chunk),
+            })
+            .collect();
+        // Each source's own track, as it was encoded (any bytes will do: they're passed through).
+        let track = |seed: u8| -> Vec<Packet> {
+            (0..10)
+                .map(|i| Packet {
+                    pts: audio::frame_time(origin, i * 1024),
+                    keyframe: true,
+                    data: Arc::from(vec![seed.wrapping_add(i as u8); 300]),
+                })
+                .collect()
+        };
+        let snapshot = |normalize_sources| Snapshot {
+            video: Vec::new(),
+            audio: vec![track(1), track(100)],
+            audio_configs: vec![vec![0x11, 0x90], vec![0x11, 0x90]],
+            mix: Some(mix.clone()),
+            mixed_sources: 2,
+            normalize_sources,
+            size: (2, 2),
+            tracks: vec![
+                AudioSource::App {
+                    pid: 1,
+                    name: "Game".into(),
+                },
+                AudioSource::Microphone { device: None },
+            ],
+        };
+        let (plain, normalized) = (snapshot(false), snapshot(true));
+        let made = |s: &Snapshot| {
+            mix::make(
+                s.mix.as_ref().unwrap(),
+                s.mixed_sources,
+                origin,
+                s.normalize_sources,
+            )
+            .unwrap()
+        };
+        let (plain_mix, normalized_mix) = (made(&plain), made(&normalized));
+        let bytes = |tracks: &[AudioTrack]| -> Vec<(String, Vec<u8>, Vec<Vec<u8>>)> {
+            tracks
+                .iter()
+                .map(|t| {
+                    (
+                        t.title.to_string(),
+                        t.config.to_vec(),
+                        t.packets.iter().map(|p| p.data.to_vec()).collect(),
+                    )
+                })
+                .collect()
+        };
+        let plain_tracks = bytes(&audio_tracks(&plain, Some(&plain_mix)));
+        let normalized_tracks = bytes(&audio_tracks(&normalized, Some(&normalized_mix)));
+        assert_eq!(plain_tracks[0].0, "Mix");
+        // The Mix changes...
+        assert_ne!(plain_tracks[0].2, normalized_tracks[0].2);
+        assert!(plain_mix.sources.is_empty());
+        assert!(normalized_mix.sources[1].gain_db > 15.0);
+        // ...and the separate tracks are exactly what was recorded, either way.
+        assert_eq!(plain_tracks[1..], normalized_tracks[1..]);
+        let recorded = bytes(&audio_tracks(&plain, None));
+        assert_eq!(plain_tracks[1..], recorded[..]);
+        assert_eq!(
+            recorded[1].2,
+            track(100)
+                .iter()
+                .map(|p| p.data.to_vec())
+                .collect::<Vec<_>>()
+        );
     }
 }

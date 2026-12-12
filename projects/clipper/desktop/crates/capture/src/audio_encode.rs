@@ -23,7 +23,7 @@ use windows::core::GUID;
 
 use crate::audio::{AudioSink, BYTES_PER_FRAME, CHANNELS, SAMPLE_RATE};
 use crate::d3d::win;
-use crate::mix::mix_frames;
+use crate::mix::mixed_frames;
 use crate::video::encode::{init_com, start_media_foundation};
 use crate::{Packet, ReplayBuffer, Timestamp};
 
@@ -320,19 +320,20 @@ fn read_packet(sample: &IMFSample) -> Result<Packet, String> {
 }
 
 /// An [`AudioSink`] that encodes each source as its own AAC track, into its own replay buffer
-/// (in the same order as the sources), and adds up the ones the mix has into another, raw (see
-/// [`crate::mix`]).
+/// (in the same order as the sources), and keeps the ones the mix has in another, raw and side by
+/// side, for the Mix to be made from when a clip is saved (see [`crate::mix`]). Each source's own
+/// track is encoded from what was captured whatever the Mix does with it.
 pub struct AacSink {
     encoders: Vec<AacEncoder>,
     buffers: Arc<Mutex<Vec<ReplayBuffer>>>,
     track: Vec<u8>,
-    /// The sources mixed (indexes), and where the mix goes.
+    /// The sources mixed (indexes), and where their raw samples go.
     mix: Option<(Vec<usize>, Arc<Mutex<ReplayBuffer>>)>,
 }
 
 impl AacSink {
     /// `buffers` has one replay buffer per source; `mix`, if given, the sources to mix and the
-    /// buffer for the mix.
+    /// buffer for their raw samples.
     pub fn new(
         buffers: Arc<Mutex<Vec<ReplayBuffer>>>,
         mix: Option<(Vec<usize>, Arc<Mutex<ReplayBuffer>>)>,
@@ -381,7 +382,7 @@ impl AudioSink for AacSink {
     fn write(&mut self, pts: Timestamp, interleaved: &[u8]) -> Result<(), String> {
         let tracks = self.encoders.len();
         if let Some((mixed, buffer)) = &self.mix {
-            let frames = mix_frames(interleaved, tracks, mixed);
+            let frames = mixed_frames(interleaved, tracks, mixed);
             buffer.lock().unwrap().push(Packet {
                 pts,
                 // Raw audio: a clip can start anywhere.
@@ -483,5 +484,54 @@ mod tests {
             );
         }
         assert!(packets.iter().all(|p| !p.data.is_empty()));
+    }
+
+    #[test]
+    fn encodes_each_track_the_same_whatever_the_mix_keeps() {
+        // A second of two sources, a game and a microphone, in 10ms pieces.
+        let interleaved: Vec<u8> = (0..SAMPLE_RATE)
+            .flat_map(|i| {
+                let t = i as f32 * std::f32::consts::TAU / SAMPLE_RATE as f32;
+                let (game, mic) = ((t * 440.0).sin() / 2.0, (t * 1000.0).sin() / 100.0);
+                [frame(game, game), frame(mic, mic)].concat()
+            })
+            .collect();
+        let run = |mix: Option<(Vec<usize>, Arc<Mutex<ReplayBuffer>>)>| {
+            let buffers = Arc::new(Mutex::new(vec![
+                ReplayBuffer::new(std::time::Duration::from_secs(10)),
+                ReplayBuffer::new(std::time::Duration::from_secs(10)),
+            ]));
+            let mut sink = AacSink::new(buffers.clone(), mix).unwrap();
+            for (i, piece) in interleaved.chunks(480 * 2 * BYTES_PER_FRAME).enumerate() {
+                sink.write(Timestamp(1_000_000_000 + i as i64 * 100_000), piece)
+                    .unwrap();
+            }
+            sink.finish().unwrap();
+            let buffers = buffers.lock().unwrap();
+            buffers
+                .iter()
+                .map(|b| {
+                    b.last(std::time::Duration::from_secs(10))
+                        .iter()
+                        .map(|p| (p.pts, p.data.to_vec()))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let mix = Arc::new(Mutex::new(ReplayBuffer::new(
+            std::time::Duration::from_secs(10),
+        )));
+        let with_mix = run(Some((vec![0, 1], mix.clone())));
+        assert_eq!(with_mix, run(None));
+        assert!(with_mix.iter().all(|track| !track.is_empty()));
+        // The mix keeps both sources' raw samples, as they were captured.
+        let kept: Vec<u8> = mix
+            .lock()
+            .unwrap()
+            .last(std::time::Duration::from_secs(10))
+            .iter()
+            .flat_map(|p| p.data.to_vec())
+            .collect();
+        assert_eq!(kept, interleaved);
     }
 }
