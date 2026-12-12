@@ -103,7 +103,7 @@ export function LocalCutCard({ cut }: { cut: LocalCut }) {
             {cut.title}
           </Link>
           <span className="truncate text-xs text-muted-foreground">
-            {[cut.game, recorded].filter(Boolean).join(' Â· ')}
+            {[cut.game, recorded].filter(Boolean).join(' · ')}
           </span>
         </div>
         <LocalCutMenu cut={cut} />
@@ -280,7 +280,7 @@ export function LocalClip({
           <p className="text-sm text-muted-foreground">
             {[cut.data.game, recorded, formatDuration(cut.data.durationSec)]
               .filter(Boolean)
-              .join(' Â· ')}
+              .join(' · ')}
           </p>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="capitalize">

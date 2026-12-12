@@ -69,7 +69,7 @@ export function LocalOriginalEditor({
           error={saveAs.error}
           onClick={() => saveAs.mutate()}
         >
-          Save as…
+          Save asâ€¦
         </DownloadButton>
       </div>
       <Editor
