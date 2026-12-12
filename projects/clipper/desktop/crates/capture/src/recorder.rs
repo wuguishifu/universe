@@ -5,8 +5,8 @@
 //! H.264-encoded on the GPU ([`crate::video`]). Audio: each source captured ([`crate::audio`]) and
 //! AAC-encoded ([`crate::audio_encode`]). Every stream is kept in its own [`ReplayBuffer`], on the
 //! one capture clock, and the tracks the mix has are kept raw in one more ([`crate::mix`]). Saving
-//! a clip makes the Mix from that (with "Normalize volume" on, each source made about as loud as
-//! the others first: see [`Recorder::set_normalize_sources`]) and writes everything out as an MP4
+//! a clip makes the Mix from that (with "Normalize volume" on, the sources balanced against each
+//! other first, the microphone a little on top: see [`Recorder::set_normalize_sources`]) and writes everything out as an MP4
 //! ([`crate::mux`]), the Mix first.
 //!
 //! Nothing is recorded until a window (or the desktop) is picked, or after the window closes. The
@@ -191,6 +191,14 @@ pub struct Recorder {
     shared: Arc<Shared>,
 }
 
+/// Which of the Mix's sources (in [`audio::mixed_tracks`] order) are voices: the microphone.
+fn mixed_voices(tracks: &[AudioSource]) -> Vec<bool> {
+    audio::mixed_tracks(tracks)
+        .into_iter()
+        .map(|i| matches!(tracks[i], AudioSource::Microphone { .. }))
+        .collect()
+}
+
 /// A clip's audio tracks, in the MP4's order: the Mix, then each source's own track as it was
 /// encoded while recording. The Mix is the only one a save changes.
 fn audio_tracks<'a>(snapshot: &'a Snapshot, mix: Option<&'a mix::Mix>) -> Vec<AudioTrack<'a>> {
@@ -328,8 +336,9 @@ impl Recorder {
         }
     }
 
-    /// Whether clips saved from now on have a Mix whose sources are made about as loud as each
-    /// other before they're added (by EBU R128 loudness, over the clip: see [`crate::mix`]).
+    /// Whether clips saved from now on have a Mix whose sources are balanced against each other
+    /// before they're added, the microphone a little on top (by EBU R128 loudness, over the clip:
+    /// see [`crate::mix`]).
     /// Applies to what's already recorded: the Mix is made when a clip is saved.
     pub fn set_normalize_sources(&self, on: bool) {
         self.shared.state.lock().unwrap().normalize_sources = on;
@@ -408,6 +417,7 @@ impl Recorder {
                     snapshot.mixed_sources,
                     start,
                     snapshot.normalize_sources,
+                    &mixed_voices(&snapshot.tracks),
                 )
             })
             .transpose()
@@ -896,6 +906,22 @@ mod tests {
     }
 
     #[test]
+    fn marks_the_microphone_as_the_mixs_voice() {
+        let mic = AudioSource::Microphone { device: None };
+        let discord = AudioSource::Program {
+            name: "Discord".into(),
+            exes: vec!["discord.exe".into()],
+        };
+        // With Desktop, apps aren't mixed (they're in it already): Desktop and the microphone.
+        assert_eq!(
+            mixed_voices(&[AudioSource::Desktop, discord.clone(), mic.clone()]),
+            [false, true]
+        );
+        assert_eq!(mixed_voices(&[discord, mic]), [false, true]);
+        assert!(mixed_voices(&[]).is_empty());
+    }
+
+    #[test]
     fn normalizing_changes_only_the_mix() {
         let origin = Timestamp(1_000_000_000);
         // Two sources, a loud game and a quiet microphone, three seconds of each, side by side as
@@ -949,6 +975,7 @@ mod tests {
                 s.mixed_sources,
                 origin,
                 s.normalize_sources,
+                &mixed_voices(&s.tracks),
             )
             .unwrap()
         };
@@ -972,6 +999,8 @@ mod tests {
         assert_ne!(plain_tracks[0].2, normalized_tracks[0].2);
         assert!(plain_mix.sources.is_empty());
         assert!(normalized_mix.sources[1].gain_db > 15.0);
+        // The microphone is the voice, put over the game.
+        assert!(!normalized_mix.sources[0].voice && normalized_mix.sources[1].voice);
         // ...and the separate tracks are exactly what was recorded, either way.
         assert_eq!(plain_tracks[1..], normalized_tracks[1..]);
         let recorded = bytes(&audio_tracks(&plain, None));

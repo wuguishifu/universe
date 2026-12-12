@@ -42,7 +42,11 @@ mod tests {
         .unwrap();
         assert!(matches!(
             processing,
-            ProcessedClip::Processing { stage: PipelineStage::Proxying, queued: true, .. }
+            ProcessedClip::Processing {
+                stage: PipelineStage::Proxying,
+                queued: true,
+                ..
+            }
         ));
         let disabled: ProcessedClip =
             serde_json::from_value(serde_json::json!({ "status": "ai_disabled" })).unwrap();

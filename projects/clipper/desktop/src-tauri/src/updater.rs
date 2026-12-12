@@ -72,10 +72,15 @@ pub struct AvailableUpdate {
 )]
 pub enum Download {
     NotStarted,
-    Downloading { downloaded: u64, total: Option<u64> },
+    Downloading {
+        downloaded: u64,
+        total: Option<u64>,
+    },
     /// Downloaded and verified: ready to install.
     Ready,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
     /// The installer's starting, and Clipper's about to end.
     Installing,
 }
@@ -185,7 +190,9 @@ impl Updates {
     fn write_pending(&self, update: &Update, installer: &[u8]) -> std::io::Result<()> {
         self.remove_pending();
         std::fs::create_dir_all(&self.pending_dir)?;
-        let partial = self.pending_dir.join(format!("{PENDING_INSTALLER}.partial"));
+        let partial = self
+            .pending_dir
+            .join(format!("{PENDING_INSTALLER}.partial"));
         std::fs::write(&partial, installer)?;
         std::fs::rename(&partial, self.pending_installer())?;
         std::fs::write(
@@ -272,14 +279,14 @@ pub fn install_pending(app: &AppHandle) {
     let Some((release, installer)) = updates.read_pending() else {
         return;
     };
-    let update = updater(app, &updates.update_settings()).and_then(|updater| {
-        updater
-            .restore_update(release)
-            .map_err(|e| e.to_string())
-    });
+    let update = updater(app, &updates.update_settings())
+        .and_then(|updater| updater.restore_update(release).map_err(|e| e.to_string()));
     match update {
         Ok(Some(update)) => {
-            tracing::info!(version = update.version, "installing the update downloaded before");
+            tracing::info!(
+                version = update.version,
+                "installing the update downloaded before"
+            );
             // Exits Clipper if the installer starts.
             if let Err(error) = update.install(&installer) {
                 tracing::error!(%error, "couldn't install the downloaded update");
@@ -369,7 +376,11 @@ async fn check(app: &AppHandle) {
         }
         _ => Download::NotStarted,
     });
-    tracing::info!(version = update.version, ?download, "an update is available");
+    tracing::info!(
+        version = update.version,
+        ?download,
+        "an update is available"
+    );
 
     let mut available = AvailableUpdate {
         version: update.version.clone(),
@@ -467,7 +478,10 @@ pub fn start_download(app: &AppHandle) {
             .map_err(|e| format!("Couldn't download the update: {e}"))
             .and_then(|installer| {
                 let current = updates.update.lock().unwrap_or_else(|e| e.into_inner());
-                if current.as_ref().is_none_or(|current| current.version != version) {
+                if current
+                    .as_ref()
+                    .is_none_or(|current| current.version != version)
+                {
                     return Ok(false);
                 }
                 updates
@@ -477,7 +491,10 @@ pub fn start_download(app: &AppHandle) {
             });
         match result {
             Ok(false) => {
-                tracing::info!(version, "dropped the download: it isn't the update any more");
+                tracing::info!(
+                    version,
+                    "dropped the download: it isn't the update any more"
+                );
             }
             Ok(true) => {
                 tracing::info!(version, "downloaded the update");
