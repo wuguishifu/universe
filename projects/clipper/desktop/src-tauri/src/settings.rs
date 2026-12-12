@@ -55,12 +55,16 @@ pub struct LibrarySettings {
     pub folder: Option<String>,
 }
 
-/// What's recorded when nothing's pinned: a game from `list` while one's running, else the
-/// desktop if `record_desktop` is on (see crate::games).
+/// What's recorded when nothing's pinned: a game while one's running (one from `list`, or with
+/// `detect` on, one Clipper knows: see crate::game_list), else the desktop if `record_desktop` is
+/// on (see crate::games).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameSettings {
+    /// The user's own choices, which come before what Clipper knows.
     pub list: Vec<Game>,
+    /// Records the games Clipper knows, as well as the user's.
+    pub detect: bool,
     pub record_desktop: bool,
 }
 
@@ -68,12 +72,13 @@ impl Default for GameSettings {
     fn default() -> Self {
         Self {
             list: Vec::new(),
+            detect: true,
             record_desktop: true,
         }
     }
 }
 
-/// A game to record whenever it's running.
+/// A program the user has chosen to record, or never to, whenever it's running.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Game {
@@ -81,6 +86,18 @@ pub struct Game {
     pub exe: String,
     /// What to call it.
     pub name: String,
+    /// Games added before there was a choice were all recorded.
+    #[serde(default)]
+    pub mode: GameMode,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameMode {
+    #[default]
+    Record,
+    /// Never recorded, even when Clipper knows it as a game.
+    Ignore,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -184,6 +201,7 @@ mod tests {
             hwnd: 1,
             title: "VALORANT".into(),
             exe: "VALORANT-Win64-Shipping.exe".into(),
+            path: String::new(),
             pid: 5,
         })
     }
@@ -277,8 +295,8 @@ mod tests {
             "updates": { "autoDownload": false, "prereleases": true }
         })));
         assert!(!updates.updates.auto_download && updates.updates.prereleases);
-        // No games yet, and the desktop recorded without one.
-        assert!(old.games.list.is_empty() && old.games.record_desktop);
+        // No games yet, the games Clipper knows recorded, and the desktop recorded without one.
+        assert!(old.games.list.is_empty() && old.games.detect && old.games.record_desktop);
         let games = from_store(Some(json!({
             "games": {
                 "list": [{ "exe": "VALORANT-Win64-Shipping.exe", "name": "VALORANT" }],
@@ -289,10 +307,20 @@ mod tests {
             games.games.list,
             [Game {
                 exe: "VALORANT-Win64-Shipping.exe".into(),
-                name: "VALORANT".into()
+                name: "VALORANT".into(),
+                // Saved before there was a choice: recorded.
+                mode: GameMode::Record,
             }]
         );
         assert!(!games.games.record_desktop);
+        let ignored = from_store(Some(json!({
+            "games": {
+                "list": [{ "exe": "cs2.exe", "name": "CS2", "mode": "ignore" }],
+                "detect": false
+            }
+        })));
+        assert_eq!(ignored.games.list[0].mode, GameMode::Ignore);
+        assert!(!ignored.games.detect);
         assert_eq!(old.library.folder, None);
         let library = from_store(Some(json!({ "library": { "folder": "D:\\Clips" } })));
         assert_eq!(library.library.folder.as_deref(), Some("D:\\Clips"));

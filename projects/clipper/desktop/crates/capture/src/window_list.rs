@@ -30,6 +30,10 @@ pub struct WindowInfo {
     /// The executable's file name, e.g. `VALORANT-Win64-Shipping.exe`. Empty when the process
     /// can't be opened.
     pub exe: String,
+    /// The executable's full path, which games are recognized by (a list's entries are the ends of
+    /// paths, like `win64/cs2.exe`). Empty when the process can't be opened.
+    #[serde(default)]
+    pub path: String,
     pub pid: u32,
 }
 
@@ -108,6 +112,16 @@ fn physical_client_area(window: HWND) -> Option<RECT> {
 }
 
 pub(crate) fn exe_name(pid: u32) -> String {
+    file_name(&exe_path(pid)).to_owned()
+}
+
+/// The last part of a Windows path.
+fn file_name(path: &str) -> &str {
+    path.rsplit('\\').next().unwrap_or_default()
+}
+
+/// The process's executable's full path, or empty when the process can't be opened.
+pub(crate) fn exe_path(pid: u32) -> String {
     unsafe {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return String::new();
@@ -125,8 +139,7 @@ pub(crate) fn exe_name(pid: u32) -> String {
         if !ok {
             return String::new();
         }
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        path.rsplit('\\').next().unwrap_or_default().to_owned()
+        String::from_utf16_lossy(&buf[..len as usize])
     }
 }
 
@@ -179,10 +192,12 @@ pub fn list_windows() -> Vec<WindowInfo> {
             }
             let mut buf = vec![0u16; GetWindowTextLengthW(window) as usize + 1];
             let len = GetWindowTextW(window, &mut buf);
+            let path = exe_path(pid);
             Some(WindowInfo {
                 hwnd: window.0 as usize as u64,
                 title: String::from_utf16_lossy(&buf[..len as usize]),
-                exe: exe_name(pid),
+                exe: file_name(&path).to_owned(),
+                path,
                 pid,
             })
         })

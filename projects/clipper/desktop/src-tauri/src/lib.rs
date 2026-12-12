@@ -3,9 +3,11 @@ mod clips;
 // Signing in as the dev user, which release builds leave out entirely.
 #[cfg(debug_assertions)]
 mod dev;
+mod game_list;
 mod games;
 mod library;
 mod results;
+mod seen_games;
 mod service_proxy;
 mod settings;
 mod tray;
@@ -24,9 +26,11 @@ use clipper_capture::{
     WindowInfo, list_input_devices, list_windows, process_alive, window_exists,
 };
 use clips::{ClipList, Clips, LocalClip, LocalCut, LocalEdit};
-use games::{Detector, Mode};
+use game_list::{GameListInfo, KnownGames};
+use games::{Detector, Games, Mode};
 use library::LibraryFolders;
 use results::{Results, ResultsState};
+use seen_games::{SeenGame, SeenGames};
 use serde::Serialize;
 use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
 use settings::{Settings, tracks_for};
@@ -208,9 +212,12 @@ fn apply_settings(
 fn follow_games(app: AppHandle, wake: Receiver<()>) {
     std::thread::spawn(move || {
         let mut detector = Detector::default();
+        // The detected game last noted as seen, so each session is noted once.
+        let mut noted: Option<String> = None;
         loop {
             let snapshot = games::look();
             let state = app.state::<AppState>();
+            let known = app.state::<KnownGames>().current();
             let settings = state.settings.lock().unwrap();
             {
                 let mut targets = state.targets.lock().unwrap();
@@ -223,8 +230,11 @@ fn follow_games(app: AppHandle, wake: Receiver<()>) {
                     );
                     targets.pin = None;
                 }
-                let (auto, mode) =
-                    detector.tick(Instant::now(), &snapshot, &settings.games, process_alive);
+                let games = Games {
+                    settings: &settings.games,
+                    known: &known,
+                };
+                let (auto, mode) = detector.tick(Instant::now(), &snapshot, games, process_alive);
                 if targets.auto_mode.as_ref() != Some(&mode) {
                     tracing::info!(?mode, "recording picked");
                 }
@@ -233,6 +243,18 @@ fn follow_games(app: AppHandle, wake: Receiver<()>) {
             }
             apply_capture(&state, &settings, false);
             drop(settings);
+            let detected = detector.detected();
+            if detected.map(|(exe, _)| exe) != noted.as_deref() {
+                if let Some((exe, name)) = detected {
+                    app.state::<SeenGames>().record(
+                        exe,
+                        name,
+                        chrono::Utc::now().timestamp_millis(),
+                    );
+                    let _ = app.emit(seen_games::CHANGED_EVENT, ());
+                }
+                noted = detected.map(|(exe, _)| exe.to_owned());
+            }
             if let Err(mpsc::RecvTimeoutError::Disconnected) = wake.recv_timeout(GAMES_TICK) {
                 return;
             }
@@ -240,6 +262,24 @@ fn follow_games(app: AppHandle, wake: Receiver<()>) {
             while wake.try_recv().is_ok() {}
         }
     });
+}
+
+/// The games Clipper detected and recorded, most recently seen first (src/seen_games.rs).
+#[tauri::command]
+fn list_seen_games(seen: tauri::State<SeenGames>) -> Vec<SeenGame> {
+    seen.list()
+}
+
+#[tauri::command]
+fn clear_seen_games(app: AppHandle, seen: tauri::State<SeenGames>) {
+    seen.clear();
+    let _ = app.emit(seen_games::CHANGED_EVENT, ());
+}
+
+/// Which list of games Clipper knows, and how many are in it (src/game_list.rs).
+#[tauri::command]
+fn get_game_list_info(known: tauri::State<KnownGames>) -> GameListInfo {
+    known.info()
 }
 
 /// The input devices a microphone track can record.
@@ -600,13 +640,18 @@ fn follow_recorder(app: AppHandle) {
         loop {
             let state = app.state::<AppState>();
             let status = state.recorder.status();
-            // A listed game picked (or pinned) is being played, even between runs (a retry after
-            // an error): uploads wait until it's no longer recorded. The desktop or any other
+            // A game picked (or pinned) is being played, even between runs (a retry after an
+            // error): uploads wait until it's no longer recorded. The desktop or any other
             // window doesn't hold them up. Settings before targets, as everywhere.
+            let known = app.state::<KnownGames>().current();
             let (mode, playing) = {
                 let settings = state.settings.lock().unwrap();
                 let targets = state.targets.lock().unwrap();
-                let playing = games::is_game(targets.wanted().as_ref(), &settings.games);
+                let games = Games {
+                    settings: &settings.games,
+                    known: &known,
+                };
+                let playing = games::is_game(targets.wanted().as_ref(), games);
                 (targets.mode(), playing)
             };
             app.state::<Clips>().set_playing(&app, playing);
@@ -772,6 +817,8 @@ pub fn run() {
             results::start(app.handle().clone());
             #[cfg(debug_assertions)]
             dev::auto_sign_in(app.handle());
+            app.manage(KnownGames::load(&paths.app_local_data_dir()?));
+            app.manage(SeenGames::open(&paths.app_local_data_dir()?));
             app.manage(AppState {
                 recorder,
                 default_library,
@@ -782,6 +829,13 @@ pub fn run() {
                 saving: Mutex::new(false),
             });
             follow_games(app.handle().clone(), games_woken);
+            {
+                // A newer list of games applies right away.
+                let handle = app.handle().clone();
+                game_list::start(app.handle().clone(), move || {
+                    let _ = handle.state::<AppState>().wake_games.lock().unwrap().send(());
+                });
+            }
 
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             if let Err(e) = app.global_shortcut().register(shortcut) {
@@ -812,6 +866,9 @@ pub fn run() {
             list_capture_windows,
             set_pin,
             apply_settings,
+            list_seen_games,
+            clear_seen_games,
+            get_game_list_info,
             get_levels,
             list_microphones,
             save_clip,
