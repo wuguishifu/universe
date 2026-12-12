@@ -1,4 +1,4 @@
-//! A notice in the top-left of the game's monitor when a game starts recording: its name,
+//! A notice in the top-right of the game's monitor when a game starts recording: its name,
 //! "Recording", and the save shortcut, for [`SHOWN_FOR`].
 //!
 //! It's shown once per game session (a game the detector picked, from the user's list or one
@@ -233,7 +233,7 @@ mod win {
         HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
     };
 
-    /// Puts `notice` in the top-left of the monitor `game` is on (the primary one if it can't
+    /// Puts `notice` in the top-right of the monitor `game` is on (the primary one if it can't
     /// tell), `size` big and `margin` in, scaled for that monitor, on top and shown without
     /// activating it.
     pub fn show_over(notice: isize, game: u64, size: (f64, f64), margin: f64) {
@@ -257,7 +257,7 @@ mod win {
             let _ = SetWindowPos(
                 notice,
                 Some(HWND_TOPMOST),
-                area.left + px(margin),
+                area.right - px(margin) - px(size.0),
                 area.top + px(margin),
                 px(size.0),
                 px(size.1),
