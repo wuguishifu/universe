@@ -3,11 +3,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../store';
 import { clampClipSeconds, MAX_CLIP_SECONDS } from '../lib/clip-duration';
 
-/**
- * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
- * change (see apply-settings.ts). Mirrored by `Settings` in src-tauri/src/settings.rs, which reads the persisted copy at
- * launch: keep the defaults the same in both.
- */
+/** Whether, and how, the microphone's background noise is taken out: see `voiceIsolation`. */
 export type VoiceIsolation = 'off' | 'auto' | 'fixed';
 
 /**
@@ -21,6 +17,11 @@ export const VOICE_ISOLATION_STRENGTHS = [
   { db: 6, label: 'Gentle' },
 ] as const;
 
+/**
+ * The user's settings. Persisted (see modules/store), and sent to the recorder whenever they
+ * change (see apply-settings.ts). Mirrored by `Settings` in src-tauri/src/settings.rs, which reads the persisted copy at
+ * launch: keep the defaults the same in both.
+ */
 export type SettingsState = {
   audio: {
     /** A track of the app being recorded. */
