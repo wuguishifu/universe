@@ -194,6 +194,9 @@ pub struct AudioSettings {
     /// The input device the microphone track records (an `InputDevice::id`), or `None` for
     /// Windows' default.
     pub microphone_device: Option<String>,
+    /// Makes the sources in a clip's Mix about as loud as each other before they're added (see
+    /// clipper_capture's `mix`). The separate tracks are never changed.
+    pub normalize_volume: bool,
 }
 
 impl Default for AudioSettings {
@@ -203,6 +206,7 @@ impl Default for AudioSettings {
             discord: true,
             microphone: false,
             microphone_device: None,
+            normalize_volume: false,
         }
     }
 }
@@ -367,6 +371,10 @@ mod tests {
         // A setting added later, missing from an old file, takes its default.
         let old = from_store(Some(json!({ "audio": { "microphone": true } })));
         assert!(old.audio.microphone && old.audio.game && old.audio.discord);
+        // The Mix's sources are added as they are until "Normalize volume" is switched on.
+        assert!(!old.audio.normalize_volume);
+        let normalized = from_store(Some(json!({ "audio": { "normalizeVolume": true } })));
+        assert!(normalized.audio.normalize_volume && normalized.audio.game);
         assert!(!old.general.keep_window_loaded);
         assert_eq!(old.video.max_height, None);
         let scaled = from_store(Some(json!({ "video": { "maxHeight": 1080 } })));

@@ -26,6 +26,7 @@ import {
   selectSettings,
   setAudioTrack,
   setMicrophoneDevice,
+  setNormalizeVolume,
 } from '../store/settings-slice';
 
 /** The option for Windows' default device. Not '': Radix's Select doesn't allow empty values. */
@@ -219,6 +220,18 @@ export function AudioSettings() {
           description="Your microphone. You can configure this below."
           checked={audio.microphone}
           onChange={toggle('microphone')}
+        />
+      </Section>
+
+      <Section
+        title="Mixed track"
+        description="Every clip has a track with all its audio sources mixed together."
+      >
+        <ToggleRow
+          title="Normalize volume"
+          description="Brings each source to about the same loudness before mixing. Only the mixed track changes: the separate tracks stay as recorded, and clips are the same size."
+          checked={audio.normalizeVolume}
+          onChange={(on) => dispatch(setNormalizeVolume(on))}
         />
       </Section>
 

@@ -268,9 +268,9 @@ shorter one drops older footage right away, a longer one fills as it records.
 
   The tracks are interleaved into one stream on the wall clock, so they can't drift apart, and
   handed to an `AudioSink`: `AacSink` (`audio_encode.rs`) encodes each with Windows' AAC encoder
-  (AAC-LC, 48 kHz stereo, 192 kbps) into its own buffer, and adds up the tracks the Mix has
-  (`mix.rs`) into one more, kept raw (about 23 MB a minute), because the Mix's gain depends on the
-  whole clip. Audio is stamped on the same clock as
+  (AAC-LC, 48 kHz stereo, 192 kbps) into its own buffer, and keeps the tracks the Mix has
+  (`mix.rs`) raw, side by side, in one more (about 23 MB a minute per mixed track), because the
+  Mix's gains depend on the whole clip. Audio is stamped on the same clock as
   video, by sample count from when capture started; WASAPI's own timestamps agree with that to
   within about 5ms, and a flash-and-beep test measures audio and video within a frame.
 
@@ -286,7 +286,10 @@ shorter one drops older footage right away, a longer one fills as it records.
   Microphone (apps are already in Desktop); without one, it's every track. It's measured from
   the clip's first frame (EBU R128 integrated loudness, with the `ebur128` crate) and turned
   toward -16 LUFS, at most +12 dB, then limited to -1 dBFS peaks: the gain comes down over 5ms
-  before a peak and recovers over 50ms. Tracks are named in MP4 by both `name` and
+  before a peak and recovers over 50ms. With **Normalize volume** on (Settings → Audio), each
+  source is measured the same way first and turned toward -23 LUFS before they're added, at most
+  +20 dB, so a loud game and a quiet microphone end up about as loud; a source under -60 LUFS is
+  left as it is. Only the Mix changes: the separate tracks are what was recorded. Tracks are named in MP4 by both `name` and
   `handler_name`. Nothing outside Clipper is needed to record or save.
 - **Settings** are a Redux slice (src/modules/settings/store/settings-slice.ts), persisted by redux-persist into a Tauri
   store, `preferences.json` in `%APPDATA%\dev.wuguishifu.clipper`, as plain JSON

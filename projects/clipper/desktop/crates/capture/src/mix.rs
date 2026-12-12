@@ -1,10 +1,19 @@
-//! A clip's Mix track: the tracks [`audio::mixed_tracks`] picks, added together while recording
-//! and kept as raw samples, then made into a track when a clip is saved. It's measured (EBU R128
-//! integrated loudness, over the clip), turned toward [`TARGET_LUFS`], limited so peaks stay
-//! under [`CEILING`], and encoded to AAC like the other tracks.
+//! A clip's Mix track: the tracks [`audio::mixed_tracks`] picks, kept raw while recording (each
+//! source's own samples, side by side), and added together when a clip is saved. The sum is
+//! measured (EBU R128 integrated loudness, over the clip), turned toward [`TARGET_LUFS`], limited
+//! so peaks stay under [`CEILING`], and encoded to AAC like the other tracks.
 //!
-//! The samples are kept rather than encoded as they come because the gain depends on the whole
-//! clip: about 23 MB a minute, in a [`ReplayBuffer`] of chunks as audio capture hands them over.
+//! With "Normalize volume" on, each source is first measured on its own and turned toward
+//! [`SOURCE_TARGET_LUFS`] before they're added, so a loud game and a quiet microphone end up about
+//! as loud as each other. Only the Mix is changed: each source's own track is encoded as it's
+//! captured (see [`crate::audio_encode::AacSink`]).
+//!
+//! The samples are kept rather than encoded as they come because the gains depend on the whole
+//! clip: about 23 MB a minute per mixed source, in a [`ReplayBuffer`] of chunks as audio capture
+//! hands them over. Each source is kept apart rather than summed so it can be measured and turned
+//! up or down by itself.
+//!
+//! [`ReplayBuffer`]: crate::buffer::ReplayBuffer
 
 use std::collections::VecDeque;
 
@@ -19,6 +28,16 @@ pub const TARGET_LUFS: f64 = -16.0;
 /// The most a mix is turned up. Quiet clips stay quiet rather than having their noise floor
 /// turned up to full loudness, and silent ones stay silent.
 pub const MAX_GAIN_DB: f64 = 12.0;
+/// How loud each source is made before they're added, with "Normalize volume" on: -23 LUFS, the
+/// EBU R128 reference. Any common level does, as the sum is turned toward [`TARGET_LUFS`] after;
+/// this one leaves headroom for several sources to add up.
+pub const SOURCE_TARGET_LUFS: f64 = -23.0;
+/// The most a source is turned up to meet the others, so a very quiet one isn't turned up into
+/// hiss.
+pub const MAX_SOURCE_GAIN_DB: f64 = 20.0;
+/// A source measured quieter than this (or not at all: below the -70 LUFS absolute gate) is
+/// only noise, or silence, and is left as it is rather than turned up.
+pub const SILENT_BELOW_LUFS: f64 = -60.0;
 /// The highest a sample goes after the limiter: -1 dBFS.
 pub const CEILING: f32 = 0.891;
 /// How far ahead the limiter looks, so it's turned down by the time a peak arrives rather than
@@ -29,27 +48,53 @@ const RELEASE_SECONDS: f64 = 0.05;
 /// Frames encoded at a time.
 const ENCODE_FRAMES: usize = SAMPLE_RATE as usize;
 
-/// The tracks picked by `mixed` (indexes into the sources), added together, from an interleaved
-/// stream of `sources` sources (see [`audio::AudioSink`]): one stereo `f32` frame per frame.
-pub fn mix_frames(interleaved: &[u8], sources: usize, mixed: &[usize]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(interleaved.len() / sources.max(1));
+/// The sources picked by `mixed` (indexes), from an interleaved stream of `sources` sources (see
+/// [`audio::AudioSink`]): still interleaved, one stereo `f32` frame per mixed source per frame.
+pub fn mixed_frames(interleaved: &[u8], sources: usize, mixed: &[usize]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(interleaved.len() / sources.max(1) * mixed.len());
     for frame in interleaved.chunks_exact(BYTES_PER_FRAME * sources) {
-        for channel in 0..usize::from(CHANNELS) {
-            let sum: f32 = mixed
-                .iter()
-                .map(|&source| {
-                    let at = source * BYTES_PER_FRAME + channel * 4;
-                    f32::from_le_bytes(frame[at..at + 4].try_into().unwrap())
-                })
-                .sum();
-            out.extend_from_slice(&sum.to_le_bytes());
+        for &source in mixed {
+            out.extend_from_slice(&frame[source * BYTES_PER_FRAME..(source + 1) * BYTES_PER_FRAME]);
         }
     }
     out
 }
 
-/// The integrated loudness of stereo `samples`, in LUFS; `None` if it's silent (or too short to
-/// measure).
+/// Each of `sources` sources' stereo samples, from chunks of [`mixed_frames`].
+fn split(chunks: &[Packet], sources: usize) -> Vec<Vec<f32>> {
+    let channels = usize::from(CHANNELS);
+    let samples = chunks.iter().map(|c| c.data.len()).sum::<usize>() / 4 / sources.max(1);
+    let mut out = vec![Vec::with_capacity(samples); sources];
+    for chunk in chunks {
+        let floats = chunk.data.as_chunks::<4>().0;
+        for frame in floats.chunks_exact(channels * sources) {
+            for (source, samples) in frame.chunks_exact(channels).zip(&mut out) {
+                samples.extend(source.iter().map(|b| f32::from_le_bytes(*b)));
+            }
+        }
+    }
+    out
+}
+
+/// `sources` (stereo, all as long as the first) added together, each times its gain.
+pub fn sum(sources: &[Vec<f32>], gains: &[f32]) -> Vec<f32> {
+    let Some(first) = sources.first() else {
+        return Vec::new();
+    };
+    (0..first.len())
+        .map(|i| {
+            sources
+                .iter()
+                .zip(gains)
+                .map(|(source, gain)| source[i] * gain)
+                .sum()
+        })
+        .collect()
+}
+
+/// The integrated loudness of stereo `samples`, in LUFS (ITU-R BS.1770-4: K-weighted, in 400ms
+/// blocks overlapping by 75%, gated at -70 LUFS and then 10 LU under the ungated loudness);
+/// `None` if it's silent (or too short to measure).
 pub fn loudness(samples: &[f32]) -> Option<f64> {
     let mut meter = EbuR128::new(u32::from(CHANNELS), SAMPLE_RATE, Mode::I).ok()?;
     meter.add_frames_f32(samples).ok()?;
@@ -60,6 +105,20 @@ pub fn loudness(samples: &[f32]) -> Option<f64> {
 /// [`MAX_GAIN_DB`]. Unmeasured (silent), it's left as it is.
 pub fn gain_db(loudness: Option<f64>) -> f64 {
     loudness.map_or(0.0, |l| (TARGET_LUFS - l).min(MAX_GAIN_DB))
+}
+
+/// The gain that brings a source measured at `loudness` to [`SOURCE_TARGET_LUFS`], at most
+/// [`MAX_SOURCE_GAIN_DB`]. A source quieter than [`SILENT_BELOW_LUFS`], or unmeasured, is left as
+/// it is.
+pub fn source_gain_db(loudness: Option<f64>) -> f64 {
+    match loudness {
+        Some(l) if l >= SILENT_BELOW_LUFS => (SOURCE_TARGET_LUFS - l).min(MAX_SOURCE_GAIN_DB),
+        _ => 0.0,
+    }
+}
+
+fn linear(db: f64) -> f32 {
+    10f64.powf(db / 20.0) as f32
 }
 
 /// Turns stereo `samples` down where they'd go over `ceiling`, smoothly: the gain comes down
@@ -138,39 +197,84 @@ pub struct Mix {
     pub packets: Vec<Packet>,
     /// The encoder's `AudioSpecificConfig`.
     pub config: Vec<u8>,
+    /// How loud the sources added together measured, and how far that was turned up or down.
+    pub loudness: Option<f64>,
+    pub gain_db: f64,
+    /// With "Normalize volume" on, how loud each source measured on its own, and how far it was
+    /// turned up or down before they were added; empty with it off.
+    pub sources: Vec<SourceLevel>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SourceLevel {
     pub loudness: Option<f64>,
     pub gain_db: f64,
 }
 
-/// Makes the Mix from `chunks` (raw stereo `f32`, from [`mix_frames`], continuous from the
-/// first), for a clip whose video starts at `start`: measured from there, turned up or down,
-/// limited, and encoded.
-pub fn make(chunks: &[Packet], start: Timestamp) -> Result<Mix, String> {
-    let first = chunks.first().map_or(start, |c| c.pts);
-    let mut samples: Vec<f32> =
-        Vec::with_capacity(chunks.iter().map(|c| c.data.len()).sum::<usize>() / 4);
-    for chunk in chunks {
-        samples.extend(
-            chunk
-                .data
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| f32::from_le_bytes(*b)),
-        );
-    }
+/// The gains that make each of `sources` about as loud as the others, measured from frame `skip`
+/// (see [`source_gain_db`]).
+pub fn normalize(sources: &[Vec<f32>], skip: usize) -> Vec<SourceLevel> {
     let channels = usize::from(CHANNELS);
-    // The frame the clip starts at: audio from before it is kept (the MP4 starts the track there),
-    // but doesn't count toward how loud the clip is.
-    let skip = (start.since(first).as_secs_f64() * f64::from(SAMPLE_RATE)).round() as usize;
-    let skip = skip.min(samples.len() / channels) * channels;
+    sources
+        .iter()
+        .map(|samples| {
+            let loudness = loudness(&samples[(skip * channels).min(samples.len())..]);
+            SourceLevel {
+                loudness,
+                gain_db: source_gain_db(loudness),
+            }
+        })
+        .collect()
+}
+
+/// The Mix's samples, before they're encoded: `sources` added together (each turned toward the
+/// others first if `normalize_sources`), then the sum measured from frame `skip`, turned toward
+/// [`TARGET_LUFS`] and limited.
+pub fn mix_samples(
+    sources: &[Vec<f32>],
+    skip: usize,
+    normalize_sources: bool,
+) -> (Vec<f32>, Option<f64>, f64, Vec<SourceLevel>) {
+    let levels = if normalize_sources {
+        normalize(sources, skip)
+    } else {
+        Vec::new()
+    };
+    let gains: Vec<f32> = if normalize_sources {
+        levels.iter().map(|l| linear(l.gain_db)).collect()
+    } else {
+        vec![1.0; sources.len()]
+    };
+    let mut samples = sum(sources, &gains);
+    let skip = (skip * usize::from(CHANNELS)).min(samples.len());
     let loudness = loudness(&samples[skip..]);
     let gain_db = gain_db(loudness);
-    let gain = 10f64.powf(gain_db / 20.0) as f32;
+    let gain = linear(gain_db);
     for s in &mut samples {
         *s *= gain;
     }
     limit(&mut samples, CEILING);
+    (samples, loudness, gain_db, levels)
+}
+
+/// Makes the Mix from `chunks` (raw stereo `f32` of `sources` sources side by side, from
+/// [`mixed_frames`], continuous from the first), for a clip whose video starts at `start`: the
+/// sources added together (made about as loud as each other first if `normalize_sources`), the
+/// sum measured from the clip's start, turned up or down, limited, and encoded.
+pub fn make(
+    chunks: &[Packet],
+    sources: usize,
+    start: Timestamp,
+    normalize_sources: bool,
+) -> Result<Mix, String> {
+    let first = chunks.first().map_or(start, |c| c.pts);
+    let split = split(chunks, sources);
+    let channels = usize::from(CHANNELS);
+    // The frame the clip starts at: audio from before it is kept (the MP4 starts the track there),
+    // but doesn't count toward how loud the clip is.
+    let skip = (start.since(first).as_secs_f64() * f64::from(SAMPLE_RATE)).round() as usize;
+    let (samples, loudness, gain_db, levels) = mix_samples(&split, skip, normalize_sources);
+    drop(split);
 
     let mut encoder = AacEncoder::new()?;
     let mut packets = Vec::new();
@@ -186,6 +290,7 @@ pub fn make(chunks: &[Packet], start: Timestamp) -> Result<Mix, String> {
         config: encoder.specific_config().to_vec(),
         loudness,
         gain_db,
+        sources: levels,
     })
 }
 
@@ -220,18 +325,73 @@ mod tests {
             .collect()
     }
 
+    /// `seconds` of a `hz` tone at `amplitude`, in both channels.
+    fn tone_at(seconds: f32, hz: f32, amplitude: f32) -> Vec<f32> {
+        let frames = (seconds * SAMPLE_RATE as f32) as usize;
+        (0..frames)
+            .flat_map(|i| {
+                let s =
+                    amplitude * (i as f32 * hz * std::f32::consts::TAU / SAMPLE_RATE as f32).sin();
+                [s, s]
+            })
+            .collect()
+    }
+
+    /// `amplitude` for a sine at `dbfs`.
+    fn dbfs(dbfs: f32) -> f32 {
+        10f32.powf(dbfs / 20.0)
+    }
+
+    /// Interleaved sources, as [`mixed_frames`] keeps them, in 10ms chunks from `origin`.
+    fn chunks(sources: &[Vec<f32>], origin: Timestamp) -> Vec<Packet> {
+        let frames = sources[0].len() / 2;
+        let interleaved: Vec<f32> = (0..frames)
+            .flat_map(|f| sources.iter().flat_map(move |s| [s[2 * f], s[2 * f + 1]]))
+            .collect();
+        interleaved
+            .chunks(2 * 480 * sources.len())
+            .enumerate()
+            .map(|(i, chunk)| Packet {
+                pts: audio::frame_time(origin, i * 480),
+                keyframe: true,
+                data: Arc::from(bytes(chunk)),
+            })
+            .collect()
+    }
+
     #[test]
-    fn adds_up_the_mixed_sources() {
+    fn keeps_the_mixed_sources_side_by_side() {
         // Three sources, a frame each: Desktop, an app, the microphone.
         let interleaved = bytes(&[0.1, 0.2, 0.4, 0.4, 0.25, -0.5, 0.3, 0.4, 0.0, 0.0, 0.5, 0.5]);
         assert_eq!(
-            floats(&mix_frames(&interleaved, 3, &[0, 2])),
-            [0.1 + 0.25, 0.2 - 0.5, 0.3 + 0.5, 0.4 + 0.5]
+            floats(&mixed_frames(&interleaved, 3, &[0, 2])),
+            [0.1, 0.2, 0.25, -0.5, 0.3, 0.4, 0.5, 0.5]
         );
         assert_eq!(
-            floats(&mix_frames(&interleaved, 3, &[1])),
+            floats(&mixed_frames(&interleaved, 3, &[1])),
             [0.4, 0.4, 0.0, 0.0]
         );
+        let kept = mixed_frames(&interleaved, 3, &[0, 2]);
+        let packet = Packet {
+            pts: Timestamp(0),
+            keyframe: true,
+            data: Arc::from(kept),
+        };
+        assert_eq!(
+            split(&[packet], 2),
+            [vec![0.1, 0.2, 0.3, 0.4], vec![0.25, -0.5, 0.5, 0.5]]
+        );
+    }
+
+    #[test]
+    fn adds_up_the_sources_with_their_gains() {
+        let sources = [vec![0.1, 0.2, 0.3, 0.4], vec![0.25, -0.5, 0.5, 0.5]];
+        assert_eq!(
+            sum(&sources, &[1.0, 1.0]),
+            [0.1 + 0.25, 0.2 - 0.5, 0.3 + 0.5, 0.4 + 0.5]
+        );
+        assert_eq!(sum(&sources, &[2.0, 0.0]), [0.2, 0.4, 0.6, 0.8]);
+        assert!(sum(&[], &[]).is_empty());
     }
 
     #[test]
@@ -243,11 +403,127 @@ mod tests {
     }
 
     #[test]
+    fn measures_loudness_as_ebu_r128_defines_it() {
+        // EBU Tech 3341's first two cases: a stereo 1 kHz sine at -23 and -33 dBFS measures -23
+        // and -33 LUFS, to within 0.1 LU. And the one asked for: -20 dBFS, -20 LUFS.
+        for level in [-20.0, -23.0, -33.0] {
+            let measured = loudness(&tone_at(20.0, 1000.0, dbfs(level))).unwrap();
+            assert!(
+                (measured - f64::from(level)).abs() <= 0.1,
+                "{level}: {measured}"
+            );
+        }
+    }
+
+    #[test]
+    fn gates_out_silence_and_quiet_stretches() {
+        // Silence on either side falls under the absolute gate (-70 LUFS) and doesn't count. (The
+        // few blocks that straddle an edge are partly quiet and do: long enough, that's slight.)
+        let padded = [
+            vec![0.0; 2 * 48_000 * 5],
+            tone_at(20.0, 1000.0, dbfs(-20.0)),
+            vec![0.0; 2 * 48_000 * 5],
+        ]
+        .concat();
+        let measured = loudness(&padded).unwrap();
+        assert!((measured + 20.0).abs() <= 0.1, "{measured}");
+        // EBU Tech 3341's third case: 10s at -36 dBFS either side of 60s at -23 dBFS. The quiet
+        // stretches are more than 10 LU under the rest and fall under the relative gate.
+        let quiet = tone_at(10.0, 1000.0, dbfs(-36.0));
+        let gated = [quiet.clone(), tone_at(60.0, 1000.0, dbfs(-23.0)), quiet].concat();
+        let measured = loudness(&gated).unwrap();
+        assert!((measured + 23.0).abs() <= 0.1, "{measured}");
+    }
+
+    #[test]
     fn turns_the_mix_toward_the_target_but_not_too_far_up() {
         assert_eq!(gain_db(Some(-20.0)), 4.0);
         assert_eq!(gain_db(Some(-10.0)), -6.0);
         assert_eq!(gain_db(Some(-50.0)), MAX_GAIN_DB);
         assert_eq!(gain_db(None), 0.0);
+    }
+
+    #[test]
+    fn turns_each_source_toward_the_same_level() {
+        assert_eq!(source_gain_db(Some(-23.0)), 0.0);
+        assert_eq!(source_gain_db(Some(-8.0)), -15.0);
+        assert_eq!(source_gain_db(Some(-35.0)), 12.0);
+        // Turned up at most MAX_SOURCE_GAIN_DB, down to SILENT_BELOW_LUFS itself...
+        assert_eq!(source_gain_db(Some(-50.0)), MAX_SOURCE_GAIN_DB);
+        assert_eq!(source_gain_db(Some(-60.0)), MAX_SOURCE_GAIN_DB);
+        // ...and not at all under it, where it's only noise, or silence.
+        assert_eq!(source_gain_db(Some(-65.0)), 0.0);
+        assert_eq!(source_gain_db(None), 0.0);
+    }
+
+    #[test]
+    fn leaves_silent_and_near_silent_sources_alone() {
+        let silent = vec![0.0; 2 * 48_000 * 3];
+        // About -66 LUFS: over the absolute gate, but only hiss.
+        let hiss = tone_at(3.0, 1000.0, dbfs(-66.0));
+        let game = tone_at(3.0, 1000.0, dbfs(-10.0));
+        let levels = normalize(&[game, silent, hiss], 0);
+        assert!((levels[0].gain_db + 13.0).abs() < 0.1, "{levels:?}");
+        assert_eq!(
+            levels[1],
+            SourceLevel {
+                loudness: None,
+                gain_db: 0.0
+            }
+        );
+        assert!(
+            levels[2].loudness.unwrap() < SILENT_BELOW_LUFS,
+            "{levels:?}"
+        );
+        assert_eq!(levels[2].gain_db, 0.0);
+    }
+
+    #[test]
+    fn makes_a_loud_game_and_a_quiet_microphone_about_as_loud() {
+        // The game at -8 LUFS, the microphone 30 LU under it, and the clip starting a second in
+        // (before that, the microphone's much louder, which mustn't count).
+        let game = tone_at(6.0, 1000.0, dbfs(-8.0));
+        let mic = [
+            tone_at(1.0, 1500.0, dbfs(-3.0)),
+            tone_at(5.0, 1500.0, dbfs(-38.0)),
+        ]
+        .concat();
+        let sources = [game, mic];
+        let (_, _, _, levels) = mix_samples(&sources, 48_000, true);
+        let after: Vec<f64> = sources
+            .iter()
+            .zip(&levels)
+            .map(|(source, level)| {
+                let turned: Vec<f32> = source[2 * 48_000..]
+                    .iter()
+                    .map(|s| s * linear(level.gain_db))
+                    .collect();
+                loudness(&turned).unwrap()
+            })
+            .collect();
+        assert!((after[0] - SOURCE_TARGET_LUFS).abs() < 0.2, "{after:?}");
+        assert!((after[1] - SOURCE_TARGET_LUFS).abs() < 0.2, "{after:?}");
+        // Off, they're added as they are: the game drowns the microphone out.
+        let (plain, _, _, none) = mix_samples(&sources, 48_000, false);
+        assert!(none.is_empty());
+        let mut expected = sum(&sources, &[1.0, 1.0]);
+        let gain = linear(gain_db(loudness(&expected[2 * 48_000..])));
+        for s in &mut expected {
+            *s *= gain;
+        }
+        limit(&mut expected, CEILING);
+        assert_eq!(plain, expected);
+    }
+
+    #[test]
+    fn keeps_a_normalized_mix_under_the_ceiling() {
+        // Two loud sources, both turned toward the same level, then the sum toward TARGET_LUFS.
+        let a = tone_at(3.0, 1000.0, dbfs(-1.0));
+        let b = tone_at(3.0, 1000.0, dbfs(-2.0));
+        let (samples, loudness, _, _) = mix_samples(&[a, b], 0, true);
+        let peak = samples.iter().fold(0f32, |m, s| m.max(s.abs()));
+        assert!(peak <= CEILING + 1e-6, "{peak}");
+        assert!(loudness.is_some());
     }
 
     #[test]
@@ -294,17 +570,9 @@ mod tests {
         // Three seconds at -30 LUFS in 10ms chunks; the clip starts a second in.
         let samples = tone(3.0, 0.0316);
         let origin = Timestamp(1_000_000_000);
-        let chunks: Vec<Packet> = samples
-            .chunks(2 * 480)
-            .enumerate()
-            .map(|(i, chunk)| Packet {
-                pts: audio::frame_time(origin, i * 480),
-                keyframe: true,
-                data: Arc::from(bytes(chunk)),
-            })
-            .collect();
+        let chunks = chunks(&[samples], origin);
         let start = audio::frame_time(origin, 48_000);
-        let mix = make(&chunks, start).unwrap();
+        let mix = make(&chunks, 1, start, false).unwrap();
         let measured = mix.loudness.unwrap();
         assert!((measured + 30.0).abs() < 0.5, "{measured}");
         assert_eq!(mix.gain_db, MAX_GAIN_DB);
@@ -316,5 +584,28 @@ mod tests {
         );
         assert_eq!(mix.packets[0].pts, origin);
         assert!(!mix.config.is_empty());
+        assert!(mix.sources.is_empty());
+    }
+
+    #[test]
+    fn makes_a_normalized_mix_track_from_several_sources() {
+        let origin = Timestamp(1_000_000_000);
+        let sources = [
+            tone_at(3.0, 1000.0, dbfs(-8.0)),
+            tone_at(3.0, 1500.0, dbfs(-48.0)),
+        ];
+        let mix = make(&chunks(&sources, origin), 2, origin, true).unwrap();
+        assert_eq!(mix.sources.len(), 2);
+        assert!(
+            (mix.sources[0].gain_db + 15.0).abs() < 0.2,
+            "{:?}",
+            mix.sources
+        );
+        assert_eq!(mix.sources[1].gain_db, MAX_SOURCE_GAIN_DB);
+        assert!(
+            (140..=144).contains(&mix.packets.len()),
+            "{}",
+            mix.packets.len()
+        );
     }
 }

@@ -179,8 +179,11 @@ fn apply_capture(state: &AppState, settings: &Settings, settings_changed: bool) 
     state
         .recorder
         .set_capture(wanted, tracks, settings.video.max_height);
-    // Doesn't start the buffer over, so it's no matter that this is sent with every change.
+    // Neither starts the buffer over, so it's no matter that they're sent with every change.
     state.recorder.set_window(settings.video.clip_duration());
+    state
+        .recorder
+        .set_normalize_sources(settings.audio.normalize_volume);
 }
 
 /// Pins what's recorded, whatever games are running, or with `None` unpins it so games and the
@@ -194,8 +197,8 @@ fn set_pin(state: tauri::State<AppState>, source: Option<CaptureSource>) {
 }
 
 /// The UI's settings, sent whenever they change (and once they're loaded). If that changes the
-/// tracks or the resolution, the buffer starts over; a change to the clip duration or the games
-/// list applies now.
+/// tracks or the resolution, the buffer starts over; a change to the clip duration, "Normalize
+/// volume" or the games list applies now.
 #[tauri::command]
 fn apply_settings(
     state: tauri::State<AppState>,
@@ -850,6 +853,7 @@ pub fn run() {
                     window: settings.video.clip_duration(),
                     framerate: 60,
                     video_bitrate: 30_000_000,
+                    normalize_sources: settings.audio.normalize_volume,
                 },
                 // Nothing until the games detector first looks, right after this.
                 None,
