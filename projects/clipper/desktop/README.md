@@ -163,16 +163,31 @@ Starting Clipper again while it's running opens the running one's window
 
 `src-tauri/src/games.rs` looks at the open windows every second and picks what's recorded:
 
-- **A game** from Settings → Games, matched by its executable's file name (case aside), once one of
-  its windows has been up (shown, not minimized, at least 640×360) for 3 seconds, so launchers and
-  splash screens don't each start the buffer over. Its session lasts until it exits, is taken off
-  the list, or has had no window for 3 seconds: minimizing it or switching away from it doesn't end
-  it (clips show "Window not in focus" while it's minimized). With two games running, the one in
-  front is recorded once it's been there 3 seconds.
+- **A game**, once one of its windows has been up (shown, not minimized, at least 640×360) for 3
+  seconds, so launchers and splash screens don't each start the buffer over. A game is:
+  - one the user chose to record in Settings → Games, matched by its executable's file name (case
+    aside), under the name they gave it; or
+  - with **Detect games automatically** on (the default), one Clipper knows: its executable's path
+    ends with one of the list's (src-tauri/src/game_list.rs, from
+    [clipper-games](../games)), like `win64/cs2.exe`;
+  - unless the user chose to **ignore** that executable, which is never recorded.
+
+  Its session lasts until it exits, stops being a game (taken off the list, ignored, or detecting
+  turned off), or has had no window for 3 seconds: minimizing it or switching away from it doesn't
+  end it (clips show "Window not in focus" while it's minimized). With two games running, the one
+  in front is recorded once it's been there 3 seconds.
+
 - **Else the desktop**, with Settings → Games → **Record the desktop** on (the default), so a
   Discord call can be clipped with no game running. Off, Clipper waits for a game.
 - **A pin** overrides both: the home screen's picker pins the desktop or a window until it's
   unpinned, its window closes, or Clipper restarts.
+
+The list of games Clipper knows is built in (`tauri build` and `tauri dev` fetch it first with
+[tools/build-assets](../../../tools/build-assets), and build without it if they can't), and a newer
+one is fetched from clipper-service's `GET /api/games` at launch and daily, kept in
+`games-list.json` in `%LOCALAPPDATA%\dev.wuguishifu.clipper`. Each detected game that's recorded
+is noted in `games-seen.json` there, which Settings → Games lists under **Detected** to rename
+(which adds it to the user's games) or ignore.
 
 The home screen and the tray say which of these it is. A game that can't be captured (one running
 as administrator, say) stays picked, with the error shown, rather than the desktop being recorded
@@ -360,8 +375,7 @@ Every saved clip goes into a queue, in SQLite (`clips.sqlite3` in
 upload is going. With **Upload clips** on (Settings → Cloud; off by default, and saved on the signed-in account,
 which this PC's copy follows; AI clips are greyed out while it's off), each is queued as
 it's saved; otherwise it stays on this PC until its **Upload** button queues it. A worker (src-tauri/src/clips)
-uploads one at a time, oldest first, as the signed-in user. Nothing uploads while a game from
-Settings → Games is recorded (picked, or pinned), so uploads don't take its bandwidth: they start
+uploads one at a time, oldest first, as the signed-in user. Nothing uploads while a game (see What's recorded) is recorded (picked, or pinned), so uploads don't take its bandwidth: they start
 once it's no longer recorded, and an upload under way when one starts stops and carries on from
 there afterwards. Recording the desktop or any other window doesn't hold them up.
 

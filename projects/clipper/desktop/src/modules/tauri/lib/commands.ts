@@ -8,6 +8,8 @@ export type WindowInfo = {
   hwnd: number;
   title: string;
   exe: string;
+  /** The executable's full path; empty when the process can't be opened. */
+  path: string;
   pid: number;
 };
 
@@ -19,7 +21,7 @@ export type CaptureSource =
 
 /** Mirrors `Mode` in src-tauri/src/games.rs: why what's recorded is recorded. */
 export type CaptureMode =
-  /** A game from Settings → Games is running. */
+  /** A game is running: one from Settings → Games, or one Clipper knows. */
   | { kind: 'game'; name: string }
   /** No game is running: the desktop, as set in Settings → Games. */
   | { kind: 'desktop' }
@@ -27,6 +29,22 @@ export type CaptureMode =
   | { kind: 'pinned' }
   /** No game is running, and the desktop isn't recorded without one. */
   | { kind: 'waiting' };
+
+/** Mirrors `SeenGame` in src-tauri/src/seen_games.rs: a game Clipper detected and recorded. */
+export type SeenGame = {
+  /** Its executable's file name, as Settings → Games matches it. */
+  exe: string;
+  name: string;
+  /** When it last started being recorded, in milliseconds since the Unix epoch. */
+  lastSeen: number;
+};
+
+/** Mirrors `GameListInfo` in src-tauri/src/game_list.rs: the list of games Clipper knows. */
+export type GameListInfo = {
+  /** The list's date; empty when Clipper has no list. */
+  version: string;
+  games: number;
+};
 
 /** Mirrors `AudioSource` in crates/capture/src/audio.rs: one audio track. */
 export type AudioSource =
@@ -292,6 +310,10 @@ export const commands = {
   /** Sends the settings to the recorder. Mirrored by `Settings` in src-tauri/src/settings.rs. */
   applySettings: (settings: SettingsState) =>
     invoke<void>('apply_settings', { settings }),
+  /** The games Clipper detected and recorded, most recently seen first. */
+  listSeenGames: () => invoke<SeenGame[]>('list_seen_games'),
+  clearSeenGames: () => invoke<void>('clear_seen_games'),
+  getGameListInfo: () => invoke<GameListInfo>('get_game_list_info'),
   /** Each track's recent peak, 0 to 1, in the order of `CaptureStatus.tracks`. */
   getLevels: () => invoke<number[]>('get_levels'),
   listMicrophones: () => invoke<InputDevice[]>('list_microphones'),
@@ -464,6 +486,12 @@ export function onUpdateChanged(
     handler(e.payload),
   );
   if (onListening) void unlisten.then(() => onListening());
+  return () => void unlisten.then((stop) => stop());
+}
+
+/** Calls `handler` whenever the games Clipper detected change. */
+export function onSeenGamesChanged(handler: () => void) {
+  const unlisten = listen('seen-games-changed', handler);
   return () => void unlisten.then((stop) => stop());
 }
 

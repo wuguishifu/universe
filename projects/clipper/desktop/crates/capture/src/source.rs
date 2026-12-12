@@ -103,6 +103,8 @@ mod tests {
             hwnd: 1,
             title: "VALORANT".into(),
             exe: "VALORANT-Win64-Shipping.exe".into(),
+            path: r"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"
+                .into(),
             pid: 5,
         });
         let value = serde_json::to_value(&window).unwrap();
@@ -113,6 +115,7 @@ mod tests {
                 "hwnd": 1,
                 "title": "VALORANT",
                 "exe": "VALORANT-Win64-Shipping.exe",
+                "path": r"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe",
                 "pid": 5
             })
         );

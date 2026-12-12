@@ -42,8 +42,13 @@ export type SettingsState = {
     keepWindowLoaded: boolean;
   };
   games: {
-    /** Recorded whenever one's running (see src-tauri/src/games.rs). */
+    /**
+     * The user's own choices: games to record whenever they're running, and programs never to
+     * record (see src-tauri/src/games.rs). They come before what Clipper knows.
+     */
     list: Game[];
+    /** Records the games Clipper knows (src-tauri/src/game_list.rs), as well as the user's. */
+    detect: boolean;
     /** With no game running, records the desktop (the primary monitor); off, records nothing. */
     recordDesktop: boolean;
   };
@@ -65,15 +70,24 @@ export type SettingsState = {
   };
 };
 
-/** A game to record whenever it's running. */
+/** Whether to record a program whenever it's running, or never to. */
+export type GameMode = 'record' | 'ignore';
+
+/** A program the user has chosen to record, or never to, whenever it's running. */
 export type Game = {
   /** Its executable's file name, e.g. `VALORANT-Win64-Shipping.exe`, matched case aside. */
   exe: string;
   /** What to call it. */
   name: string;
+  /** Missing for games added before there was a choice, which are all recorded. */
+  mode?: GameMode;
 };
 
-function sameExe(a: string, b: string) {
+export function gameMode(game: Game): GameMode {
+  return game.mode ?? 'record';
+}
+
+export function sameExe(a: string, b: string) {
   return a.toLowerCase() === b.toLowerCase();
 }
 
@@ -88,7 +102,7 @@ const initialState: SettingsState = {
   video: { maxHeight: null },
   uploads: { enabled: false },
   general: { keepWindowLoaded: false },
-  games: { list: [], recordDesktop: true },
+  games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
 };
@@ -123,10 +137,17 @@ export const settingsSlice = createSlice({
     setKeepWindowLoaded(state, action: PayloadAction<boolean>) {
       state.general.keepWindowLoaded = action.payload;
     },
-    /** Adds a game, unless one with the same executable is already listed. */
+    /**
+     * Records a program whenever it's running, or never records it (`mode`), replacing any choice
+     * already made for its executable.
+     */
     addGame(state, action: PayloadAction<Game>) {
-      if (!state.games.list.some((g) => sameExe(g.exe, action.payload.exe))) {
-        state.games.list.push(action.payload);
+      const game = { ...action.payload, mode: gameMode(action.payload) };
+      const index = state.games.list.findIndex((g) => sameExe(g.exe, game.exe));
+      if (index === -1) {
+        state.games.list.push(game);
+      } else {
+        state.games.list[index] = game;
       }
     },
     removeGame(state, action: PayloadAction<string>) {
@@ -139,6 +160,9 @@ export const settingsSlice = createSlice({
         sameExe(g.exe, action.payload.exe),
       );
       if (game) game.name = action.payload.name;
+    },
+    setDetectGames(state, action: PayloadAction<boolean>) {
+      state.games.detect = action.payload;
     },
     setRecordDesktop(state, action: PayloadAction<boolean>) {
       state.games.recordDesktop = action.payload;
@@ -165,6 +189,7 @@ export const {
   addGame,
   removeGame,
   renameGame,
+  setDetectGames,
   setRecordDesktop,
   setLibraryFolder,
   setAutoDownloadUpdates,

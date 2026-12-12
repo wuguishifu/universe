@@ -1,5 +1,8 @@
-//! Picks what's recorded when nothing's pinned: a game from the user's list while one's running,
-//! else the desktop (if that's on), else nothing until a game starts.
+//! Picks what's recorded when nothing's pinned: a game while one's running, else the desktop (if
+//! that's on), else nothing until a game starts.
+//!
+//! A game is a program the user has chosen to record, or one Clipper knows (see
+//! [`crate::game_list`]) while detecting is on, unless the user has chosen never to record it.
 //!
 //! A game is running once one of its windows is up (shown, not minimized, and big enough to be
 //! the game rather than a splash screen) for [`SETTLE`]: launchers and splash screens come and go
@@ -18,7 +21,8 @@ use clipper_capture::{
 };
 use serde::Serialize;
 
-use crate::settings::{Game, GameSettings};
+use crate::game_list::GameList;
+use crate::settings::{GameMode, GameSettings};
 
 /// How long a game's window has to be up before the game's recorded.
 pub const SETTLE: Duration = Duration::from_secs(3);
@@ -83,23 +87,75 @@ pub enum Mode {
     Waiting,
 }
 
+/// How a game was recognized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// The user chose to record it.
+    Listed,
+    /// Clipper knows it.
+    Detected,
+}
+
+/// A game, as recognized from one of its windows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Match {
+    pub name: String,
+    pub found: Found,
+}
+
+/// What makes a program a game: the user's choices, then the games Clipper knows.
+#[derive(Clone, Copy)]
+pub struct Games<'a> {
+    pub settings: &'a GameSettings,
+    pub known: &'a GameList,
+}
+
+impl Games<'_> {
+    /// The game `window` is one of, if any. The user's choice for its executable comes first,
+    /// whether to record it or never to; then, with detecting on, whether Clipper knows it.
+    pub fn find(&self, window: &WindowInfo) -> Option<Match> {
+        if !window.exe.is_empty()
+            && let Some(game) = self
+                .settings
+                .list
+                .iter()
+                .find(|g| g.exe.eq_ignore_ascii_case(&window.exe))
+        {
+            return match game.mode {
+                GameMode::Record => Some(Match {
+                    name: game.name.clone(),
+                    found: Found::Listed,
+                }),
+                GameMode::Ignore => None,
+            };
+        }
+        if !self.settings.detect {
+            return None;
+        }
+        self.known.find(&window.path).map(|name| Match {
+            name: name.to_owned(),
+            found: Found::Detected,
+        })
+    }
+}
+
 /// The game being recorded.
 #[derive(Debug)]
 struct Session {
     pid: u32,
     exe: String,
-    name: String,
+    game: Match,
     window: WindowInfo,
     /// Since when it's had no window.
     gone_since: Option<Instant>,
 }
 
 impl Session {
-    fn new(seen: &Seen, game: &Game) -> Self {
+    fn new(seen: &Seen, game: &Match) -> Self {
         Self {
             pid: seen.window.pid,
-            exe: game.exe.clone(),
-            name: game.name.clone(),
+            exe: seen.window.exe.clone(),
+            game: game.clone(),
             window: seen.window.clone(),
             gone_since: None,
         }
@@ -115,15 +171,11 @@ pub struct Detector {
     focus: Option<(u32, Instant)>,
 }
 
-fn find<'a>(games: &'a GameSettings, exe: &str) -> Option<&'a Game> {
-    games.list.iter().find(|g| g.exe.eq_ignore_ascii_case(exe))
-}
-
-/// Whether `source` is a game from the list: a window of a listed exe, picked by the detector or
-/// pinned. Uploads wait while one is recorded, so they don't take its bandwidth; the desktop or
-/// any other window doesn't hold them up.
-pub fn is_game(source: Option<&CaptureSource>, games: &GameSettings) -> bool {
-    matches!(source, Some(CaptureSource::Window(w)) if find(games, &w.exe).is_some())
+/// Whether `source` is a game's window, picked by the detector or pinned. Uploads wait while one
+/// is recorded, so they don't take its bandwidth; the desktop or any other window doesn't hold
+/// them up.
+pub fn is_game(source: Option<&CaptureSource>, games: Games) -> bool {
+    matches!(source, Some(CaptureSource::Window(w)) if games.find(w).is_some())
 }
 
 fn area(seen: &Seen) -> u64 {
@@ -131,27 +183,35 @@ fn area(seen: &Seen) -> u64 {
 }
 
 impl Detector {
-    /// What to record now, and why, given what's open (`snapshot`), the user's games, and whether
-    /// a process is still running (`alive`).
+    /// The game being recorded, with the executable it was recognized by, when Clipper knew it
+    /// rather than the user listing it.
+    pub fn detected(&self) -> Option<(&str, &str)> {
+        self.session
+            .as_ref()
+            .filter(|s| s.game.found == Found::Detected)
+            .map(|s| (s.exe.as_str(), s.game.name.as_str()))
+    }
+
+    /// What to record now, and why, given what's open (`snapshot`), what makes a program a game,
+    /// and whether a process is still running (`alive`).
     pub fn tick(
         &mut self,
         now: Instant,
         snapshot: &Snapshot,
-        games: &GameSettings,
+        games: Games,
         alive: impl Fn(u32) -> bool,
     ) -> (Option<CaptureSource>, Mode) {
         // Each game process's biggest window that's up.
-        let mut up: HashMap<u32, (&Seen, &Game)> = HashMap::new();
+        let mut up: HashMap<u32, (&Seen, Match)> = HashMap::new();
         for seen in &snapshot.windows {
             if seen.minimized || seen.size.0 < MIN_SIZE.0 || seen.size.1 < MIN_SIZE.1 {
                 continue;
             }
             // A window can outlast its process for a moment: an exited game isn't started again.
-            let Some(game) = find(games, &seen.window.exe).filter(|_| alive(seen.window.pid))
-            else {
+            let Some(game) = games.find(&seen.window).filter(|_| alive(seen.window.pid)) else {
                 continue;
             };
-            let biggest = up.entry(seen.window.pid).or_insert((seen, game));
+            let biggest = up.entry(seen.window.pid).or_insert((seen, game.clone()));
             if area(seen) > area(biggest.0) {
                 *biggest = (seen, game);
             }
@@ -167,7 +227,8 @@ impl Detector {
         };
 
         if let Some(session) = &mut self.session {
-            let game = find(games, &session.exe);
+            // Still a game: taken off the list, ignored, or detecting turned off ends it.
+            let game = games.find(&session.window);
             // Its windows, by exe as well as pid: a pid can be reused once the game exits.
             let theirs = |w: &&Seen| {
                 w.window.pid == session.pid && w.window.exe.eq_ignore_ascii_case(&session.exe)
@@ -180,10 +241,11 @@ impl Detector {
                 now.duration_since(*session.gone_since.get_or_insert(now))
             };
             if game.is_none() || !alive(session.pid) || gone_for >= GONE {
-                tracing::info!(game = session.name, "the game's session ended");
+                tracing::info!(game = session.game.name, "the game's session ended");
                 self.session = None;
-            } else {
-                session.name = game.map_or_else(|| session.name.clone(), |g| g.name.clone());
+            } else if let Some(game) = game {
+                // Renamed, say.
+                session.game = game;
                 // Its window was replaced by another (a game making its window again, say): the
                 // biggest that's up, else its biggest, even if minimized or small.
                 // By handle, not title: a game retitling its window (a match's name, say) is the
@@ -217,7 +279,7 @@ impl Detector {
                     _ => self.focus.insert((pid, now)).1,
                 };
                 if now.duration_since(since) >= FOCUS {
-                    let (seen, game) = up[&pid];
+                    let (seen, game) = &up[&pid];
                     self.session = Some(Session::new(seen, game));
                     self.focus = None;
                 }
@@ -234,8 +296,8 @@ impl Detector {
                     .min_by_key(|pid| self.up_since[pid])
             });
             if let Some(pid) = started {
-                let (seen, game) = up[&pid];
-                tracing::info!(game = game.name, exe = game.exe, pid, "a game started");
+                let (seen, game) = &up[&pid];
+                tracing::info!(game = game.name, exe = seen.window.exe, found = ?game.found, pid, "a game started");
                 self.session = Some(Session::new(seen, game));
             }
         }
@@ -244,10 +306,10 @@ impl Detector {
             Some(session) => (
                 Some(CaptureSource::Window(session.window.clone())),
                 Mode::Game {
-                    name: session.name.clone(),
+                    name: session.game.name.clone(),
                 },
             ),
-            None if games.record_desktop => (Some(CaptureSource::Desktop), Mode::Desktop),
+            None if games.settings.record_desktop => (Some(CaptureSource::Desktop), Mode::Desktop),
             None => (None, Mode::Waiting),
         }
     }
@@ -255,10 +317,17 @@ impl Detector {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::OnceLock;
+
     use super::*;
+    use crate::settings::Game;
 
     const VALORANT: &str = "VALORANT-Win64-Shipping.exe";
     const LEAGUE: &str = "League of Legends.exe";
+    /// A game only Clipper knows, at `CS2_PATH`.
+    const CS2: &str = "cs2.exe";
+    const CS2_PATH: &str =
+        r"D:\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
 
     fn games(record_desktop: bool) -> GameSettings {
         GameSettings {
@@ -266,22 +335,49 @@ mod tests {
                 Game {
                     exe: VALORANT.into(),
                     name: "VALORANT".into(),
+                    mode: GameMode::Record,
                 },
                 Game {
                     exe: LEAGUE.into(),
                     name: "League".into(),
+                    mode: GameMode::Record,
                 },
             ],
+            detect: true,
             record_desktop,
         }
     }
 
+    /// The games Clipper knows, in these tests.
+    fn known() -> &'static GameList {
+        static KNOWN: OnceLock<GameList> = OnceLock::new();
+        KNOWN.get_or_init(|| {
+            GameList::parse(
+                br#"{"version":"2026-12-11","games":[["Counter-Strike 2",["win64/cs2.exe"]],["League of Legends",["league of legends.exe"]]]}"#,
+            )
+            .unwrap()
+        })
+    }
+
+    fn with(settings: &GameSettings) -> Games<'_> {
+        Games {
+            settings,
+            known: known(),
+        }
+    }
+
     fn window(hwnd: u64, pid: u32, exe: &str) -> Seen {
+        let path = if exe == CS2 {
+            CS2_PATH.to_owned()
+        } else {
+            format!(r"C:\Games\{exe}")
+        };
         Seen {
             window: WindowInfo {
                 hwnd,
                 title: exe.trim_end_matches(".exe").into(),
                 exe: exe.into(),
+                path,
                 pid,
             },
             minimized: false,
@@ -306,7 +402,7 @@ mod tests {
     ) -> (Option<CaptureSource>, Mode) {
         let mut last = None;
         for s in from..=to {
-            last = Some(detector.tick(start + Duration::from_secs(s), seen, games, |_| true));
+            last = Some(detector.tick(start + Duration::from_secs(s), seen, with(games), |_| true));
         }
         last.unwrap()
     }
@@ -319,11 +415,14 @@ mod tests {
     fn only_a_listed_game_counts_as_a_game() {
         let games = games(true);
         let window = |exe: &str| Some(CaptureSource::Window(window(1, 10, exe).window));
-        assert!(is_game(window(VALORANT).as_ref(), &games));
-        assert!(is_game(window(&VALORANT.to_uppercase()).as_ref(), &games));
-        assert!(!is_game(window("Discord.exe").as_ref(), &games));
-        assert!(!is_game(Some(&CaptureSource::Desktop), &games));
-        assert!(!is_game(None, &games));
+        assert!(is_game(window(VALORANT).as_ref(), with(&games)));
+        assert!(is_game(
+            window(&VALORANT.to_uppercase()).as_ref(),
+            with(&games)
+        ));
+        assert!(!is_game(window("Discord.exe").as_ref(), with(&games)));
+        assert!(!is_game(Some(&CaptureSource::Desktop), with(&games)));
+        assert!(!is_game(None, with(&games)));
     }
 
     #[test]
@@ -332,11 +431,11 @@ mod tests {
         let now = Instant::now();
         let notepad = snapshot(&[window(1, 10, "notepad.exe")], Some(10));
         assert_eq!(
-            detector.tick(now, &notepad, &games(true), |_| true),
+            detector.tick(now, &notepad, with(&games(true)), |_| true),
             (Some(CaptureSource::Desktop), Mode::Desktop)
         );
         assert_eq!(
-            detector.tick(now, &notepad, &games(false), |_| true),
+            detector.tick(now, &notepad, with(&games(false)), |_| true),
             (None, Mode::Waiting)
         );
     }
@@ -408,7 +507,12 @@ mod tests {
 
         let mut detector = Detector::default();
         run(&mut detector, start, (0, 3), &up, &games(true));
-        let exited = detector.tick(start + Duration::from_secs(4), &up, &games(true), |_| false);
+        let exited = detector.tick(
+            start + Duration::from_secs(4),
+            &up,
+            with(&games(true)),
+            |_| false,
+        );
         assert_eq!(exited.1, Mode::Desktop);
 
         let mut detector = Detector::default();
@@ -575,5 +679,102 @@ mod tests {
         );
         assert_eq!(mode, game("VALORANT"));
         assert!(matches!(source, Some(CaptureSource::Window(w)) if w.hwnd == 5));
+    }
+
+    #[test]
+    fn records_a_game_clipper_knows() {
+        let mut detector = Detector::default();
+        let start = Instant::now();
+        let games = games(true);
+        let up = snapshot(&[window(1, 10, CS2)], Some(10));
+        let (source, mode) = run(&mut detector, start, (0, 3), &up, &games);
+        assert_eq!(mode, game("Counter-Strike 2"));
+        assert!(matches!(&source, Some(CaptureSource::Window(w)) if w.hwnd == 1));
+        assert_eq!(detector.detected(), Some((CS2, "Counter-Strike 2")));
+        assert!(is_game(source.as_ref(), with(&games)));
+        // The same file name in a folder the list doesn't name isn't it.
+        let mut elsewhere = window(2, 20, CS2);
+        elsewhere.window.path = r"C:\Tools\cs2.exe".into();
+        let mut detector = Detector::default();
+        assert_eq!(
+            run(
+                &mut detector,
+                start,
+                (0, 5),
+                &snapshot(&[elsewhere], Some(20)),
+                &games
+            )
+            .1,
+            Mode::Desktop
+        );
+    }
+
+    #[test]
+    fn the_users_choice_comes_before_what_clipper_knows() {
+        let start = Instant::now();
+        let up = snapshot(&[window(1, 10, LEAGUE)], Some(10));
+        // Listed under the user's name for it, not the list's.
+        let mut detector = Detector::default();
+        assert_eq!(
+            run(&mut detector, start, (0, 3), &up, &games(true)).1,
+            game("League")
+        );
+        assert_eq!(detector.detected(), None);
+
+        // Ignored: never recorded, though Clipper knows it.
+        let mut ignored = games(true);
+        ignored.list[1].mode = GameMode::Ignore;
+        let mut detector = Detector::default();
+        assert_eq!(
+            run(&mut detector, start, (0, 5), &up, &ignored).1,
+            Mode::Desktop
+        );
+        assert!(!is_game(
+            Some(&CaptureSource::Window(window(1, 10, LEAGUE).window)),
+            with(&ignored)
+        ));
+    }
+
+    #[test]
+    fn detecting_off_records_only_the_users_games() {
+        let start = Instant::now();
+        let both = snapshot(&[window(1, 10, CS2), window(2, 20, VALORANT)], Some(10));
+        let mut settings = games(true);
+        settings.detect = false;
+        let mut detector = Detector::default();
+        assert_eq!(
+            run(&mut detector, start, (0, 3), &both, &settings).1,
+            game("VALORANT")
+        );
+
+        // Turning it off ends a detected game's session.
+        let cs2 = snapshot(&[window(1, 10, CS2)], Some(10));
+        let mut detector = Detector::default();
+        assert_eq!(
+            run(&mut detector, start, (0, 3), &cs2, &games(true)).1,
+            game("Counter-Strike 2")
+        );
+        assert_eq!(
+            run(&mut detector, start, (4, 4), &cs2, &settings).1,
+            Mode::Desktop
+        );
+    }
+
+    #[test]
+    fn ignoring_a_detected_game_ends_its_session() {
+        let start = Instant::now();
+        let cs2 = snapshot(&[window(1, 10, CS2)], Some(10));
+        let mut detector = Detector::default();
+        run(&mut detector, start, (0, 3), &cs2, &games(true));
+        let mut ignored = games(true);
+        ignored.list.push(Game {
+            exe: CS2.into(),
+            name: "Counter-Strike 2".into(),
+            mode: GameMode::Ignore,
+        });
+        assert_eq!(
+            run(&mut detector, start, (4, 4), &cs2, &ignored).1,
+            Mode::Desktop
+        );
     }
 }

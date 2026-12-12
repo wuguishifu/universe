@@ -3,9 +3,9 @@
   "productName": "Clipper",
   "identifier": "dev.wuguishifu.clipper",
   "build": {
-    "beforeDevCommand": "pnpm exec vite",
+    "beforeDevCommand": "node ../../../tools/build-assets/fetch.mjs ../games/source.json ../games/games.json && pnpm exec vite",
     "devUrl": "http://localhost:4212",
-    "beforeBuildCommand": "pnpm exec vite build",
+    "beforeBuildCommand": "node ../../../tools/build-assets/fetch.mjs ../games/source.json ../games/games.json && pnpm exec vite build",
     "frontendDist": "../../../../dist/projects/clipper/desktop"
   },
   "app": {

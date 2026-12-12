@@ -7,7 +7,22 @@ fn main() {
     bake("CLIPPER_WEB_URL");
     // The sapphire-web that updates are checked with (src/updater.rs).
     bake("SAPPHIRE_WEB_BASE_URL");
+    bundle_games_list();
     tauri_build::build()
+}
+
+/// Builds in the games list (src/game_list.rs) that `nx fetch clipper-games` downloaded, which
+/// `tauri build` and `tauri dev` fetch first (tauri.conf.json). Without it, Clipper is built with
+/// an empty list and gets one from clipper-service once it runs.
+fn bundle_games_list() {
+    const LIST: &str = "../../games/games.json";
+    println!("cargo:rerun-if-changed={LIST}");
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("games.json");
+    let bytes = std::fs::read(LIST).unwrap_or_else(|_| {
+        println!("cargo:warning=no games list at {LIST}: building with an empty one");
+        Vec::new()
+    });
+    std::fs::write(out, bytes).unwrap();
 }
 
 /// Bakes an env var into the build: from the environment if it's set, else from the project's
