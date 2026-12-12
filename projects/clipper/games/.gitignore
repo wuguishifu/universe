@@ -1,2 +1,4 @@
-# Fetched from the build-assets bucket by `nx fetch clipper-games` (see source.json).
+# Fetched from the build-assets bucket by `nx fetch clipper-games` (see source.json and
+# icons.source.json).
 games.json
+icons.json
