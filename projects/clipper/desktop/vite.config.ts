@@ -17,6 +17,13 @@ export default defineConfig({
     emptyOutDir: true,
     // WebView2 is Chromium, kept current by Windows.
     target: 'chrome120',
+    rollupOptions: {
+      // notice.html is the notice shown over a game when it starts recording (src-tauri/src/notice.rs).
+      input: {
+        main: join(import.meta.dirname, 'index.html'),
+        notice: join(import.meta.dirname, 'notice.html'),
+      },
+    },
   },
   server: {
     port: 4212,

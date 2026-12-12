@@ -5,6 +5,7 @@ mod clips;
 mod dev;
 mod games;
 mod library;
+mod notice;
 mod results;
 mod service_proxy;
 mod settings;
@@ -790,6 +791,7 @@ pub fn run() {
 
             app.manage(Tray::create(app.handle(), save_shortcut, on_tray_menu)?);
             follow_recorder(app.handle().clone());
+            notice::follow(app.handle().clone());
             updater::start(app.handle().clone());
             // tauri.conf.json doesn't make the window (`create: false`), so it's made the same way
             // whether it's the first time or it was closed.

@@ -24,6 +24,8 @@ import {
   setRecordDesktop,
 } from '../store/settings-slice';
 
+import { RecordingNotice } from './recording-notice-setting';
+
 /** The games recorded whenever they're running, and what's recorded when none is. */
 export function GamesSettings() {
   return (
@@ -41,6 +43,7 @@ export function GamesSettings() {
         <AddRunningApp />
       </section>
       <RecordDesktop />
+      <RecordingNotice />
     </div>
   );
 }
