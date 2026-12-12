@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import {
   type GameIcons,
+  MAX_GAME_ICON_NAME_LENGTH,
   MAX_GAME_ICON_NAMES,
 } from '@projects/clipper-contracts';
 
@@ -25,7 +26,13 @@ export function useGameIcons(
 ): ReadonlyMap<string, string> {
   const client = useClipperClient();
   // Sorted, so the same games in another order share the lookup.
-  const names = [...new Set(games)].sort();
+  // A name the service wouldn't take (a long window title from before games were detected) has no
+  // icon anyway: asking with it would fail the whole lookup.
+  const names = [...new Set(games)]
+    .filter(
+      (name) => name.length > 0 && name.length <= MAX_GAME_ICON_NAME_LENGTH,
+    )
+    .sort();
   const query = useQuery({
     queryKey: clipperKeys.gameIcons(names).queryKey,
     queryFn: async ({ signal }): Promise<GameIcons> => {
