@@ -157,6 +157,7 @@ fn main() {
             framerate: 60,
             video_bitrate: 30_000_000,
             normalize_sources: false,
+            voice_isolation: None,
         },
         Some(source),
         tracks,

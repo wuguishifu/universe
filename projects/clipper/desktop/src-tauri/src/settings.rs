@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use clipper_capture::voice::Strength;
 use clipper_capture::{AudioSource, CaptureSource};
 use serde::Deserialize;
 
@@ -197,6 +198,32 @@ pub struct AudioSettings {
     /// Makes the sources in a clip's Mix about as loud as each other before they're added (see
     /// clipper_capture's `mix`). The separate tracks are never changed.
     pub normalize_volume: bool,
+    /// Whether, and how hard, the microphone's background noise is taken out of a clip's Mix (see
+    /// clipper_capture's `voice`). The microphone's own track is never changed.
+    pub voice_isolation: VoiceIsolation,
+    /// With `voice_isolation` fixed, the most the noise is turned down by, in dB.
+    pub voice_isolation_db: u8,
+}
+
+/// "Voice isolation": off, by how noisy the microphone is, or at a strength picked in settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceIsolation {
+    Off,
+    #[default]
+    Auto,
+    Fixed,
+}
+
+impl AudioSettings {
+    /// How hard the recorder takes the microphone's noise out of the Mix; `None` not at all.
+    pub fn voice_isolation(&self) -> Option<Strength> {
+        match self.voice_isolation {
+            VoiceIsolation::Off => None,
+            VoiceIsolation::Auto => Some(Strength::Auto),
+            VoiceIsolation::Fixed => Some(Strength::Fixed(f32::from(self.voice_isolation_db))),
+        }
+    }
 }
 
 impl Default for AudioSettings {
@@ -207,6 +234,8 @@ impl Default for AudioSettings {
             microphone: false,
             microphone_device: None,
             normalize_volume: false,
+            voice_isolation: VoiceIsolation::Auto,
+            voice_isolation_db: 6,
         }
     }
 }
@@ -375,6 +404,15 @@ mod tests {
         assert!(!old.audio.normalize_volume);
         let normalized = from_store(Some(json!({ "audio": { "normalizeVolume": true } })));
         assert!(normalized.audio.normalize_volume && normalized.audio.game);
+        // Voice isolation is automatic unless it's been changed.
+        assert_eq!(old.audio.voice_isolation(), Some(Strength::Auto));
+        let off = from_store(Some(json!({ "audio": { "voiceIsolation": "off" } })));
+        assert_eq!(off.audio.voice_isolation(), None);
+        assert!(off.audio.game);
+        let fixed = from_store(Some(json!({
+            "audio": { "voiceIsolation": "fixed", "voiceIsolationDb": 12 }
+        })));
+        assert_eq!(fixed.audio.voice_isolation(), Some(Strength::Fixed(12.0)));
         assert!(!old.general.keep_window_loaded);
         assert_eq!(old.video.max_height, None);
         let scaled = from_store(Some(json!({ "video": { "maxHeight": 1080 } })));
