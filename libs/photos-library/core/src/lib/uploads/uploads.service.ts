@@ -66,7 +66,7 @@ export class UploadsService {
 
   /**
    * Starts uploading a file into an album: a single PUT's URL, or for a big file the URL that
-   * creates a multipart upload.
+   * creates a multipart upload. A single PUT's file the album already has is a duplicate at once.
    */
   public async start(
     uploaderId: string,
@@ -96,17 +96,10 @@ export class UploadsService {
     ) {
       throw new AlbumApiError(400, 'bad_checksum', 'The checksum is missing');
     }
-    if ((await this.uploads.countUploading(uploaderId)) >= MAX_IN_FLIGHT) {
-      throw new AlbumApiError(
-        429,
-        'too_many_uploads',
-        'Too many uploads at once',
-      );
-    }
 
     const key = randomUUID();
     const { contentType } = format;
-    const uploadId = await this.uploads.create({
+    const values = {
       albumId: album.id,
       uploaderId,
       fileName,
@@ -117,7 +110,36 @@ export class UploadsService {
       incomingBucket: this.storage.bucket,
       incomingKey: key,
       partCount,
-    });
+    };
+
+    // A single PUT's checksum is the whole file's, so a file the album already has needn't be
+    // sent at all. Promoting still checks, for copies started at once (and multipart uploads,
+    // whose whole-file checksum only S3 knows).
+    if (partCount === null && checksumCrc64nvme !== undefined) {
+      const duplicateOf = await this.uploads.findItem(
+        album.id,
+        checksumCrc64nvme,
+        body.sizeBytes,
+      );
+      if (duplicateOf) {
+        const uploadId = await this.uploads.create({
+          ...values,
+          status: 'duplicate',
+          duplicateOfItemId: duplicateOf,
+        });
+        return { uploadId, mode: 'duplicate', duplicateOf };
+      }
+    }
+
+    if ((await this.uploads.countUploading(uploaderId)) >= MAX_IN_FLIGHT) {
+      throw new AlbumApiError(
+        429,
+        'too_many_uploads',
+        'Too many uploads at once',
+      );
+    }
+
+    const uploadId = await this.uploads.create(values);
 
     if (partCount === null) {
       const put = await presignUpload(this.storage, key, {

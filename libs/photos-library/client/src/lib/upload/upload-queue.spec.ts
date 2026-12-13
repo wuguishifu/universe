@@ -215,6 +215,25 @@ describe('UploadQueue', () => {
     assert.equal(entry?.loaded, size);
   });
 
+  it("doesn't send or complete a file the album already has", async () => {
+    const platform = fakePlatform();
+    const { api, calls } = fakeApi({
+      mode: 'duplicate',
+      duplicateOf: 'item-1',
+    });
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [{ name: 'IMG_1.HEIC', size: 1000 }]);
+
+    const [entry] = await settled(queue);
+    assert.equal(entry?.phase, 'uploaded');
+    assert.equal(entry?.uploadId, 'upload-1');
+    assert.equal(entry?.loaded, 1000);
+    assert.equal(calls.start[0]?.checksumCrc64nvme, 'crc 0-1000');
+    assert.deepEqual(platform.puts, []);
+    assert.deepEqual(calls.complete, []);
+    assert.deepEqual(calls.abort, []);
+  });
+
   it("fails files the album doesn't take without starting them", async () => {
     const { api, calls } = fakeApi({ mode: 'single', url: 'u', headers: {} });
     const queue = new UploadQueue(api, fakePlatform());

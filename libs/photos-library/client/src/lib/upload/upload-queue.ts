@@ -16,7 +16,8 @@ import { ServiceRequestError } from '../service';
  *
  * Every PUT is signed with the CRC64NVME of what it sends (the whole file, or one part), computed
  * just before it's signed. Garage refuses bytes that don't match, and keeps the whole file's
- * checksum, which is how a file already in the album is told apart.
+ * checksum, which is how a file already in the album is told apart. A single PUT's file the album
+ * already has isn't sent at all: `start` says it's a duplicate.
  *
  * Reading and sending a file's bytes is the platform's (`UploadPlatform`): a browser has `File`s and
  * XHR, a phone app its own files. So is knowing when the app is in the background: phones drop
@@ -298,6 +299,11 @@ export class UploadQueue<F> {
       this.update(key, { uploadId });
       throwIfAborted(signal);
 
+      if (started.mode === 'duplicate') {
+        // The album has it already: nothing to send, and `statuses` says it's a duplicate.
+        this.update(key, { phase: 'uploaded', loaded: entry.size });
+        return;
+      }
       if (started.mode === 'single') {
         const { url, headers } = started;
         await withRetries(platform, signal, () =>
