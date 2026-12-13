@@ -1,4 +1,4 @@
-import { ItemViewer } from '../../../../../modules/album/item-viewer';
+import { ItemViewer } from '@libs/photos-library-web';
 
 /** An item opened from the album's grid, which stays rendered underneath. */
 export default async function ItemModal({

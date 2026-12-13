@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 
-/** Matches SIGNING_WINDOW_MS in janktm-service's media-signer.service.ts. */
+/** Matches SIGNING_WINDOW_MS in @libs/photos-library-core's media-signer.service.ts. */
 const SIGNING_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 const currentWindow = () => Math.floor(Date.now() / SIGNING_WINDOW_MS);
 
 /**
- * The window janktm-service signs media URLs for, moving on when the next window starts. The
+ * The window the service signs media URLs for, moving on when the next window starts. The
  * album's queries are keyed by it, so a page left open refetches its URLs before they expire (they
  * last two windows).
  */

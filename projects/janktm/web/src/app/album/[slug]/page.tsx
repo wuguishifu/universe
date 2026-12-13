@@ -1,4 +1,4 @@
-import { AlbumItems } from '../../../modules/album/album-items';
+import { AlbumItems } from '@libs/photos-library-web';
 
 /** A page of an album's grid: `?page=` counts from 1. */
 export default async function AlbumPage({

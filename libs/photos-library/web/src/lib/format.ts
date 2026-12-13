@@ -73,5 +73,9 @@ export function formatCount(count: number, noun: string): string {
  * own, so a leading ISO date is dropped (unless that's all there is).
  */
 export function displayTitle(title: string): string {
-  return title.replace(/^\d{4}-\d{2}(-\d{2})?[\s_-]+/, '') || title;
+  // A whole date, or a month that isn't the start of one: "2022-06-12" alone isn't "2022-06" + "12".
+  return (
+    title.replace(/^(\d{4}-\d{2}-\d{2}|\d{4}-\d{2}(?!-\d{2}))[\s_-]+/, '') ||
+    title
+  );
 }

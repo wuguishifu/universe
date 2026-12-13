@@ -275,6 +275,9 @@
     },
     {
       "path": "./projects/memories/service"
+    },
+    {
+      "path": "./libs/photos-library/web"
     }
   ],
   "compilerOptions": {

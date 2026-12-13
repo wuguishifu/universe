@@ -1,5 +1,4 @@
-import { AlbumList } from '../../modules/album/album-list';
-import { NewAlbumButton } from '../../modules/album/new-album-button';
+import { AlbumList, NewAlbumButton } from '@libs/photos-library-web';
 
 /** Behind sign-in (see proxy.ts). */
 export default function AlbumIndexPage() {

@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 
-import { AlbumLiveEvents } from '../../modules/album/album-live';
-import { UploadProvider } from '../../modules/album/upload/upload-provider';
-import { UploadTray } from '../../modules/album/upload/upload-tray';
-import { JanktmServiceProvider } from '../../modules/janktm-service/janktm-service-provider';
+import { UploadTray } from '@libs/photos-library-web';
+
+import { JanktmLibrary } from '../../modules/album/janktm-library';
 import { AppHeader } from '../../modules/layout/app-header';
 
 export const metadata: Metadata = { title: 'Album · Jank™' };
@@ -17,16 +16,12 @@ export default function AlbumLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <JanktmServiceProvider>
-      <AlbumLiveEvents>
-        <UploadProvider>
-          <div className="min-h-dvh">
-            <AppHeader section={{ label: 'Album', href: '/album' }} />
-            {children}
-            <UploadTray />
-          </div>
-        </UploadProvider>
-      </AlbumLiveEvents>
-    </JanktmServiceProvider>
+    <JanktmLibrary>
+      <div className="min-h-dvh">
+        <AppHeader section={{ label: 'Album', href: '/album' }} />
+        {children}
+        <UploadTray />
+      </div>
+    </JanktmLibrary>
   );
 }
