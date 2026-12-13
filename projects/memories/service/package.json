@@ -1,0 +1,21 @@
+{
+  "name": "@projects/memories-service",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@libs/live-events-nest": "workspace:*",
+    "@libs/nest-convex-auth": "workspace:*",
+    "@libs/nest-core": "workspace:*",
+    "@libs/nest-s3": "workspace:*",
+    "@libs/nest-universe-db": "workspace:*",
+    "@libs/photos-library-core": "workspace:*",
+    "@libs/queue": "workspace:*",
+    "@nestjs/schedule": "catalog:",
+    "@platform/backups-client-nest": "workspace:*",
+    "@platform/convex-contracts": "workspace:*",
+    "@platform/ffmpeg-client-nest": "workspace:*",
+    "@projects/memories-contracts": "workspace:*",
+    "@projects/memories-db-schema": "workspace:*",
+    "tslib": "catalog:"
+  }
+}

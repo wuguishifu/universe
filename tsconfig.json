@@ -266,6 +266,15 @@
     },
     {
       "path": "./libs/photos-library/core"
+    },
+    {
+      "path": "./projects/memories/db-schema"
+    },
+    {
+      "path": "./projects/memories/contracts"
+    },
+    {
+      "path": "./projects/memories/service"
     }
   ],
   "compilerOptions": {

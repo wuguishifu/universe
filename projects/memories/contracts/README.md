@@ -1,0 +1,11 @@
+# `@projects/memories-contracts`
+
+memories-service's API: the photos library's routes
+([`@libs/photos-library-contracts`](../../../libs/photos-library/contracts/README.md)), mounted
+under `/api`, and the album members routes (`albums.members`, `albums.addMember`,
+`albums.removeMember`).
+
+## Commands
+
+- Typecheck: `pnpm nx typecheck memories-contracts`
+- Lint: `pnpm nx lint memories-contracts`

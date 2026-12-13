@@ -8,7 +8,7 @@ import type { AlbumError } from '@libs/photos-library-contracts';
  */
 export class AlbumApiError extends HttpException {
   constructor(
-    status: 400 | 404 | 409 | 413 | 429,
+    status: 400 | 403 | 404 | 409 | 413 | 429,
     code: string,
     message: string,
     extra: Omit<AlbumError, 'code' | 'message'> = {},
