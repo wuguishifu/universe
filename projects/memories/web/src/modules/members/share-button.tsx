@@ -113,7 +113,8 @@ function SharePanel({ album, onClose }: { album: Album; onClose: () => void }) {
         <p role="alert" className="text-sm font-medium text-destructive">
           {describeMemberError(members.error)}
         </p>
-      ) : members.data === undefined ? (
+      ) : members.data === undefined || people === undefined ? (
+        // Waits for people too, or every member would show as without access until it loads.
         <div className="flex justify-center py-6">
           <Spinner className="size-5 text-muted-foreground" />
         </div>
