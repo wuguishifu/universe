@@ -20,6 +20,10 @@ the DOM.
   that depends on the platform comes from its `UploadPlatform`: describing a file, checksumming a
   byte range (`crc64nvme` does the math), PUTting a byte range with progress, and whether the app is
   hidden, since phones drop requests then.
+- **An upload tray's state** (`useUploadRows`, `summarizeUploads`): each file's status, from the
+  queue while it sends and from the service's `statuses` while it's processed, and what the tray's
+  header says. A client without live events passes `pollMs` to follow the statuses. Each platform
+  draws its own tray.
 - **Formatting** (`format.ts`) and album error messages (`describeAlbumError`) are shared, so every
   client words things the same way.
 

@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import {
+  View,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -10,8 +11,10 @@ import { useAlbums } from '@libs/photos-library-client';
 
 import { AccountButton } from '../../modules/library/account-button';
 import { AlbumCard } from '../../modules/library/album-card';
+import { NewAlbumButton } from '../../modules/library/new-album-button';
 import { usePullToRefresh } from '../../modules/library/use-pull-to-refresh';
 import { Button, Loading, Message } from '../../modules/ui/ui';
+import { useUploadTrayInset } from '../../modules/upload/upload-tray';
 
 const COLUMNS = 2;
 const PADDING = 16;
@@ -22,11 +25,21 @@ export default function AlbumsScreen() {
   const albums = useAlbums();
   const { width } = useWindowDimensions();
   const pull = usePullToRefresh(albums.refetch);
+  const trayInset = useUploadTrayInset();
   const cardWidth = (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
 
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <AccountButton /> }} />
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View style={styles.actions}>
+              <NewAlbumButton />
+              <AccountButton />
+            </View>
+          ),
+        }}
+      />
       {albums.isPending ? (
         <Loading />
       ) : albums.data === undefined ? (
@@ -44,7 +57,10 @@ export default function AlbumsScreen() {
           keyExtractor={(album) => album.id}
           numColumns={COLUMNS}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: PADDING + trayInset },
+          ]}
           columnWrapperStyle={styles.row}
           refreshControl={<RefreshControl {...pull} />}
           renderItem={({ item }) => (
@@ -65,4 +81,5 @@ export default function AlbumsScreen() {
 const styles = StyleSheet.create({
   content: { padding: PADDING, gap: 24, flexGrow: 1 },
   row: { gap: GAP },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
 });

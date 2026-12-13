@@ -126,8 +126,14 @@ export function useAlbumItem(itemId: string) {
   });
 }
 
-/** Where these uploads are (the caller's own; others are left out). */
-export function useUploadStatuses(uploadIds: string[]) {
+/**
+ * Where these uploads are (the caller's own; others are left out). A client without live events
+ * passes `refetchInterval` to follow them.
+ */
+export function useUploadStatuses(
+  uploadIds: string[],
+  { refetchInterval }: { refetchInterval?: number } = {},
+) {
   const { client, userId } = usePhotosLibraryService();
   return useQuery({
     queryKey: [...albumKeys.uploads(), uploadIds],
@@ -135,6 +141,7 @@ export function useUploadStatuses(uploadIds: string[]) {
       expect(await client.uploads.statuses({ body: { uploadIds } }), 200),
     enabled: userId !== null && uploadIds.length > 0,
     placeholderData: keepPreviousData,
+    refetchInterval,
   });
 }
 
