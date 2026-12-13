@@ -2,6 +2,7 @@ packages:
   - 'libs/*'
   - 'libs/nest/*'
   - 'libs/web/*'
+  - 'libs/live-events/*'
   - 'platform/*/*'
   - 'projects/*/*'
 allowBuilds:

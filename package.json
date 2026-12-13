@@ -92,6 +92,7 @@
     "@icons-pack/react-simple-icons": "^13.13.0",
     "@liaoliaots/nestjs-redis": "^10.0.0",
     "@lukemorales/query-key-factory": "^1.3.4",
+    "@microsoft/fetch-event-source": "^2.0.1",
     "@modelcontextprotocol/server": "^2.4.0",
     "@nestjs/bullmq": "^11.0.5",
     "@nestjs/common": "^11.1.19",
