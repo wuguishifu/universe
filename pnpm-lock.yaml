@@ -1285,6 +1285,12 @@ importers:
         specifier: 'catalog:'
         version: 3.4.9
 
+  libs/photos-library/db-schema:
+    dependencies:
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+
   libs/phrase-matching: {}
 
   libs/queue:
@@ -1993,7 +1999,11 @@ importers:
         specifier: workspace:*
         version: link:../../../libs/live-events/core
 
-  projects/janktm/db-schema: {}
+  projects/janktm/db-schema:
+    dependencies:
+      '@libs/photos-library-db-schema':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/db-schema
 
   projects/janktm/service:
     dependencies:

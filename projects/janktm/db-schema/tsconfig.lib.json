@@ -11,5 +11,9 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  "references": []
+  "references": [
+    {
+      "path": "../../../libs/photos-library/db-schema/tsconfig.lib.json"
+    }
+  ]
 }
