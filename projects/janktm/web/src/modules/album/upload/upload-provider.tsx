@@ -1,6 +1,5 @@
 'use client';
 
-import { useConvex } from 'convex/react';
 import { useRouter } from 'next/navigation';
 import {
   createContext,
@@ -20,7 +19,19 @@ import {
   DialogTitle,
 } from '@libs/web-ui';
 
-import { UploadQueue, type UploadEntry } from './upload-queue';
+import {
+  expect,
+  type JanktmClient,
+  JanktmRequestError,
+  useJanktmService,
+} from '../../janktm-service/janktm-service-provider';
+
+import {
+  NetworkError,
+  type UploadEntry,
+  UploadQueue,
+  type UploadsApi,
+} from './upload-queue';
 
 const UploadContext = createContext<UploadQueue | null>(null);
 
@@ -32,8 +43,8 @@ const NO_ENTRIES: readonly UploadEntry[] = [];
  * going this keeps the screen awake, and asks before a link leaves /album or the page unloads.
  */
 export function UploadProvider({ children }: { children: React.ReactNode }) {
-  const convex = useConvex();
-  const [queue] = useState(() => new UploadQueue(convex));
+  const { client } = useJanktmService();
+  const [queue] = useState(() => new UploadQueue(uploadsApi(client)));
   const entries = useSyncExternalStore(
     queue.subscribe,
     queue.getSnapshot,
@@ -70,6 +81,45 @@ export function useUploads(): readonly UploadEntry[] {
     queue.getSnapshot,
     () => NO_ENTRIES,
   );
+}
+
+/** The queue's calls to janktm-service. A request that got no answer is a NetworkError, to retry. */
+function uploadsApi(client: JanktmClient): UploadsApi {
+  const call = async <T,>(request: () => Promise<T>): Promise<T> => {
+    try {
+      return await request();
+    } catch (error) {
+      if (error instanceof JanktmRequestError) throw error;
+      throw new NetworkError(
+        error instanceof Error ? error.message : 'Lost connection',
+      );
+    }
+  };
+  return {
+    start: (body) =>
+      call(async () => expect(await client.uploads.start({ body }), 201)),
+    signParts: (uploadId, body) =>
+      call(async () =>
+        expect(
+          await client.uploads.signParts({ params: { uploadId }, body }),
+          200,
+        ),
+      ),
+    complete: (uploadId) =>
+      call(async () => {
+        expect(await client.uploads.complete({ params: { uploadId } }), 204);
+      }),
+    abort: (uploadId, s3UploadId) =>
+      call(async () =>
+        expect(
+          await client.uploads.abort({
+            params: { uploadId },
+            body: { s3UploadId },
+          }),
+          200,
+        ),
+      ),
+  };
 }
 
 function isAlbumPath(pathname: string): boolean {

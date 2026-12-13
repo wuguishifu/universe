@@ -1,8 +1,6 @@
 'use client';
 
 import { cn } from 'cn';
-import { useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
@@ -13,23 +11,22 @@ import {
   EmptyTitle,
   Skeleton,
 } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import type { Album } from '@projects/janktm-contracts';
 
 import { MonitorMark } from '../brand/logo';
 
+import { useAlbumItems, useAlbums } from './album-queries';
 import { displayTitle, formatCount, formatDateRange } from './format';
-import { useSigningWindow } from './use-signing-window';
-
-type Album = FunctionReturnType<typeof api.album.albums.list>[number];
 
 /** How many thumbnails a card flips through while it's hovered. */
 const PREVIEW_COUNT = 8;
 const PREVIEW_INTERVAL_MS = 650;
 
 export function AlbumList() {
-  const signingWindow = useSigningWindow();
-  const albums = useQuery(api.album.albums.list, { signingWindow });
+  const { data: albums, error } = useAlbums();
 
+  // album/error.tsx offers to try again.
+  if (error) throw error;
   if (albums === undefined) {
     return <AlbumGrid>{skeletons(8)}</AlbumGrid>;
   }
@@ -60,7 +57,7 @@ export function AlbumList() {
           <AlbumGrid>
             {yearAlbums.map((album) => (
               <li key={album.id}>
-                <AlbumCard album={album} signingWindow={signingWindow} />
+                <AlbumCard album={album} />
               </li>
             ))}
           </AlbumGrid>
@@ -82,28 +79,16 @@ function AlbumGrid({ children }: { children: React.ReactNode }) {
  * Hovering (with a mouse) loads the album's first few thumbnails and flips through them over the
  * cover. They stay loaded after, so a second hover starts straight away.
  */
-function AlbumCard({
-  album,
-  signingWindow,
-}: {
-  album: Album;
-  signingWindow: number;
-}) {
+function AlbumCard({ album }: { album: Album }) {
   const [hovered, setHovered] = useState(false);
   const [wantPreview, setWantPreview] = useState(false);
   const [frame, setFrame] = useState(0);
 
-  const preview = useQuery(
-    api.album.items.list,
-    wantPreview
-      ? {
-          albumId: album.id,
-          paginationOpts: { numItems: PREVIEW_COUNT, cursor: null },
-          signingWindow,
-        }
-      : 'skip',
-  );
-  const frames = preview?.page.flatMap((item) => item.thumb ?? []) ?? [];
+  const { data: preview } = useAlbumItems(album.id, 1, {
+    pageSize: PREVIEW_COUNT,
+    enabled: wantPreview,
+  });
+  const frames = preview?.items.flatMap((item) => item.thumb ?? []) ?? [];
   const frameCount = frames.length;
 
   useEffect(() => {
@@ -186,14 +171,14 @@ function AlbumCard({
 }
 
 /**
- * Albums arrive newest first, by `createdAt` or else when they were made, so they're grouped into
+ * Albums arrive newest first, by `happenedAt` or else when they were made, so they're grouped into
  * years by the same date.
  */
 function byYear(albums: Album[]): [string, Album[]][] {
   const groups = new Map<string, Album[]>();
   for (const album of albums) {
     const year = String(
-      new Date(album.createdAt ?? album.addedAt).getFullYear(),
+      new Date(album.happenedAt ?? album.addedAt).getFullYear(),
     );
     groups.set(year, [...(groups.get(year) ?? []), album]);
   }

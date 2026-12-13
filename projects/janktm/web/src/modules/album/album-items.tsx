@@ -1,16 +1,10 @@
 'use client';
 
 import { cn } from 'cn';
-import { usePaginatedQuery, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
-import {
-  ArrowLeftIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  PlayIcon,
-} from 'lucide-react';
+import { ArrowLeftIcon, PlayIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Fragment, useState } from 'react';
 
 import {
   buttonVariants,
@@ -20,47 +14,48 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Item as ItemRow,
-  ItemActions,
-  ItemContent,
-  ItemMedia,
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
   Skeleton,
   Spinner,
 } from '@libs/web-ui';
-import { api, type Id } from '@platform/convex-contracts';
+import type { AlbumItemSummary } from '@projects/janktm-contracts';
 
 import { MonitorMark } from '../brand/logo';
 
 import { AlbumDateButton } from './album-date';
-import { duplicatesHref } from './album-duplicates';
+import { useWatchAlbum } from './album-live';
+import { useAlbum, useAlbumItems } from './album-queries';
 import {
   displayTitle,
   formatCount,
   formatDateRange,
   formatDuration,
 } from './format';
-import { LoadMoreSentinel } from './load-more-sentinel';
 import { UploadButton } from './upload/upload-button';
-import { useSigningWindow } from './use-signing-window';
 
-type Item = FunctionReturnType<typeof api.album.items.list>['page'][number];
-
-const PAGE_SIZE = 60;
+/** `/album/<slug>`, or a page of it (from 1). */
+export function albumHref(slug: string, page = 1): string {
+  return page > 1 ? `/album/${slug}?page=${page}` : `/album/${slug}`;
+}
 
 /**
- * An album's items, oldest first, loading more as the end scrolls into view. Opening an item
- * stays on this page: `@modal/(.)[itemId]` shows it over the grid, so closing it comes straight
- * back to the same scroll position.
+ * A page of an album's items, oldest first. Opening an item stays on this page: `@modal/(.)[itemId]`
+ * shows it over the grid, so closing it comes straight back to the same scroll position.
  */
-export function AlbumItems({ slug }: { slug: string }) {
-  const signingWindow = useSigningWindow();
-  const album = useQuery(api.album.albums.get, { slug, signingWindow });
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.album.items.list,
-    album ? { albumId: album.id, signingWindow } : 'skip',
-    { initialNumItems: PAGE_SIZE },
-  );
+export function AlbumItems({ slug, page }: { slug: string; page: number }) {
+  const { data: album, error } = useAlbum(slug);
+  useWatchAlbum(album?.id);
+  const items = useAlbumItems(album?.id, page);
 
+  // album/error.tsx offers to try again.
+  if (error) throw error;
+  if (items.error) throw items.error;
   if (album === undefined) {
     return (
       <div className="flex justify-center py-24">
@@ -89,6 +84,7 @@ export function AlbumItems({ slug }: { slug: string }) {
   }
 
   const dates = formatDateRange(album.startAt, album.endAt);
+  const result = items.data;
 
   return (
     <>
@@ -118,10 +114,9 @@ export function AlbumItems({ slug }: { slug: string }) {
               .join(' · ')}
           </p>
         )}
-        <DuplicatesBanner albumId={album.id} slug={slug} />
       </header>
 
-      {status === 'Exhausted' && results.length === 0 && (
+      {result?.total === 0 && (
         <Empty className="py-24">
           <EmptyHeader>
             <EmptyMedia>
@@ -136,14 +131,37 @@ export function AlbumItems({ slug }: { slug: string }) {
           </EmptyHeader>
         </Empty>
       )}
+      {result && result.total > 0 && result.items.length === 0 && (
+        <Empty className="py-24">
+          <EmptyHeader>
+            <EmptyTitle className="font-display text-xl font-semibold">
+              There&apos;s no page {page}
+            </EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link
+              href={albumHref(slug, result.pageCount)}
+              className={buttonVariants({ variant: 'link' })}
+            >
+              Go to the last page
+            </Link>
+          </EmptyContent>
+        </Empty>
+      )}
 
-      <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-        {results.map((item) => (
+      <ul
+        className={cn(
+          'grid grid-cols-3 gap-1 transition-opacity sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7',
+          // The previous page, while this one loads.
+          items.isPlaceholderData && 'opacity-60',
+        )}
+      >
+        {result?.items.map((item) => (
           <li key={item.id}>
             <ItemTile item={item} href={`/album/${slug}/${item.id}`} />
           </li>
         ))}
-        {status === 'LoadingFirstPage' &&
+        {result === undefined &&
           Array.from({ length: 18 }, (_, i) => (
             <li key={i} aria-hidden>
               <Skeleton className="aspect-square rounded-none bg-card" />
@@ -151,59 +169,75 @@ export function AlbumItems({ slug }: { slug: string }) {
           ))}
       </ul>
 
-      <LoadMoreSentinel
-        active={status === 'CanLoadMore'}
-        onVisible={() => loadMore(PAGE_SIZE)}
-      />
-      {status === 'LoadingMore' && (
-        <div className="flex justify-center py-8">
-          <Spinner className="size-5 text-muted-foreground" />
-        </div>
+      {result && result.pageCount > 1 && (
+        <AlbumPagination slug={slug} page={page} pageCount={result.pageCount} />
       )}
     </>
   );
 }
 
-/** A way into the album's duplicates, while it has any. */
-function DuplicatesBanner({
-  albumId,
+/** Pages 1, the last, and the two either side of this one; gaps become an ellipsis. */
+function AlbumPagination({
   slug,
+  page,
+  pageCount,
 }: {
-  albumId: Id<'albumAlbums'>;
   slug: string;
+  page: number;
+  pageCount: number;
 }) {
-  const duplicates = useQuery(api.album.duplicates.count, { albumId });
-  if (!duplicates || duplicates.count === 0) return null;
-  const count = `${duplicates.count}${duplicates.more ? '+' : ''}`;
+  const router = useRouter();
+  const pages = [
+    ...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pageCount]),
+  ]
+    .filter((n) => n >= 1 && n <= pageCount)
+    .sort((a, b) => a - b);
+  // Client-side, but still real links (new tab, copy link).
+  const linkTo = (n: number) => ({
+    href: albumHref(slug, n),
+    onClick: (event: React.MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) {
+        return;
+      }
+      event.preventDefault();
+      router.push(albumHref(slug, n));
+    },
+  });
+
   return (
-    <ItemRow
-      asChild
-      variant="outline"
-      size="sm"
-      className="mt-4 flex-nowrap bg-card"
-    >
-      <Link href={duplicatesHref(slug)}>
-        <ItemMedia>
-          <CopyIcon className="size-4 text-muted-foreground" />
-        </ItemMedia>
-        <ItemContent>
-          {count}{' '}
-          {duplicates.count === 1 && !duplicates.more
-            ? 'file was'
-            : 'files were'}{' '}
-          uploaded again and hidden as duplicates
-        </ItemContent>
-        <ItemActions className="font-medium">
-          Review
-          <ChevronRightIcon className="size-4" />
-        </ItemActions>
-      </Link>
-    </ItemRow>
+    <Pagination className="mt-8">
+      <PaginationContent>
+        {page > 1 && (
+          <PaginationItem>
+            <PaginationPrevious {...linkTo(page - 1)} />
+          </PaginationItem>
+        )}
+        {pages.map((n, i) => (
+          <Fragment key={n}>
+            {i > 0 && n - (pages[i - 1] ?? n) > 1 && (
+              <PaginationItem>
+                <PaginationEllipsis />
+              </PaginationItem>
+            )}
+            <PaginationItem>
+              <PaginationLink isActive={n === page} {...linkTo(n)}>
+                {n}
+              </PaginationLink>
+            </PaginationItem>
+          </Fragment>
+        ))}
+        {page < pageCount && (
+          <PaginationItem>
+            <PaginationNext {...linkTo(page + 1)} />
+          </PaginationItem>
+        )}
+      </PaginationContent>
+    </Pagination>
   );
 }
 
 /** A square thumbnail; anything that moves plays its loop while it's hovered. */
-function ItemTile({ item, href }: { item: Item; href: string }) {
+function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
   const [hovering, setHovering] = useState(false);
   const [looping, setLooping] = useState(false);
   const moves = item.hover !== null;

@@ -1,6 +1,5 @@
 'use client';
 
-import { useMutation } from 'convex/react';
 import { PlusIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -16,13 +15,11 @@ import {
   Input,
   Label,
 } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import { MAX_ALBUM_TITLE_LENGTH } from '@projects/janktm-contracts';
 
+import { useCreateAlbum } from './album-queries';
 import { describeAlbumError } from './errors';
 import { fromDateInput } from './format';
-
-/** Matches `create`'s limit in convex/album/albums.ts. */
-const MAX_TITLE_LENGTH = 200;
 
 /** Opens a dialog that makes an empty album, then goes to it to upload. */
 export function NewAlbumButton() {
@@ -67,7 +64,7 @@ function NewAlbumForm({
   onCancel: () => void;
 }) {
   const router = useRouter();
-  const createAlbum = useMutation(api.album.albums.create);
+  const createAlbum = useCreateAlbum();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +77,8 @@ function NewAlbumForm({
     setError(null);
     setSubmitting(true);
     try {
-      const createdAt = fromDateInput(date) ?? undefined;
-      const { slug } = await createAlbum({ title, createdAt });
+      const happenedAt = fromDateInput(date) ?? undefined;
+      const { slug } = await createAlbum.mutateAsync({ title, happenedAt });
       // Stays submitting: the dialog goes when the album page opens.
       router.push(`/album/${slug}`);
     } catch (e) {
@@ -111,7 +108,7 @@ function NewAlbumForm({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="2026-11-26 Thanksgiving"
-          maxLength={MAX_TITLE_LENGTH}
+          maxLength={MAX_ALBUM_TITLE_LENGTH}
           autoComplete="off"
           autoFocus
         />

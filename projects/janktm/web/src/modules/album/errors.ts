@@ -1,4 +1,4 @@
-import { ConvexError } from 'convex/values';
+import { JanktmRequestError } from '../janktm-service/janktm-service-provider';
 
 const MESSAGES: Partial<Record<string, string>> = {
   empty_title: 'Give it a title.',
@@ -6,19 +6,14 @@ const MESSAGES: Partial<Record<string, string>> = {
   invalid_date: "That date doesn't look right.",
   not_found: 'The album is gone.',
   unauthenticated: "You're signed out.",
-  forbidden: "You can't change albums.",
 };
 
-/** What went wrong with an album mutation (`create`, `setCreatedAt`), for a form to show. */
+/** What went wrong with an album edit (`create`, `update`), for a form to show. */
 export function describeAlbumError(error: unknown): string {
-  if (error instanceof ConvexError) {
-    const data: unknown = error.data;
-    const code =
-      typeof data === 'object' && data !== null && 'code' in data
-        ? data.code
-        : undefined;
-    const message = typeof code === 'string' && MESSAGES[code];
+  if (error instanceof JanktmRequestError) {
+    const message = error.code && MESSAGES[error.code];
     if (message) return message;
+    if (error.status === 403) return "This account can't change albums.";
   }
   return 'Something went wrong. Try again?';
 }
