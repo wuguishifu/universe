@@ -2,12 +2,12 @@
 import { randomBytes } from 'node:crypto';
 
 import type {
-  albumAlbums,
-  albumDerivatives,
-  albumItemBackups,
-  albumItemJobs,
-  albumItems,
-  albumPendingDeletes,
+  albums,
+  derivatives,
+  itemBackups,
+  itemJobs,
+  items,
+  pendingDeletes,
 } from '@projects/janktm-db-schema';
 
 /**
@@ -15,8 +15,8 @@ import type {
  * script so it can be tested without a database.
  */
 
-// The export's documents: the fields of the Convex album tables (albumAlbums, albumItems,
-// albumUploads, albumTasks) as an export has them, with every number a float.
+// The export's documents: the fields of the Convex album tables (albums, items,
+// uploads, albumTasks) as an export has them, with every number a float.
 export type ConvexS3Object = {
   bucket: string;
   key: string;
@@ -59,17 +59,17 @@ export type ConvexItem = {
     motionHdr?: boolean;
   };
   takenAt: number;
-  takenAtSource: Row<typeof albumItems>['takenAtSource'];
+  takenAtSource: Row<typeof items>['takenAtSource'];
   width?: number;
   height?: number;
   status: 'pending' | 'ready' | 'failed' | 'duplicate';
   derivatives: Partial<
-    Record<Row<typeof albumDerivatives>['kind'], ConvexDerivative>
+    Record<Row<typeof derivatives>['kind'], ConvexDerivative>
   >;
   job?: {
     token: string;
     state: 'queued' | 'failed';
-    derivatives: Row<typeof albumDerivatives>['kind'][];
+    derivatives: Row<typeof derivatives>['kind'][];
     queuedAt: number;
     error?: string;
   };
@@ -120,7 +120,7 @@ const DERIVATIVE_KINDS = [
   'display',
   'hover',
   'preview',
-] as const satisfies readonly Row<typeof albumDerivatives>['kind'][];
+] as const satisfies readonly Row<typeof derivatives>['kind'][];
 
 /** An item that isn't imported, with every object of its to clean up by hand. */
 export type LeftOutItem = {
@@ -133,12 +133,12 @@ export type LeftOutItem = {
 };
 
 export type ImportPlan = {
-  albums: (Row<typeof albumAlbums> & { id: string })[];
-  items: (Row<typeof albumItems> & { id: string })[];
-  derivatives: Row<typeof albumDerivatives>[];
-  itemJobs: Row<typeof albumItemJobs>[];
-  itemBackups: Row<typeof albumItemBackups>[];
-  pendingDeletes: Row<typeof albumPendingDeletes>[];
+  albums: (Row<typeof albums> & { id: string })[];
+  items: (Row<typeof items> & { id: string })[];
+  derivatives: Row<typeof derivatives>[];
+  itemJobs: Row<typeof itemJobs>[];
+  itemBackups: Row<typeof itemBackups>[];
+  pendingDeletes: Row<typeof pendingDeletes>[];
   /** Each album's `updated_at`, set once its items are in (the triggers set it to now). */
   albumUpdatedAt: Map<string, Date>;
   /** Convex item IDs and the IDs they get. */
@@ -402,7 +402,7 @@ function itemIdOrNull(
 function backupRow(
   itemId: string,
   backup: NonNullable<ConvexItem['backup']>,
-): Row<typeof albumItemBackups> {
+): Row<typeof itemBackups> {
   switch (backup.status) {
     case 'queued':
       return { itemId, status: 'queued', queuedAt: new Date(backup.queuedAt) };

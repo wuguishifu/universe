@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, lt, ne, type SQL } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type { RetryBackupsSelector } from '@projects/janktm-contracts';
-import { albumItemBackups, albumItems } from '@projects/janktm-db-schema';
+import { itemBackups, items } from '@projects/janktm-db-schema';
 
 import type { BackupInput } from '../modules/common/album-types';
 
@@ -40,9 +40,9 @@ export class BackupsStore {
       failedAt: null,
     };
     await this.db
-      .insert(albumItemBackups)
+      .insert(itemBackups)
       .values({ itemId, ...values })
-      .onConflictDoUpdate({ target: albumItemBackups.itemId, set: values })
+      .onConflictDoUpdate({ target: itemBackups.itemId, set: values })
       // The item may have been deleted since.
       .catch(ignoreMissingItem);
   }
@@ -50,17 +50,14 @@ export class BackupsStore {
   /** Records that an item's backup failed, unless one has succeeded meanwhile. */
   public async fail(itemId: string, error: string): Promise<void> {
     await this.db
-      .update(albumItemBackups)
+      .update(itemBackups)
       .set({
         status: 'failed',
         error: error.slice(0, 4000),
         failedAt: new Date(),
       })
       .where(
-        and(
-          eq(albumItemBackups.itemId, itemId),
-          ne(albumItemBackups.status, 'done'),
-        ),
+        and(eq(itemBackups.itemId, itemId), ne(itemBackups.status, 'done')),
       );
   }
 
@@ -76,30 +73,30 @@ export class BackupsStore {
     if ('itemIds' in selector) {
       const ids = [...new Set(selector.itemIds)].filter(isUuid);
       if (ids.length === 0) return { toBackup: [], next: null };
-      const items = await this.db
+      const rows = await this.db
         .select()
-        .from(albumItems)
-        .where(inArray(albumItems.id, ids));
-      return { toBackup: items.map(toBackupInput), next: null };
+        .from(items)
+        .where(inArray(items.id, ids));
+      return { toBackup: rows.map(toBackupInput), next: null };
     }
 
     const where: (SQL | undefined)[] = [
-      after ? gt(albumItems.id, after) : undefined,
+      after ? gt(items.id, after) : undefined,
     ];
     if ('failed' in selector) {
-      where.push(eq(albumItemBackups.status, 'failed'));
+      where.push(eq(itemBackups.status, 'failed'));
     } else {
       where.push(
-        eq(albumItemBackups.status, 'queued'),
-        lt(albumItemBackups.queuedAt, new Date(Date.now() - STUCK_AFTER_MS)),
+        eq(itemBackups.status, 'queued'),
+        lt(itemBackups.queuedAt, new Date(Date.now() - STUCK_AFTER_MS)),
       );
     }
     const rows = await this.db
-      .select({ item: albumItems })
-      .from(albumItems)
-      .innerJoin(albumItemBackups, eq(albumItemBackups.itemId, albumItems.id))
+      .select({ item: items })
+      .from(items)
+      .innerJoin(itemBackups, eq(itemBackups.itemId, items.id))
       .where(and(...where))
-      .orderBy(asc(albumItems.id))
+      .orderBy(asc(items.id))
       .limit(RETRY_PAGE);
     const last = rows.at(-1);
     return {
@@ -118,9 +115,9 @@ export async function queueBackup(tx: Db, item: ItemRow): Promise<BackupInput> {
     failedAt: null,
   };
   await tx
-    .insert(albumItemBackups)
+    .insert(itemBackups)
     .values({ itemId: item.id, ...values })
-    .onConflictDoUpdate({ target: albumItemBackups.itemId, set: values });
+    .onConflictDoUpdate({ target: itemBackups.itemId, set: values });
   return toBackupInput(item);
 }
 

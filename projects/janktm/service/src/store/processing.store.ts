@@ -10,11 +10,11 @@ import type {
 } from '@projects/janktm-contracts';
 import {
   ALBUM_DERIVATIVE_KINDS,
-  albumAlbums,
-  albumDerivatives,
-  albumItemJobs,
-  albumItems,
-  albumPendingDeletes,
+  albums,
+  derivatives,
+  itemJobs,
+  items,
+  pendingDeletes,
 } from '@projects/janktm-db-schema';
 
 import {
@@ -74,8 +74,8 @@ export class ProcessingStore {
     return this.db.transaction(async (tx) => {
       const [item] = await tx
         .select()
-        .from(albumItems)
-        .where(eq(albumItems.id, itemId))
+        .from(items)
+        .where(eq(items.id, itemId))
         .for('update');
       if (!item) {
         return {
@@ -89,13 +89,11 @@ export class ProcessingStore {
       }
       const before = await tx
         .select()
-        .from(albumDerivatives)
-        .where(eq(albumDerivatives.itemId, itemId));
+        .from(derivatives)
+        .where(eq(derivatives.itemId, itemId));
       const [job] = await tx
-        .delete(albumItemJobs)
-        .where(
-          and(eq(albumItemJobs.itemId, itemId), eq(albumItemJobs.token, token)),
-        )
+        .delete(itemJobs)
+        .where(and(eq(itemJobs.itemId, itemId), eq(itemJobs.token, token)))
         .returning();
       if (!job) {
         return {
@@ -125,32 +123,29 @@ export class ProcessingStore {
           durationMs: derivative.durationMs ?? null,
         };
         await tx
-          .insert(albumDerivatives)
+          .insert(derivatives)
           .values({ itemId, kind, ...values })
           .onConflictDoUpdate({
-            target: [albumDerivatives.itemId, albumDerivatives.kind],
+            target: [derivatives.itemId, derivatives.kind],
             set: values,
           });
         after.set(kind, { bucket: derivative.bucket, key: derivative.key });
       }
       if (replaced.length > 0) {
-        await tx
-          .insert(albumPendingDeletes)
-          .values(replaced)
-          .onConflictDoNothing();
+        await tx.insert(pendingDeletes).values(replaced).onConflictDoNothing();
       }
 
       const listed = after.has('thumb') && item.status !== 'ready';
       const display = made.display;
       await tx
-        .update(albumItems)
+        .update(items)
         .set({
           ...(after.has('thumb') ? { status: 'ready' as const } : {}),
           ...(display
             ? { width: display.width ?? null, height: display.height ?? null }
             : {}),
         })
-        .where(eq(albumItems.id, itemId));
+        .where(eq(items.id, itemId));
       return {
         applied: true,
         inUse: [...after.values()],
@@ -174,26 +169,24 @@ export class ProcessingStore {
     return this.db.transaction(async (tx) => {
       // The item first, then its job, as completeItem takes them, so the two can't deadlock.
       const [locked] = await tx
-        .select({ id: albumItems.id })
-        .from(albumItems)
-        .where(eq(albumItems.id, itemId))
+        .select({ id: items.id })
+        .from(items)
+        .where(eq(items.id, itemId))
         .for('update');
       if (!locked) return { applied: false, uploadedBy: null };
       const [job] = await tx
-        .update(albumItemJobs)
+        .update(itemJobs)
         .set({ state: 'failed', error: error.slice(0, 4000) })
-        .where(
-          and(eq(albumItemJobs.itemId, itemId), eq(albumItemJobs.token, token)),
-        )
-        .returning({ itemId: albumItemJobs.itemId });
+        .where(and(eq(itemJobs.itemId, itemId), eq(itemJobs.token, token)))
+        .returning({ itemId: itemJobs.itemId });
       if (!job) return { applied: false, uploadedBy: null };
       const [item] = await tx
-        .update(albumItems)
+        .update(items)
         .set({
-          status: sql`case when ${albumItems.status} = 'ready' then 'ready'::janktm_album.item_status else 'failed'::janktm_album.item_status end`,
+          status: sql`case when ${items.status} = 'ready' then 'ready'::janktm_album.item_status else 'failed'::janktm_album.item_status end`,
         })
-        .where(eq(albumItems.id, itemId))
-        .returning({ uploadedBy: albumItems.uploadedBy });
+        .where(eq(items.id, itemId))
+        .returning({ uploadedBy: items.uploadedBy });
       return { applied: true, uploadedBy: item?.uploadedBy ?? null };
     });
   }
@@ -202,14 +195,11 @@ export class ProcessingStore {
   public async deleted(objects: S3Location[]): Promise<void> {
     if (objects.length === 0) return;
     await this.db
-      .delete(albumPendingDeletes)
+      .delete(pendingDeletes)
       .where(
         or(
           ...objects.map(({ bucket, key }) =>
-            and(
-              eq(albumPendingDeletes.bucket, bucket),
-              eq(albumPendingDeletes.key, key),
-            ),
+            and(eq(pendingDeletes.bucket, bucket), eq(pendingDeletes.key, key)),
           ),
         ),
       );
@@ -222,12 +212,12 @@ export class ProcessingStore {
   ): Promise<S3Location[]> {
     return await this.db
       .select({
-        bucket: albumPendingDeletes.bucket,
-        key: albumPendingDeletes.key,
+        bucket: pendingDeletes.bucket,
+        key: pendingDeletes.key,
       })
-      .from(albumPendingDeletes)
-      .where(lt(albumPendingDeletes.createdAt, before))
-      .orderBy(asc(albumPendingDeletes.createdAt))
+      .from(pendingDeletes)
+      .where(lt(pendingDeletes.createdAt, before))
+      .orderBy(asc(pendingDeletes.createdAt))
       .limit(limit);
   }
 
@@ -242,22 +232,22 @@ export class ProcessingStore {
     after: string | null,
   ): Promise<{ toQueue: JobInput[]; next: string | null }> {
     const where: (SQL | undefined)[] = [
-      after ? gt(albumItems.id, after) : undefined,
+      after ? gt(items.id, after) : undefined,
     ];
     if ('itemIds' in selector) {
       const ids = selector.itemIds.filter(isUuid);
       if (ids.length === 0) return Promise.resolve({ toQueue: [], next: null });
-      where.push(inArray(albumItems.id, ids));
+      where.push(inArray(items.id, ids));
     } else {
-      if (selector.kind) where.push(eq(albumItems.kind, selector.kind));
+      if (selector.kind) where.push(eq(items.kind, selector.kind));
       if (selector.album) {
         where.push(
           inArray(
-            albumItems.albumId,
+            items.albumId,
             this.db
-              .select({ id: albumAlbums.id })
-              .from(albumAlbums)
-              .where(eq(albumAlbums.slug, selector.album)),
+              .select({ id: albums.id })
+              .from(albums)
+              .where(eq(albums.slug, selector.album)),
           ),
         );
       }
@@ -265,14 +255,14 @@ export class ProcessingStore {
     const limit =
       'itemIds' in selector ? selector.itemIds.length : REPROCESS_PAGE;
     return this.db.transaction(async (tx) => {
-      const items = await tx
+      const page = await tx
         .select()
-        .from(albumItems)
+        .from(items)
         .where(and(...where))
-        .orderBy(asc(albumItems.id))
+        .orderBy(asc(items.id))
         .limit(limit);
       const toQueue: JobInput[] = [];
-      for (const item of items) {
+      for (const item of page) {
         const applicable = derivativesFor(item.kind, item.motionKey !== null);
         const derivatives = requested
           ? applicable.filter((kind) => requested.includes(kind))
@@ -280,11 +270,11 @@ export class ProcessingStore {
         if (derivatives.length === 0) continue;
         toQueue.push(await newJob(tx, item, derivatives));
       }
-      const last = items.at(-1);
+      const last = page.at(-1);
       return {
         toQueue,
         next:
-          'itemIds' in selector || !last || items.length < limit
+          'itemIds' in selector || !last || page.length < limit
             ? null
             : last.id,
       };
@@ -310,9 +300,9 @@ export async function newJob(
     queuedAt: new Date(),
   };
   await tx
-    .insert(albumItemJobs)
+    .insert(itemJobs)
     .values({ itemId: item.id, ...values })
-    .onConflictDoUpdate({ target: albumItemJobs.itemId, set: values });
+    .onConflictDoUpdate({ target: itemJobs.itemId, set: values });
   return toJobInput(item, token, derivatives);
 }
 

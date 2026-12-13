@@ -3,11 +3,11 @@ import { and, asc, count, eq, inArray, lt, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
-  albumAlbums,
-  albumItemBackups,
-  albumItemJobs,
-  albumItems,
-  albumUploads,
+  albums,
+  itemBackups,
+  itemJobs,
+  items,
+  uploads,
   type ALBUM_TAKEN_AT_SOURCES,
 } from '@projects/janktm-db-schema';
 
@@ -57,23 +57,23 @@ export class UploadsStore {
   public async countUploading(uploaderId: string): Promise<number> {
     const [counted] = await this.db
       .select({ n: count() })
-      .from(albumUploads)
+      .from(uploads)
       .where(
         and(
-          eq(albumUploads.uploaderId, uploaderId),
-          eq(albumUploads.status, 'uploading'),
+          eq(uploads.uploaderId, uploaderId),
+          eq(uploads.status, 'uploading'),
         ),
       );
     return counted?.n ?? 0;
   }
 
   public async create(
-    values: Omit<typeof albumUploads.$inferInsert, 'id' | 'status'>,
+    values: Omit<typeof uploads.$inferInsert, 'id' | 'status'>,
   ): Promise<string> {
     const [created] = await this.db
-      .insert(albumUploads)
+      .insert(uploads)
       .values(values)
-      .returning({ id: albumUploads.id });
+      .returning({ id: uploads.id });
     if (!created) throw new Error("The upload wasn't saved");
     return created.id;
   }
@@ -86,13 +86,8 @@ export class UploadsStore {
     if (!isUuid(uploadId)) return null;
     const [upload] = await this.db
       .select()
-      .from(albumUploads)
-      .where(
-        and(
-          eq(albumUploads.id, uploadId),
-          eq(albumUploads.uploaderId, uploaderId),
-        ),
-      );
+      .from(uploads)
+      .where(and(eq(uploads.id, uploadId), eq(uploads.uploaderId, uploaderId)));
     return upload ?? null;
   }
 
@@ -102,18 +97,13 @@ export class UploadsStore {
     s3UploadId: string,
   ): Promise<string | null> {
     await this.db
-      .update(albumUploads)
+      .update(uploads)
       .set({ s3UploadId, updatedAt: new Date() })
-      .where(
-        and(
-          eq(albumUploads.id, uploadId),
-          sql`${albumUploads.s3UploadId} is null`,
-        ),
-      );
+      .where(and(eq(uploads.id, uploadId), sql`${uploads.s3UploadId} is null`));
     const [upload] = await this.db
-      .select({ s3UploadId: albumUploads.s3UploadId })
-      .from(albumUploads)
-      .where(eq(albumUploads.id, uploadId));
+      .select({ s3UploadId: uploads.s3UploadId })
+      .from(uploads)
+      .where(eq(uploads.id, uploadId));
     return upload?.s3UploadId ?? null;
   }
 
@@ -125,14 +115,14 @@ export class UploadsStore {
     error?: string,
   ): Promise<boolean> {
     const moved = await this.db
-      .update(albumUploads)
+      .update(uploads)
       .set({
         status: to,
         updatedAt: new Date(),
         ...(error === undefined ? {} : { error: error.slice(0, 1000) }),
       })
-      .where(and(eq(albumUploads.id, uploadId), eq(albumUploads.status, from)))
-      .returning({ id: albumUploads.id });
+      .where(and(eq(uploads.id, uploadId), eq(uploads.status, from)))
+      .returning({ id: uploads.id });
     return moved.length > 0;
   }
 
@@ -145,19 +135,14 @@ export class UploadsStore {
     if (ids.length === 0) return [];
     return await this.db
       .select({
-        upload: albumUploads,
-        item: { id: albumItems.id, status: albumItems.status },
-        jobError: albumItemJobs.error,
+        upload: uploads,
+        item: { id: items.id, status: items.status },
+        jobError: itemJobs.error,
       })
-      .from(albumUploads)
-      .leftJoin(albumItems, eq(albumItems.id, albumUploads.itemId))
-      .leftJoin(albumItemJobs, eq(albumItemJobs.itemId, albumItems.id))
-      .where(
-        and(
-          eq(albumUploads.uploaderId, uploaderId),
-          inArray(albumUploads.id, ids),
-        ),
-      );
+      .from(uploads)
+      .leftJoin(items, eq(items.id, uploads.itemId))
+      .leftJoin(itemJobs, eq(itemJobs.itemId, items.id))
+      .where(and(eq(uploads.uploaderId, uploaderId), inArray(uploads.id, ids)));
   }
 
   /**
@@ -169,13 +154,13 @@ export class UploadsStore {
   ): Promise<(UploadRow & { albumTitle: string }) | null> {
     if (!isUuid(uploadId)) return null;
     const [row] = await this.db
-      .select({ upload: albumUploads, albumTitle: albumAlbums.title })
-      .from(albumUploads)
-      .innerJoin(albumAlbums, eq(albumAlbums.id, albumUploads.albumId))
+      .select({ upload: uploads, albumTitle: albums.title })
+      .from(uploads)
+      .innerJoin(albums, eq(albums.id, uploads.albumId))
       .where(
         and(
-          eq(albumUploads.id, uploadId),
-          inArray(albumUploads.status, ['uploaded', 'done', 'duplicate']),
+          eq(uploads.id, uploadId),
+          inArray(uploads.status, ['uploaded', 'done', 'duplicate']),
         ),
       );
     return row ? { ...row.upload, albumTitle: row.albumTitle } : null;
@@ -194,8 +179,8 @@ export class UploadsStore {
     return this.db.transaction(async (tx): Promise<AddedItem> => {
       const [upload] = await tx
         .select()
-        .from(albumUploads)
-        .where(eq(albumUploads.id, uploadId))
+        .from(uploads)
+        .where(eq(uploads.id, uploadId))
         .for('update');
       if (!upload) return { outcome: 'skipped' };
       const { uploaderId } = upload;
@@ -206,7 +191,7 @@ export class UploadsStore {
 
       const { media } = item;
       const [created] = await tx
-        .insert(albumItems)
+        .insert(items)
         .values({
           albumId: upload.albumId,
           fileName: upload.fileName,
@@ -230,32 +215,32 @@ export class UploadsStore {
         })
         .onConflictDoNothing({
           target: [
-            albumItems.albumId,
-            albumItems.checksumCrc64nvme,
-            albumItems.originalSizeBytes,
+            items.albumId,
+            items.checksumCrc64nvme,
+            items.originalSizeBytes,
           ],
         })
         .returning();
 
       if (!created) {
         const [original] = await tx
-          .select({ id: albumItems.id })
-          .from(albumItems)
+          .select({ id: items.id })
+          .from(items)
           .where(
             and(
-              eq(albumItems.albumId, upload.albumId),
-              eq(albumItems.checksumCrc64nvme, item.checksumCrc64nvme),
-              eq(albumItems.originalSizeBytes, item.original.sizeBytes),
+              eq(items.albumId, upload.albumId),
+              eq(items.checksumCrc64nvme, item.checksumCrc64nvme),
+              eq(items.originalSizeBytes, item.original.sizeBytes),
             ),
           );
         await tx
-          .update(albumUploads)
+          .update(uploads)
           .set({
             status: 'duplicate',
             duplicateOfItemId: original?.id ?? null,
             updatedAt: new Date(),
           })
-          .where(eq(albumUploads.id, uploadId));
+          .where(eq(uploads.id, uploadId));
         return {
           outcome: 'duplicate',
           uploaderId,
@@ -270,9 +255,9 @@ export class UploadsStore {
       );
       const backup = await queueBackup(tx, created);
       await tx
-        .update(albumUploads)
+        .update(uploads)
         .set({ status: 'done', itemId: created.id, updatedAt: new Date() })
-        .where(eq(albumUploads.id, uploadId));
+        .where(eq(uploads.id, uploadId));
       return {
         outcome: 'item',
         albumId: upload.albumId,
@@ -293,8 +278,8 @@ export class UploadsStore {
     return this.db.transaction(async (tx) => {
       const [upload] = await tx
         .select()
-        .from(albumUploads)
-        .where(eq(albumUploads.id, uploadId))
+        .from(uploads)
+        .where(eq(uploads.id, uploadId))
         .for('update');
       return upload ? await this.promoted(tx, upload) : null;
     });
@@ -306,14 +291,14 @@ export class UploadsStore {
       // A retry: whatever's still to queue.
       const [existing] = await tx
         .select({
-          item: albumItems,
-          job: albumItemJobs,
-          backup: albumItemBackups,
+          item: items,
+          job: itemJobs,
+          backup: itemBackups,
         })
-        .from(albumItems)
-        .leftJoin(albumItemJobs, eq(albumItemJobs.itemId, albumItems.id))
-        .leftJoin(albumItemBackups, eq(albumItemBackups.itemId, albumItems.id))
-        .where(eq(albumItems.id, upload.itemId));
+        .from(items)
+        .leftJoin(itemJobs, eq(itemJobs.itemId, items.id))
+        .leftJoin(itemBackups, eq(itemBackups.itemId, items.id))
+        .where(eq(items.id, upload.itemId));
       if (!existing) return { outcome: 'skipped' };
       const { job, backup } = existing;
       return {
@@ -347,15 +332,13 @@ export class UploadsStore {
     error: string,
   ): Promise<UploadRow | null> {
     const [failed] = await this.db
-      .update(albumUploads)
+      .update(uploads)
       .set({
         status: 'failed',
         error: error.slice(0, 1000),
         updatedAt: new Date(),
       })
-      .where(
-        and(eq(albumUploads.id, uploadId), eq(albumUploads.status, 'uploaded')),
-      )
+      .where(and(eq(uploads.id, uploadId), eq(uploads.status, 'uploaded')))
       .returning();
     return failed ?? null;
   }
@@ -363,15 +346,10 @@ export class UploadsStore {
   /** Uploads that have waited since before `before` to be promoted, oldest first. */
   public async waitingSince(before: Date, limit: number): Promise<string[]> {
     const rows = await this.db
-      .select({ id: albumUploads.id })
-      .from(albumUploads)
-      .where(
-        and(
-          eq(albumUploads.status, 'uploaded'),
-          lt(albumUploads.updatedAt, before),
-        ),
-      )
-      .orderBy(asc(albumUploads.createdAt))
+      .select({ id: uploads.id })
+      .from(uploads)
+      .where(and(eq(uploads.status, 'uploaded'), lt(uploads.updatedAt, before)))
+      .orderBy(asc(uploads.createdAt))
       .limit(limit);
     return rows.map((row) => row.id);
   }
@@ -381,17 +359,14 @@ export class UploadsStore {
     before: Date,
   ): Promise<{ uploadId: string; uploaderId: string }[]> {
     return await this.db
-      .update(albumUploads)
+      .update(uploads)
       .set({ status: 'aborted', error: 'expired', updatedAt: new Date() })
       .where(
-        and(
-          eq(albumUploads.status, 'uploading'),
-          lt(albumUploads.createdAt, before),
-        ),
+        and(eq(uploads.status, 'uploading'), lt(uploads.createdAt, before)),
       )
       .returning({
-        uploadId: albumUploads.id,
-        uploaderId: albumUploads.uploaderId,
+        uploadId: uploads.id,
+        uploaderId: uploads.uploaderId,
       });
   }
 }

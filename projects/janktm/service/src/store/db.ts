@@ -3,20 +3,20 @@ import type { AlbumItemKind, DerivativeKind } from '@projects/janktm-contracts';
 import type {
   ALBUM_DERIVATIVE_KINDS,
   ALBUM_ITEM_KINDS,
-  albumAlbums,
-  albumDerivatives,
-  albumItems,
-  albumUploads,
+  albums,
+  derivatives,
+  items,
+  uploads,
 } from '@projects/janktm-db-schema';
 
 /** A transaction, or the database itself, for helpers that work in either. */
 export type Tx = Parameters<Parameters<UniverseDb['transaction']>[0]>[0];
 export type Db = UniverseDb | Tx;
 
-export type AlbumRow = typeof albumAlbums.$inferSelect;
-export type ItemRow = typeof albumItems.$inferSelect;
-export type DerivativeRow = typeof albumDerivatives.$inferSelect;
-export type UploadRow = typeof albumUploads.$inferSelect;
+export type AlbumRow = typeof albums.$inferSelect;
+export type ItemRow = typeof items.$inferSelect;
+export type DerivativeRow = typeof derivatives.$inferSelect;
+export type UploadRow = typeof uploads.$inferSelect;
 
 /**
  * Every ID is a UUID, and Postgres refuses to compare a uuid column with anything else, so an ID
