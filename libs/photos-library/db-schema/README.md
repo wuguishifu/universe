@@ -7,7 +7,7 @@ Shared Drizzle PostgreSQL schema factory for photos library projects. Defines th
 Each consuming project creates its own `pgSchema('<name>')` and instantiates the core tables via `createPhotosLibrarySchema(schema, extensions?)` inside its own `db-schema` package:
 
 - All cross-table foreign keys (including the circular `albums.cover_item_id` ↔ `items.album_id` reference) and schema-scoped enums are wired automatically.
-- Per-table `extensions` let a project add extra columns and indexes/constraints without modifying other consumers. Extra columns on core tables inserted into by shared stores should be nullable or have a database default.
+- Per-table `extensions` let a project add extra columns and indexes/constraints without modifying other consumers. Shared stores insert into every core table without knowing about extra columns, so each one must be nullable, have a default, or be generated. A NOT NULL column without a default fails to compile (`InsertSafeColumns`), and `createPhotosLibrarySchema` throws on one.
 - Destructure and top-level-export the returned enums and tables from your `schema.ts` so `drizzle-kit` discovers them.
 - Use `photosLibraryBootstrapSql('<name>')` to generate the `uuidv7()` function and `albums.updated_at` triggers for a new schema's initial migration.
 

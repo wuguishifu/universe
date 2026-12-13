@@ -1,11 +1,11 @@
 // Run with `nx test photos-library-db-schema` (Node's built-in test runner; Node strips the types).
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   getTableConfig,
-  type PgDatabase,
-  type PgQueryResultHKT,
+  integer,
   pgSchema,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -15,10 +15,10 @@ import { describe, it } from 'node:test';
 
 import { photosLibraryBootstrapSql } from './bootstrap-sql.ts';
 import {
+  assertInsertSafeExtensions,
   assertValidPgSchemaName,
   createdAt,
   createPhotosLibrarySchema,
-  type PhotosLibrarySchema,
   uuidv7Id,
 } from './schema.ts';
 
@@ -27,9 +27,7 @@ describe('createPhotosLibrarySchema', () => {
     const familyPg = pgSchema('family_album');
     const family = createPhotosLibrarySchema(familyPg);
 
-    // Compile-time check: base schema is assignable to PhotosLibrarySchema.
-    const asBase: PhotosLibrarySchema = family;
-    assert.equal(asBase.schema.schemaName, 'family_album');
+    assert.equal(family.schema.schemaName, 'family_album');
 
     const albumsConfig = getTableConfig(family.albums);
     assert.equal(albumsConfig.schema, 'family_album');
@@ -120,19 +118,7 @@ describe('createPhotosLibrarySchema', () => {
       },
     });
 
-    // Compile-time check: extended schema is assignable to PhotosLibrarySchema, and extra columns
-    // are strongly typed on the concrete schema.
-    const asBase: PhotosLibrarySchema = custom;
-    assert.equal(asBase.schema.schemaName, 'custom_album');
-
-    type AlbumSelect = typeof custom.albums.$inferSelect;
-    const checkSelect: Pick<AlbumSelect, 'id' | 'slug' | 'legacyId' | 'description'> = {
-      id: 'id',
-      slug: 'slug',
-      legacyId: null,
-      description: null,
-    };
-    assert.equal(checkSelect.slug, 'slug');
+    assert.equal(custom.schema.schemaName, 'custom_album');
 
     const albumsConfig = getTableConfig(custom.albums);
     assert.ok(albumsConfig.columns.some((c) => c.name === 'legacy_id'));
@@ -159,36 +145,58 @@ describe('createPhotosLibrarySchema', () => {
       commentsConfig.foreignKeys[0]?.reference().foreignTable,
       custom.items,
     );
+  });
 
-    // Compile-time check: a shared store typed against `PhotosLibrarySchema` can build Drizzle
-    // queries (select, insert, update, join) and accept both base and extended schemas.
-    const buildSharedQueries = (
-      db: PgDatabase<PgQueryResultHKT>,
-      s: PhotosLibrarySchema,
-    ) => ({
-      listAlbums: () => db.select().from(s.albums),
-      createAlbum: () =>
-        db
-          .insert(s.albums)
-          .values({ slug: 'test', title: 'Test', happenedAt: null })
-          .returning({ id: s.albums.id }),
-      markReady: (itemId: string) =>
-        db
-          .update(s.items)
-          .set({ status: 'ready' })
-          .where(eq(s.items.id, itemId)),
-      itemsWithDerivatives: (albumId: string) =>
-        db
-          .select({ item: s.items, derivative: s.derivatives })
-          .from(s.items)
-          .leftJoin(s.derivatives, eq(s.derivatives.itemId, s.items.id))
-          .where(eq(s.items.albumId, albumId)),
+  it('rejects extra columns shared inserts would leave out but must fill', () => {
+    // Neither compiles (see schema.typetest.ts): this is for a schema the compiler couldn't check.
+    assert.throws(
+      () =>
+        createPhotosLibrarySchema(pgSchema('unsafe_items'), {
+          items: {
+            // @ts-expect-error NOT NULL without a default
+            columns: { required: text('required').notNull() },
+          },
+        }),
+      /items\.required is NOT NULL without a default/,
+    );
+    assert.throws(
+      () =>
+        assertInsertSafeExtensions({
+          itemJobs: { columns: { extraId: text('extra_id').primaryKey() } },
+        }),
+      /itemJobs\.extraId is NOT NULL without a default/,
+    );
+  });
+
+  it('accepts extra columns that are nullable, defaulted or generated', () => {
+    const safe = createPhotosLibrarySchema(pgSchema('safe_album'), {
+      items: {
+        columns: {
+          caption: text('caption'),
+          faceCount: integer('face_count').notNull().default(0),
+          embeddedAt: timestamp('embedded_at').notNull().defaultNow(),
+          tag: text('tag')
+            .notNull()
+            .$defaultFn(() => 'untagged'),
+          searchText: text('search_text')
+            .notNull()
+            .generatedAlwaysAs(sql`'generated'`),
+        },
+      },
     });
-    assert.equal(typeof buildSharedQueries, 'function');
+    assert.ok(
+      getTableConfig(safe.items).columns.some((c) => c.name === 'search_text'),
+    );
   });
 
   it('rejects invalid Postgres schema identifiers', () => {
-    for (const invalid of ['', '1bad', 'BadCase', 'has-dash', 'a; drop table x']) {
+    for (const invalid of [
+      '',
+      '1bad',
+      'BadCase',
+      'has-dash',
+      'a; drop table x',
+    ]) {
       assert.throws(() => assertValidPgSchemaName(invalid));
       assert.throws(() => createPhotosLibrarySchema(pgSchema(invalid)));
       assert.throws(() => photosLibraryBootstrapSql(invalid));
@@ -198,9 +206,13 @@ describe('createPhotosLibrarySchema', () => {
 
 describe('photosLibraryBootstrapSql', () => {
   it('emits uuidv7 function and updated_at triggers scoped to the schema', () => {
-    const { uuidv7Sql, triggersSql } = photosLibraryBootstrapSql('family_album');
+    const { uuidv7Sql, triggersSql } =
+      photosLibraryBootstrapSql('family_album');
     assert.match(uuidv7Sql, /CREATE FUNCTION "family_album"\."uuidv7"\(\)/);
-    assert.match(triggersSql, /CREATE FUNCTION "family_album"\."touch_album"\(\)/);
+    assert.match(
+      triggersSql,
+      /CREATE FUNCTION "family_album"\."touch_album"\(\)/,
+    );
     assert.match(
       triggersSql,
       /CREATE TRIGGER "albums_touch" BEFORE UPDATE ON "family_album"\."albums"/,
