@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 
+import { LiveEventsModule } from '@libs/live-events-nest';
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { RedisCacheModule } from '@libs/nest-redis-cache';
 import { S3Module } from '@libs/nest-s3';
@@ -13,18 +15,21 @@ import {
   EnvironmentService,
   PUBLIC_S3_STORE,
 } from '../config/environment';
+import { AlbumsModule } from '../modules/albums/albums.module';
 import { CommonModule } from '../modules/common/common.module';
+import { EventsModule } from '../modules/events/events.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
 import { SearchModule } from '../modules/search/search.module';
-import { TasksModule } from '../modules/tasks/tasks.module';
 import { UploadsModule } from '../modules/uploads/uploads.module';
 import { QueueModule } from '../queues/queue.module';
+import { StoreModule } from '../store/store.module';
 
 import { AppController } from './app.controller';
 
 @Module({
   imports: [
     EnvironmentModule,
+    ScheduleModule.forRoot(),
     QueueModule,
     S3Module.forRootAsync({
       inject: [EnvironmentService],
@@ -63,10 +68,14 @@ import { AppController } from './app.controller';
         app: 'janktm',
       }),
     }),
+    // Live events stay in this process, so the service runs as one instance.
+    LiveEventsModule.forRoot(),
+    StoreModule,
     CommonModule,
+    AlbumsModule,
     ProcessingModule,
     UploadsModule,
-    TasksModule,
+    EventsModule,
     SearchModule,
   ],
   controllers: [AppController],

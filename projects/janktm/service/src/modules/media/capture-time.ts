@@ -1,6 +1,6 @@
 // No imports, so the spec can run this file on Node's type stripping.
 
-/** Mirrors `takenAtSource` in platform/convex/app/convex/album/validators.ts. */
+/** Mirrors ALBUM_TAKEN_AT_SOURCES in @projects/janktm-db-schema. */
 export type TakenAtSource =
   | 'metadata'
   | 'metadataLocal'

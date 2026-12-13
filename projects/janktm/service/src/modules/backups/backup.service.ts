@@ -11,8 +11,8 @@ import type { BackupInput } from '../common/album-types';
 const FLOW_CHUNK = 200;
 
 /**
- * Queues items' backups: a backup job on backups-worker (into AWS), then a `recordBackup` job here
- * that saves the result to Convex.
+ * Queues items' backups: a backup job on backups-worker, then a `recordBackup` job here that saves
+ * the result.
  */
 @Injectable()
 export class BackupService {
@@ -46,7 +46,7 @@ export class BackupService {
         opts: JANKTM_JOB_OPTIONS.recordBackup,
       },
       children: [
-        // The parent runs either way, so it can record a failure in Convex.
+        // The parent runs either way, so it can record a failure.
         this.backups.child(
           {
             source: { bucket: original.bucket, key: original.key },

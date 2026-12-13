@@ -39,7 +39,7 @@ export const PRESETS = {
 
 export type DerivativeKind = 'thumb' | 'display' | 'hover' | 'preview';
 
-/** The parts of an item's job (Convex's `JobInput`) that decide its ffmpeg request. */
+/** The parts of an item's job (`JobInput`) that decide its ffmpeg request. */
 export type ItemJobInput = {
   itemId: string;
   token: string;
@@ -356,7 +356,7 @@ export function jobFolder(itemId: string, token: string): string {
 
 type S3Location = { bucket: string; key: string };
 
-/** What Convex's completeItem says about an item after a job, for cleaning up. */
+/** What saving a job's results said about its item, for cleaning up. */
 export type Completion = {
   applied: boolean;
   /** The item's derivatives now. */

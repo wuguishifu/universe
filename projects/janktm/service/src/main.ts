@@ -10,6 +10,7 @@ import {
 import { withLoggerOptions } from '@libs/nest-core';
 
 import { AppModule } from './app/app.module';
+import { EnvironmentService } from './config/environment';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
@@ -19,6 +20,19 @@ async function bootstrap() {
   );
 
   app.enableShutdownHooks();
+  // janktm-web's browsers call the album's routes and its event stream directly, with the user's
+  // token in the Authorization header (no cookies).
+  app.enableCors({
+    origin: app.get(EnvironmentService).environment.janktmWebOrigins,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: [
+      'authorization',
+      'content-type',
+      'accept',
+      'last-event-id',
+    ],
+    maxAge: 600,
+  });
 
   const port = process.env.PORT || 3013;
   await app.listen(port, '0.0.0.0');

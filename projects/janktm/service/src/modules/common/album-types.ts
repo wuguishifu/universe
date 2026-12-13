@@ -1,16 +1,51 @@
-import type { FunctionReturnType } from 'convex/server';
+// Only type imports (which Node strips), so specs can run this file on Node's type stripping.
+import type { AlbumItemKind, DerivativeKind } from '@projects/janktm-contracts';
 
-import type { api } from '@platform/convex-contracts';
+/** An S3 object by location. */
+export type S3Location = { bucket: string; key: string };
 
-/** An item job as Convex hands it out to queue (album/helpers.ts's `JobInput`). */
-export type JobInput = FunctionReturnType<
-  typeof api.album.uploads.addItem
->['toQueue'][number];
+/** What janktm-service read from an original's metadata. Everything's optional: files lie. */
+export type MediaInfo = {
+  /** As stored, before `orientation` or `rotationDeg`. */
+  width?: number;
+  height?: number;
+  durationMs?: number;
+  /** EXIF orientation, 1-8. */
+  orientation?: number;
+  /** A video's display rotation, in degrees clockwise. */
+  rotationDeg?: number;
+  /** A video with an HDR transfer function (HLG or PQ), which needs tone mapping. */
+  hdr?: boolean;
+  /** The same for a Live Photo's motion. */
+  motionHdr?: boolean;
+};
 
-/** An item's original to back up, as Convex hands it out (album/helpers.ts's `BackupInput`). */
-export type BackupInput = FunctionReturnType<
-  typeof api.album.uploads.addItem
->['toBackup'][number];
+/** What it takes to build an item's ffmpeg job: the item, and its job's token and derivatives. */
+export type JobInput = {
+  itemId: string;
+  token: string;
+  kind: AlbumItemKind;
+  original: S3Location;
+  motion?: S3Location;
+  media: MediaInfo;
+  derivatives: DerivativeKind[];
+};
 
-/** Mirrors album/validators.ts's `mediaInfo`. */
-export type MediaInfo = JobInput['media'];
+/**
+ * What it takes to queue an item's backup: its original, and its CRC64NVME, for backups-worker to
+ * check what it copies against.
+ */
+export type BackupInput = {
+  itemId: string;
+  original: S3Location & { sizeBytes: number };
+  checksumCrc64nvme: string;
+};
+
+/** What an item gets: every kind gets stills, and anything that moves gets a hover loop. */
+export function derivativesFor(
+  kind: AlbumItemKind,
+  hasMotion: boolean,
+): DerivativeKind[] {
+  if (kind === 'video') return ['thumb', 'display', 'hover', 'preview'];
+  return hasMotion ? ['thumb', 'display', 'hover'] : ['thumb', 'display'];
+}

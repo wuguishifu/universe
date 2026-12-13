@@ -2,7 +2,7 @@
 
 /**
  * Where an upload's original goes in the originals bucket, apart from the imported albums' folders;
- * the upload's ID keeps two phones' IMG_0001.HEIC apart. Convex has already cleaned the file name
+ * the upload's ID keeps two phones' IMG_0001.HEIC apart. Starting the upload already cleaned the file name
  * (no slashes, no leading dot).
  */
 export function uploadedOriginalKey({

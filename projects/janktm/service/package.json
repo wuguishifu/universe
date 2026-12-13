@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
+    "@libs/live-events-nest": "workspace:*",
     "@libs/nest-convex-auth": "workspace:*",
     "@libs/nest-core": "workspace:*",
     "@libs/nest-redis-cache": "workspace:*",
@@ -10,6 +11,7 @@
     "@libs/nest-universe-db": "workspace:*",
     "@libs/queue": "workspace:*",
     "@libs/redis-cache": "workspace:*",
+    "@nestjs/schedule": "catalog:",
     "@platform/backups-client-nest": "workspace:*",
     "@platform/backups-contracts": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
@@ -19,6 +21,7 @@
     "@projects/insights-search": "workspace:*",
     "@projects/janktm-contracts": "workspace:*",
     "@projects/janktm-db-schema": "workspace:*",
+    "aws4fetch": "catalog:",
     "exifr": "catalog:",
     "tslib": "catalog:"
   }

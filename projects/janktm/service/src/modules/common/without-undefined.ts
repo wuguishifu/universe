@@ -1,4 +1,4 @@
-/** A copy of `value` without its undefined fields, which Convex arguments can't have. */
+/** A copy of `value` without its undefined fields. */
 export function withoutUndefined<T extends object>(value: T): T {
   const copy = { ...value };
   for (const key in copy) {
