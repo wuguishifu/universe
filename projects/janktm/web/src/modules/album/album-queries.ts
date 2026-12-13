@@ -56,7 +56,7 @@ export function useAlbum(slug: string) {
   });
 }
 
-/** A page of the album's items, from 1. The page before stays up while the next loads. */
+/** A page of the album's items, from 1. */
 export function useAlbumItems(
   albumId: string | undefined,
   page: number,
@@ -75,7 +75,10 @@ export function useAlbumItems(
         200,
       ),
     enabled: userId !== null && albumId !== undefined && enabled,
-    placeholderData: keepPreviousData,
+    // The page before stays up while this one loads, but only within the album: another album's
+    // tiles would link to items that aren't in this one.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === albumId ? previous : undefined,
   });
 }
 

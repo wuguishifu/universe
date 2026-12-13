@@ -231,14 +231,23 @@ export class UploadQueue {
         entry.size <= MULTIPART_THRESHOLD_BYTES
           ? await crc64nvme(entry.file, signal)
           : undefined;
-      const started = await withRetries(signal, () =>
-        this.api.start({
-          albumId: entry.album.id,
-          fileName: entry.name,
-          sizeBytes: entry.size,
-          lastModified: entry.file.lastModified || undefined,
-          checksumCrc64nvme,
-        }),
+      // Each `start` makes a new upload, so it's only sent again when the service says it didn't
+      // make one (429). Sent while the page is hidden, a phone could drop it after it got there.
+      await whenVisible(signal);
+      const started = await withRetries(
+        signal,
+        () =>
+          this.api.start({
+            albumId: entry.album.id,
+            fileName: entry.name,
+            sizeBytes: entry.size,
+            lastModified: entry.file.lastModified || undefined,
+            checksumCrc64nvme,
+          }),
+        {
+          retryIf: (error) =>
+            error instanceof JanktmRequestError && error.status === 429,
+        },
       );
       const startedId = started.uploadId;
       uploadId = startedId;
@@ -601,7 +610,14 @@ async function crc64nvme(blob: Blob, signal: AbortSignal): Promise<string> {
 async function withRetries<T>(
   signal: AbortSignal,
   attempt: () => Promise<T>,
-  { retryForbidden = false } = {},
+  {
+    retryForbidden = false,
+    retryIf = (error: unknown) => isRetryable(error, retryForbidden),
+  }: {
+    retryForbidden?: boolean;
+    /** Which failures to try again. Default: lost connections, timeouts, 429s and 5xx. */
+    retryIf?: (error: unknown) => boolean;
+  } = {},
 ): Promise<T> {
   let failures = 0;
   for (;;) {
@@ -609,7 +625,7 @@ async function withRetries<T>(
     try {
       return await attempt();
     } catch (error) {
-      if (signal.aborted || !isRetryable(error, retryForbidden)) throw error;
+      if (signal.aborted || !retryIf(error)) throw error;
       // A phone that hid the page dropped the request: that's not the request's fault.
       if (!hiddenAtStart && !document.hidden) failures++;
       if (failures >= MAX_ATTEMPTS) throw error;
