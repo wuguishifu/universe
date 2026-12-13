@@ -2,6 +2,7 @@
 
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -76,6 +77,38 @@ export function useAlbumItems(
     // tiles would link to items that aren't in this one.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === albumId ? previous : undefined,
+  });
+}
+
+/**
+ * The album's items a page at a time, for a list that loads more as it scrolls (a phone's grid).
+ * Kept under the album's `items` key, so whatever refreshes its pages refreshes this too.
+ */
+export function useAlbumItemsInfinite(
+  albumId: string | undefined,
+  { pageSize = ALBUM_PAGE_SIZE } = {},
+) {
+  const { client, userId } = usePhotosLibraryService();
+  const signingWindow = useSigningWindow();
+  return useInfiniteQuery({
+    queryKey: [
+      ...albumKeys.items(albumId),
+      'infinite',
+      { pageSize },
+      signingWindow,
+    ],
+    queryFn: async ({ pageParam }) =>
+      expect(
+        await client.albums.items({
+          params: { albumId: albumId ?? '' },
+          query: { page: pageParam, pageSize },
+        }),
+        200,
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page < last.pageCount ? last.page + 1 : undefined,
+    enabled: userId !== null && albumId !== undefined,
   });
 }
 

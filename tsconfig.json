@@ -284,6 +284,9 @@
     },
     {
       "path": "./projects/memories/web"
+    },
+    {
+      "path": "./projects/memories/mobile"
     }
   ],
   "compilerOptions": {

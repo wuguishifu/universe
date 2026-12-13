@@ -1,0 +1,59 @@
+import { Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect } from 'react';
+
+import { useMemoriesAccess } from '../modules/auth/access';
+import { ConvexAuth } from '../modules/auth/convex-auth';
+import { useColors, useNavigationTheme } from '../modules/theme';
+
+// Up until it's known whether someone's signed in, so the sign-in screen doesn't flash first.
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  return (
+    <ConvexAuth>
+      <Root />
+    </ConvexAuth>
+  );
+}
+
+/**
+ * Signed out, someone can only sign in; signed in without a `memories` grant, they're told so; with
+ * one, they get the library. The guards move them between these as that changes (signing out
+ * included).
+ */
+function Root() {
+  const access = useMemoriesAccess();
+  const colors = useColors();
+  const theme = useNavigationTheme();
+
+  useEffect(() => {
+    if (access.status !== 'loading') void SplashScreen.hideAsync();
+  }, [access.status]);
+
+  // The root view shows through before the first render and wherever a screen doesn't cover it.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.background);
+  }, [colors.background]);
+
+  return (
+    <ThemeProvider value={theme}>
+      <StatusBar style="auto" />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={access.status === 'ok'}>
+          <Stack.Screen name="(library)" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.status === 'noAccess'}>
+          <Stack.Screen name="no-access" />
+        </Stack.Protected>
+        <Stack.Protected
+          guard={access.status === 'signedOut' || access.status === 'loading'}
+        >
+          <Stack.Screen name="sign-in" />
+        </Stack.Protected>
+      </Stack>
+    </ThemeProvider>
+  );
+}

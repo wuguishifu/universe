@@ -17,6 +17,11 @@
       "import": "./src/server.ts",
       "default": "./src/server.ts"
     },
+    "./sign-in-flow": {
+      "types": "./src/sign-in-flow.ts",
+      "import": "./src/sign-in-flow.ts",
+      "default": "./src/sign-in-flow.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

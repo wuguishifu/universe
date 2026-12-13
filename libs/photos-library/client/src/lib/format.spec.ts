@@ -1,4 +1,4 @@
-// Run with `nx test photos-library-web` (Node's built-in test runner, with SWC).
+// Run with `nx test photos-library-client` (Node's built-in test runner, with SWC).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -6,6 +6,7 @@ import {
   displayTitle,
   formatBytes,
   formatCount,
+  formatDateRange,
   formatDuration,
   fromDateInput,
   toDateInput,
@@ -56,5 +57,33 @@ describe('formatCount', () => {
   it('pluralizes', () => {
     assert.equal(formatCount(1, 'item'), '1 item');
     assert.equal(formatCount(1200, 'item'), `${(1200).toLocaleString()} items`);
+  });
+});
+
+describe('formatDateRange', () => {
+  const start = new Date(2022, 5, 12, 12).getTime();
+  const end = new Date(2022, 5, 14, 12).getTime();
+  const expected = (at: number) =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(at);
+
+  it('has nothing without a start', () => {
+    assert.equal(formatDateRange(null, null), null);
+  });
+
+  it('is one day when there is no end', () => {
+    assert.equal(formatDateRange(start, null), expected(start));
+  });
+
+  it('writes out both days where formatRange is missing (Hermes)', (t) => {
+    const prototype = Intl.DateTimeFormat.prototype;
+    const formatRange = Reflect.get(prototype, 'formatRange');
+    Reflect.deleteProperty(prototype, 'formatRange');
+    t.after(() => Reflect.set(prototype, 'formatRange', formatRange));
+
+    assert.equal(
+      formatDateRange(start, end),
+      `${expected(start)} – ${expected(end)}`,
+    );
+    assert.equal(formatDateRange(start, start), expected(start));
   });
 });
