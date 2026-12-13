@@ -51,7 +51,13 @@ export function AccountMenu() {
             // Keep the menu open on its spinner until we've left.
             e.preventDefault();
             setSigningOut(true);
-            await signOut();
+            try {
+              await signOut();
+            } catch {
+              // Still signed in (it didn't reach the server): let them try again.
+              setSigningOut(false);
+              return;
+            }
             router.replace('/sign-in');
           }}
         >
