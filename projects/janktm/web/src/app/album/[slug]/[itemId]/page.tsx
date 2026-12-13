@@ -1,7 +1,8 @@
 import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
 import { redirect } from 'next/navigation';
 
-import { ItemViewer } from '../../../../modules/album/item-viewer';
+import { ItemViewer } from '@libs/photos-library-web';
+
 import { janktmServiceClient } from '../../../../modules/janktm-service/janktm-service-client';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

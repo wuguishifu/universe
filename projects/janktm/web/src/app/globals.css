@@ -1,6 +1,7 @@
 @import '@libs/web-ui/styles.css';
 
 @source "../../../../../libs/web/auth/";
+@source "../../../../../libs/photos-library/web/";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -41,6 +42,9 @@
   --border: #262c32;
   --input: #2f363d;
   --ring: var(--cyan);
+
+  /* Behind an item opened full screen. */
+  --album-viewer-background: #081a28;
 
   --gold: #f6c94c;
   --silver: #c9d6e0;

@@ -1,0 +1,31 @@
+# `@libs/photos-library-web`
+
+A photos library's pages for a Next app: the album list, an album's grid, the full-screen viewer,
+new albums, album dates, and uploads straight from the browser. They call the app's own service
+(any service built on [`@libs/photos-library-core`](../core/README.md)) with the signed-in user's
+Convex token, and stay fresh with its live events.
+
+## How It Works
+
+- **`useServiceClient(router, baseUrl)`** makes a ts-rest client for the app's service with the
+  app's own router, sending the user's token. Anything typed against its router works with it, so
+  the app can call its own routes beside the library's.
+- **`PhotosLibraryProvider`** goes in the layout above the library's pages, in a client component
+  of the app's. It takes the client (it needs at least the routes of
+  [`@libs/photos-library-contracts`](../contracts/README.md)), the `basePath` the pages live under,
+  the app's `Mark` (for empty states), and optional `albumActions` for an album's header. It holds
+  the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
+  put `UploadTray` inside it.
+- **Pages are the app's:** Next routes have to live in the app, so each page renders one component
+  from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
+  `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
+  `@modal/(.)[itemId]` route that opens an item over the grid.
+- **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds
+  `@source` for this lib to its CSS, and sets `--album-viewer-background`, what's behind an item
+  opened full screen (always dark: the viewer has the `dark` class).
+
+## Commands
+
+- Typecheck: `pnpm nx typecheck photos-library-web`
+- Lint: `pnpm nx lint photos-library-web`
+- Test: `pnpm nx test photos-library-web`

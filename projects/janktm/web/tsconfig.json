@@ -45,7 +45,7 @@
       "path": "../../../libs/web/auth"
     },
     {
-      "path": "../../../libs/live-events/web"
+      "path": "../../../libs/photos-library/web"
     }
   ]
 }

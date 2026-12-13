@@ -7,14 +7,10 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { ALBUM_PAGE_SIZE } from '@projects/janktm-contracts';
+import { ALBUM_PAGE_SIZE } from '@libs/photos-library-contracts';
 
-import {
-  expect,
-  JanktmRequestError,
-  useJanktmService,
-} from '../janktm-service/janktm-service-provider';
-
+import { usePhotosLibrary } from './photos-library-context';
+import { expect, ServiceRequestError } from './service/service';
 import { useSigningWindow } from './use-signing-window';
 
 /**
@@ -33,7 +29,7 @@ export const albumKeys = {
 };
 
 export function useAlbums() {
-  const { client, userId } = useJanktmService();
+  const { client, userId } = usePhotosLibrary().service;
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.albums(), signingWindow],
@@ -44,7 +40,7 @@ export function useAlbums() {
 
 /** The album, or null when there's none by that slug. */
 export function useAlbum(slug: string) {
-  const { client, userId } = useJanktmService();
+  const { client, userId } = usePhotosLibrary().service;
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.bySlug(), slug, signingWindow],
@@ -62,7 +58,7 @@ export function useAlbumItems(
   page: number,
   { pageSize = ALBUM_PAGE_SIZE, enabled = true } = {},
 ) {
-  const { client, userId } = useJanktmService();
+  const { client, userId } = usePhotosLibrary().service;
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.items(albumId), { page, pageSize }, signingWindow],
@@ -84,7 +80,7 @@ export function useAlbumItems(
 
 /** The item, or null when it's gone or not listed yet. */
 export function useAlbumItem(itemId: string) {
-  const { client, userId } = useJanktmService();
+  const { client, userId } = usePhotosLibrary().service;
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.item(), itemId, signingWindow],
@@ -98,7 +94,7 @@ export function useAlbumItem(itemId: string) {
 
 /** Where these uploads are (the caller's own; others are left out). */
 export function useUploadStatuses(uploadIds: string[]) {
-  const { client, userId } = useJanktmService();
+  const { client, userId } = usePhotosLibrary().service;
   return useQuery({
     queryKey: [...albumKeys.uploads(), uploadIds],
     queryFn: async () =>
@@ -109,7 +105,7 @@ export function useUploadStatuses(uploadIds: string[]) {
 }
 
 export function useCreateAlbum() {
-  const { client } = useJanktmService();
+  const { client } = usePhotosLibrary().service;
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: { title: string; happenedAt?: number }) =>
@@ -120,7 +116,7 @@ export function useCreateAlbum() {
 }
 
 export function useSetAlbumDate() {
-  const { client } = useJanktmService();
+  const { client } = usePhotosLibrary().service;
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -149,7 +145,7 @@ async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
   try {
     return await load();
   } catch (error) {
-    if (error instanceof JanktmRequestError && error.status === 404) {
+    if (error instanceof ServiceRequestError && error.status === 404) {
       return null;
     }
     throw error;

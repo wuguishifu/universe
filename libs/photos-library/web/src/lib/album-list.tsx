@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import type { Album } from '@libs/photos-library-contracts';
 import {
   Empty,
   EmptyHeader,
@@ -11,12 +12,11 @@ import {
   EmptyTitle,
   Skeleton,
 } from '@libs/web-ui';
-import type { Album } from '@projects/janktm-contracts';
-
-import { MonitorMark } from '../brand/logo';
 
 import { useAlbumItems, useAlbums } from './album-queries';
 import { displayTitle, formatCount, formatDateRange } from './format';
+import { albumHref } from './paths';
+import { usePhotosLibrary } from './photos-library-context';
 
 /** How many thumbnails a card flips through while it's hovered. */
 const PREVIEW_COUNT = 8;
@@ -24,6 +24,7 @@ const PREVIEW_INTERVAL_MS = 650;
 
 export function AlbumList() {
   const { data: albums, error } = useAlbums();
+  const { Mark } = usePhotosLibrary();
 
   // album/error.tsx offers to try again.
   if (error) throw error;
@@ -35,7 +36,7 @@ export function AlbumList() {
       <Empty className="py-24">
         <EmptyHeader>
           <EmptyMedia>
-            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            <Mark className="h-12 w-auto text-muted-foreground" />
           </EmptyMedia>
           <EmptyTitle className="font-display text-xl font-semibold">
             No albums yet
@@ -80,6 +81,7 @@ function AlbumGrid({ children }: { children: React.ReactNode }) {
  * cover. They stay loaded after, so a second hover starts straight away.
  */
 function AlbumCard({ album }: { album: Album }) {
+  const { basePath, Mark } = usePhotosLibrary();
   const [hovered, setHovered] = useState(false);
   const [wantPreview, setWantPreview] = useState(false);
   const [frame, setFrame] = useState(0);
@@ -104,7 +106,7 @@ function AlbumCard({ album }: { album: Album }) {
 
   return (
     <Link
-      href={`/album/${album.slug}`}
+      href={albumHref(basePath, album.slug)}
       className="group block rounded-xl outline-none"
       onPointerEnter={(e) => {
         if (e.pointerType !== 'mouse') return;
@@ -127,7 +129,7 @@ function AlbumCard({ album }: { album: Album }) {
           />
         ) : (
           <div className="flex size-full items-center justify-center">
-            <MonitorMark className="h-1/4 w-auto text-muted-foreground/50" />
+            <Mark className="h-1/4 w-auto text-muted-foreground/50" />
           </div>
         )}
         {frames.map((thumb, i) => (

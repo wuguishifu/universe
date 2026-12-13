@@ -10,11 +10,10 @@ import {
 } from 'react';
 
 import { useLiveQueryInvalidation } from '@libs/live-events-web';
-import { JANKTM_LIVE_TOPICS } from '@projects/janktm-contracts';
-
-import { useJanktmService } from '../janktm-service/janktm-service-provider';
+import { PHOTOS_LIBRARY_LIVE_TOPICS } from '@libs/photos-library-contracts';
 
 import { albumKeys } from './album-queries';
+import { usePhotosLibrary } from './photos-library-context';
 
 const WatchAlbumContext = createContext<(albumId: string | null) => void>(
   () => undefined,
@@ -26,16 +25,20 @@ const WatchAlbumContext = createContext<(albumId: string | null) => void>(
  * reconnect invalidates them all, since events sent while it was down are gone.
  */
 export function AlbumLiveEvents({ children }: { children: ReactNode }) {
-  const { baseUrl, getToken, userId } = useJanktmService();
+  const { baseUrl, getToken, userId } = usePhotosLibrary().service;
   const [albumId, setAlbumId] = useState<string | null>(null);
 
   useLiveQueryInvalidation({
     url: `${baseUrl}/api/events`,
-    topics: JANKTM_LIVE_TOPICS,
+    topics: PHOTOS_LIBRARY_LIVE_TOPICS,
     subscription: [
-      { topic: JANKTM_LIVE_TOPICS.albums },
-      ...(albumId ? [{ topic: JANKTM_LIVE_TOPICS.album, id: albumId }] : []),
-      ...(userId ? [{ topic: JANKTM_LIVE_TOPICS.uploads, id: userId }] : []),
+      { topic: PHOTOS_LIBRARY_LIVE_TOPICS.albums },
+      ...(albumId
+        ? [{ topic: PHOTOS_LIBRARY_LIVE_TOPICS.album, id: albumId }]
+        : []),
+      ...(userId
+        ? [{ topic: PHOTOS_LIBRARY_LIVE_TOPICS.uploads, id: userId }]
+        : []),
     ],
     getToken,
     enabled: userId !== null,

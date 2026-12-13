@@ -3,15 +3,15 @@ import { Crc64Nvme } from '@aws-sdk/checksums/crc';
 import type {
   StartedUpload,
   StartUploadBody,
-} from '@projects/janktm-contracts';
+} from '@libs/photos-library-contracts';
 
-import { JanktmRequestError } from '../../janktm-service/janktm-service-provider';
+import { ServiceRequestError } from '../service/service';
 
 /**
- * The browser's side of album uploads (janktm-service's uploads routes): a queue of files, a few at
+ * The browser's side of album uploads (the service's uploads routes): a queue of files, a few at
  * a time, each one `start`ed as its turn comes, sent straight to storage on presigned URLs (big ones
  * in parts), and `complete`d. The browser makes every request to storage, a multipart upload's
- * create and complete included; janktm-service only signs them. From there janktm-service takes
+ * create and complete included; the service only signs them. From there the service takes
  * over, and `statuses` follows it.
  *
  * Every PUT is signed with the CRC64NVME of what it sends (the whole file, or one part), computed
@@ -27,7 +27,7 @@ export type UploadPhase =
   | 'queued'
   /** Starting, sending, or completing. */
   | 'uploading'
-  /** All up: janktm-service has it. */
+  /** All up: the service has it. */
   | 'uploaded'
   | 'failed'
   | 'canceled';
@@ -47,7 +47,7 @@ export type UploadEntry = {
   uploadId?: string;
 };
 
-/** janktm-service's uploads routes, as the queue calls them (see upload-provider.tsx). */
+/** the service's uploads routes, as the queue calls them (see upload-provider.tsx). */
 export type UploadsApi = {
   start(body: StartUploadBody): Promise<StartedUpload>;
   signParts(
@@ -81,12 +81,12 @@ const URL_FRESH_MS = 45 * 60 * 1000;
 const MAX_ATTEMPTS = 6;
 /** How often progress alone re-renders. */
 const PROGRESS_EMIT_MS = 150;
-/** Files up to this go up in one PUT. Matches janktm-service's upload-rules.ts. */
+/** Files up to this go up in one PUT. Matches @libs/photos-library-core's upload-rules.ts. */
 const MULTIPART_THRESHOLD_BYTES = 32 * 1024 ** 2;
 /** Read at once for a checksum, so a big part never sits in memory whole. */
 const CHECKSUM_CHUNK_BYTES = 4 * 1024 ** 2;
 
-/** Matches janktm-service's upload-rules.ts. */
+/** Matches @libs/photos-library-core's upload-rules.ts. */
 const EXTENSIONS = new Set([
   '.jpg',
   '.jpeg',
@@ -246,7 +246,7 @@ export class UploadQueue {
           }),
         {
           retryIf: (error) =>
-            error instanceof JanktmRequestError && error.status === 429,
+            error instanceof ServiceRequestError && error.status === 429,
         },
       );
       const startedId = started.uploadId;
@@ -513,7 +513,7 @@ async function completeMultipart(
       signal,
     );
   } catch (error) {
-    // An earlier try completed it, and its response got lost. If it's really gone, janktm-service
+    // An earlier try completed it, and its response got lost. If it's really gone, the service
     // won't find the file and fails it.
     if (error instanceof HttpError && error.code === 'NoSuchUpload') return;
     throw error;
@@ -637,7 +637,7 @@ async function withRetries<T>(
 
 function isRetryable(error: unknown, retryForbidden: boolean): boolean {
   if (error instanceof NetworkError) return true;
-  if (error instanceof JanktmRequestError) {
+  if (error instanceof ServiceRequestError) {
     return error.status >= 500 || error.status === 429;
   }
   if (!(error instanceof HttpError)) return false;
@@ -710,7 +710,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 function describeError(error: unknown): string {
-  if (error instanceof JanktmRequestError) {
+  if (error instanceof ServiceRequestError) {
     if (error.status === 403) return "You can't upload here";
     return (error.code && ERROR_MESSAGES[error.code]) || 'Upload failed';
   }

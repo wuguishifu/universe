@@ -4,6 +4,7 @@ import { PlusIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { MAX_ALBUM_TITLE_LENGTH } from '@libs/photos-library-contracts';
 import {
   Button,
   Dialog,
@@ -15,11 +16,12 @@ import {
   Input,
   Label,
 } from '@libs/web-ui';
-import { MAX_ALBUM_TITLE_LENGTH } from '@projects/janktm-contracts';
 
 import { useCreateAlbum } from './album-queries';
 import { describeAlbumError } from './errors';
 import { fromDateInput } from './format';
+import { albumHref } from './paths';
+import { usePhotosLibrary } from './photos-library-context';
 
 /** Opens a dialog that makes an empty album, then goes to it to upload. */
 export function NewAlbumButton() {
@@ -64,6 +66,7 @@ function NewAlbumForm({
   onCancel: () => void;
 }) {
   const router = useRouter();
+  const { basePath } = usePhotosLibrary();
   const createAlbum = useCreateAlbum();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
@@ -80,7 +83,7 @@ function NewAlbumForm({
       const happenedAt = fromDateInput(date) ?? undefined;
       const { slug } = await createAlbum.mutateAsync({ title, happenedAt });
       // Stays submitting: the dialog goes when the album page opens.
-      router.push(`/album/${slug}`);
+      router.push(albumHref(basePath, slug));
     } catch (e) {
       setError(describeAlbumError(e));
       setSubmitting(false);

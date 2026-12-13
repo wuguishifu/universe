@@ -20,11 +20,10 @@ import {
 } from '@libs/web-ui';
 
 import {
-  expect,
-  type JanktmClient,
-  JanktmRequestError,
-  useJanktmService,
-} from '../../janktm-service/janktm-service-provider';
+  type PhotosLibraryConfig,
+  usePhotosLibrary,
+} from '../photos-library-context';
+import { expect, ServiceRequestError } from '../service/service';
 
 import {
   NetworkError,
@@ -38,12 +37,14 @@ const UploadContext = createContext<UploadQueue | null>(null);
 const NO_ENTRIES: readonly UploadEntry[] = [];
 
 /**
- * Holds the album's upload queue for every page under /album, so uploads keep going while someone
- * opens items or goes back to the list. Leaving /album (or the site) stops them, so while any are
- * going this keeps the screen awake, and asks before a link leaves /album or the page unloads.
+ * Holds the album's upload queue for every page under the library's base path, so uploads keep
+ * going while someone opens items or goes back to the list. Leaving the library (or the site) stops
+ * them, so while any are going this keeps the screen awake, and asks before a link leaves the
+ * library or the page unloads.
  */
 export function UploadProvider({ children }: { children: React.ReactNode }) {
-  const { client } = useJanktmService();
+  const { service, basePath } = usePhotosLibrary();
+  const { client } = service;
   const [queue] = useState(() => new UploadQueue(uploadsApi(client)));
   const entries = useSyncExternalStore(
     queue.subscribe,
@@ -55,8 +56,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   );
   useKeepAwake(sending);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
-  useLeaveGuard(sending, setLeavingTo);
-  // Leaving /album in the app unmounts this: stop, rather than send with no tray to show it. Links
+  useLeaveGuard(sending, basePath, setLeavingTo);
+  // Leaving the library in the app unmounts this: stop, rather than send with no tray to show it. Links
   // ask first; the back button and signing out don't.
   useEffect(() => () => queue.cancelAll(), [queue]);
 
@@ -83,13 +84,15 @@ export function useUploads(): readonly UploadEntry[] {
   );
 }
 
-/** The queue's calls to janktm-service. A request that got no answer is a NetworkError, to retry. */
-function uploadsApi(client: JanktmClient): UploadsApi {
+/** The queue's calls to the service. A request that got no answer is a NetworkError, to retry. */
+function uploadsApi(
+  client: PhotosLibraryConfig['service']['client'],
+): UploadsApi {
   const call = async <T,>(request: () => Promise<T>): Promise<T> => {
     try {
       return await request();
     } catch (error) {
-      if (error instanceof JanktmRequestError) throw error;
+      if (error instanceof ServiceRequestError) throw error;
       throw new NetworkError(
         error instanceof Error ? error.message : 'Lost connection',
       );
@@ -122,15 +125,19 @@ function uploadsApi(client: JanktmClient): UploadsApi {
   };
 }
 
-function isAlbumPath(pathname: string): boolean {
-  return pathname === '/album' || pathname.startsWith('/album/');
+function isLibraryPath(pathname: string, basePath: string): boolean {
+  return pathname === basePath || pathname.startsWith(`${basePath}/`);
 }
 
 /**
- * While `active`, catches clicks on links out of /album and hands where they go to `onLeave`
+ * While `active`, catches clicks on links out of `basePath` and hands where they go to `onLeave`
  * instead. It listens on window, before React's own listeners, so `Link` never sees the click.
  */
-function useLeaveGuard(active: boolean, onLeave: (href: string) => void): void {
+function useLeaveGuard(
+  active: boolean,
+  basePath: string,
+  onLeave: (href: string) => void,
+): void {
   useEffect(() => {
     if (!active) return;
     const onClick = (event: MouseEvent) => {
@@ -158,7 +165,10 @@ function useLeaveGuard(active: boolean, onLeave: (href: string) => void): void {
       }
       const url = new URL(link.href);
       // Another site is a whole page load, which `beforeunload` asks about.
-      if (url.origin !== window.location.origin || isAlbumPath(url.pathname)) {
+      if (
+        url.origin !== window.location.origin ||
+        isLibraryPath(url.pathname, basePath)
+      ) {
         return;
       }
       event.preventDefault();
@@ -168,10 +178,10 @@ function useLeaveGuard(active: boolean, onLeave: (href: string) => void): void {
     window.addEventListener('click', onClick, { capture: true });
     return () =>
       window.removeEventListener('click', onClick, { capture: true });
-  }, [active, onLeave]);
+  }, [active, basePath, onLeave]);
 }
 
-/** Asks before following a link out of /album while files are still sending. */
+/** Asks before following a link out of the library while files are still sending. */
 function LeaveDialog({
   href,
   onClose,

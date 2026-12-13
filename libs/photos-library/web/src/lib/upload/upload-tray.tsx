@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import type { UploadStatus } from '@libs/photos-library-contracts';
 import { Button, Progress, Spinner } from '@libs/web-ui';
-import type { UploadStatus } from '@projects/janktm-contracts';
 
 import { useUploadStatuses } from '../album-queries';
 import { formatBytes, formatCount } from '../format';

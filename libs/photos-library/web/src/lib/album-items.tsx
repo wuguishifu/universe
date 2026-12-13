@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 
+import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import {
   buttonVariants,
   Empty,
@@ -24,9 +25,6 @@ import {
   Skeleton,
   Spinner,
 } from '@libs/web-ui';
-import type { AlbumItemSummary } from '@projects/janktm-contracts';
-
-import { MonitorMark } from '../brand/logo';
 
 import { AlbumDateButton } from './album-date';
 import { useWatchAlbum } from './album-live';
@@ -37,18 +35,16 @@ import {
   formatDateRange,
   formatDuration,
 } from './format';
+import { albumHref, itemHref } from './paths';
+import { usePhotosLibrary } from './photos-library-context';
 import { UploadButton } from './upload/upload-button';
-
-/** `/album/<slug>`, or a page of it (from 1). */
-export function albumHref(slug: string, page = 1): string {
-  return page > 1 ? `/album/${slug}?page=${page}` : `/album/${slug}`;
-}
 
 /**
  * A page of an album's items, oldest first. Opening an item stays on this page: `@modal/(.)[itemId]`
  * shows it over the grid, so closing it comes straight back to the same scroll position.
  */
 export function AlbumItems({ slug, page }: { slug: string; page: number }) {
+  const { basePath, Mark, albumActions } = usePhotosLibrary();
   const { data: album, error } = useAlbum(slug);
   useWatchAlbum(album?.id);
   const items = useAlbumItems(album?.id, page);
@@ -68,14 +64,14 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
       <Empty className="py-24">
         <EmptyHeader>
           <EmptyMedia>
-            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            <Mark className="h-12 w-auto text-muted-foreground" />
           </EmptyMedia>
           <EmptyTitle className="font-display text-xl font-semibold">
             There&apos;s no album here
           </EmptyTitle>
         </EmptyHeader>
         <EmptyContent>
-          <Link href="/album" className={buttonVariants({ variant: 'link' })}>
+          <Link href={basePath} className={buttonVariants({ variant: 'link' })}>
             All albums
           </Link>
         </EmptyContent>
@@ -90,7 +86,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
     <>
       <header className="mb-6">
         <Link
-          href="/album"
+          href={basePath}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
         >
           <ArrowLeftIcon className="size-4" />
@@ -101,6 +97,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
             {displayTitle(album.title)}
           </h1>
           <div className="mt-0.5 flex shrink-0 gap-2 sm:mt-1.5">
+            {albumActions?.(album)}
             <AlbumDateButton album={album} />
             <UploadButton
               album={{ id: album.id, title: displayTitle(album.title) }}
@@ -120,7 +117,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
         <Empty className="py-24">
           <EmptyHeader>
             <EmptyMedia>
-              <MonitorMark className="h-12 w-auto text-muted-foreground" />
+              <Mark className="h-12 w-auto text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle className="font-display text-xl font-semibold">
               Nothing here yet!
@@ -140,7 +137,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
           </EmptyHeader>
           <EmptyContent>
             <Link
-              href={albumHref(slug, result.pageCount)}
+              href={albumHref(basePath, slug, result.pageCount)}
               className={buttonVariants({ variant: 'link' })}
             >
               Go to the last page
@@ -158,7 +155,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
       >
         {result?.items.map((item) => (
           <li key={item.id}>
-            <ItemTile item={item} href={`/album/${slug}/${item.id}`} />
+            <ItemTile item={item} href={itemHref(basePath, slug, item.id)} />
           </li>
         ))}
         {result === undefined &&
@@ -187,6 +184,7 @@ function AlbumPagination({
   pageCount: number;
 }) {
   const router = useRouter();
+  const { basePath } = usePhotosLibrary();
   const pages = [
     ...new Set([1, page - 2, page - 1, page, page + 1, page + 2, pageCount]),
   ]
@@ -194,13 +192,13 @@ function AlbumPagination({
     .sort((a, b) => a - b);
   // Client-side, but still real links (new tab, copy link).
   const linkTo = (n: number) => ({
-    href: albumHref(slug, n),
+    href: albumHref(basePath, slug, n),
     onClick: (event: React.MouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) {
         return;
       }
       event.preventDefault();
-      router.push(albumHref(slug, n));
+      router.push(albumHref(basePath, slug, n));
     },
   });
 

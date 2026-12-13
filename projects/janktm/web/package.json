@@ -7,12 +7,11 @@
   },
   "dependencies": {
     "@convex-dev/auth": "catalog:",
-    "@libs/live-events-web": "workspace:*",
+    "@libs/photos-library-web": "workspace:*",
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
     "@projects/janktm-contracts": "workspace:*",
-    "@tanstack/react-query": "catalog:",
     "@ts-rest/core": "catalog:"
   }
 }

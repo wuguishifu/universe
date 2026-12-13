@@ -1,4 +1,4 @@
-import { JanktmRequestError } from '../janktm-service/janktm-service-provider';
+import { ServiceRequestError } from './service/service';
 
 const MESSAGES: Partial<Record<string, string>> = {
   empty_title: 'Give it a title.',
@@ -10,7 +10,7 @@ const MESSAGES: Partial<Record<string, string>> = {
 
 /** What went wrong with an album edit (`create`, `update`), for a form to show. */
 export function describeAlbumError(error: unknown): string {
-  if (error instanceof JanktmRequestError) {
+  if (error instanceof ServiceRequestError) {
     const message = error.code && MESSAGES[error.code];
     if (message) return message;
     if (error.status === 403) return "This account can't change albums.";

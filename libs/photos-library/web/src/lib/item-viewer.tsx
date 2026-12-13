@@ -12,20 +12,20 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
+import type { AlbumItem } from '@libs/photos-library-contracts';
 import { Button, buttonVariants, Spinner } from '@libs/web-ui';
-import type { AlbumItem } from '@projects/janktm-contracts';
 
-import { MonitorMark } from '../brand/logo';
-
-import { albumHref, LiveBadge } from './album-items';
+import { LiveBadge } from './album-items';
 import { useWatchAlbum } from './album-live';
 import { useAlbumItem } from './album-queries';
 import { formatBytes, formatTakenAt } from './format';
+import { albumHref, itemHref } from './paths';
+import { usePhotosLibrary } from './photos-library-context';
 
 const SWIPE_PX = 50;
 
 /**
- * One item, full screen. As a modal (opened from the grid) closing goes back in history, to the
+ * One item, full screen, always dark, on the app's `--album-viewer-background`. As a modal (opened from the grid) closing goes back in history, to the
  * grid as it was; as a page (a direct link) it links to the album's page with the item on it.
  * Moving between items replaces the history entry either way, so one Back always leaves the viewer.
  */
@@ -39,12 +39,13 @@ export function ItemViewer({
   mode: 'modal' | 'page';
 }) {
   const router = useRouter();
+  const { basePath, Mark } = usePhotosLibrary();
   const { data: item, error } = useAlbumItem(itemId);
   // As a page there's no grid watching the album (as a modal, this is the same album).
   useWatchAlbum(mode === 'page' ? item?.albumId : undefined);
 
-  const backHref = albumHref(slug, item?.page);
-  const hrefFor = (id: string) => `/album/${slug}/${id}`;
+  const backHref = albumHref(basePath, slug, item?.page);
+  const hrefFor = (id: string) => itemHref(basePath, slug, id);
 
   const latest = {
     close: () => (mode === 'modal' ? router.back() : router.push(backHref)),
@@ -96,7 +97,7 @@ export function ItemViewer({
       role="dialog"
       aria-modal
       aria-label={item?.name ?? 'Photo'}
-      className="fixed inset-0 z-50 flex flex-col bg-[#081a28]"
+      className="dark fixed inset-0 z-50 flex flex-col bg-(--album-viewer-background) text-foreground"
     >
       <header className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
         {mode === 'modal' ? (
@@ -165,7 +166,7 @@ export function ItemViewer({
           <Spinner className="size-6 text-muted-foreground" />
         ) : item === null ? (
           <div className="flex flex-col items-center gap-4 text-center">
-            <MonitorMark className="h-12 w-auto text-muted-foreground" />
+            <Mark className="h-12 w-auto text-muted-foreground" />
             <p className="text-muted-foreground">
               This one isn&apos;t available.
             </p>
