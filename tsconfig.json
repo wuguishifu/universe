@@ -245,6 +245,15 @@
     },
     {
       "path": "./platform/postgres/backups-web"
+    },
+    {
+      "path": "./libs/live-events/core"
+    },
+    {
+      "path": "./libs/live-events/nest"
+    },
+    {
+      "path": "./libs/live-events/web"
     }
   ],
   "compilerOptions": {

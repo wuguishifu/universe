@@ -217,6 +217,9 @@ importers:
       '@lukemorales/query-key-factory':
         specifier: ^1.3.4
         version: 1.3.4(@tanstack/query-core@5.104.3)(@tanstack/react-query@5.104.3(react@19.2.3))
+      '@microsoft/fetch-event-source':
+        specifier: ^2.0.1
+        version: 2.0.1
       '@modelcontextprotocol/server':
         specifier: ^2.4.0
         version: 2.4.0
@@ -680,6 +683,32 @@ importers:
       axios-retry:
         specifier: '*'
         version: 4.5.0(axios@1.20.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+
+  libs/live-events/core: {}
+
+  libs/live-events/nest:
+    dependencies:
+      '@libs/live-events-core':
+        specifier: workspace:*
+        version: link:../core
+      rxjs:
+        specifier: '*'
+        version: 7.8.2
+
+  libs/live-events/web:
+    dependencies:
+      '@libs/live-events-core':
+        specifier: workspace:*
+        version: link:../core
+      '@microsoft/fetch-event-source':
+        specifier: '*'
+        version: 2.0.1
+      '@tanstack/react-query':
+        specifier: '*'
+        version: 5.104.3(react@19.2.3)
+      react:
+        specifier: '*'
+        version: 19.2.3
 
   libs/nest/convex-auth:
     dependencies:
@@ -4245,6 +4274,9 @@ packages:
     peerDependencies:
       '@tanstack/query-core': '>= 4.0.0'
       '@tanstack/react-query': '>= 4.0.0'
+
+  '@microsoft/fetch-event-source@2.0.1':
+    resolution: {integrity: sha512-W6CLUJ2eBMw3Rec70qrsEW0jOm/3twwJv21mrmj2yORiaVmVYGS4sSS5yUwvQc1ZlDLYGPnClVWmUUMagKNsfA==}
 
   '@modelcontextprotocol/core@2.4.0':
     resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
@@ -18184,6 +18216,8 @@ snapshots:
     dependencies:
       '@tanstack/query-core': 5.104.3
       '@tanstack/react-query': 5.104.3(react@19.2.3)
+
+  '@microsoft/fetch-event-source@2.0.1': {}
 
   '@modelcontextprotocol/core@2.4.0':
     dependencies:
