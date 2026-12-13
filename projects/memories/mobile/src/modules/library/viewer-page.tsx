@@ -22,7 +22,7 @@ export function ViewerPage({
   summary: AlbumItemSummary;
   width: number;
   height: number;
-  /** The page on screen: only it plays. */
+  /** The page on screen: its video plays by itself, and the others' pause. */
   active: boolean;
   onTap: () => void;
 }) {
@@ -71,9 +71,10 @@ export function ViewerPage({
 
 function VideoPage({ url, active }: { url: string; active: boolean }) {
   const player = useVideoPlayer(url);
-  // Swiped away: stop, so two don't play at once.
+  // Plays once swiped to, like Photos does, and stops when swiped away, so two never play at once.
   useEffect(() => {
-    if (!active) player.pause();
+    if (active) player.play();
+    else player.pause();
   }, [active, player]);
   return (
     <VideoView

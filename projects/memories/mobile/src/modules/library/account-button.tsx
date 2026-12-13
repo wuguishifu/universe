@@ -1,15 +1,15 @@
-import { useAuthActions } from '@convex-dev/auth/react';
 import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, Pressable } from 'react-native';
 
 import { useMemoriesAccess } from '../auth/access';
+import { useSignOut } from '../auth/use-sign-out';
 import { useColors } from '../theme';
 
 /** Who's signed in, and signing out. */
 export function AccountButton() {
   const colors = useColors();
   const access = useMemoriesAccess();
-  const { signOut } = useAuthActions();
+  const { signOut } = useSignOut();
   const email = 'email' in access ? access.email : null;
 
   return (

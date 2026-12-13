@@ -1,9 +1,8 @@
-import { useAuthActions } from '@convex-dev/auth/react';
-import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMemoriesAccess } from '../modules/auth/access';
+import { useSignOut } from '../modules/auth/use-sign-out';
 import { useColors } from '../modules/theme';
 import { Button, Message } from '../modules/ui/ui';
 
@@ -11,8 +10,7 @@ import { Button, Message } from '../modules/ui/ui';
 export default function NoAccessScreen() {
   const colors = useColors();
   const access = useMemoriesAccess();
-  const { signOut } = useAuthActions();
-  const [pending, setPending] = useState(false);
+  const { signOut, pending } = useSignOut();
   const email = 'email' in access ? access.email : null;
 
   return (
@@ -26,10 +24,7 @@ export default function NoAccessScreen() {
           <Button
             title="Sign out"
             pending={pending}
-            onPress={() => {
-              setPending(true);
-              void signOut().finally(() => setPending(false));
-            }}
+            onPress={() => void signOut()}
           />
         }
       />
