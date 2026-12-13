@@ -15,6 +15,6 @@
   },
   "dependencies": {
     "@libs/live-events-core": "workspace:*",
-    "rxjs": "*"
+    "rxjs": "catalog:"
   }
 }

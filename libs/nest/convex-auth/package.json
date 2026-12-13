@@ -16,7 +16,7 @@
   "dependencies": {
     "@libs/nest-core": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
-    "convex": "*",
-    "jose": "*"
+    "convex": "catalog:",
+    "jose": "catalog:"
   }
 }

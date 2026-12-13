@@ -7,6 +7,6 @@
     "@libs/nest-universe-db": "workspace:*",
     "@platform/analytics-contracts": "workspace:*",
     "@platform/analytics-db-schema": "workspace:*",
-    "tslib": "^2.3.0"
+    "tslib": "catalog:"
   }
 }

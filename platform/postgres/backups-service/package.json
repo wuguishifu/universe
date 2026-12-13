@@ -12,6 +12,6 @@
     "@platform/notifications-client-nest": "workspace:*",
     "@platform/notifications-contracts": "workspace:*",
     "@platform/postgres-backups-contracts": "workspace:*",
-    "tslib": "^2.3.0"
+    "tslib": "catalog:"
   }
 }
