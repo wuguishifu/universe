@@ -57,7 +57,12 @@ export function liveEventStream(
       map(() => ({ type: LIVE_PING_EVENT, data: '' })),
     ),
   );
-  return until === undefined
-    ? stream
-    : stream.pipe(takeUntil(timer(new Date(until))));
+  if (until === undefined) return stream;
+  // Timers clamp a longer delay to 1ms, which would end the stream at once. A stream that runs
+  // to the cap just ends there, and the client reconnects.
+  const delay = Math.min(new Date(until).getTime() - Date.now(), MAX_TIMER_MS);
+  return stream.pipe(takeUntil(timer(Math.max(delay, 0))));
 }
+
+/** The longest delay setTimeout takes (2^31 - 1 ms, about 24.8 days). */
+const MAX_TIMER_MS = 2 ** 31 - 1;

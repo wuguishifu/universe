@@ -49,6 +49,11 @@ export type SubscribeLiveEventsOptions<M extends LiveTopicMap> = {
   retryMs?: number;
   /** Default 30 seconds. */
   maxRetryMs?: number;
+  /**
+   * How long a stream has to stay open after it's ready to count as having worked. One the server
+   * ends sooner is retried with a delay, like a failure. Default 10 seconds.
+   */
+  minHealthyMs?: number;
   fetch?: typeof fetch;
 };
 
@@ -81,6 +86,7 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
     staleAfterMs = 90_000,
     retryMs = 1_000,
     maxRetryMs = 30_000,
+    minHealthyMs = 10_000,
   } = options;
   const url = withTopics(options.url, formatSubscription(options.subscription));
   /** The server only sends these, but anything else is dropped here too. */
@@ -97,7 +103,7 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
   const setStatus = (next: LiveConnectionStatus) => {
     if (next === status) return;
     status = next;
-    options.onStatus?.(next);
+    call(() => options.onStatus?.(next));
   };
 
   const onVisibilityChange = () => {
@@ -117,11 +123,23 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
       wake = done;
     });
 
-  /** One connection, until it ends. Whether the server got as far as listening. */
-  const connect = async (): Promise<boolean> => {
+  /**
+   * Calls a callback of the caller's. One that throws is reported rather than let through, where
+   * it would end the connection only for the next one to throw again.
+   */
+  const call = (callback: () => void) => {
+    try {
+      callback();
+    } catch (error) {
+      options.onError?.(error);
+    }
+  };
+
+  /** One connection, until it ends. When the server got as far as listening, if it did. */
+  const connect = async (): Promise<number | undefined> => {
     const controller = new AbortController();
     connection = controller;
-    let ready = false;
+    let readyAt: number | undefined;
     let lastEventAt = Date.now();
     const watchdog = setInterval(
       () => {
@@ -131,7 +149,7 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
     );
     try {
       const token = await getToken?.();
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return undefined;
       const stream = fetchEventSource(url, {
         signal: controller.signal,
         headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -147,14 +165,14 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
         onmessage: (message: EventSourceMessage) => {
           lastEventAt = Date.now();
           if (message.event === LIVE_READY_EVENT) {
-            ready = true;
+            readyAt = Date.now();
             setStatus('live');
-            options.onReady?.();
+            call(() => options.onReady?.());
             return;
           }
           if (!channels.has(message.event)) return;
           const event = decodeLiveEvent(topics, message.event, message.data);
-          if (event) options.onEvent(event);
+          if (event) call(() => options.onEvent(event));
         },
         onclose: () => {
           throw new StreamClosed();
@@ -177,7 +195,7 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
       clearInterval(watchdog);
       if (connection === controller) connection = undefined;
     }
-    return ready;
+    return readyAt;
   };
 
   const run = async () => {
@@ -189,8 +207,12 @@ export function subscribeLiveEvents<M extends LiveTopicMap>(
         continue;
       }
       setStatus('connecting');
-      // A stream that got going and then ended is reopened at once; only failures back off.
-      failures = (await connect()) ? 0 : failures + 1;
+      // A stream that stayed up a while is reopened at once. One that never got going, or that the
+      // server ended straight away (say, for a token about to expire), backs off.
+      const readyAt = await connect();
+      const healthy =
+        readyAt !== undefined && Date.now() - readyAt >= minHealthyMs;
+      failures = healthy ? 0 : failures + 1;
       if (stopped || failures === 0 || isHidden()) continue;
       const backoff = Math.min(maxRetryMs, retryMs * 2 ** (failures - 1));
       // Jittered, so clients a server dropped together don't all come back at once.

@@ -77,6 +77,22 @@ describe('LiveEventsService', () => {
     assert.deepEqual(await open, [{ type: 'ready', data: '' }]);
   });
 
+  it("doesn't end at once for an `until` past the longest timer", async () => {
+    const service = new LiveEventsService({ pingIntervalMs: 5 });
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    const events = await collect(
+      service.stream([{ topic: TOPICS.albums }], {
+        until: Date.now() + thirtyDays,
+      }),
+      3,
+    );
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ['ready', 'ping', 'ping'],
+    );
+    service.onModuleDestroy();
+  });
+
   it('drops a payload its schema refuses instead of throwing', async () => {
     const service = new LiveEventsService({});
     const events = collect(service.stream([{ topic: TOPICS.albums }]), 2);

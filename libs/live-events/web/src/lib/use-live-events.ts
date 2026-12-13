@@ -45,7 +45,8 @@ export function useLiveEvents<M extends LiveTopicMap>(
     return subscribeLiveEvents<M>({
       ...current,
       url,
-      getToken: current.getToken && (() => latest.current.getToken?.()),
+      // Always bridged, so a getToken that only arrives on a later render is still used.
+      getToken: () => latest.current.getToken?.(),
       onEvent: (event) => latest.current.onEvent(event),
       onReady: () => latest.current.onReady?.(),
       onError: (error) => latest.current.onError?.(error),

@@ -125,6 +125,8 @@ describe('subscribeLiveEvents', () => {
       onEvent: (event) => events.push(event),
       onReady: () => readies++,
       onStatus: (status) => statuses.push(status),
+      // Ended at once below, but standing in for a stream that ran its token's life.
+      minHealthyMs: 0,
       fetch: server.fetch,
     });
     t.after(stop);
@@ -176,6 +178,55 @@ describe('subscribeLiveEvents', () => {
 
     server.status = 200;
     await until(() => server.streams.length === 1, 'a stream once it works');
+  });
+
+  it('backs off from a stream the server ends straight after ready', async (t) => {
+    const server = fakeServer();
+    const stop = subscribeLiveEvents({
+      url: '/events',
+      topics: TOPICS,
+      subscription: [{ topic: TOPICS.album, id: 'a' }],
+      onEvent: ignore,
+      minHealthyMs: 1_000,
+      retryMs: 200,
+      fetch: server.fetch,
+    });
+    t.after(stop);
+    await until(() => server.streams.length === 1, 'the first stream');
+    server.streams[0]?.send('ready');
+    server.streams[0]?.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(server.streams.length, 1, 'reconnected without waiting');
+    await until(() => server.streams.length === 2, 'a delayed reconnect');
+  });
+
+  it('reports a callback that throws, and keeps the stream', async (t) => {
+    const server = fakeServer();
+    const errors: unknown[] = [];
+    const stop = subscribeLiveEvents({
+      url: '/events',
+      topics: TOPICS,
+      subscription: [{ topic: TOPICS.album, id: 'a' }],
+      onReady: () => {
+        throw new Error('ready broke');
+      },
+      onEvent: () => {
+        throw new Error('event broke');
+      },
+      onError: (error) => errors.push(error),
+      fetch: server.fetch,
+    });
+    t.after(stop);
+    await until(() => server.streams.length === 1, 'the first stream');
+    server.streams[0]?.send('ready');
+    server.streams[0]?.send('album:a', '{"count":1}');
+    await until(() => errors.length === 2, 'both errors');
+    assert.deepEqual(
+      errors.map((error) => (error instanceof Error ? error.message : error)),
+      ['ready broke', 'event broke'],
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(server.streams.length, 1);
   });
 
   it('reconnects a stream that goes quiet', async (t) => {
