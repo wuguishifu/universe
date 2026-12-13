@@ -2,11 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import {
-  albumAlbums,
-  albumDerivatives,
-  albumItems,
-} from '@projects/janktm-db-schema';
+import { albums, derivatives, items } from '@projects/janktm-db-schema';
 
 import { type DerivativeRow, isUuid } from './db';
 
@@ -28,7 +24,7 @@ export type AlbumRecord = {
   > | null;
 };
 
-const listed = sql`${albumItems.status} = 'ready'`;
+const listed = sql`${items.status} = 'ready'`;
 
 @Injectable()
 export class AlbumsStore {
@@ -37,28 +33,28 @@ export class AlbumsStore {
   /** Every album, newest first by when it happened, or by when it was made while that's unset. */
   public list(): Promise<AlbumRecord[]> {
     return this.select(undefined, [
-      desc(sql`coalesce(${albumAlbums.happenedAt}, ${albumAlbums.createdAt})`),
-      asc(albumAlbums.title),
+      desc(sql`coalesce(${albums.happenedAt}, ${albums.createdAt})`),
+      asc(albums.title),
     ]);
   }
 
   public async getBySlug(slug: string): Promise<AlbumRecord | null> {
-    const [album] = await this.select(eq(albumAlbums.slug, slug));
+    const [album] = await this.select(eq(albums.slug, slug));
     return album ?? null;
   }
 
   public async get(albumId: string): Promise<AlbumRecord | null> {
     if (!isUuid(albumId)) return null;
-    const [album] = await this.select(eq(albumAlbums.id, albumId));
+    const [album] = await this.select(eq(albums.id, albumId));
     return album ?? null;
   }
 
   /** The album's title, a capture time of last resort for its uploads, or null if it's gone. */
   public async titleOf(albumId: string): Promise<string | null> {
     const [album] = await this.db
-      .select({ title: albumAlbums.title })
-      .from(albumAlbums)
-      .where(eq(albumAlbums.id, albumId));
+      .select({ title: albums.title })
+      .from(albums)
+      .where(eq(albums.id, albumId));
     return album?.title ?? null;
   }
 
@@ -78,10 +74,10 @@ export class AlbumsStore {
     for (let n = 1; ; n++) {
       const slug = n === 1 ? base : `${base}-${n}`;
       const [created] = await this.db
-        .insert(albumAlbums)
+        .insert(albums)
         .values({ slug, title, happenedAt })
-        .onConflictDoNothing({ target: albumAlbums.slug })
-        .returning({ id: albumAlbums.id });
+        .onConflictDoNothing({ target: albums.slug })
+        .returning({ id: albums.id });
       if (created) return created.id;
     }
   }
@@ -93,62 +89,59 @@ export class AlbumsStore {
   ): Promise<boolean> {
     if (!isUuid(albumId)) return false;
     const updated = await this.db
-      .update(albumAlbums)
+      .update(albums)
       .set({ happenedAt })
-      .where(eq(albumAlbums.id, albumId))
-      .returning({ id: albumAlbums.id });
+      .where(eq(albums.id, albumId))
+      .returning({ id: albums.id });
     return updated.length > 0;
   }
 
   private async select(where?: SQL, order: SQL[] = []): Promise<AlbumRecord[]> {
     const stats = this.db
       .select({
-        albumId: albumItems.albumId,
+        albumId: items.albumId,
         itemCount: sql<number>`count(*)::int`.as('item_count'),
-        startAt: sql<Date | null>`min(${albumItems.takenAt})`
-          .mapWith(albumItems.takenAt)
+        startAt: sql<Date | null>`min(${items.takenAt})`
+          .mapWith(items.takenAt)
           .as('start_at'),
-        endAt: sql<Date | null>`max(${albumItems.takenAt})`
-          .mapWith(albumItems.takenAt)
+        endAt: sql<Date | null>`max(${items.takenAt})`
+          .mapWith(items.takenAt)
           .as('end_at'),
       })
-      .from(albumItems)
+      .from(items)
       .where(listed)
-      .groupBy(albumItems.albumId)
+      .groupBy(items.albumId)
       .as('stats');
     // The chosen cover while it's listed, else the first listed item, by the grid's order.
     const coverId = sql`coalesce(
-      (select ${albumItems.id} from ${albumItems}
-        where ${albumItems.id} = ${albumAlbums.coverItemId} and ${listed}),
-      (select ${albumItems.id} from ${albumItems}
-        where ${albumItems.albumId} = ${albumAlbums.id} and ${listed}
-        order by ${albumItems.takenAt}, ${albumItems.id} limit 1)
+      (select ${items.id} from ${items}
+        where ${items.id} = ${albums.coverItemId} and ${listed}),
+      (select ${items.id} from ${items}
+        where ${items.albumId} = ${albums.id} and ${listed}
+        order by ${items.takenAt}, ${items.id} limit 1)
     )`;
     const query = this.db
       .select({
-        id: albumAlbums.id,
-        slug: albumAlbums.slug,
-        title: albumAlbums.title,
-        happenedAt: albumAlbums.happenedAt,
-        createdAt: albumAlbums.createdAt,
-        updatedAt: albumAlbums.updatedAt,
+        id: albums.id,
+        slug: albums.slug,
+        title: albums.title,
+        happenedAt: albums.happenedAt,
+        createdAt: albums.createdAt,
+        updatedAt: albums.updatedAt,
         itemCount: sql<number>`coalesce(${stats.itemCount}, 0)`.mapWith(Number),
         startAt: stats.startAt,
         endAt: stats.endAt,
-        coverBucket: albumDerivatives.bucket,
-        coverKey: albumDerivatives.key,
-        coverWidth: albumDerivatives.width,
-        coverHeight: albumDerivatives.height,
-        coverDurationMs: albumDerivatives.durationMs,
+        coverBucket: derivatives.bucket,
+        coverKey: derivatives.key,
+        coverWidth: derivatives.width,
+        coverHeight: derivatives.height,
+        coverDurationMs: derivatives.durationMs,
       })
-      .from(albumAlbums)
-      .leftJoin(stats, eq(stats.albumId, albumAlbums.id))
+      .from(albums)
+      .leftJoin(stats, eq(stats.albumId, albums.id))
       .leftJoin(
-        albumDerivatives,
-        and(
-          eq(albumDerivatives.itemId, coverId),
-          eq(albumDerivatives.kind, 'thumb'),
-        ),
+        derivatives,
+        and(eq(derivatives.itemId, coverId), eq(derivatives.kind, 'thumb')),
       )
       .where(where)
       .orderBy(...order);

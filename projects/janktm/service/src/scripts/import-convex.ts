@@ -40,12 +40,12 @@ import { loadEnvFile } from 'node:process';
 import { parseArgs } from 'node:util';
 
 import {
-  albumAlbums,
-  albumDerivatives,
-  albumItemBackups,
-  albumItemJobs,
-  albumItems,
-  albumPendingDeletes,
+  albums,
+  derivatives,
+  itemBackups,
+  itemJobs,
+  items,
+  pendingDeletes,
 } from '@projects/janktm-db-schema';
 
 import {
@@ -203,8 +203,8 @@ async function computeMissingChecksums(data: ConvexAlbumExport) {
 
 async function importAll(db: Db, plan: ImportPlan) {
   await db.transaction(async (tx) => {
-    const [albums] = await tx.select({ n: count() }).from(albumAlbums);
-    if ((albums?.n ?? 0) > 0) {
+    const [existing] = await tx.select({ n: count() }).from(albums);
+    if ((existing?.n ?? 0) > 0) {
       throw new Error(
         'The janktm_album schema already has albums: nothing was imported',
       );
@@ -213,24 +213,24 @@ async function importAll(db: Db, plan: ImportPlan) {
     // Albums point at their covers, which have to be inserted after them.
     await insertAll(
       tx,
-      albumAlbums,
+      albums,
       plan.albums.map((album) => ({ ...album, coverItemId: null })),
     );
-    await insertAll(tx, albumItems, plan.items);
-    await insertAll(tx, albumDerivatives, plan.derivatives);
-    await insertAll(tx, albumItemJobs, plan.itemJobs);
-    await insertAll(tx, albumItemBackups, plan.itemBackups);
-    await insertAll(tx, albumPendingDeletes, plan.pendingDeletes);
+    await insertAll(tx, items, plan.items);
+    await insertAll(tx, derivatives, plan.derivatives);
+    await insertAll(tx, itemJobs, plan.itemJobs);
+    await insertAll(tx, itemBackups, plan.itemBackups);
+    await insertAll(tx, pendingDeletes, plan.pendingDeletes);
 
     // Last, since inserting ready items moved each album's updated_at to now.
     for (const album of plan.albums) {
       await tx
-        .update(albumAlbums)
+        .update(albums)
         .set({
           coverItemId: album.coverItemId ?? null,
           updatedAt: plan.albumUpdatedAt.get(album.id),
         })
-        .where(eq(albumAlbums.id, album.id));
+        .where(eq(albums.id, album.id));
     }
   });
   console.log(
@@ -305,12 +305,12 @@ async function verify(
   };
 
   const counts = await db.execute<{ table: string; n: number }>(sql`
-    select 'albums' as table, count(*)::int as n from ${albumAlbums}
-    union all select 'items', count(*)::int from ${albumItems}
-    union all select 'derivatives', count(*)::int from ${albumDerivatives}
-    union all select 'jobs', count(*)::int from ${albumItemJobs}
-    union all select 'backups', count(*)::int from ${albumItemBackups}
-    union all select 'pending deletes', count(*)::int from ${albumPendingDeletes}`);
+    select 'albums' as table, count(*)::int as n from ${albums}
+    union all select 'items', count(*)::int from ${items}
+    union all select 'derivatives', count(*)::int from ${derivatives}
+    union all select 'jobs', count(*)::int from ${itemJobs}
+    union all select 'backups', count(*)::int from ${itemBackups}
+    union all select 'pending deletes', count(*)::int from ${pendingDeletes}`);
   const countOf = (table: string) =>
     counts.find((row) => row.table === table)?.n ?? 0;
   expect('albums', countOf('albums'), data.albums.length);
@@ -336,7 +336,7 @@ async function verify(
       leftOutReady.set(item.albumId, (leftOutReady.get(item.albumId) ?? 0) + 1);
     }
   }
-  const albums = await db.execute<{
+  const pgAlbums = await db.execute<{
     legacy_id: string;
     slug: string;
     title: string;
@@ -344,9 +344,9 @@ async function verify(
     cover: string | null;
   }>(sql`
     select a.legacy_id, a.slug, a.title, c.legacy_id as cover,
-      (select count(*)::int from ${albumItems} i where i.album_id = a.id and i.status = 'ready') as ready
-    from ${albumAlbums} a left join ${albumItems} c on c.id = a.cover_item_id`);
-  const albumRows = new Map(albums.map((row) => [row.legacy_id, row]));
+      (select count(*)::int from ${items} i where i.album_id = a.id and i.status = 'ready') as ready
+    from ${albums} a left join ${items} c on c.id = a.cover_item_id`);
+  const albumRows = new Map(pgAlbums.map((row) => [row.legacy_id, row]));
   const convexReady = new Map<string, number>();
   for (const item of data.items) {
     if (item.status === 'ready') {
@@ -367,7 +367,7 @@ async function verify(
   }
 
   // Every item, by its Convex ID.
-  const items = await db.execute<{
+  const pgItems = await db.execute<{
     legacy_id: string;
     status: string;
     file_name: string;
@@ -378,9 +378,9 @@ async function verify(
     select i.legacy_id, i.status::text as status, i.file_name, i.original_key,
       (extract(epoch from i.taken_at) * 1000)::float8 as taken_at_ms,
       array_agg(d.key order by d.key collate "C") filter (where d.key is not null) as derivatives
-    from ${albumItems} i left join ${albumDerivatives} d on d.item_id = i.id
+    from ${items} i left join ${derivatives} d on d.item_id = i.id
     group by i.id`);
-  const itemRows = new Map(items.map((row) => [row.legacy_id, row]));
+  const itemRows = new Map(pgItems.map((row) => [row.legacy_id, row]));
   let mismatched = 0;
   for (const item of data.items) {
     if (left.has(item._id)) continue;

@@ -3,11 +3,7 @@ import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type { DerivativeKind } from '@projects/janktm-contracts';
-import {
-  albumAlbums,
-  albumDerivatives,
-  albumItems,
-} from '@projects/janktm-db-schema';
+import { albums, derivatives, items } from '@projects/janktm-db-schema';
 
 import { type DerivativeRow, isUuid, type ItemRow } from './db';
 
@@ -16,7 +12,7 @@ export type ItemRecord = ItemRow & {
   derivatives: Partial<Record<DerivativeKind, DerivativeRow>>;
 };
 
-const listed = sql`${albumItems.status} = 'ready'`;
+const listed = sql`${items.status} = 'ready'`;
 
 @Injectable()
 export class ItemsStore {
@@ -30,16 +26,16 @@ export class ItemsStore {
     albumId: string,
     { page, pageSize }: { page: number; pageSize: number },
   ): Promise<{ items: ItemRecord[]; total: number }> {
-    const inAlbum = and(eq(albumItems.albumId, albumId), listed);
+    const inAlbum = and(eq(items.albumId, albumId), listed);
     const [rows, [counted]] = await Promise.all([
       this.db
         .select()
-        .from(albumItems)
+        .from(items)
         .where(inAlbum)
-        .orderBy(asc(albumItems.takenAt), asc(albumItems.id))
+        .orderBy(asc(items.takenAt), asc(items.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize),
-      this.db.select({ total: count() }).from(albumItems).where(inAlbum),
+      this.db.select({ total: count() }).from(items).where(inAlbum),
     ]);
     return {
       items: await this.withDerivatives(rows),
@@ -60,31 +56,31 @@ export class ItemsStore {
     if (!isUuid(itemId)) return null;
     const [row] = await this.db
       .select()
-      .from(albumItems)
-      .where(and(eq(albumItems.id, itemId), listed));
+      .from(items)
+      .where(and(eq(items.id, itemId), listed));
     if (!row) return null;
 
-    const inAlbum = and(eq(albumItems.albumId, row.albumId), listed);
+    const inAlbum = and(eq(items.albumId, row.albumId), listed);
     // A row comparison, so the grid's index finds the neighbors directly. Raw SQL takes no Date.
     const here = sql`(${row.takenAt.toISOString()}::timestamptz, ${row.id}::uuid)`;
-    const before = sql`(${albumItems.takenAt}, ${albumItems.id}) < ${here}`;
-    const after = sql`(${albumItems.takenAt}, ${albumItems.id}) > ${here}`;
+    const before = sql`(${items.takenAt}, ${items.id}) < ${here}`;
+    const after = sql`(${items.takenAt}, ${items.id}) > ${here}`;
     const [[prev], [next], [counted]] = await Promise.all([
       this.db
         .select()
-        .from(albumItems)
+        .from(items)
         .where(and(inAlbum, before))
-        .orderBy(desc(albumItems.takenAt), desc(albumItems.id))
+        .orderBy(desc(items.takenAt), desc(items.id))
         .limit(1),
       this.db
         .select()
-        .from(albumItems)
+        .from(items)
         .where(and(inAlbum, after))
-        .orderBy(asc(albumItems.takenAt), asc(albumItems.id))
+        .orderBy(asc(items.takenAt), asc(items.id))
         .limit(1),
       this.db
         .select({ position: count() })
-        .from(albumItems)
+        .from(items)
         .where(and(inAlbum, before)),
     ]);
     const [item, ...neighbors] = await this.withDerivatives(
@@ -104,26 +100,26 @@ export class ItemsStore {
     legacyId: string,
   ): Promise<{ itemId: string; albumSlug: string } | null> {
     const [found] = await this.db
-      .select({ itemId: albumItems.id, albumSlug: albumAlbums.slug })
-      .from(albumItems)
-      .innerJoin(albumAlbums, eq(albumAlbums.id, albumItems.albumId))
-      .where(eq(albumItems.legacyId, legacyId));
+      .select({ itemId: items.id, albumSlug: albums.slug })
+      .from(items)
+      .innerJoin(albums, eq(albums.id, items.albumId))
+      .where(eq(items.legacyId, legacyId));
     return found ?? null;
   }
 
   private async withDerivatives(rows: ItemRow[]): Promise<ItemRecord[]> {
     if (rows.length === 0) return [];
-    const derivatives = await this.db
+    const derivativeRows = await this.db
       .select()
-      .from(albumDerivatives)
+      .from(derivatives)
       .where(
         inArray(
-          albumDerivatives.itemId,
+          derivatives.itemId,
           rows.map((row) => row.id),
         ),
       );
     const byItem = new Map<string, ItemRecord['derivatives']>();
-    for (const derivative of derivatives) {
+    for (const derivative of derivativeRows) {
       const kinds = byItem.get(derivative.itemId) ?? {};
       kinds[derivative.kind] = derivative;
       byItem.set(derivative.itemId, kinds);

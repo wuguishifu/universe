@@ -121,7 +121,7 @@ const createdAt = () =>
 /** The Convex ID a row had before it moved here, so old links can be redirected. */
 const legacyId = () => text('legacy_id');
 
-export const albumAlbums = albumPgSchema.table(
+export const albums = albumPgSchema.table(
   'albums',
   {
     id: id(),
@@ -131,10 +131,9 @@ export const albumAlbums = albumPgSchema.table(
     /** A date it starts with ("2022-06-12 Graduation") is a capture time of last resort. */
     title: text('title').notNull(),
     /** Unset means the first ready item. */
-    coverItemId: uuid('cover_item_id').references(
-      (): AnyPgColumn => albumItems.id,
-      { onDelete: 'set null' },
-    ),
+    coverItemId: uuid('cover_item_id').references((): AnyPgColumn => items.id, {
+      onDelete: 'set null',
+    }),
     /** When the album happened, set by hand. Albums are sorted by it, or by `created_at` without. */
     happenedAt: timestamp('happened_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -155,14 +154,14 @@ export const albumAlbums = albumPgSchema.table(
 );
 
 /** A photo or video. A Live Photo is one photo with a `motion` video. */
-export const albumItems = albumPgSchema.table(
+export const items = albumPgSchema.table(
   'items',
   {
     id: id(),
     legacyId: legacyId(),
     albumId: uuid('album_id')
       .notNull()
-      .references(() => albumAlbums.id),
+      .references(() => albums.id),
     /** For display and downloads, e.g. "IMG_5974.HEIC". */
     fileName: text('file_name').notNull(),
     kind: albumItemKind('kind').notNull(),
@@ -227,12 +226,12 @@ export const albumItems = albumPgSchema.table(
 );
 
 /** A file generated from an item, in the derived bucket. */
-export const albumDerivatives = albumPgSchema.table(
+export const derivatives = albumPgSchema.table(
   'derivatives',
   {
     itemId: uuid('item_id')
       .notNull()
-      .references(() => albumItems.id, { onDelete: 'cascade' }),
+      .references(() => items.id, { onDelete: 'cascade' }),
     kind: albumDerivativeKind('kind').notNull(),
     bucket: text('bucket').notNull(),
     key: text('key').notNull(),
@@ -250,10 +249,10 @@ export const albumDerivatives = albumPgSchema.table(
  * is the item's: queueing a new job (a reprocess) replaces the row and makes the old one's results
  * stale.
  */
-export const albumItemJobs = albumPgSchema.table('item_jobs', {
+export const itemJobs = albumPgSchema.table('item_jobs', {
   itemId: uuid('item_id')
     .primaryKey()
-    .references(() => albumItems.id, { onDelete: 'cascade' }),
+    .references(() => items.id, { onDelete: 'cascade' }),
   /** Also the job's idempotency key in BullMQ. */
   token: uuid('token').notNull().unique(),
   state: albumJobState('state').notNull().default('queued'),
@@ -272,12 +271,12 @@ export const albumItemJobs = albumPgSchema.table('item_jobs', {
  * - `done`: the copy is there, checked end to end by its CRC64NVME.
  * - `failed`: every attempt failed (see `error`).
  */
-export const albumItemBackups = albumPgSchema.table(
+export const itemBackups = albumPgSchema.table(
   'item_backups',
   {
     itemId: uuid('item_id')
       .primaryKey()
-      .references(() => albumItems.id, { onDelete: 'cascade' }),
+      .references(() => items.id, { onDelete: 'cascade' }),
     status: albumBackupStatus('status').notNull(),
     queuedAt: timestamp('queued_at', { withTimezone: true }),
     bucket: text('bucket'),
@@ -312,7 +311,7 @@ export const albumItemBackups = albumPgSchema.table(
  * Objects to delete: derivatives a newer job replaced, until janktm-service has deleted them. Kept
  * here, in the transaction that replaced them, so a delete that fails is retried.
  */
-export const albumPendingDeletes = albumPgSchema.table(
+export const pendingDeletes = albumPgSchema.table(
   'pending_deletes',
   {
     bucket: text('bucket').notNull(),
@@ -326,13 +325,13 @@ export const albumPendingDeletes = albumPgSchema.table(
  * A file someone is adding to an album from the app. It goes into the incoming bucket first;
  * janktm-service checks it, moves it into the originals bucket and makes it an item.
  */
-export const albumUploads = albumPgSchema.table(
+export const uploads = albumPgSchema.table(
   'uploads',
   {
     id: id(),
     albumId: uuid('album_id')
       .notNull()
-      .references(() => albumAlbums.id),
+      .references(() => albums.id),
     uploaderId: text('uploader_id').notNull(),
     /** Cleaned, for the item and its download. */
     fileName: text('file_name').notNull(),
@@ -350,13 +349,12 @@ export const albumUploads = albumPgSchema.table(
     /** S3's ID for a multipart upload, once it's started. */
     s3UploadId: text('s3_upload_id'),
     status: albumUploadStatus('status').notNull().default('uploading'),
-    itemId: uuid('item_id').references(() => albumItems.id, {
+    itemId: uuid('item_id').references(() => items.id, {
       onDelete: 'set null',
     }),
-    duplicateOfItemId: uuid('duplicate_of_item_id').references(
-      () => albumItems.id,
-      { onDelete: 'set null' },
-    ),
+    duplicateOfItemId: uuid('duplicate_of_item_id').references(() => items.id, {
+      onDelete: 'set null',
+    }),
     error: text('error'),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
