@@ -3,7 +3,6 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
 import { accessTables } from './access/tables';
-import { albumTables } from './album/tables';
 import { clipperTables } from './clipper/tables';
 import { gameTables } from './game/tables';
 import { notificationsTables } from './notifications/tables';
@@ -22,7 +21,6 @@ export default defineSchema({
     .index('email', ['email'])
     .index('phone', ['phone']),
   ...accessTables,
-  ...albumTables,
   ...clipperTables,
   ...gameTables,
   ...notificationsTables,

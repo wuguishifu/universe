@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { slugify, uniqueSlug } from '../convex/album/slugs.ts';
 import {
   attachmentDisposition,
   createSigner,
@@ -43,8 +42,8 @@ describe('signUrl', () => {
 
 describe('createSigner', () => {
   const object = {
-    bucket: 'janktm-album',
-    key: "2022-06-12 GRADUATION!/Bo's Uplaods/IMG_5974 (1).HEIC",
+    bucket: 'media',
+    key: "2022-06-12 GRADUATION!/Alice's Uploads/IMG_5974 (1).HEIC",
   };
 
   it('signs path-style URLs with the key encoded like S3 does', async () => {
@@ -52,7 +51,7 @@ describe('createSigner', () => {
     assert.equal(url.origin, CONFIG.endpoint);
     assert.equal(
       url.pathname,
-      '/janktm-album/2022-06-12%20GRADUATION%21/Bo%27s%20Uplaods/IMG_5974%20%281%29.HEIC',
+      '/media/2022-06-12%20GRADUATION%21/Alice%27s%20Uploads/IMG_5974%20%281%29.HEIC',
     );
     assert.equal(url.searchParams.get('X-Amz-Expires'), '43200');
     // Signed as of the window's start.
@@ -119,27 +118,6 @@ describe('attachmentDisposition', () => {
     assert.equal(
       attachmentDisposition('café "1".jpg'),
       `attachment; filename="caf_ _1_.jpg"; filename*=UTF-8''caf%C3%A9%20%221%22.jpg`,
-    );
-  });
-});
-
-describe('slugify', () => {
-  it('makes URL-friendly slugs from folder names', () => {
-    assert.equal(slugify('2022-06-12 GRADUATION!'), '2022-06-12-graduation');
-    assert.equal(slugify("  Bo's   Café  "), 'bo-s-cafe');
-    assert.equal(slugify('!!!'), 'album');
-    assert.equal(slugify('a'.repeat(100)).length, 80);
-  });
-
-  it('picks the first free suffix', async () => {
-    const taken = new Set(['party', 'party-2']);
-    assert.equal(
-      await uniqueSlug('party', (s) => Promise.resolve(taken.has(s))),
-      'party-3',
-    );
-    assert.equal(
-      await uniqueSlug('new', (s) => Promise.resolve(taken.has(s))),
-      'new',
     );
   });
 });

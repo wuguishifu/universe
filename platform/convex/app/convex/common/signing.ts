@@ -2,9 +2,10 @@
 import { AwsV4Signer } from 'aws4fetch';
 
 /**
- * Media URLs (the album's, clipper's cuts) are presigned GETs against the S3 store's public
- * endpoint, so media never passes through Convex or the cluster. A URL is signed as of the start of a signing window and lasts twice as
- * long as one, so it's valid for at least a whole window after the one it was signed in.
+ * Media URLs (clipper's cuts) are presigned GETs against the S3 store's public endpoint, so media
+ * never passes through Convex or the cluster. A URL is signed as of the start of a signing window
+ * and lasts twice as long as one, so it's valid for at least a whole window after the one it was
+ * signed in.
  *
  * The client passes the window (`currentSigningWindow(Date.now())`) as a query argument. That keeps
  * queries deterministic, so Convex's cache never serves a URL that has expired, and it keeps URLs
@@ -43,12 +44,11 @@ export type SigningConfig = {
 /**
  * Reads the deployment's signing env vars for one app: `<prefix>_S3_PUBLIC_ENDPOINT`, `_REGION`,
  * `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`. Each app has its own key, which in production should
- * only read that app's buckets: anything it can read, anyone can be handed a URL for. The album's
- * may also write to the incoming bucket uploads go to (see album/uploadStorage.ts).
+ * only read that app's buckets: anything it can read, anyone can be handed a URL for.
  */
 export function signingConfigFromEnv(
   env: Record<string, string | undefined>,
-  prefix: 'ALBUM' | 'CLIPPER',
+  prefix: 'CLIPPER',
 ): SigningConfig {
   const read = (name: string): string => {
     const value = env[name];
@@ -66,8 +66,8 @@ export function signingConfigFromEnv(
 export type SignOptions = {
   /**
    * Asks S3 to serve the object as a download with this file name (`response-content-disposition`).
-   * Garage ignores it, so the album's originals also carry the header themselves (the upload script
-   * sets it); this is for stores that honor it.
+   * Garage ignores it, so objects that must download under their name should also carry the
+   * header themselves; this is for stores that honor it.
    */
   downloadName?: string;
 };
@@ -146,8 +146,8 @@ export function amzDatetime(at: number): string {
 
 /**
  * S3's own encoding (RFC 3986: everything but unreserved characters), so the path that's sent is
- * exactly the one that's signed. `encodeURIComponent` leaves `!'()*` alone, and album folders
- * have names like "2022-06-12 GRADUATION!".
+ * exactly the one that's signed. `encodeURIComponent` leaves `!'()*` alone, and keys can have
+ * names like "2022-06-12 GRADUATION!".
  */
 export function encodePathSegment(segment: string): string {
   return encodeURIComponent(segment).replace(
