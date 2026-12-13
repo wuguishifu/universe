@@ -1,0 +1,8 @@
+{
+  "name": "memories-db-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/memories/db-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {}
+}

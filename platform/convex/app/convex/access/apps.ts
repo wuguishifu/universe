@@ -11,6 +11,7 @@ export const appValidator = v.union(
   v.literal('clipper'),
   v.literal('finance'),
   v.literal('janktm'),
+  v.literal('memories'),
 );
 
 export type App = Infer<typeof appValidator>;
@@ -20,6 +21,7 @@ export const APP_LABELS: Record<App, string> = {
   clipper: 'Clipper',
   finance: 'Finance',
   janktm: 'Jank™',
+  memories: 'Memories',
 };
 
 export const APPS = Object.keys(APP_LABELS).filter(isApp);
