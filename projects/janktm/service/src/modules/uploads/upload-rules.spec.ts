@@ -44,6 +44,18 @@ describe('uploadFormat', () => {
 });
 
 describe('cleanFileName', () => {
+  it('never cuts an emoji in half', () => {
+    const name = cleanFileName(`${'a'.repeat(195)}😀😀😀.jpg`);
+    assert.equal(name, `${'a'.repeat(195)}.jpg`);
+    assert.doesNotThrow(() => encodeURIComponent(name ?? ''));
+    const longer = cleanFileName(`${'a'.repeat(194)}😀😀😀.jpg`);
+    assert.equal(longer, `${'a'.repeat(194)}😀.jpg`);
+  });
+
+  it('drops lone surrogates', () => {
+    assert.equal(cleanFileName('a\uD83Db\uDE00c.jpg'), 'abc.jpg');
+  });
+
   it('keeps ordinary names', () => {
     assert.equal(cleanFileName('IMG_5974 (1).HEIC'), 'IMG_5974 (1).HEIC');
   });

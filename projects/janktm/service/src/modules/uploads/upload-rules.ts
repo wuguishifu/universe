@@ -42,6 +42,11 @@ export function cleanFileName(name: string): string | null {
   const cleaned = base
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, '')
+    // Lone surrogates (only an escaped JSON string can carry them) can't be encoded into a key.
+    .replace(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+      '',
+    )
     .trim()
     .replace(/^\.+/, '');
   if (cleaned === '') return null;
@@ -49,9 +54,11 @@ export function cleanFileName(name: string): string | null {
   const dot = cleaned.lastIndexOf('.');
   const extension =
     dot > 0 && cleaned.length - dot <= 10 ? cleaned.slice(dot) : '';
-  return (
-    cleaned.slice(0, MAX_FILE_NAME - extension.length).trimEnd() + extension
-  );
+  const kept = cleaned
+    .slice(0, MAX_FILE_NAME - extension.length)
+    // The cut can fall inside an emoji (a surrogate pair): drop the half it leaves.
+    .replace(/[\uD800-\uDBFF]$/, '');
+  return kept.trimEnd() + extension;
 }
 
 /** Largest file taken. 1024 parts of `PART_BYTES`. */

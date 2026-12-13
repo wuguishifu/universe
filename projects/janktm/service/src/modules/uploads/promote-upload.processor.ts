@@ -7,7 +7,7 @@ import { UniverseProcessor } from '@libs/queue';
 
 import { EnvironmentService } from '../../config/environment';
 import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
-import { UploadsStore } from '../../store/uploads.store';
+import { type AddedItem, UploadsStore } from '../../store/uploads.store';
 import { BackupService } from '../backups/backup.service';
 import { AlbumEvents } from '../common/album-events.service';
 import { mediaFormat } from '../media/media-format';
@@ -20,8 +20,8 @@ import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, adds it to its
  * album, and queues its processing and its backup. If its album already has the file (by the
  * CRC64NVME S3 checked the browser's upload against, and kept through the copy), the upload is a
- * duplicate instead, and both its copies go. Every step can be redone, so a retry starts over; the
- * incoming object goes last.
+ * duplicate instead, and both its copies go. Every step can be redone: a retry starts over, or once
+ * the upload is an item or a duplicate, finishes what's left. The incoming object goes last.
  */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'promote', { concurrency: 4 })
 export class PromoteUploadProcessor extends WorkerHost {
@@ -69,9 +69,24 @@ export class PromoteUploadProcessor extends WorkerHost {
 
   private async promote(uploadId: string): Promise<void> {
     const upload = await this.uploads.toPromote(uploadId);
-    // Promoted already, or given up on.
+    // Given up on, or gone.
     if (!upload) return;
     const incoming = { bucket: upload.incomingBucket, key: upload.incomingKey };
+    const original = {
+      bucket: this.environmentService.environment.albumOriginalsBucket,
+      key: uploadedOriginalKey({
+        albumId: upload.albumId,
+        uploadId: upload.id,
+        fileName: upload.fileName,
+      }),
+    };
+    if (upload.status !== 'uploaded') {
+      // A retry after the upload was taken: finish what the last try didn't.
+      const resumed = await this.uploads.resume(uploadId);
+      if (resumed) await this.finish(uploadId, resumed, { incoming, original });
+      return;
+    }
+
     const format = mediaFormat(upload.fileName);
     if (!format) {
       throw new UnrecoverableError(`Not a media file: ${upload.fileName}`);
@@ -89,14 +104,6 @@ export class PromoteUploadProcessor extends WorkerHost {
       );
     }
 
-    const original = {
-      bucket: this.environmentService.environment.albumOriginalsBucket,
-      key: uploadedOriginalKey({
-        albumId: upload.albumId,
-        uploadId: upload.id,
-        fileName: upload.fileName,
-      }),
-    };
     await this.s3.copyObject({
       from: incoming,
       to: original,
@@ -136,6 +143,24 @@ export class PromoteUploadProcessor extends WorkerHost {
       takenAt: new Date(takenAt),
       takenAtSource,
     });
+    await this.finish(uploadId, added, { incoming, original });
+  }
+
+  /**
+   * Queues a new item's processing and backup, or deletes a duplicate's copy, then the incoming
+   * object. All of it can be redone, so a retry that finds the upload taken calls this again.
+   */
+  private async finish(
+    uploadId: string,
+    added: AddedItem,
+    {
+      incoming,
+      original,
+    }: {
+      incoming: { bucket: string; key: string };
+      original: { bucket: string; key: string };
+    },
+  ): Promise<void> {
     if (added.outcome === 'duplicate') {
       // Its own copy, at a key no item has (the upload's ID is in it).
       await this.s3.deleteObjects({
@@ -149,7 +174,7 @@ export class PromoteUploadProcessor extends WorkerHost {
     if (added.outcome === 'item') {
       this.events.uploadsChanged(added.uploaderId, [uploadId]);
       await this.processing.enqueue(added.toQueue);
-      // If this throws, the job is retried and addItem hands the backup out again.
+      // If this throws, the job is retried and finds the backup still to queue.
       await this.backups.enqueue(added.toBackup);
     }
     await this.deleteIncoming(incoming);
