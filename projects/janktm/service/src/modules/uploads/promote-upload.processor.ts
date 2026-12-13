@@ -161,23 +161,24 @@ export class PromoteUploadProcessor extends WorkerHost {
       original: { bucket: string; key: string };
     },
   ): Promise<void> {
-    if (added.outcome === 'duplicate') {
-      // Its own copy, at a key no item has (the upload's ID is in it).
-      await this.s3.deleteObjects({
-        bucket: original.bucket,
-        keys: [original.key],
-      });
-      await this.deleteIncoming(incoming);
-      this.events.uploadsChanged(added.uploaderId, [uploadId]);
-      return;
-    }
     if (added.outcome === 'item') {
       this.events.uploadsChanged(added.uploaderId, [uploadId]);
       await this.processing.enqueue(added.toQueue);
       // If this throws, the job is retried and finds the backup still to queue.
       await this.backups.enqueue(added.toBackup);
+      await this.deleteIncoming(incoming);
+      return;
     }
+    // A duplicate, or an upload failed or gone meanwhile: no item has the copy, whose key is the
+    // upload's own (its ID is in it), so it goes too.
+    await this.s3.deleteObjects({
+      bucket: original.bucket,
+      keys: [original.key],
+    });
     await this.deleteIncoming(incoming);
+    if (added.outcome === 'duplicate') {
+      this.events.uploadsChanged(added.uploaderId, [uploadId]);
+    }
   }
 
   private async deleteIncoming(location: {
