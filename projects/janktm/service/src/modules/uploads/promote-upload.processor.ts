@@ -52,19 +52,39 @@ export class PromoteUploadProcessor extends WorkerHost {
         this.logger.warn(`Upload ${uploadId} failed: ${message}`);
         // Best effort: the job's own error is what it fails with. If this doesn't get through, the
         // upload stays `uploaded` and upkeep queues it again once this job is cleaned up.
-        await this.uploads
-          .failUpload(uploadId, message)
-          .then((uploaderId) =>
-            this.events.uploadsChanged(uploaderId, [uploadId]),
-          )
-          .catch((failError: unknown) =>
-            this.logger.error(
-              `Couldn't fail upload ${uploadId}: ${messageOf(failError)}`,
-            ),
-          );
+        await this.giveUp(uploadId, message).catch((failError: unknown) =>
+          this.logger.error(
+            `Couldn't fail upload ${uploadId}: ${messageOf(failError)}`,
+          ),
+        );
       }
       throw error;
     }
+  }
+
+  /**
+   * Fails the upload, and deletes what it left in storage: its copy in the originals bucket (if
+   * it got that far) and the incoming object. Only an upload still waiting is failed, and no item
+   * has its copy, whose key is the upload's own.
+   */
+  private async giveUp(uploadId: string, message: string): Promise<void> {
+    const failed = await this.uploads.failUpload(uploadId, message);
+    if (!failed) return;
+    this.events.uploadsChanged(failed.uploaderId, [uploadId]);
+    await this.s3.deleteObjects({
+      bucket: this.environmentService.environment.albumOriginalsBucket,
+      keys: [
+        uploadedOriginalKey({
+          albumId: failed.albumId,
+          uploadId: failed.id,
+          fileName: failed.fileName,
+        }),
+      ],
+    });
+    await this.deleteIncoming({
+      bucket: failed.incomingBucket,
+      key: failed.incomingKey,
+    });
   }
 
   private async promote(uploadId: string): Promise<void> {

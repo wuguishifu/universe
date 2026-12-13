@@ -338,10 +338,14 @@ export class UploadsStore {
     return null;
   }
 
+  /**
+   * Fails an upload still waiting to be promoted (one that's an item or a duplicate already stays
+   * one). Returns it, so its copies can go: no item has them. Null if it wasn't waiting.
+   */
   public async failUpload(
     uploadId: string,
     error: string,
-  ): Promise<string | null> {
+  ): Promise<UploadRow | null> {
     const [failed] = await this.db
       .update(albumUploads)
       .set({
@@ -350,14 +354,10 @@ export class UploadsStore {
         updatedAt: new Date(),
       })
       .where(
-        and(
-          eq(albumUploads.id, uploadId),
-          // One that's an item or a duplicate already stays one: only what's left failed.
-          eq(albumUploads.status, 'uploaded'),
-        ),
+        and(eq(albumUploads.id, uploadId), eq(albumUploads.status, 'uploaded')),
       )
-      .returning({ uploaderId: albumUploads.uploaderId });
-    return failed?.uploaderId ?? null;
+      .returning();
+    return failed ?? null;
   }
 
   /** Uploads that have waited since before `before` to be promoted, oldest first. */
