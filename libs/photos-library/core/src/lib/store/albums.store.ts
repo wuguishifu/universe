@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 
+import { type AlbumAccess, InjectAlbumAccess } from '../access';
 import { LibraryTables } from '../tables';
 
 import { type DerivativeRow, isUuid } from './db';
@@ -30,27 +31,43 @@ export class AlbumsStore {
   constructor(
     @Inject(UNIVERSE_DB) private readonly db: UniverseDb,
     private readonly t: LibraryTables,
+    @InjectAlbumAccess() private readonly access: AlbumAccess,
   ) {}
 
-  /** Every album, newest first by when it happened, or by when it was made while that's unset. */
-  public list(): Promise<AlbumRecord[]> {
+  /**
+   * Every album `viewer` can see, newest first by when it happened, or by when it was made while
+   * that's unset.
+   */
+  public list(viewer: string): Promise<AlbumRecord[]> {
     const { albums } = this.t;
-    return this.select(undefined, [
+    return this.select(this.access.visibleTo(viewer), [
       desc(sql`coalesce(${albums.happenedAt}, ${albums.createdAt})`),
       asc(albums.title),
     ]);
   }
 
-  public async getBySlug(slug: string): Promise<AlbumRecord | null> {
+  /** The album, if `viewer` can see it. */
+  public async getBySlug(
+    slug: string,
+    viewer: string,
+  ): Promise<AlbumRecord | null> {
     const { albums } = this.t;
-    const [album] = await this.select(eq(albums.slug, slug));
+    const [album] = await this.select(
+      and(eq(albums.slug, slug), this.access.visibleTo(viewer)),
+    );
     return album ?? null;
   }
 
-  public async get(albumId: string): Promise<AlbumRecord | null> {
+  /** The album, if `viewer` can see it. */
+  public async get(
+    albumId: string,
+    viewer: string,
+  ): Promise<AlbumRecord | null> {
     if (!isUuid(albumId)) return null;
     const { albums } = this.t;
-    const [album] = await this.select(eq(albums.id, albumId));
+    const [album] = await this.select(
+      and(eq(albums.id, albumId), this.access.visibleTo(viewer)),
+    );
     return album ?? null;
   }
 
@@ -65,41 +82,49 @@ export class AlbumsStore {
   }
 
   /**
-   * Makes an album with a slug from `base`, made unique with `-2`, `-3`, …: the slug's unique
-   * constraint decides, so two albums made at once can't take the same one.
+   * Makes `creatorId`'s album with a slug from `base`, made unique with `-2`, `-3`, …: the slug's
+   * unique constraint decides, so two albums made at once can't take the same one. The app's
+   * `AlbumAccess.created` runs in the same transaction.
    */
   public async create({
     base,
     title,
     happenedAt,
+    creatorId,
   }: {
     base: string;
     title: string;
     happenedAt?: Date;
+    creatorId: string;
   }): Promise<string> {
     const { albums } = this.t;
-    for (let n = 1; ; n++) {
-      const slug = n === 1 ? base : `${base}-${n}`;
-      const [created] = await this.db
-        .insert(albums)
-        .values({ slug, title, happenedAt })
-        .onConflictDoNothing({ target: albums.slug })
-        .returning({ id: albums.id });
-      if (created) return created.id;
-    }
+    return await this.db.transaction(async (tx) => {
+      for (let n = 1; ; n++) {
+        const slug = n === 1 ? base : `${base}-${n}`;
+        const [created] = await tx
+          .insert(albums)
+          .values({ slug, title, happenedAt })
+          .onConflictDoNothing({ target: albums.slug })
+          .returning({ id: albums.id });
+        if (!created) continue;
+        await this.access.created?.(tx, created.id, creatorId);
+        return created.id;
+      }
+    });
   }
 
-  /** Whether there was such an album. */
+  /** Whether there was such an album that `viewer` can see. */
   public async setHappenedAt(
     albumId: string,
     happenedAt: Date | null,
+    viewer: string,
   ): Promise<boolean> {
     if (!isUuid(albumId)) return false;
     const { albums } = this.t;
     const updated = await this.db
       .update(albums)
       .set({ happenedAt })
-      .where(eq(albums.id, albumId))
+      .where(and(eq(albums.id, albumId), this.access.visibleTo(viewer)))
       .returning({ id: albums.id });
     return updated.length > 0;
   }

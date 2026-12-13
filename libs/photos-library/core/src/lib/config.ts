@@ -2,6 +2,8 @@ import { Inject } from '@nestjs/common';
 
 import type { PhotosLibrarySchema } from '@libs/photos-library-db-schema';
 
+import type { AlbumAccess } from './access';
+
 /**
  * The name the app registers its public S3 store under (`S3Module.forRoot(Async)`'s `name`): the
  * same store as the default one, as browsers reach it. URLs handed to browsers are signed for it,
@@ -42,6 +44,8 @@ export type PhotosLibraryOptions = {
   /** The library's tables: any schema `createPhotosLibrarySchema` made, extra columns and all. */
   schema: PhotosLibrarySchema;
   config: PhotosLibraryConfig;
+  /** Which albums each user can see. Default `EVERY_ALBUM`. */
+  access?: AlbumAccess;
 };
 
 export const PHOTOS_LIBRARY_OPTIONS = Symbol('PHOTOS_LIBRARY_OPTIONS');
