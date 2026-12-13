@@ -2,9 +2,8 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
+import { UploadsService } from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
-
-import { UploadsService } from './uploads.service';
 
 const router = janktmRootRouter.uploads;
 

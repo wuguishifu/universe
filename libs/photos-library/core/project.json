@@ -1,0 +1,23 @@
+{
+  "name": "photos-library-core",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/photos-library/core/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/photos-library/core"
+      }
+    },
+    "circular-deps": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm madge . --circular --extensions js,ts,tsx --warning",
+        "cwd": "libs/photos-library/core"
+      }
+    }
+  }
+}

@@ -2,9 +2,10 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
 
 import { ConvexJwtGuard } from '@libs/nest-convex-auth';
+import { AlbumApiError, AlbumsService } from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
 
-import { AlbumsService } from './albums.service';
+import { LegacyItemsStore } from './legacy-items.store';
 
 const albums = janktmRootRouter.albums;
 const items = janktmRootRouter.items;
@@ -13,7 +14,10 @@ const items = janktmRootRouter.items;
 @UseGuards(ConvexJwtGuard)
 @Controller()
 export class AlbumsController {
-  constructor(private readonly albumsService: AlbumsService) {}
+  constructor(
+    private readonly albumsService: AlbumsService,
+    private readonly legacyItems: LegacyItemsStore,
+  ) {}
 
   @TsRestHandler(albums.list)
   public list() {
@@ -71,9 +75,12 @@ export class AlbumsController {
 
   @TsRestHandler(items.legacy)
   public legacyItem() {
-    return tsRestHandler(items.legacy, async ({ params: { legacyId } }) => ({
-      status: 200,
-      body: await this.albumsService.legacyItem(legacyId),
-    }));
+    return tsRestHandler(items.legacy, async ({ params: { legacyId } }) => {
+      const found = await this.legacyItems.byLegacyId(legacyId);
+      if (!found) {
+        throw new AlbumApiError(404, 'not_found', `No item ${legacyId}`);
+      }
+      return { status: 200, body: found };
+    });
   }
 }

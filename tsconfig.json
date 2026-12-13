@@ -263,6 +263,9 @@
     },
     {
       "path": "./libs/photos-library/contracts"
+    },
+    {
+      "path": "./libs/photos-library/core"
     }
   ],
   "compilerOptions": {

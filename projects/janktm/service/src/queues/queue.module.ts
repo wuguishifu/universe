@@ -1,22 +1,14 @@
 import { Module } from '@nestjs/common';
 
-import { BullQueueModule, BullRootModule } from '@libs/queue';
+import { BullRootModule } from '@libs/queue';
 
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
 
-import {
-  JANKTM_JOB_OPTIONS,
-  JANKTM_QUEUE_CONFIG,
-  JANKTM_QUEUE_PREFIX,
-  type JanktmQueueKey,
-} from './queue';
-
-const registerQueue = (queueKey: JanktmQueueKey) =>
-  BullQueueModule.register(
-    JANKTM_QUEUE_CONFIG,
-    queueKey,
-    JANKTM_JOB_OPTIONS[queueKey],
-  );
+/**
+ * janktm-service's own BullMQ prefix: the photos library's queues have the same names in every
+ * library, so the prefix keeps janktm's jobs apart from another library's in the shared Redis.
+ */
+export const JANKTM_QUEUE_PREFIX = 'janktm-service-queue';
 
 @Module({
   imports: [
@@ -28,11 +20,6 @@ const registerQueue = (queueKey: JanktmQueueKey) =>
         prefix: JANKTM_QUEUE_PREFIX,
       }),
     }),
-    registerQueue('reprocess'),
-    registerQueue('complete'),
-    registerQueue('promote'),
-    registerQueue('recordBackup'),
-    registerQueue('retryBackups'),
   ],
 })
 export class QueueModule {}

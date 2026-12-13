@@ -6,9 +6,10 @@ import {
   LocalEnvironmentModule,
 } from '@libs/nest-core';
 import { s3EnvAdapter } from '@libs/nest-s3';
+import { PHOTOS_LIBRARY_PUBLIC_S3_STORE } from '@libs/photos-library-core';
 
 /** The S3 store registered at S3_PUBLIC_ENDPOINT, for presigned URLs that browsers open. */
-export const PUBLIC_S3_STORE = 'public';
+export const PUBLIC_S3_STORE = PHOTOS_LIBRARY_PUBLIC_S3_STORE;
 
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema

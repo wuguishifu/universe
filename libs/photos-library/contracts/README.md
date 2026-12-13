@@ -25,8 +25,8 @@ routes that serve them, and the library's live event topics.
   them.
 - Item kinds and derivative kinds are written out again in
   [`@libs/photos-library-db-schema`](../db-schema/README.md), which only imports drizzle. They're
-  compared when compiling janktm-service
-  ([`store/db.ts`](../../../projects/janktm/service/src/store/db.ts)), which fails if they drift.
+  compared when compiling [`@libs/photos-library-core`](../core/src/lib/store/db.ts), which fails if
+  they drift.
 
 ## Commands
 
