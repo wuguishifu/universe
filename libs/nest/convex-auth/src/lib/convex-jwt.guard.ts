@@ -23,7 +23,11 @@ import {
   type ConvexAuthConfig,
 } from './config';
 
-type AuthedRequest = { headers: IncomingHttpHeaders; userId?: Id<'users'> };
+type AuthedRequest = {
+  headers: IncomingHttpHeaders;
+  userId?: Id<'users'>;
+  tokenExpiresAt?: number;
+};
 
 /**
  * jose's codes for failing to get the JWKS (timeout, a non-200 or unparseable response, a malformed
@@ -67,11 +71,12 @@ export class ConvexJwtGuard implements CanActivate {
     const token = extractAuthTokenFromHeader(request.headers);
     if (!token) throw new UnauthorizedException();
 
-    const userId = await this.verifiedUserId(token);
-    if (!userId) throw new UnauthorizedException();
+    const verified = await this.verify(token);
+    if (!verified) throw new UnauthorizedException();
     // Not caught: if convex can't answer, fail the request rather than let it through.
     if (!(await this.hasGrant(token))) throw new ForbiddenException();
-    request.userId = userId;
+    request.userId = verified.userId;
+    request.tokenExpiresAt = verified.expiresAt;
     return true;
   }
 
@@ -88,10 +93,13 @@ export class ConvexJwtGuard implements CanActivate {
   }
 
   /**
-   * Null for a token that doesn't verify (401). Throws 503 when the keys can't be fetched, which is
-   * a Convex outage, not a bad session.
+   * The token's user, and when it expires (ms since the epoch), or null for a token that doesn't
+   * verify (401). Throws 503 when the keys can't be fetched, which is a Convex outage, not a bad
+   * session.
    */
-  private async verifiedUserId(token: string): Promise<Id<'users'> | null> {
+  private async verify(
+    token: string,
+  ): Promise<{ userId: Id<'users'>; expiresAt?: number } | null> {
     let payload;
     try {
       ({ payload } = await jwtVerify(token, this.jwks, {
@@ -119,8 +127,11 @@ export class ConvexJwtGuard implements CanActivate {
       this.logger.debug('Rejected token: no subject');
       return null;
     }
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    return userId as Id<'users'>;
+    return {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      userId: userId as Id<'users'>,
+      ...(payload.exp === undefined ? {} : { expiresAt: payload.exp * 1000 }),
+    };
   }
 }
 
@@ -131,4 +142,14 @@ export const UserId = createParamDecorator(
     if (!userId) throw new UnauthorizedException();
     return userId;
   },
+);
+
+/**
+ * When the token ConvexJwtGuard verified expires (ms since the epoch), if it says. For a response
+ * that stays open, like a live event stream, to end by then, so the caller comes back with a fresh
+ * one and is checked again. Only use it on routes behind that guard.
+ */
+export const TokenExpiresAt = createParamDecorator(
+  (_: unknown, context: ExecutionContext): number | undefined =>
+    context.switchToHttp().getRequest<AuthedRequest>().tokenExpiresAt,
 );

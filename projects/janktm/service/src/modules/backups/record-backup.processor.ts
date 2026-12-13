@@ -6,19 +6,18 @@ import {
   BackupFailedError,
   BackupsClient,
 } from '@platform/backups-client-nest';
-import { api } from '@platform/convex-contracts';
 
 import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
-import { ConvexService } from '../common/convex.service';
+import { BackupsStore } from '../../store/backups.store';
 
-/** Saves an item's backup (or that it failed) to Convex. */
+/** Saves an item's backup, or that it failed. */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'recordBackup', { concurrency: 8 })
 export class RecordBackupProcessor extends WorkerHost {
   private readonly logger = new Logger(RecordBackupProcessor.name);
 
   constructor(
     private readonly backups: BackupsClient,
-    private readonly convex: ConvexService,
+    private readonly store: BackupsStore,
   ) {
     super();
   }
@@ -33,10 +32,7 @@ export class RecordBackupProcessor extends WorkerHost {
       // backups-worker keeps it as a dead letter and sends a notification; this is so it can be
       // found and retried by item.
       this.logger.warn(`Item ${itemId}'s backup failed: ${error.message}`);
-      await this.convex.mutation(api.album.backups.failBackup, {
-        itemId,
-        error: error.message,
-      });
+      await this.store.fail(itemId, error.message);
       return;
     }
     const {
@@ -47,16 +43,13 @@ export class RecordBackupProcessor extends WorkerHost {
       sizeBytes,
       storageClass,
     } = result;
-    await this.convex.mutation(api.album.backups.recordBackup, {
-      itemId,
-      backup: {
-        bucket,
-        key,
-        versionId,
-        checksumCrc64nvme,
-        sizeBytes,
-        storageClass,
-      },
+    await this.store.record(itemId, {
+      bucket,
+      key,
+      versionId,
+      checksumCrc64nvme,
+      sizeBytes,
+      storageClass,
     });
   }
 }

@@ -3,34 +3,28 @@ import { Logger } from '@nestjs/common';
 
 import { S3Service } from '@libs/nest-s3';
 import { UniverseProcessor } from '@libs/queue';
-import { api } from '@platform/convex-contracts';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
 import { DERIVATIVE_KINDS } from '@projects/janktm-contracts';
 
 import { EnvironmentService } from '../../config/environment';
 import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
-import { ConvexService } from '../common/convex.service';
+import {
+  type MadeDerivative,
+  ProcessingStore,
+} from '../../store/processing.store';
+import { AlbumEvents } from '../common/album-events.service';
 import { withoutUndefined } from '../common/without-undefined';
 import { toDelete } from '../media/ffmpeg-requests';
 
-type Derivative = {
-  bucket: string;
-  key: string;
-  contentType: string;
-  sizeBytes: number;
-  width?: number;
-  height?: number;
-  durationMs?: number;
-};
-
-/** Saves an item's ffmpeg results to Convex, and deletes whatever they replaced. */
+/** Saves an item's ffmpeg results, and deletes whatever they replaced. */
 @UniverseProcessor(JANKTM_QUEUE_CONFIG, 'complete', { concurrency: 8 })
 export class CompleteItemProcessor extends WorkerHost {
   private readonly logger = new Logger(CompleteItemProcessor.name);
 
   constructor(
     private readonly ffmpeg: FfmpegClient,
-    private readonly convex: ConvexService,
+    private readonly store: ProcessingStore,
+    private readonly events: AlbumEvents,
     private readonly s3: S3Service,
     private readonly environmentService: EnvironmentService,
   ) {
@@ -45,16 +39,13 @@ export class CompleteItemProcessor extends WorkerHost {
     } catch (error) {
       if (!(error instanceof FfmpegFailedError)) throw error;
       this.logger.warn(`Item ${itemId} failed: ${error.message}`);
-      await this.convex.mutation(api.album.processing.failItem, {
-        itemId,
-        token,
-        error: error.message,
-      });
+      const failed = await this.store.failItem(itemId, token, error.message);
+      if (failed.applied) this.events.uploadsChanged(failed.uploadedBy);
       return;
     }
 
     const derivatives: Partial<
-      Record<(typeof DERIVATIVE_KINDS)[number], Derivative>
+      Record<(typeof DERIVATIVE_KINDS)[number], MadeDerivative>
     > = {};
     for (const kind of DERIVATIVE_KINDS) {
       if (!outputs[kind]) continue;
@@ -77,27 +68,40 @@ export class CompleteItemProcessor extends WorkerHost {
     }
 
     // Saving is idempotent, and so is the clean-up: a retry (say a delete below failed) is told
-    // what's in use and what's still garbage, and deletes only those.
-    const completion = await this.convex.mutation(
-      api.album.processing.completeItem,
-      { itemId, token, derivatives },
+    // what's in use, and deletes only its own outputs that aren't. What saving replaced is also in
+    // pending_deletes, which upkeep deletes later if it isn't deleted here.
+    const completion = await this.store.completeItem(
+      itemId,
+      token,
+      derivatives,
     );
     if (!completion.applied) {
       this.logger.debug(`Item ${itemId}'s job ${token} is stale or done`);
+    } else if (completion.albumId) {
+      this.events.albumChanged(completion.albumId);
+      if (completion.listed) {
+        this.events.albumsChanged(completion.albumId);
+        this.events.uploadsChanged(completion.uploadedBy);
+      }
     }
     const bucket = this.environmentService.environment.albumDerivedBucket;
-    const doomed = toDelete(Object.values(derivatives), completion, bucket);
+    const doomed = toDelete(
+      Object.values(derivatives),
+      {
+        applied: completion.applied,
+        inUse: completion.inUse,
+        garbage: completion.replaced,
+      },
+      bucket,
+    );
     if (doomed.length > 0) {
       await this.s3.deleteObjects({
         bucket,
         keys: doomed.map((object) => object.key),
       });
     }
-    if (completion.garbage.length > 0) {
-      await this.convex.mutation(api.album.processing.clearGarbage, {
-        itemId,
-        deleted: completion.garbage,
-      });
-    }
+    await this.store.deleted(
+      completion.replaced.filter((object) => object.bucket === bucket),
+    );
   }
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { albumErrorSchema, albumItemSchema } from '../album';
 import { c } from '../contract';
 import { errorSchema, jobStatusSchema } from '../jobs';
 import { derivativeKindSchema, reprocessSelectorSchema } from '../selectors';
@@ -26,6 +27,25 @@ export type ReprocessBody = z.infer<typeof reprocessBodySchema>;
 
 export const itemsRouter = c.router(
   {
+    get: {
+      method: 'GET',
+      path: '/:itemId',
+      description:
+        'One listed item, with its lightbox image, video, a download of the original, and its neighbors. For a signed-in user.',
+      pathParams: z.object({ itemId: z.string() }),
+      responses: { 200: albumItemSchema, 404: albumErrorSchema },
+    },
+    legacy: {
+      method: 'GET',
+      path: '/legacy/:legacyId',
+      description:
+        'Where an item from before the album moved off Convex is now, by its old ID, so old links can redirect. For a signed-in user.',
+      pathParams: z.object({ legacyId: z.string().min(1) }),
+      responses: {
+        200: z.object({ itemId: z.string(), albumSlug: z.string() }),
+        404: albumErrorSchema,
+      },
+    },
     reprocess: {
       method: 'POST',
       path: '/reprocess',

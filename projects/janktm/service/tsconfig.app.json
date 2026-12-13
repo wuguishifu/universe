@@ -72,6 +72,9 @@
     },
     {
       "path": "../../../libs/nest/convex-auth/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/live-events/nest/tsconfig.lib.json"
     }
   ]
 }

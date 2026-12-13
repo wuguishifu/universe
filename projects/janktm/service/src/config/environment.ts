@@ -21,13 +21,29 @@ export const environmentSchema = baseEnvironmentSchema
      */
     redisUrl: z.string().min(1),
 
+    /** Convex Auth's deployment, which signs in the users the album and search act for. */
     convexUrl: z.string().min(1),
-    /** Convex Auth's JWT issuer, for the search routes' signed-in users. */
+    /** Convex Auth's JWT issuer. */
     convexSiteUrl: z.url(),
-    /** Must match JANKTM_CONVEX_SECRET on the convex deployment. */
-    janktmConvexSecret: z.string().min(16),
+    /**
+     * The web app's origins, comma-separated: browsers call the album's routes and its live event
+     * stream directly, so only these may (CORS).
+     */
+    janktmWebOrigins: z
+      .string()
+      .min(1)
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.url()).min(1)),
 
-    /** Search reads the messages insights-discord-bot indexes (the `insights` schema). */
+    /**
+     * The album (the `janktm_album` schema), and the messages search reads, which
+     * insights-discord-bot indexes (the `insights` schema).
+     */
     universeDbConnectionString: z.string().min(1),
 
     // s3 variables
@@ -41,6 +57,12 @@ export const environmentSchema = baseEnvironmentSchema
      * for this host, since a presigned URL only works at the host it was signed for.
      */
     s3PublicEndpoint: z.url(),
+    /**
+     * Where browsers upload to, on URLs the service signs for S3_PUBLIC_ENDPOINT. Uploads are moved
+     * out once they're checked; the bucket should expire anything left, and abort stale multipart
+     * uploads.
+     */
+    albumIncomingBucket: z.string().min(1).default('janktm-album-incoming'),
     /**
      * The album's originals: uploads from the app under `.uploads/`, and the files of albums
      * imported before uploads (one top-level folder each).

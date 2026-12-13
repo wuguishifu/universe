@@ -1,10 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 
-import { ConvexService } from './convex.service';
+import { AlbumEvents } from './album-events.service';
+import { MediaSigner } from './media-signer.service';
 
 @Global()
 @Module({
-  providers: [ConvexService],
-  exports: [ConvexService],
+  providers: [AlbumEvents, MediaSigner],
+  exports: [AlbumEvents, MediaSigner],
 })
 export class CommonModule {}

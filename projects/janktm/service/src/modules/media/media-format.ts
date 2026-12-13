@@ -2,7 +2,7 @@
 
 export type MediaFormat = 'jpeg' | 'heic' | 'png' | 'gif' | 'mov' | 'mp4';
 
-/** What the album shows, by lowercase extension. Convex's album/uploadRules.ts takes the same ones. */
+/** What the album shows, by lowercase extension. uploads/upload-rules.ts takes the same ones. */
 const FORMATS: Record<string, MediaFormat> = {
   '.jpg': 'jpeg',
   '.jpeg': 'jpeg',
