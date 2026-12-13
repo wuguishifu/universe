@@ -260,6 +260,9 @@
     },
     {
       "path": "./libs/photos-library/db-schema"
+    },
+    {
+      "path": "./libs/photos-library/contracts"
     }
   ],
   "compilerOptions": {

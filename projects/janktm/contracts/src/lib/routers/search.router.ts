@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
+import { errorSchema } from '@libs/photos-library-contracts';
+
 import { c } from '../contract';
-import { errorSchema } from '../jobs';
 
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_CONTEXT = 10;
