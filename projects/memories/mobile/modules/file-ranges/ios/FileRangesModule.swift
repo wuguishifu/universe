@@ -27,7 +27,9 @@ public class FileRangesModule: Module {
       let output = try FileHandle(forWritingTo: destinationURL)
       defer { try? output.close() }
       try readRange(of: try fileURL(uri), start: start, end: end) { bytes in
-        output.write(Data(bytes))
+        // The throwing write: the old `write(_:)` raises an Objective-C exception (a full disk,
+        // say), which Swift can't catch, so the app would crash instead of the upload failing.
+        try output.write(contentsOf: Data(bytes))
       }
     }
   }

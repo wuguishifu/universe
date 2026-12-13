@@ -51,6 +51,8 @@ export const nativeUploads: UploadPlatform<PickedFile> = {
   isHidden: () => AppState.currentState !== 'active',
   whenVisible: (signal) =>
     new Promise((resolve, reject) => {
+      // Canceled before this started listening: its abort event has already gone.
+      if (signal.aborted) return reject(abortReason(signal));
       if (AppState.currentState === 'active') return resolve();
       const subscription = AppState.addEventListener('change', (state) => {
         if (state !== 'active') return;

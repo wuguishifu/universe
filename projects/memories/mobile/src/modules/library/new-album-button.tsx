@@ -15,9 +15,15 @@ export function NewAlbumButton() {
   const router = useRouter();
   const create = useCreateAlbum();
 
-  const make = async (title: string) => {
+  const make = async (input: string) => {
+    const title = input.trim();
+    // The service refuses it too, but this saves the trip.
+    if (!title) {
+      Alert.alert("Couldn't make the album", 'Give it a title.');
+      return;
+    }
     try {
-      const album = await create.mutateAsync({ title: title.trim() });
+      const album = await create.mutateAsync({ title });
       router.push({ pathname: '/albums/[slug]', params: { slug: album.slug } });
     } catch (error) {
       Alert.alert("Couldn't make the album", describeAlbumError(error));
