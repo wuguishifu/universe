@@ -20,6 +20,14 @@
       "expo-secure-store",
       "expo-video",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Memories uploads the photos and videos you pick to your albums.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

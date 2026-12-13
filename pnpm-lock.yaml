@@ -476,9 +476,18 @@ catalogs:
     expo-device:
       specifier: ~56.0.4
       version: 56.0.4
+    expo-file-system:
+      specifier: ~56.0.11
+      version: 56.0.11
     expo-image:
       specifier: ~56.0.13
       version: 56.0.13
+    expo-image-picker:
+      specifier: ~56.0.25
+      version: 56.0.25
+    expo-keep-awake:
+      specifier: ~56.0.3
+      version: 56.0.3
     expo-linking:
       specifier: ~56.0.19
       version: 56.0.19
@@ -2285,9 +2294,18 @@ importers:
       expo-dev-client:
         specifier: 'catalog:'
         version: 56.0.28(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))
+      expo-file-system:
+        specifier: 'catalog:'
+        version: 56.0.11(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))
       expo-image:
         specifier: 'catalog:'
         version: 56.0.13(expo@56.0.24)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
+      expo-image-picker:
+        specifier: 'catalog:'
+        version: 56.0.25(expo@56.0.24)
+      expo-keep-awake:
+        specifier: 'catalog:'
+        version: 56.0.3(expo@56.0.24)(react@19.2.3)
       expo-linking:
         specifier: 'catalog:'
         version: 56.0.19(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)
@@ -10644,6 +10662,16 @@ packages:
       expo: '*'
       react: '*'
       react-native: '*'
+
+  expo-image-loader@56.0.3:
+    resolution: {integrity: sha512-JgUo4fUeU1ZC+z8iBFj8v7yoGQnZrLbOVPyNE+DWVrld55F2F6R1ck+rmdm/8TNWLz1LhNQfD7c3XYP1ZikxXA==}
+    peerDependencies:
+      expo: '*'
+
+  expo-image-picker@56.0.25:
+    resolution: {integrity: sha512-RSQgyMqSvJnAdoXio7gHF9uDI1duNzkxycE7b86zH7Loq2JmOfSGZpamfwDJJJyKgpD0dwlngD+lHo5L1PRXiw==}
+    peerDependencies:
+      expo: '*'
 
   expo-image@56.0.13:
     resolution: {integrity: sha512-54RyY/CGevxpBhs0j+bezSnvHDcahyOwkMGLW7q3R86M48fF3OBjUuEzW428cz9qsGzscRZYWrRvMc6AqoPhHw==}
@@ -25469,6 +25497,15 @@ snapshots:
       expo: 56.0.24(4ae89be1a22fec7d1892d46c756d5878)
       react: 19.2.3
       react-native: 0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)
+
+  expo-image-loader@56.0.3(expo@56.0.24):
+    dependencies:
+      expo: 56.0.24(4ae89be1a22fec7d1892d46c756d5878)
+
+  expo-image-picker@56.0.25(expo@56.0.24):
+    dependencies:
+      expo: 56.0.24(4ae89be1a22fec7d1892d46c756d5878)
+      expo-image-loader: 56.0.3(expo@56.0.24)
 
   expo-image@56.0.13(expo@56.0.24)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3):
     dependencies:

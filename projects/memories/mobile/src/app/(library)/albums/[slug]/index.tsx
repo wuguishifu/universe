@@ -22,6 +22,8 @@ import { ItemTile } from '../../../../modules/library/item-tile';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useColors } from '../../../../modules/theme';
 import { Button, Loading, Message } from '../../../../modules/ui/ui';
+import { UploadButton } from '../../../../modules/upload/upload-button';
+import { useUploadTrayInset } from '../../../../modules/upload/upload-tray';
 
 /** Tiles per row, by the screen's width: 3 upright, more on its side. */
 const TILE_TARGET = 130;
@@ -37,12 +39,21 @@ export default function AlbumScreen() {
   const pull = usePullToRefresh(() =>
     Promise.all([album.refetch(), items.refetch()]),
   );
+  const trayInset = useUploadTrayInset();
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
   const title = album.data ? displayTitle(album.data.title) : '';
 
-  const screen = <Stack.Screen options={{ title }} />;
+  const loaded = album.data;
+  const screen = (
+    <Stack.Screen
+      options={{
+        title,
+        headerRight: loaded ? () => <UploadButton album={loaded} /> : undefined,
+      }}
+    />
+  );
   if (album.isPending)
     return (
       <>
@@ -87,7 +98,7 @@ export default function AlbumScreen() {
         numColumns={columns}
         contentInsetAdjustmentBehavior="automatic"
         columnWrapperStyle={styles.row}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: trayInset }]}
         refreshControl={<RefreshControl {...pull} />}
         renderItem={({ item }) => (
           <ItemTile item={item} slug={slug} size={size} />
