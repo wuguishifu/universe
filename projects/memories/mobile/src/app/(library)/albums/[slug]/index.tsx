@@ -50,23 +50,22 @@ export default function AlbumScreen() {
         <Loading />
       </>
     );
-  if (album.isError || album.data === null) {
+  const { data } = album;
+  // A failed refetch keeps the album it had: these are for a first load that failed, or a 404.
+  if (!data) {
+    const gone = data === null;
     return (
       <>
         {screen}
         <Message
-          title={
-            album.data === null
-              ? 'This album is gone'
-              : "Couldn't load this album"
-          }
+          title={gone ? 'This album is gone' : "Couldn't load this album"}
           body={
-            album.data === null
+            gone
               ? "It was deleted, or it isn't shared with you anymore."
               : describeLoadError(album.error)
           }
           action={
-            album.isError && (
+            !gone && (
               <Button title="Try again" onPress={() => void album.refetch()} />
             )
           }
@@ -75,7 +74,6 @@ export default function AlbumScreen() {
     );
   }
 
-  const { data } = album;
   const dates = formatDateRange(data.startAt, data.endAt);
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
 

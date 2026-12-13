@@ -29,7 +29,8 @@ export default function AlbumsScreen() {
       <Stack.Screen options={{ headerRight: () => <AccountButton /> }} />
       {albums.isPending ? (
         <Loading />
-      ) : albums.isError ? (
+      ) : albums.data === undefined ? (
+        // A failed refetch keeps the albums it had: this is for a first load that failed.
         <Message
           title="Couldn't load your albums"
           body="Check your connection and try again."

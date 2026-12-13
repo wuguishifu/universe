@@ -17,9 +17,10 @@ import {
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
+import { describeLoadError } from '../../../../modules/library/album-errors';
 import { ViewerPage } from '../../../../modules/library/viewer-page';
 import { VIEWER_BACKGROUND } from '../../../../modules/theme';
-import { Message } from '../../../../modules/ui/ui';
+import { Button, Message } from '../../../../modules/ui/ui';
 
 /** Loads the album's next page once the viewer is this close to the end of what's loaded. */
 const LOAD_MORE_WITHIN = 3;
@@ -42,12 +43,13 @@ export default function ViewerScreen() {
 
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
   const startIndex = list.findIndex((item) => item.id === itemId);
-  const loading = album.isPending || items.isPending;
+  // The items wait for the album: with none (gone, or failed) they never load, so the item is
+  // shown on its own instead.
+  const listLoading =
+    album.isPending || (Boolean(album.data) && items.isPending);
 
   let content;
-  if (loading) {
-    content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
-  } else if (startIndex >= 0) {
+  if (startIndex >= 0) {
     content = (
       <Pager
         list={list}
@@ -61,17 +63,29 @@ export default function ViewerScreen() {
         chrome={chrome}
       />
     );
+  } else if (listLoading || single.isPending) {
+    content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
   } else if (single.data) {
     content = (
       <Single item={single.data} onTap={toggleChrome} chrome={chrome} />
     );
-  } else if (single.isPending) {
-    content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
+  } else if (single.data === null) {
+    content = (
+      <Message
+        onDark
+        title="This photo is gone"
+        body="It was deleted, or it isn't shared with you anymore."
+      />
+    );
   } else {
     content = (
       <Message
-        title="This photo is gone"
-        body="It was deleted, or it isn't shared with you anymore."
+        onDark
+        title="Couldn't load this photo"
+        body={describeLoadError(single.error)}
+        action={
+          <Button title="Try again" onPress={() => void single.refetch()} />
+        }
       />
     );
   }

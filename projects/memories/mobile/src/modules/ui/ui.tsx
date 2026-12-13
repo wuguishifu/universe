@@ -83,19 +83,22 @@ export function Message({
   title,
   body,
   action,
+  onDark = false,
 }: {
   title: string;
   body?: string;
   action?: ReactNode;
+  /** On a background that's dark in either scheme (the viewer's). */
+  onDark?: boolean;
 }) {
   const colors = useColors();
+  const text = onDark ? '#ffffff' : colors.text;
+  const muted = onDark ? '#a3a3a3' : colors.muted;
   return (
     <View style={styles.message}>
-      <Text style={[styles.messageTitle, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.messageTitle, { color: text }]}>{title}</Text>
       {body && (
-        <Text style={[styles.messageBody, { color: colors.muted }]}>
-          {body}
-        </Text>
+        <Text style={[styles.messageBody, { color: muted }]}>{body}</Text>
       )}
       {action}
     </View>
