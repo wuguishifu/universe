@@ -10,6 +10,6 @@
     "@libs/queue": "workspace:*",
     "@platform/backups-contracts": "workspace:*",
     "@platform/notifications-client-nest": "workspace:*",
-    "tslib": "^2.3.0"
+    "tslib": "catalog:"
   }
 }

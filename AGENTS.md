@@ -1,5 +1,10 @@
 # Universe Monorepo Instructions and Hints
 
+## Dependencies
+
+- Every external dependency version lives in the `catalog` in `pnpm-workspace.yaml`. Packages, the root included, reference it as `"catalog:"`, never `"*"` or their own range. Workspace packages use `"workspace:*"`.
+- `catalogMode: strict` makes `pnpm add <pkg>` write new packages into the catalog for you, and reject a range that conflicts with the catalog. To bump a version, edit the catalog entry and run `pnpm install`.
+
 ## NestJS
 
 - If a nest.js application is using convex, it will fail when built into the Docker image because of the buildable `@platform/convex-contracts` lib. To fix this, make sure the `webpack.config.js` is updated to include the custom `BundleBuildableLibsPlugin` from @tools/webpack/bundle-buildable-libs-plugin.

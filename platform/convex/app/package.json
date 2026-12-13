@@ -6,10 +6,10 @@
   "main": "./index.ts",
   "types": "./index.ts",
   "dependencies": {
-    "@convex-dev/auth": "*",
+    "@convex-dev/auth": "catalog:",
     "@libs/phrase-matching": "workspace:^",
     "@platform/notifications-contracts": "workspace:^",
-    "aws4fetch": "*",
-    "convex": "*"
+    "aws4fetch": "catalog:",
+    "convex": "catalog:"
   }
 }

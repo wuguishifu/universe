@@ -19,7 +19,7 @@
     "@projects/insights-search": "workspace:*",
     "@projects/janktm-contracts": "workspace:*",
     "@projects/janktm-db-schema": "workspace:*",
-    "exifr": "*",
-    "tslib": "^2.3.0"
+    "exifr": "catalog:",
+    "tslib": "catalog:"
   }
 }

@@ -6,7 +6,7 @@
     "start": "next start"
   },
   "dependencies": {
-    "@convex-dev/auth": "*",
+    "@convex-dev/auth": "catalog:",
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",
     "@platform/convex-contracts": "workspace:*",

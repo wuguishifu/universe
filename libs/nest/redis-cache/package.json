@@ -15,6 +15,6 @@
   },
   "dependencies": {
     "@libs/redis-cache": "workspace:*",
-    "ioredis": "*"
+    "ioredis": "catalog:"
   }
 }

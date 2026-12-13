@@ -17,6 +17,6 @@
     "@libs/nest-universe-db": "workspace:*",
     "@platform/notifications-client-nest": "workspace:*",
     "@platform/postgres-queue-schema": "workspace:*",
-    "drizzle-orm": "*"
+    "drizzle-orm": "catalog:"
   }
 }

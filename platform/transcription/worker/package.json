@@ -7,6 +7,6 @@
     "@libs/nest-s3": "workspace:*",
     "@libs/queue": "workspace:*",
     "@platform/transcription-contracts": "workspace:*",
-    "tslib": "^2.3.0"
+    "tslib": "catalog:"
   }
 }

@@ -14,7 +14,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "axios": "*",
-    "axios-retry": "*"
+    "axios": "catalog:",
+    "axios-retry": "catalog:"
   }
 }
