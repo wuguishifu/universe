@@ -1,0 +1,154 @@
+'use client';
+
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+
+import { ALBUM_PAGE_SIZE } from '@projects/janktm-contracts';
+
+import {
+  expect,
+  JanktmRequestError,
+  useJanktmService,
+} from '../janktm-service/janktm-service-provider';
+
+import { useSigningWindow } from './use-signing-window';
+
+/**
+ * Query keys, by what changes them: live events invalidate by these prefixes (see album-live.tsx).
+ * Media URLs are signed for a window, so each media query is keyed by the window too, and refetches
+ * when the next starts.
+ */
+export const albumKeys = {
+  all: ['album'] as const,
+  albums: () => [...albumKeys.all, 'albums'] as const,
+  bySlug: () => [...albumKeys.all, 'by-slug'] as const,
+  items: (albumId?: string) =>
+    [...albumKeys.all, 'items', ...(albumId ? [albumId] : [])] as const,
+  item: () => [...albumKeys.all, 'item'] as const,
+  uploads: () => [...albumKeys.all, 'uploads'] as const,
+};
+
+export function useAlbums() {
+  const { client, userId } = useJanktmService();
+  const signingWindow = useSigningWindow();
+  return useQuery({
+    queryKey: [...albumKeys.albums(), signingWindow],
+    queryFn: async () => expect(await client.albums.list(), 200),
+    enabled: userId !== null,
+  });
+}
+
+/** The album, or null when there's none by that slug. */
+export function useAlbum(slug: string) {
+  const { client, userId } = useJanktmService();
+  const signingWindow = useSigningWindow();
+  return useQuery({
+    queryKey: [...albumKeys.bySlug(), slug, signingWindow],
+    queryFn: () =>
+      orNull(async () =>
+        expect(await client.albums.getBySlug({ params: { slug } }), 200),
+      ),
+    enabled: userId !== null,
+  });
+}
+
+/** A page of the album's items, from 1. The page before stays up while the next loads. */
+export function useAlbumItems(
+  albumId: string | undefined,
+  page: number,
+  { pageSize = ALBUM_PAGE_SIZE, enabled = true } = {},
+) {
+  const { client, userId } = useJanktmService();
+  const signingWindow = useSigningWindow();
+  return useQuery({
+    queryKey: [...albumKeys.items(albumId), { page, pageSize }, signingWindow],
+    queryFn: async () =>
+      expect(
+        await client.albums.items({
+          params: { albumId: albumId ?? '' },
+          query: { page, pageSize },
+        }),
+        200,
+      ),
+    enabled: userId !== null && albumId !== undefined && enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The item, or null when it's gone or not listed yet. */
+export function useAlbumItem(itemId: string) {
+  const { client, userId } = useJanktmService();
+  const signingWindow = useSigningWindow();
+  return useQuery({
+    queryKey: [...albumKeys.item(), itemId, signingWindow],
+    queryFn: () =>
+      orNull(async () =>
+        expect(await client.items.get({ params: { itemId } }), 200),
+      ),
+    enabled: userId !== null,
+  });
+}
+
+/** Where these uploads are (the caller's own; others are left out). */
+export function useUploadStatuses(uploadIds: string[]) {
+  const { client, userId } = useJanktmService();
+  return useQuery({
+    queryKey: [...albumKeys.uploads(), uploadIds],
+    queryFn: async () =>
+      expect(await client.uploads.statuses({ body: { uploadIds } }), 200),
+    enabled: userId !== null && uploadIds.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateAlbum() {
+  const { client } = useJanktmService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { title: string; happenedAt?: number }) =>
+      expect(await client.albums.create({ body }), 201),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: albumKeys.albums() }),
+  });
+}
+
+export function useSetAlbumDate() {
+  const { client } = useJanktmService();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      albumId,
+      happenedAt,
+    }: {
+      albumId: string;
+      happenedAt: number | null;
+    }) =>
+      expect(
+        await client.albums.update({
+          params: { albumId },
+          body: { happenedAt },
+        }),
+        200,
+      ),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: albumKeys.albums() }),
+        queryClient.invalidateQueries({ queryKey: albumKeys.bySlug() }),
+      ]),
+  });
+}
+
+async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (error instanceof JanktmRequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}

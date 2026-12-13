@@ -1,8 +1,6 @@
 'use client';
 
 import { cn } from 'cn';
-import { useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -14,8 +12,9 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Progress, Spinner } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import type { UploadStatus } from '@projects/janktm-contracts';
 
+import { useUploadStatuses } from '../album-queries';
 import { formatBytes, formatCount } from '../format';
 
 import { useUploadQueue, useUploads } from './upload-provider';
@@ -27,9 +26,7 @@ import type { UploadEntry } from './upload-queue';
  */
 const FOLLOWED = 500;
 
-type ServerState = NonNullable<
-  FunctionReturnType<typeof api.album.uploads.statuses>
->[number];
+type ServerState = UploadStatus;
 
 /**
  * States an upload doesn't leave, so the tray stops following it. A processing failure isn't one:
@@ -89,10 +86,8 @@ export function UploadTray() {
         .slice(0, FOLLOWED),
     [entries, settled],
   );
-  const statuses = useQuery(
-    api.album.uploads.statuses,
-    uploadIds.length > 0 ? { uploadIds } : 'skip',
-  );
+  // Refetched when the user's uploads move on (album-live.tsx).
+  const { data: statuses } = useUploadStatuses(uploadIds);
 
   useEffect(() => {
     const finished = statuses?.filter(isSettled) ?? [];

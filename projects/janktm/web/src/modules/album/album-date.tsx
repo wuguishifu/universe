@@ -1,6 +1,5 @@
 'use client';
 
-import { useMutation } from 'convex/react';
 import { CalendarIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -15,20 +14,20 @@ import {
   Input,
   Label,
 } from '@libs/web-ui';
-import { api, type Id } from '@platform/convex-contracts';
 
+import { useSetAlbumDate } from './album-queries';
 import { describeAlbumError } from './errors';
 import { formatDay, fromDateInput, toDateInput } from './format';
 
 type DatedAlbum = {
-  id: Id<'albumAlbums'>;
+  id: string;
   title: string;
-  createdAt: number | null;
-  /** The first item's date, offered when there's no `createdAt` yet. */
+  happenedAt: number | null;
+  /** The first item's date, offered when there's no `happenedAt` yet. */
   startAt: number | null;
 };
 
-/** Shows the album's date (`createdAt`, which albums are sorted by) and opens a dialog to change it. */
+/** Shows the album's date (`happenedAt`, which albums are sorted by) and opens a dialog to change it. */
 export function AlbumDateButton({
   album,
   className,
@@ -47,7 +46,7 @@ export function AlbumDateButton({
         onClick={() => setOpen(true)}
       >
         <CalendarIcon data-icon="inline-start" />
-        {album.createdAt === null ? 'Set date' : formatDay(album.createdAt)}
+        {album.happenedAt === null ? 'Set date' : formatDay(album.happenedAt)}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -68,19 +67,19 @@ function AlbumDateForm({
   album: DatedAlbum;
   onDone: () => void;
 }) {
-  const setCreatedAt = useMutation(api.album.albums.setCreatedAt);
-  const initial = album.createdAt ?? album.startAt;
+  const setAlbumDate = useSetAlbumDate();
+  const initial = album.happenedAt ?? album.startAt;
   const [date, setDate] = useState(
     initial === null ? '' : toDateInput(initial),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const save = async (createdAt: number | null) => {
+  const save = async (happenedAt: number | null) => {
     setError(null);
     setSaving(true);
     try {
-      await setCreatedAt({ albumId: album.id, createdAt });
+      await setAlbumDate.mutateAsync({ albumId: album.id, happenedAt });
       onDone();
     } catch (e) {
       setError(describeAlbumError(e));
@@ -93,18 +92,18 @@ function AlbumDateForm({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const createdAt = fromDateInput(date);
-        if (createdAt === null) {
+        const happenedAt = fromDateInput(date);
+        if (happenedAt === null) {
           setError('Pick a date.');
           return;
         }
-        void save(createdAt);
+        void save(happenedAt);
       }}
     >
       <DialogHeader>
         <DialogTitle>Album date</DialogTitle>
         <DialogDescription>
-          {album.createdAt === null
+          {album.happenedAt === null
             ? "Albums are sorted by this date. Until it's set, this one is sorted by when it was made."
             : 'Albums are sorted by this date.'}
         </DialogDescription>
@@ -125,7 +124,7 @@ function AlbumDateForm({
         </p>
       )}
       <DialogFooter>
-        {album.createdAt !== null && (
+        {album.happenedAt !== null && (
           <Button
             type="button"
             variant="ghost"

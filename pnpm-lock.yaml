@@ -2066,6 +2066,9 @@ importers:
       '@convex-dev/auth':
         specifier: 'catalog:'
         version: 0.0.96(@auth/core@0.41.3)(convex@1.51.1(react@19.2.3))(react@19.2.3)
+      '@libs/live-events-web':
+        specifier: workspace:*
+        version: link:../../../libs/live-events/web
       '@libs/web-auth':
         specifier: workspace:*
         version: link:../../../libs/web/auth
@@ -2078,6 +2081,12 @@ importers:
       '@projects/janktm-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.104.3(react@19.2.3)
+      '@ts-rest/core':
+        specifier: 'catalog:'
+        version: 3.53.0-rc.1(@types/node@24.19.1)
 
   projects/mega-client/contracts: {}
 

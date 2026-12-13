@@ -1,15 +1,18 @@
 import { Crc64Nvme } from '@aws-sdk/checksums/crc';
-import type { ConvexReactClient } from 'convex/react';
-import { ConvexError } from 'convex/values';
 
-import { api, type Id } from '@platform/convex-contracts';
+import type {
+  StartedUpload,
+  StartUploadBody,
+} from '@projects/janktm-contracts';
+
+import { JanktmRequestError } from '../../janktm-service/janktm-service-provider';
 
 /**
- * The browser's side of album uploads (see convex/album/uploads.ts): a queue of files, a few at a
- * time, each one `start`ed as its turn comes, sent straight to Garage on presigned URLs (big ones in
- * parts), and `complete`d. The browser makes every request to Garage, a multipart upload's create
- * and complete included; Convex only signs them. From there Convex and janktm-service take over,
- * and `statuses` follows them.
+ * The browser's side of album uploads (janktm-service's uploads routes): a queue of files, a few at
+ * a time, each one `start`ed as its turn comes, sent straight to storage on presigned URLs (big ones
+ * in parts), and `complete`d. The browser makes every request to storage, a multipart upload's
+ * create and complete included; janktm-service only signs them. From there janktm-service takes
+ * over, and `statuses` follows it.
  *
  * Every PUT is signed with the CRC64NVME of what it sends (the whole file, or one part), computed
  * here just before it's signed. Garage refuses bytes that don't match, and keeps the whole file's
@@ -24,7 +27,7 @@ export type UploadPhase =
   | 'queued'
   /** Starting, sending, or completing. */
   | 'uploading'
-  /** All up: Convex has it. */
+  /** All up: janktm-service has it. */
   | 'uploaded'
   | 'failed'
   | 'canceled';
@@ -41,7 +44,31 @@ export type UploadEntry = {
   loaded: number;
   phase: UploadPhase;
   error?: string;
-  uploadId?: Id<'albumUploads'>;
+  uploadId?: string;
+};
+
+/** janktm-service's uploads routes, as the queue calls them (see upload-provider.tsx). */
+export type UploadsApi = {
+  start(body: StartUploadBody): Promise<StartedUpload>;
+  signParts(
+    uploadId: string,
+    body: {
+      s3UploadId: string;
+      parts: { partNumber: number; checksumCrc64nvme: string }[];
+    },
+  ): Promise<{
+    parts: {
+      partNumber: number;
+      url: string;
+      headers: Record<string, string>;
+    }[];
+    completeUrl: string;
+  }>;
+  complete(uploadId: string): Promise<void>;
+  abort(
+    uploadId: string,
+    s3UploadId?: string,
+  ): Promise<{ abortUrl: string | null }>;
 };
 
 /** Files sent at once, and parts of one big file. */
@@ -54,12 +81,12 @@ const URL_FRESH_MS = 45 * 60 * 1000;
 const MAX_ATTEMPTS = 6;
 /** How often progress alone re-renders. */
 const PROGRESS_EMIT_MS = 150;
-/** Files up to this go up in one PUT. Matches convex/album/uploadRules.ts. */
+/** Files up to this go up in one PUT. Matches janktm-service's upload-rules.ts. */
 const MULTIPART_THRESHOLD_BYTES = 32 * 1024 ** 2;
 /** Read at once for a checksum, so a big part never sits in memory whole. */
 const CHECKSUM_CHUNK_BYTES = 4 * 1024 ** 2;
 
-/** Matches convex/album/uploadRules.ts. */
+/** Matches janktm-service's upload-rules.ts. */
 const EXTENSIONS = new Set([
   '.jpg',
   '.jpeg',
@@ -84,7 +111,7 @@ export class UploadQueue {
   private emitTimer: ReturnType<typeof setTimeout> | undefined;
   private batches = 0;
 
-  constructor(private readonly convex: ConvexReactClient) {}
+  constructor(private readonly api: UploadsApi) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -194,7 +221,7 @@ export class UploadQueue {
 
   private async send(entry: UploadEntry, signal: AbortSignal): Promise<void> {
     const { key } = entry;
-    let uploadId: Id<'albumUploads'> | undefined;
+    let uploadId: string | undefined;
     let s3UploadId: string | undefined;
     const onProgress = (loaded: number) =>
       this.update(key, { loaded }, { progressOnly: true });
@@ -204,14 +231,17 @@ export class UploadQueue {
         entry.size <= MULTIPART_THRESHOLD_BYTES
           ? await crc64nvme(entry.file, signal)
           : undefined;
-      const started = await this.convex.mutation(api.album.uploads.start, {
-        albumId: entry.album.id,
-        fileName: entry.name,
-        sizeBytes: entry.size,
-        lastModified: entry.file.lastModified || undefined,
-        checksumCrc64nvme,
-      });
-      uploadId = started.uploadId;
+      const started = await withRetries(signal, () =>
+        this.api.start({
+          albumId: entry.album.id,
+          fileName: entry.name,
+          sizeBytes: entry.size,
+          lastModified: entry.file.lastModified || undefined,
+          checksumCrc64nvme,
+        }),
+      );
+      const startedId = started.uploadId;
+      uploadId = startedId;
       this.update(key, { uploadId });
       signal.throwIfAborted();
 
@@ -226,7 +256,7 @@ export class UploadQueue {
           createMultipart(createUrl, createHeaders, signal),
         );
         s3UploadId = created;
-        const multipart = { uploadId, s3UploadId: created };
+        const multipart = { uploadId: startedId, s3UploadId: created };
         const { parts, completeUrl } = await this.sendParts(
           entry,
           {
@@ -241,14 +271,16 @@ export class UploadQueue {
           Date.now() - completeUrl.signedAt < URL_FRESH_MS
             ? completeUrl.url
             : (
-                await this.convex.mutation(api.album.uploads.signParts, {
-                  ...multipart,
-                  parts: [],
-                })
+                await withRetries(signal, () =>
+                  this.api.signParts(startedId, {
+                    s3UploadId: created,
+                    parts: [],
+                  }),
+                )
               ).completeUrl;
         await withRetries(signal, () => completeMultipart(url, parts, signal));
       }
-      await this.convex.mutation(api.album.uploads.complete, { uploadId });
+      await withRetries(signal, () => this.api.complete(startedId));
       this.update(key, { phase: 'uploaded', loaded: entry.size });
     } catch (error) {
       const canceled = signal.aborted;
@@ -262,8 +294,8 @@ export class UploadQueue {
       }
       if (uploadId) {
         // So a retry starts over, and a multipart upload's parts go.
-        this.convex
-          .mutation(api.album.uploads.abort, { uploadId, s3UploadId })
+        this.api
+          .abort(uploadId, s3UploadId)
           .then(async ({ abortUrl }) => {
             if (abortUrl) await fetch(abortUrl, { method: 'DELETE' });
           })
@@ -280,7 +312,7 @@ export class UploadQueue {
       partSize,
       partCount,
     }: {
-      uploadId: Id<'albumUploads'>;
+      uploadId: string;
       s3UploadId: string;
       partSize: number;
       partCount: number;
@@ -318,7 +350,7 @@ export class UploadQueue {
         (_, i) => first + i,
       );
       const promise = (async () => {
-        const parts = [];
+        const parts: { partNumber: number; checksumCrc64nvme: string }[] = [];
         for (const n of partNumbers) {
           let checksum = checksums.get(n);
           if (checksum === undefined) {
@@ -327,11 +359,9 @@ export class UploadQueue {
           }
           parts.push({ partNumber: n, checksumCrc64nvme: checksum });
         }
-        const signed = await this.convex.mutation(api.album.uploads.signParts, {
-          uploadId,
-          s3UploadId,
-          parts,
-        });
+        const signed = await withRetries(signal, () =>
+          this.api.signParts(uploadId, { s3UploadId, parts }),
+        );
         const signedAt = Date.now();
         for (const { partNumber: n, url, headers } of signed.parts) {
           urls.set(n, { url, headers, signedAt });
@@ -424,7 +454,8 @@ class HttpError extends Error {
   }
 }
 
-class NetworkError extends Error {}
+/** A request that never got an answer. */
+export class NetworkError extends Error {}
 
 /** A fetch whose failures are HttpError or NetworkError (or the abort), like `put`'s. */
 async function request(
@@ -590,6 +621,9 @@ async function withRetries<T>(
 
 function isRetryable(error: unknown, retryForbidden: boolean): boolean {
   if (error instanceof NetworkError) return true;
+  if (error instanceof JanktmRequestError) {
+    return error.status >= 500 || error.status === 429;
+  }
   if (!(error instanceof HttpError)) return false;
   const { status } = error;
   return (
@@ -655,14 +689,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_started: "Storage didn't start it",
   bad_upload: "Storage didn't start it",
   not_found: 'The album is gone',
+  not_uploading: 'The upload was stopped',
   unauthenticated: 'Signed out',
-  forbidden: "You can't upload here",
 };
 
 function describeError(error: unknown): string {
-  if (error instanceof ConvexError) {
-    const code = codeOf(error.data);
-    return (code && ERROR_MESSAGES[code]) || 'Upload failed';
+  if (error instanceof JanktmRequestError) {
+    if (error.status === 403) return "You can't upload here";
+    return (error.code && ERROR_MESSAGES[error.code]) || 'Upload failed';
   }
   if (error instanceof NetworkError) return error.message;
   if (error instanceof HttpError) {
@@ -671,13 +705,6 @@ function describeError(error: unknown): string {
       : `Upload failed (${error.status})`;
   }
   return 'Upload failed';
-}
-
-function codeOf(data: unknown): string | undefined {
-  if (typeof data !== 'object' || data === null || !('code' in data)) {
-    return undefined;
-  }
-  return typeof data.code === 'string' ? data.code : undefined;
 }
 
 function unsupportedReason(file: File): string {

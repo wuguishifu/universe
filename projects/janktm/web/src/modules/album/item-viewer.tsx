@@ -1,8 +1,6 @@
 'use client';
 
 import { cn } from 'cn';
-import { useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -15,22 +13,21 @@ import { useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
 import { Button, buttonVariants, Spinner } from '@libs/web-ui';
-import { api } from '@platform/convex-contracts';
+import type { AlbumItem } from '@projects/janktm-contracts';
 
 import { MonitorMark } from '../brand/logo';
 
-import { LiveBadge } from './album-items';
+import { albumHref, LiveBadge } from './album-items';
+import { useWatchAlbum } from './album-live';
+import { useAlbumItem } from './album-queries';
 import { formatBytes, formatTakenAt } from './format';
-import { useSigningWindow } from './use-signing-window';
-
-type Item = NonNullable<FunctionReturnType<typeof api.album.items.get>>;
 
 const SWIPE_PX = 50;
 
 /**
  * One item, full screen. As a modal (opened from the grid) closing goes back in history, to the
- * grid as it was; as a page (a direct link) it links to the album. Moving between items replaces
- * the history entry either way, so one Back always leaves the viewer.
+ * grid as it was; as a page (a direct link) it links to the album's page with the item on it.
+ * Moving between items replaces the history entry either way, so one Back always leaves the viewer.
  */
 export function ItemViewer({
   slug,
@@ -42,14 +39,15 @@ export function ItemViewer({
   mode: 'modal' | 'page';
 }) {
   const router = useRouter();
-  const signingWindow = useSigningWindow();
-  const item = useQuery(api.album.items.get, { itemId, signingWindow });
+  const { data: item, error } = useAlbumItem(itemId);
+  // As a page there's no grid watching the album (as a modal, this is the same album).
+  useWatchAlbum(mode === 'page' ? item?.albumId : undefined);
 
-  const albumHref = `/album/${slug}`;
+  const backHref = albumHref(slug, item?.page);
   const hrefFor = (id: string) => `/album/${slug}/${id}`;
 
   const latest = {
-    close: () => (mode === 'modal' ? router.back() : router.push(albumHref)),
+    close: () => (mode === 'modal' ? router.back() : router.push(backHref)),
     prev: () =>
       item?.prev && router.replace(hrefFor(item.prev.id), { scroll: false }),
     next: () =>
@@ -90,6 +88,9 @@ export function ItemViewer({
 
   const swipeStart = useRef<number | null>(null);
 
+  // album/error.tsx offers to try again.
+  if (error) throw error;
+
   return (
     <div
       role="dialog"
@@ -109,7 +110,7 @@ export function ItemViewer({
           </Button>
         ) : (
           <Link
-            href={albumHref}
+            href={backHref}
             aria-label="Back to the album"
             className={buttonVariants({ variant: 'ghost', size: 'icon' })}
           >
@@ -168,7 +169,7 @@ export function ItemViewer({
             <p className="text-muted-foreground">
               This one isn&apos;t available.
             </p>
-            <Link href={albumHref} className="text-primary hover:underline">
+            <Link href={backHref} className="text-primary hover:underline">
               Back to the album
             </Link>
           </div>
@@ -223,7 +224,7 @@ function NavButton({
  * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held (by
  * pointer, or Space/Enter).
  */
-function Media({ item }: { item: Item }) {
+function Media({ item }: { item: AlbumItem }) {
   // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
   const [hovering, setHovering] = useState(false);
   const [held, setHeld] = useState(false);

@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react';
 
-/** Matches SIGNING_WINDOW_MS in convex/common/signing.ts. */
+/** Matches SIGNING_WINDOW_MS in janktm-service's media-signer.service.ts. */
 const SIGNING_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 const currentWindow = () => Math.floor(Date.now() / SIGNING_WINDOW_MS);
 
 /**
- * The `signingWindow` argument for the album's queries, moving on when the next window starts.
- * Convex refuses windows more than one away from its own, and the album's queries rerun whenever
- * its items change, so a page left open would start failing if this stood still.
+ * The window janktm-service signs media URLs for, moving on when the next window starts. The
+ * album's queries are keyed by it, so a page left open refetches its URLs before they expire (they
+ * last two windows).
  */
 export function useSigningWindow(): number {
   const [window, setWindow] = useState(currentWindow);

@@ -1,26 +1,21 @@
-import { AlbumDuplicates } from '../../../modules/album/album-duplicates';
 import { AlbumItems } from '../../../modules/album/album-items';
 
-/**
- * An album's grid, or with `?view=duplicates` its duplicates to review. That's a view rather than
- * its own `/album/[slug]/duplicates` route because `@modal/(.)[itemId]` would intercept that path
- * as an item.
- */
+/** A page of an album's grid: `?page=` counts from 1. */
 export default async function AlbumPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[] }>;
 }) {
-  const [{ slug }, { view }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
+  const number = Number(typeof page === 'string' ? page : 1);
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
-      {view === 'duplicates' ? (
-        <AlbumDuplicates slug={slug} />
-      ) : (
-        <AlbumItems slug={slug} />
-      )}
+      <AlbumItems
+        slug={slug}
+        page={Number.isSafeInteger(number) && number >= 1 ? number : 1}
+      />
     </main>
   );
 }
