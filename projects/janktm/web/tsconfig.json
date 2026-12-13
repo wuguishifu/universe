@@ -45,6 +45,9 @@
       "path": "../../../libs/web/auth"
     },
     {
+      "path": "../../../libs/photos-library/client"
+    },
+    {
       "path": "../../../libs/photos-library/web"
     }
   ]

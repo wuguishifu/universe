@@ -15,12 +15,10 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@aws-sdk/checksums": "catalog:",
-    "@convex-dev/auth": "catalog:",
     "@libs/live-events-web": "workspace:*",
+    "@libs/photos-library-client": "workspace:*",
     "@libs/photos-library-contracts": "workspace:*",
     "@libs/web-ui": "workspace:*",
-    "@tanstack/react-query": "catalog:",
-    "@ts-rest/core": "catalog:"
+    "@tanstack/react-query": "catalog:"
   }
 }

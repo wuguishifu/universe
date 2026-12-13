@@ -12,13 +12,16 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
+import {
+  formatBytes,
+  formatTakenAt,
+  useAlbumItem,
+} from '@libs/photos-library-client';
 import type { AlbumItem } from '@libs/photos-library-contracts';
 import { Button, buttonVariants, Spinner } from '@libs/web-ui';
 
 import { LiveBadge } from './album-items';
 import { useWatchAlbum } from './album-live';
-import { useAlbumItem } from './album-queries';
-import { formatBytes, formatTakenAt } from './format';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
 

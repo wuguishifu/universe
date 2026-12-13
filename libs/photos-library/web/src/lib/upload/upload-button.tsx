@@ -5,8 +5,8 @@ import { useRef } from 'react';
 
 import { Button } from '@libs/web-ui';
 
+import { UPLOAD_ACCEPT } from './browser-uploads';
 import { useUploadQueue } from './upload-provider';
-import { UPLOAD_ACCEPT } from './upload-queue';
 
 /** Opens the photo picker straight away; what's picked goes into the tray's queue for `album`. */
 export function UploadButton({

@@ -4,6 +4,13 @@ import { cn } from 'cn';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import {
+  displayTitle,
+  formatCount,
+  formatDateRange,
+  useAlbumItems,
+  useAlbums,
+} from '@libs/photos-library-client';
 import type { Album } from '@libs/photos-library-contracts';
 import {
   Empty,
@@ -13,8 +20,6 @@ import {
   Skeleton,
 } from '@libs/web-ui';
 
-import { useAlbumItems, useAlbums } from './album-queries';
-import { displayTitle, formatCount, formatDateRange } from './format';
 import { albumHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
 

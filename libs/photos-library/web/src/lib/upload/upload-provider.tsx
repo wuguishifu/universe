@@ -10,6 +10,11 @@ import {
 } from 'react';
 
 import {
+  createUploadsApi,
+  type UploadEntry,
+  UploadQueue,
+} from '@libs/photos-library-client';
+import {
   Button,
   Dialog,
   DialogContent,
@@ -19,22 +24,13 @@ import {
   DialogTitle,
 } from '@libs/web-ui';
 
-import {
-  type PhotosLibraryConfig,
-  usePhotosLibrary,
-} from '../photos-library-context';
-import { expect, ServiceRequestError } from '../service/service';
+import { usePhotosLibrary } from '../photos-library-context';
 
-import {
-  NetworkError,
-  type UploadEntry,
-  UploadQueue,
-  type UploadsApi,
-} from './upload-queue';
+import { browserUploads } from './browser-uploads';
 
-const UploadContext = createContext<UploadQueue | null>(null);
+const UploadContext = createContext<UploadQueue<File> | null>(null);
 
-const NO_ENTRIES: readonly UploadEntry[] = [];
+const NO_ENTRIES: readonly UploadEntry<File>[] = [];
 
 /**
  * Holds the album's upload queue for every page under the library's base path, so uploads keep
@@ -45,7 +41,9 @@ const NO_ENTRIES: readonly UploadEntry[] = [];
 export function UploadProvider({ children }: { children: React.ReactNode }) {
   const { service, basePath } = usePhotosLibrary();
   const { client } = service;
-  const [queue] = useState(() => new UploadQueue(uploadsApi(client)));
+  const [queue] = useState(
+    () => new UploadQueue(createUploadsApi(client), browserUploads),
+  );
   const entries = useSyncExternalStore(
     queue.subscribe,
     queue.getSnapshot,
@@ -69,60 +67,19 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useUploadQueue(): UploadQueue {
+export function useUploadQueue(): UploadQueue<File> {
   const queue = useContext(UploadContext);
   if (!queue) throw new Error('useUploadQueue needs an UploadProvider');
   return queue;
 }
 
-export function useUploads(): readonly UploadEntry[] {
+export function useUploads(): readonly UploadEntry<File>[] {
   const queue = useUploadQueue();
   return useSyncExternalStore(
     queue.subscribe,
     queue.getSnapshot,
     () => NO_ENTRIES,
   );
-}
-
-/** The queue's calls to the service. A request that got no answer is a NetworkError, to retry. */
-function uploadsApi(
-  client: PhotosLibraryConfig['service']['client'],
-): UploadsApi {
-  const call = async <T,>(request: () => Promise<T>): Promise<T> => {
-    try {
-      return await request();
-    } catch (error) {
-      if (error instanceof ServiceRequestError) throw error;
-      throw new NetworkError(
-        error instanceof Error ? error.message : 'Lost connection',
-      );
-    }
-  };
-  return {
-    start: (body) =>
-      call(async () => expect(await client.uploads.start({ body }), 201)),
-    signParts: (uploadId, body) =>
-      call(async () =>
-        expect(
-          await client.uploads.signParts({ params: { uploadId }, body }),
-          200,
-        ),
-      ),
-    complete: (uploadId) =>
-      call(async () => {
-        expect(await client.uploads.complete({ params: { uploadId } }), 204);
-      }),
-    abort: (uploadId, s3UploadId) =>
-      call(async () =>
-        expect(
-          await client.uploads.abort({
-            params: { uploadId },
-            body: { s3UploadId },
-          }),
-          200,
-        ),
-      ),
-  };
 }
 
 function isLibraryPath(pathname: string, basePath: string): boolean {

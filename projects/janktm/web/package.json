@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@convex-dev/auth": "catalog:",
+    "@libs/photos-library-client": "workspace:*",
     "@libs/photos-library-web": "workspace:*",
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",

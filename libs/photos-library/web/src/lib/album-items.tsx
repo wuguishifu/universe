@@ -6,6 +6,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 
+import {
+  displayTitle,
+  formatCount,
+  formatDateRange,
+  formatDuration,
+  useAlbum,
+  useAlbumItems,
+} from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import {
   buttonVariants,
@@ -28,13 +36,6 @@ import {
 
 import { AlbumDateButton } from './album-date';
 import { useWatchAlbum } from './album-live';
-import { useAlbum, useAlbumItems } from './album-queries';
-import {
-  displayTitle,
-  formatCount,
-  formatDateRange,
-  formatDuration,
-} from './format';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
 import { UploadButton } from './upload/upload-button';

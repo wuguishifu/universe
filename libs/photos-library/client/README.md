@@ -1,0 +1,30 @@
+# `@libs/photos-library-client`
+
+The parts of a photos library's client that don't depend on a platform: the service client,
+TanStack Query hooks for albums and items, and the upload queue. Both the web pages
+([`@libs/photos-library-web`](../web/README.md)) and a React Native app can use it. It doesn't use
+the DOM.
+
+## How It Works
+
+- **`useServiceClient(router, baseUrl)`** makes a ts-rest client for the app's service with the
+  app's own router, sending the signed-in user's Convex token (`useAuthToken`). Anything typed
+  against its router works with it, so the app can call its own routes beside the library's.
+- **Queries** (`useAlbums`, `useAlbum`, `useAlbumItems`, `useAlbumItem`, `useUploadStatuses`,
+  `useCreateAlbum`, `useSetAlbumDate`) read the service from `PhotosLibraryServiceContext`, which
+  the platform's provider fills in, under a `QueryClientProvider`. `albumKeys` are their keys, by
+  what changes them, for invalidating. Media URLs are signed for a window, so media queries are
+  keyed by it (`useSigningWindow`) and refetch before they expire.
+- **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT
+  signed with its CRC64NVME, and `complete`s them with the service (`createUploadsApi`). Anything
+  that depends on the platform comes from its `UploadPlatform`: describing a file, checksumming a
+  byte range (`crc64nvme` does the math), PUTting a byte range with progress, and whether the app is
+  hidden, since phones drop requests then.
+- **Formatting** (`format.ts`) and album error messages (`describeAlbumError`) are shared, so every
+  client words things the same way.
+
+## Commands
+
+- Typecheck: `pnpm nx typecheck photos-library-client`
+- Lint: `pnpm nx lint photos-library-client`
+- Test: `pnpm nx test photos-library-client`

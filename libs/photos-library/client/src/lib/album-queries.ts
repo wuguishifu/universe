@@ -9,12 +9,13 @@ import {
 
 import { ALBUM_PAGE_SIZE } from '@libs/photos-library-contracts';
 
-import { usePhotosLibrary } from './photos-library-context';
-import { expect, ServiceRequestError } from './service/service';
+import { usePhotosLibraryService } from './photos-library-service';
+import { expect, ServiceRequestError } from './service';
 import { useSigningWindow } from './use-signing-window';
 
 /**
- * Query keys, by what changes them: live events invalidate by these prefixes (see album-live.tsx).
+ * Query keys, by what changes them: something that knows of a change (the web's live events, a
+ * refresh) invalidates by these prefixes.
  * Media URLs are signed for a window, so each media query is keyed by the window too, and refetches
  * when the next starts.
  */
@@ -29,7 +30,7 @@ export const albumKeys = {
 };
 
 export function useAlbums() {
-  const { client, userId } = usePhotosLibrary().service;
+  const { client, userId } = usePhotosLibraryService();
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.albums(), signingWindow],
@@ -40,7 +41,7 @@ export function useAlbums() {
 
 /** The album, or null when there's none by that slug. */
 export function useAlbum(slug: string) {
-  const { client, userId } = usePhotosLibrary().service;
+  const { client, userId } = usePhotosLibraryService();
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.bySlug(), slug, signingWindow],
@@ -58,7 +59,7 @@ export function useAlbumItems(
   page: number,
   { pageSize = ALBUM_PAGE_SIZE, enabled = true } = {},
 ) {
-  const { client, userId } = usePhotosLibrary().service;
+  const { client, userId } = usePhotosLibraryService();
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.items(albumId), { page, pageSize }, signingWindow],
@@ -80,7 +81,7 @@ export function useAlbumItems(
 
 /** The item, or null when it's gone or not listed yet. */
 export function useAlbumItem(itemId: string) {
-  const { client, userId } = usePhotosLibrary().service;
+  const { client, userId } = usePhotosLibraryService();
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.item(), itemId, signingWindow],
@@ -94,7 +95,7 @@ export function useAlbumItem(itemId: string) {
 
 /** Where these uploads are (the caller's own; others are left out). */
 export function useUploadStatuses(uploadIds: string[]) {
-  const { client, userId } = usePhotosLibrary().service;
+  const { client, userId } = usePhotosLibraryService();
   return useQuery({
     queryKey: [...albumKeys.uploads(), uploadIds],
     queryFn: async () =>
@@ -105,7 +106,7 @@ export function useUploadStatuses(uploadIds: string[]) {
 }
 
 export function useCreateAlbum() {
-  const { client } = usePhotosLibrary().service;
+  const { client } = usePhotosLibraryService();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: { title: string; happenedAt?: number }) =>
@@ -116,7 +117,7 @@ export function useCreateAlbum() {
 }
 
 export function useSetAlbumDate() {
-  const { client } = usePhotosLibrary().service;
+  const { client } = usePhotosLibraryService();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { albumKeys, expect } from '@libs/photos-library-web';
+import { albumKeys, expect } from '@libs/photos-library-client';
 
 import { useMemoriesService } from '../memories-service/memories-service-context';
 

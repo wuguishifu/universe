@@ -4,6 +4,11 @@ import { PlusIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import {
+  describeAlbumError,
+  fromDateInput,
+  useCreateAlbum,
+} from '@libs/photos-library-client';
 import { MAX_ALBUM_TITLE_LENGTH } from '@libs/photos-library-contracts';
 import {
   Button,
@@ -17,9 +22,6 @@ import {
   Label,
 } from '@libs/web-ui';
 
-import { useCreateAlbum } from './album-queries';
-import { describeAlbumError } from './errors';
-import { fromDateInput } from './format';
 import { albumHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
 

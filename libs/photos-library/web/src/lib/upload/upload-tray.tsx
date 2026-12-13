@@ -11,14 +11,16 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import {
+  formatBytes,
+  formatCount,
+  type UploadEntry,
+  useUploadStatuses,
+} from '@libs/photos-library-client';
 import type { UploadStatus } from '@libs/photos-library-contracts';
 import { Button, Progress, Spinner } from '@libs/web-ui';
 
-import { useUploadStatuses } from '../album-queries';
-import { formatBytes, formatCount } from '../format';
-
 import { useUploadQueue, useUploads } from './upload-provider';
-import type { UploadEntry } from './upload-queue';
 
 /**
  * Most unfinished uploads whose server-side state the tray follows at once (`statuses` takes
@@ -52,7 +54,7 @@ type RowStatus =
   | 'canceled';
 
 type Row = {
-  entry: UploadEntry;
+  entry: UploadEntry<File>;
   status: RowStatus;
   error?: string;
   /** Failed after it became an item: sending it again would add a second one. */

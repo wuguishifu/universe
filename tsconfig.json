@@ -277,6 +277,9 @@
       "path": "./projects/memories/service"
     },
     {
+      "path": "./libs/photos-library/client"
+    },
+    {
       "path": "./libs/photos-library/web"
     },
     {
