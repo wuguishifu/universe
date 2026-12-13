@@ -68,11 +68,36 @@ export class UploadsStore {
     return counted?.n ?? 0;
   }
 
+  /** The album's item with this checksum and size, if it has one (what `addItem` matches on). */
+  public async findItem(
+    albumId: string,
+    checksumCrc64nvme: string,
+    sizeBytes: number,
+  ): Promise<string | null> {
+    const { items } = this.t;
+    const [item] = await this.db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.albumId, albumId),
+          eq(items.checksumCrc64nvme, checksumCrc64nvme),
+          eq(items.originalSizeBytes, sizeBytes),
+        ),
+      );
+    return item?.id ?? null;
+  }
+
+  /** Saves a new upload: `uploading`, or `duplicate` of an item the album already has. */
   public async create(
     values: Omit<
       PhotosLibrarySchema['uploads']['$inferInsert'],
-      'id' | 'status'
-    >,
+      'id' | 'status' | 'duplicateOfItemId'
+    > &
+      (
+        | { status?: 'uploading' }
+        | { status: 'duplicate'; duplicateOfItemId: string }
+      ),
   ): Promise<string> {
     const { uploads } = this.t;
     const [created] = await this.db

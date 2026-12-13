@@ -152,6 +152,8 @@ const signedRequestSchema = z.object({
  * - `single`: PUT the file to `url` with `headers`.
  * - `multipart`: POST to `createUrl` with `createHeaders`; the response's `<UploadId>` goes to
  *   `signParts`. Every part is `partSize` bytes but the last.
+ * - `duplicate`: the album already has a file with this checksum and size (`duplicateOf`), so
+ *   there's nothing to send or `complete`. The upload is `duplicate` already.
  */
 export const startedUploadSchema = z.discriminatedUnion('mode', [
   z.object({
@@ -167,6 +169,11 @@ export const startedUploadSchema = z.discriminatedUnion('mode', [
     partCount: z.number().int(),
     createUrl: z.string(),
     createHeaders: z.record(z.string(), z.string()),
+  }),
+  z.object({
+    uploadId: z.string(),
+    mode: z.literal('duplicate'),
+    duplicateOf: z.string(),
   }),
 ]);
 export type StartedUpload = z.infer<typeof startedUploadSchema>;
