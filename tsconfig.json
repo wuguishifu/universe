@@ -254,6 +254,9 @@
     },
     {
       "path": "./libs/live-events/web"
+    },
+    {
+      "path": "./projects/janktm/db-schema"
     }
   ],
   "compilerOptions": {

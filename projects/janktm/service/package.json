@@ -18,6 +18,7 @@
     "@platform/ffmpeg-contracts": "workspace:*",
     "@projects/insights-search": "workspace:*",
     "@projects/janktm-contracts": "workspace:*",
+    "@projects/janktm-db-schema": "workspace:*",
     "exifr": "catalog:",
     "tslib": "catalog:"
   }

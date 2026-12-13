@@ -1989,6 +1989,8 @@ importers:
 
   projects/janktm/contracts: {}
 
+  projects/janktm/db-schema: {}
+
   projects/janktm/service:
     dependencies:
       '@libs/nest-convex-auth':
@@ -2036,6 +2038,9 @@ importers:
       '@projects/janktm-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@projects/janktm-db-schema':
+        specifier: workspace:*
+        version: link:../db-schema
       exifr:
         specifier: 'catalog:'
         version: 7.1.3
