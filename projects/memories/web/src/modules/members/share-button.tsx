@@ -5,7 +5,7 @@ import { UsersIcon, XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { displayTitle, ServiceRequestError } from '@libs/photos-library-web';
+import { displayTitle, ServiceRequestError } from '@libs/photos-library-client';
 import {
   Avatar,
   AvatarFallback,

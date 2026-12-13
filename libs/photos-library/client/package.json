@@ -1,0 +1,25 @@
+{
+  "name": "@libs/photos-library-client",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@aws-sdk/checksums": "catalog:",
+    "@convex-dev/auth": "catalog:",
+    "@libs/photos-library-contracts": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@ts-rest/core": "catalog:",
+    "react": "catalog:"
+  }
+}

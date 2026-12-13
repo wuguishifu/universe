@@ -10,10 +10,11 @@ import {
 } from 'react';
 
 import { useLiveQueryInvalidation } from '@libs/live-events-web';
+import {
+  albumKeys,
+  usePhotosLibraryService,
+} from '@libs/photos-library-client';
 import { PHOTOS_LIBRARY_LIVE_TOPICS } from '@libs/photos-library-contracts';
-
-import { albumKeys } from './album-queries';
-import { usePhotosLibrary } from './photos-library-context';
 
 const WatchAlbumContext = createContext<(albumId: string | null) => void>(
   () => undefined,
@@ -25,7 +26,7 @@ const WatchAlbumContext = createContext<(albumId: string | null) => void>(
  * reconnect invalidates them all, since events sent while it was down are gone.
  */
 export function AlbumLiveEvents({ children }: { children: ReactNode }) {
-  const { baseUrl, getToken, userId } = usePhotosLibrary().service;
+  const { baseUrl, getToken, userId } = usePhotosLibraryService();
   const [albumId, setAlbumId] = useState<string | null>(null);
 
   useLiveQueryInvalidation({

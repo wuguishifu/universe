@@ -2,10 +2,8 @@
 
 import type { ReactNode } from 'react';
 
-import {
-  PhotosLibraryProvider,
-  useServiceClient,
-} from '@libs/photos-library-web';
+import { useServiceClient } from '@libs/photos-library-client';
+import { PhotosLibraryProvider } from '@libs/photos-library-web';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
 import { MemoriesMark } from '../brand/mark';

@@ -12,8 +12,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * An app's service for the browser, which calls it directly with the user's Convex token (the
- * service checks it, and the app's grant).
+ * An app's service for a client (a browser, or a phone app), which calls it directly with the
+ * user's Convex token (the service checks it, and the app's grant).
  */
 export type ServiceClient<R extends AppRouter> = {
   /** A ts-rest client for the service's routes, as the signed-in user. */
@@ -64,7 +64,10 @@ export function useServiceClient<R extends AppRouter>(
   };
 }
 
-/** The QueryClient for a service's queries: live events say when something changed. */
+/**
+ * The QueryClient for a service's queries, for a client that's told when something changed (the
+ * web's live events), so nothing goes stale by itself.
+ */
 export function createServiceQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {

@@ -3,12 +3,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
+import {
+  createServiceQueryClient,
+  PhotosLibraryServiceContext,
+} from '@libs/photos-library-client';
+
 import { AlbumLiveEvents } from './album-live';
 import {
   type PhotosLibraryConfig,
   PhotosLibraryContext,
 } from './photos-library-context';
-import { createServiceQueryClient } from './service/service';
 import { UploadProvider } from './upload/upload-provider';
 
 /**
@@ -23,11 +27,13 @@ export function PhotosLibraryProvider({
   const [queryClient] = useState(createServiceQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
-      <PhotosLibraryContext.Provider value={config}>
-        <AlbumLiveEvents>
-          <UploadProvider>{children}</UploadProvider>
-        </AlbumLiveEvents>
-      </PhotosLibraryContext.Provider>
+      <PhotosLibraryServiceContext.Provider value={config.service}>
+        <PhotosLibraryContext.Provider value={config}>
+          <AlbumLiveEvents>
+            <UploadProvider>{children}</UploadProvider>
+          </AlbumLiveEvents>
+        </PhotosLibraryContext.Provider>
+      </PhotosLibraryServiceContext.Provider>
     </QueryClientProvider>
   );
 }

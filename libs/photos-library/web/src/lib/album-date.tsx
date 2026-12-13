@@ -4,6 +4,13 @@ import { CalendarIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import {
+  describeAlbumError,
+  formatDay,
+  fromDateInput,
+  toDateInput,
+  useSetAlbumDate,
+} from '@libs/photos-library-client';
+import {
   Button,
   Dialog,
   DialogContent,
@@ -14,10 +21,6 @@ import {
   Input,
   Label,
 } from '@libs/web-ui';
-
-import { useSetAlbumDate } from './album-queries';
-import { describeAlbumError } from './errors';
-import { formatDay, fromDateInput, toDateInput } from './format';
 
 type DatedAlbum = {
   id: string;

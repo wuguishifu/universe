@@ -1,4 +1,4 @@
-import { ServiceRequestError } from './service/service';
+import { ServiceRequestError } from './service';
 
 const MESSAGES: Partial<Record<string, string>> = {
   empty_title: 'Give it a title.',

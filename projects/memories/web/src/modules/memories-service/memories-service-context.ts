@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from 'react';
 
-import type { ServiceClient } from '@libs/photos-library-web';
+import type { ServiceClient } from '@libs/photos-library-client';
 import type { memoriesRootRouter } from '@projects/memories-contracts';
 
 export type MemoriesService = ServiceClient<typeof memoriesRootRouter>;

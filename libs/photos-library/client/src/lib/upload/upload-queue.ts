@@ -5,21 +5,26 @@ import type {
   StartUploadBody,
 } from '@libs/photos-library-contracts';
 
-import { ServiceRequestError } from '../service/service';
+import { ServiceRequestError } from '../service';
 
 /**
- * The browser's side of album uploads (the service's uploads routes): a queue of files, a few at
- * a time, each one `start`ed as its turn comes, sent straight to storage on presigned URLs (big ones
- * in parts), and `complete`d. The browser makes every request to storage, a multipart upload's
+ * The client's side of album uploads (the service's uploads routes): a queue of files, a few at a
+ * time, each one `start`ed as its turn comes, sent straight to storage on presigned URLs (big ones
+ * in parts), and `complete`d. The client makes every request to storage, a multipart upload's
  * create and complete included; the service only signs them. From there the service takes
  * over, and `statuses` follows it.
  *
  * Every PUT is signed with the CRC64NVME of what it sends (the whole file, or one part), computed
- * here just before it's signed. Garage refuses bytes that don't match, and keeps the whole file's
+ * just before it's signed. Garage refuses bytes that don't match, and keeps the whole file's
  * checksum, which is how a file already in the album is told apart.
  *
- * Phones drop requests when the page is hidden, so a failed request waits until the page is visible
- * again before it's retried, and failures while hidden don't count against it.
+ * Reading and sending a file's bytes is the platform's (`UploadPlatform`): a browser has `File`s and
+ * XHR, a phone app its own files. So is knowing when the app is in the background: phones drop
+ * requests then, so a failed request waits until it's in front again before it's retried, and
+ * failures while it was hidden don't count against it.
+ *
+ * It sticks to what React Native has too: no `crypto.randomUUID`, `AbortSignal.any` or
+ * `signal.throwIfAborted`, and an abort's `reason` may be missing.
  */
 
 export type UploadPhase =
@@ -32,12 +37,12 @@ export type UploadPhase =
   | 'failed'
   | 'canceled';
 
-export type UploadEntry = {
+export type UploadEntry<F> = {
   key: string;
   /** Which `add` it came from: each is a batch, numbered in order. */
   batch: number;
   album: { id: string; title: string };
-  file: File;
+  file: F;
   name: string;
   size: number;
   /** Bytes sent so far. */
@@ -47,7 +52,7 @@ export type UploadEntry = {
   uploadId?: string;
 };
 
-/** the service's uploads routes, as the queue calls them (see upload-provider.tsx). */
+/** The service's uploads routes, as the queue calls them (see uploads-api.ts). */
 export type UploadsApi = {
   start(body: StartUploadBody): Promise<StartedUpload>;
   signParts(
@@ -71,13 +76,40 @@ export type UploadsApi = {
   ): Promise<{ abortUrl: string | null }>;
 };
 
+/** A byte range of a file: from `start`, up to but not including `end`. */
+export type ByteRange = { start: number; end: number };
+
+/**
+ * What the queue needs from the platform it runs on, for its kind of file `F`. `put` fails with
+ * `HttpError` for an answer that isn't 2xx and `NetworkError` for none, so the queue knows what
+ * to retry.
+ */
+export type UploadPlatform<F> = {
+  describe(file: F): { name: string; size: number; lastModified?: number };
+  /** The range's CRC64NVME, base64, as S3 has it (`crc64nvme` computes it from the bytes). */
+  checksum(file: F, range: ByteRange, signal: AbortSignal): Promise<string>;
+  /** PUTs the range to `url` with `headers`, reporting bytes sent; resolves with the ETag. */
+  put(
+    url: string,
+    file: F,
+    range: ByteRange,
+    headers: Record<string, string>,
+    onProgress: (loaded: number) => void,
+    signal: AbortSignal,
+  ): Promise<{ etag: string | null }>;
+  /** Whether the app is hidden (a background tab, or a phone app that's not in front). */
+  isHidden(): boolean;
+  /** Resolves once it isn't hidden (at once if it isn't now), or rejects when `signal` aborts. */
+  whenVisible(signal: AbortSignal): Promise<void>;
+};
+
 /** Files sent at once, and parts of one big file. */
 const FILE_CONCURRENCY = 3;
 const PART_CONCURRENCY = 2;
 /** Part URLs signed per `signParts`; URLs are re-signed once they're this old (they last an hour). */
 const SIGN_BATCH = 10;
 const URL_FRESH_MS = 45 * 60 * 1000;
-/** Tries per request while the page is visible. */
+/** Tries per request while the app is in front. */
 const MAX_ATTEMPTS = 6;
 /** How often progress alone re-renders. */
 const PROGRESS_EMIT_MS = 150;
@@ -97,43 +129,48 @@ const EXTENSIONS = new Set([
   '.mov',
   '.mp4',
 ]);
-export const UPLOAD_ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4';
 
 export function isUploadable(name: string): boolean {
   const dot = name.lastIndexOf('.');
   return dot > 0 && EXTENSIONS.has(name.slice(dot).toLowerCase());
 }
 
-export class UploadQueue {
-  private entries: readonly UploadEntry[] = [];
+export class UploadQueue<F> {
+  private entries: readonly UploadEntry<F>[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly running = new Map<string, AbortController>();
   private emitTimer: ReturnType<typeof setTimeout> | undefined;
   private batches = 0;
+  /** Keys entries: they only have to differ within the queue. */
+  private added = 0;
 
-  constructor(private readonly api: UploadsApi) {}
+  constructor(
+    private readonly api: UploadsApi,
+    private readonly platform: UploadPlatform<F>,
+  ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
 
-  readonly getSnapshot = (): readonly UploadEntry[] => this.entries;
+  readonly getSnapshot = (): readonly UploadEntry<F>[] => this.entries;
 
-  add(album: { id: string; title: string }, files: File[]): void {
+  add(album: { id: string; title: string }, files: F[]): void {
     const batch = ++this.batches;
-    const added = files.map((file): UploadEntry => {
-      const uploadable = isUploadable(file.name) && file.size > 0;
+    const added = files.map((file): UploadEntry<F> => {
+      const { name, size } = this.platform.describe(file);
+      const uploadable = isUploadable(name) && size > 0;
       return {
-        key: crypto.randomUUID(),
+        key: String(++this.added),
         batch,
         album,
         file,
-        name: file.name,
-        size: file.size,
+        name,
+        size,
         loaded: 0,
         phase: uploadable ? 'queued' : 'failed',
-        ...(uploadable ? {} : { error: unsupportedReason(file) }),
+        ...(uploadable ? {} : { error: unsupportedReason(size) }),
       };
     });
     this.entries = [...this.entries, ...added];
@@ -178,13 +215,13 @@ export class UploadQueue {
     this.emit();
   }
 
-  private find(key: string): UploadEntry | undefined {
+  private find(key: string): UploadEntry<F> | undefined {
     return this.entries.find((entry) => entry.key === key);
   }
 
   private update(
     key: string,
-    patch: Partial<UploadEntry>,
+    patch: Partial<UploadEntry<F>>,
     { progressOnly = false } = {},
   ): void {
     this.entries = this.entries.map((entry) =>
@@ -219,8 +256,13 @@ export class UploadQueue {
     }
   }
 
-  private async send(entry: UploadEntry, signal: AbortSignal): Promise<void> {
+  private async send(
+    entry: UploadEntry<F>,
+    signal: AbortSignal,
+  ): Promise<void> {
     const { key } = entry;
+    const { platform } = this;
+    const whole = { start: 0, end: entry.size };
     let uploadId: string | undefined;
     let s3UploadId: string | undefined;
     const onProgress = (loaded: number) =>
@@ -229,19 +271,21 @@ export class UploadQueue {
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =
         entry.size <= MULTIPART_THRESHOLD_BYTES
-          ? await crc64nvme(entry.file, signal)
+          ? await platform.checksum(entry.file, whole, signal)
           : undefined;
       // Each `start` makes a new upload, so it's only sent again when the service says it didn't
-      // make one (429). Sent while the page is hidden, a phone could drop it after it got there.
-      await whenVisible(signal);
+      // make one (429). Sent while the app is hidden, a phone could drop it after it got there.
+      await platform.whenVisible(signal);
       const started = await withRetries(
+        platform,
         signal,
         () =>
           this.api.start({
             albumId: entry.album.id,
             fileName: entry.name,
             sizeBytes: entry.size,
-            lastModified: entry.file.lastModified || undefined,
+            lastModified:
+              platform.describe(entry.file).lastModified || undefined,
             checksumCrc64nvme,
           }),
         {
@@ -252,16 +296,16 @@ export class UploadQueue {
       const startedId = started.uploadId;
       uploadId = startedId;
       this.update(key, { uploadId });
-      signal.throwIfAborted();
+      throwIfAborted(signal);
 
       if (started.mode === 'single') {
         const { url, headers } = started;
-        await withRetries(signal, () =>
-          put(url, entry.file, headers, onProgress, signal),
+        await withRetries(platform, signal, () =>
+          platform.put(url, entry.file, whole, headers, onProgress, signal),
         );
       } else {
         const { createUrl, createHeaders } = started;
-        const created = await withRetries(signal, () =>
+        const created = await withRetries(platform, signal, () =>
           createMultipart(createUrl, createHeaders, signal),
         );
         s3UploadId = created;
@@ -280,16 +324,18 @@ export class UploadQueue {
           Date.now() - completeUrl.signedAt < URL_FRESH_MS
             ? completeUrl.url
             : (
-                await withRetries(signal, () =>
+                await withRetries(platform, signal, () =>
                   this.api.signParts(startedId, {
                     s3UploadId: created,
                     parts: [],
                   }),
                 )
               ).completeUrl;
-        await withRetries(signal, () => completeMultipart(url, parts, signal));
+        await withRetries(platform, signal, () =>
+          completeMultipart(url, parts, signal),
+        );
       }
-      await withRetries(signal, () => this.api.complete(startedId));
+      await withRetries(platform, signal, () => this.api.complete(startedId));
       this.update(key, { phase: 'uploaded', loaded: entry.size });
     } catch (error) {
       const canceled = signal.aborted;
@@ -314,7 +360,7 @@ export class UploadQueue {
   }
 
   private async sendParts(
-    entry: UploadEntry,
+    entry: UploadEntry<F>,
     {
       uploadId,
       s3UploadId,
@@ -335,11 +381,12 @@ export class UploadQueue {
   }> {
     // Stops the other parts when one fails for good.
     const controller = new AbortController();
-    const signal = AbortSignal.any([outerSignal, controller.signal]);
+    const signal = anySignal(outerSignal, controller.signal);
+    const { platform } = this;
 
-    const partBody = (partNumber: number): Blob => {
+    const partRange = (partNumber: number): ByteRange => {
       const start = (partNumber - 1) * partSize;
-      return entry.file.slice(start, Math.min(start + partSize, entry.size));
+      return { start, end: Math.min(start + partSize, entry.size) };
     };
     /** Each part's checksum, computed once, for signing it again if its URL expires. */
     const checksums = new Map<number, string>();
@@ -363,12 +410,16 @@ export class UploadQueue {
         for (const n of partNumbers) {
           let checksum = checksums.get(n);
           if (checksum === undefined) {
-            checksum = await crc64nvme(partBody(n), signal);
+            checksum = await platform.checksum(
+              entry.file,
+              partRange(n),
+              signal,
+            );
             checksums.set(n, checksum);
           }
           parts.push({ partNumber: n, checksumCrc64nvme: checksum });
         }
-        const signed = await withRetries(signal, () =>
+        const signed = await withRetries(platform, signal, () =>
           this.api.signParts(uploadId, { s3UploadId, parts }),
         );
         const signedAt = Date.now();
@@ -399,15 +450,17 @@ export class UploadQueue {
     const worker = async () => {
       while (next <= partCount) {
         const partNumber = next++;
-        const body = partBody(partNumber);
+        const range = partRange(partNumber);
         const { etag } = await withRetries(
+          platform,
           signal,
           async () => {
             try {
               const { url, headers } = await urlFor(partNumber);
-              return await put(
+              return await platform.put(
                 url,
-                body,
+                entry.file,
+                range,
                 headers,
                 (bytes) => {
                   loaded.set(partNumber, bytes);
@@ -451,7 +504,8 @@ export class UploadQueue {
 
 // MARK: requests
 
-class HttpError extends Error {
+/** An answer that wasn't 2xx. */
+export class HttpError extends Error {
   readonly status: number;
   /** S3's error code, when the response had one. */
   readonly code: string | undefined;
@@ -476,7 +530,7 @@ async function request(
   try {
     res = await fetch(url, { ...init, signal });
   } catch (error) {
-    if (signal.aborted) throw signal.reason;
+    if (signal.aborted) throw abortReason(signal);
     throw new NetworkError(
       error instanceof Error ? error.message : 'Lost connection',
     );
@@ -550,56 +604,20 @@ function escapeXml(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => XML_ENTITIES[c] ?? c);
 }
 
-/** A PUT with upload progress, which fetch doesn't give. Resolves with the response's ETag. */
-function put(
-  url: string,
-  body: Blob,
-  headers: Record<string, string>,
-  onProgress: (loaded: number) => void,
-  signal: AbortSignal,
-): Promise<{ etag: string | null }> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const xhr = new XMLHttpRequest();
-    const onAbort = () => xhr.abort();
-    signal.addEventListener('abort', onAbort, { once: true });
-    xhr.open('PUT', url);
-    for (const [name, value] of Object.entries(headers)) {
-      xhr.setRequestHeader(name, value);
-    }
-    onProgress(0);
-    xhr.upload.onprogress = (event) => onProgress(event.loaded);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress(body.size);
-        resolve({ etag: xhr.getResponseHeader('ETag') });
-      } else {
-        reject(new HttpError(xhr.status));
-      }
-    };
-    xhr.onerror = () => reject(new NetworkError('Lost connection'));
-    xhr.ontimeout = () => reject(new NetworkError('Timed out'));
-    xhr.onabort = () => reject(signal.reason);
-    xhr.onloadend = () => signal.removeEventListener('abort', onAbort);
-    xhr.send(body);
-  });
-}
-
 /**
- * A blob's CRC64NVME, base64, as S3 has it. Read a chunk at a time, so a part is never in memory
- * whole and the page gets a turn between chunks.
+ * A range's CRC64NVME, base64, as S3 has it. `read` gives the bytes from `start` up to `end`; it's
+ * asked for a chunk at a time, so a part is never in memory whole and others get a turn between
+ * chunks.
  */
-async function crc64nvme(blob: Blob, signal: AbortSignal): Promise<string> {
+export async function crc64nvme(
+  size: number,
+  read: (start: number, end: number) => Promise<Uint8Array>,
+  signal: AbortSignal,
+): Promise<string> {
   const crc = new Crc64Nvme();
-  for (let start = 0; start < blob.size; start += CHECKSUM_CHUNK_BYTES) {
-    signal.throwIfAborted();
-    const chunk = await blob
-      .slice(start, start + CHECKSUM_CHUNK_BYTES)
-      .arrayBuffer();
-    crc.update(new Uint8Array(chunk));
+  for (let start = 0; start < size; start += CHECKSUM_CHUNK_BYTES) {
+    throwIfAborted(signal);
+    crc.update(await read(start, Math.min(start + CHECKSUM_CHUNK_BYTES, size)));
   }
   const digest = await crc.digest();
   let binary = '';
@@ -608,6 +626,7 @@ async function crc64nvme(blob: Blob, signal: AbortSignal): Promise<string> {
 }
 
 async function withRetries<T>(
+  platform: Pick<UploadPlatform<unknown>, 'isHidden' | 'whenVisible'>,
   signal: AbortSignal,
   attempt: () => Promise<T>,
   {
@@ -621,15 +640,15 @@ async function withRetries<T>(
 ): Promise<T> {
   let failures = 0;
   for (;;) {
-    const hiddenAtStart = document.hidden;
+    const hiddenAtStart = platform.isHidden();
     try {
       return await attempt();
     } catch (error) {
       if (signal.aborted || !retryIf(error)) throw error;
-      // A phone that hid the page dropped the request: that's not the request's fault.
-      if (!hiddenAtStart && !document.hidden) failures++;
+      // A phone that hid the app dropped the request: that's not the request's fault.
+      if (!hiddenAtStart && !platform.isHidden()) failures++;
       if (failures >= MAX_ATTEMPTS) throw error;
-      await whenVisible(signal);
+      await platform.whenVisible(signal);
       await sleep(Math.min(1000 * 2 ** failures, 30_000), signal);
     }
   }
@@ -651,24 +670,6 @@ function isRetryable(error: unknown, retryForbidden: boolean): boolean {
   );
 }
 
-function whenVisible(signal: AbortSignal): Promise<void> {
-  if (!document.hidden) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', done);
-      signal.removeEventListener('abort', stop);
-      resolve();
-    };
-    const stop = () => {
-      document.removeEventListener('visibilitychange', done);
-      reject(signal.reason);
-    };
-    document.addEventListener('visibilitychange', done);
-    signal.addEventListener('abort', stop, { once: true });
-  });
-}
-
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -677,10 +678,31 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }, ms);
     const stop = () => {
       clearTimeout(timer);
-      reject(signal.reason);
+      reject(abortReason(signal));
     };
     signal.addEventListener('abort', stop, { once: true });
   });
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) throw abortReason(signal);
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new Error('Canceled');
+}
+
+/** A signal that aborts when either does. */
+function anySignal(a: AbortSignal, b: AbortSignal): AbortSignal {
+  const controller = new AbortController();
+  for (const signal of [a, b]) {
+    if (signal.aborted) {
+      controller.abort();
+      break;
+    }
+    signal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
+  return controller.signal;
 }
 
 /** The upload expires by itself if this doesn't get through. */
@@ -723,8 +745,8 @@ function describeError(error: unknown): string {
   return 'Upload failed';
 }
 
-function unsupportedReason(file: File): string {
-  return file.size === 0
+function unsupportedReason(size: number): string {
+  return size === 0
     ? 'The file is empty'
     : (ERROR_MESSAGES.unsupported_file ?? '');
 }

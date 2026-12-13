@@ -19,6 +19,9 @@
       "path": "../../web/ui/tsconfig.lib.json"
     },
     {
+      "path": "../client/tsconfig.lib.json"
+    },
+    {
       "path": "../contracts/tsconfig.lib.json"
     },
     {

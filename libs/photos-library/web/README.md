@@ -3,13 +3,14 @@
 A photos library's pages for a Next app: the album list, an album's grid, the full-screen viewer,
 new albums, album dates, and uploads straight from the browser. They call the app's own service
 (any service built on [`@libs/photos-library-core`](../core/README.md)) with the signed-in user's
-Convex token, and stay fresh with its live events.
+Convex token, and stay fresh with its live events. The parts that don't depend on the browser (the
+service client, queries, and the upload queue) are
+[`@libs/photos-library-client`](../client/README.md)'s.
 
 ## How It Works
 
-- **`useServiceClient(router, baseUrl)`** makes a ts-rest client for the app's service with the
-  app's own router, sending the user's token. Anything typed against its router works with it, so
-  the app can call its own routes beside the library's.
+- **The service:** the app makes a client for it with `useServiceClient` from
+  `@libs/photos-library-client`, with its own router.
 - **`PhotosLibraryProvider`** goes in the layout above the library's pages, in a client component
   of the app's. It takes the client (it needs at least the routes of
   [`@libs/photos-library-contracts`](../contracts/README.md)), the `basePath` the pages live under,
