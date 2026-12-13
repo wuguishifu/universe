@@ -7,7 +7,7 @@ import {
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 
-import { withLoggerOptions } from '@libs/nest-core';
+import { acceptEmptyBodies, withLoggerOptions } from '@libs/nest-core';
 
 import { AppModule } from './app/app.module';
 import { EnvironmentService } from './config/environment';
@@ -20,6 +20,8 @@ async function bootstrap() {
   );
 
   app.enableShutdownHooks();
+  // Body-less calls (an upload's `complete`, sharing) can arrive chunked rather than as `Content-Length: 0`.
+  acceptEmptyBodies(app);
   // memories-web's browsers call the album's routes and its event stream directly, with the user's
   // token in the Authorization header (no cookies).
   app.enableCors({
