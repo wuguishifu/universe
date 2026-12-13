@@ -26,6 +26,9 @@
   ],
   "references": [
     {
+      "path": "../db-schema/tsconfig.lib.json"
+    },
+    {
       "path": "../contracts/tsconfig.lib.json"
     },
     {

@@ -1,0 +1,8 @@
+{
+  "name": "janktm-db-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/janktm/db-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {}
+}
