@@ -24,8 +24,9 @@ routes that serve them, and the library's live event topics.
   `@libs/live-events-core`). Live events stay in their service's process, so libraries don't share
   them.
 - Item kinds and derivative kinds are written out again in
-  [`@libs/photos-library-db-schema`](../db-schema/README.md), which only imports drizzle. A service
-  checks that the two match.
+  [`@libs/photos-library-db-schema`](../db-schema/README.md), which only imports drizzle. They're
+  compared when compiling janktm-service
+  ([`store/db.ts`](../../../projects/janktm/service/src/store/db.ts)), which fails if they drift.
 
 ## Commands
 

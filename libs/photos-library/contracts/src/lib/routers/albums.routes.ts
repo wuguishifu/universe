@@ -8,7 +8,10 @@ import {
 } from '../album';
 import { c } from '../contract';
 
-/** A time a person would give an album: 1900 to 2200, in whole milliseconds. */
+/**
+ * When an album happened, in whole milliseconds. The service answers `invalid_date` for one outside
+ * 1900 to 2200, which this doesn't check, so the app gets that code rather than a generic 400.
+ */
 const albumDateSchema = z.number().int();
 
 /**
