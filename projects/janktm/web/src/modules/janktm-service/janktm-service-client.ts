@@ -12,20 +12,9 @@ import { requireEnv } from '../server-env';
  * anyone it doesn't have a session for. The browser has its own (janktm-service-provider.tsx).
  */
 export function janktmServiceClient(convexToken: string) {
-  const cfClientId = process.env.CF_ACCESS_CLIENT_ID;
-  const cfClientSecret = process.env.CF_ACCESS_CLIENT_SECRET;
   return initClient(janktmRootRouter, {
     baseUrl: requireEnv('JANKTM_SERVICE_URL').replace(/\/+$/, ''),
-    baseHeaders: {
-      authorization: `Bearer ${convexToken}`,
-      // Optional Cloudflare Access service token, for a service behind Access.
-      ...(cfClientId && cfClientSecret
-        ? {
-            'CF-Access-Client-Id': cfClientId,
-            'CF-Access-Client-Secret': cfClientSecret,
-          }
-        : {}),
-    },
+    baseHeaders: { authorization: `Bearer ${convexToken}` },
   });
 }
 
