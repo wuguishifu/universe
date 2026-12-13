@@ -15,8 +15,8 @@ import type {
  * script so it can be tested without a database.
  */
 
-// The export's documents: the Convex tables' fields (platform/convex/app/convex/album/tables.ts),
-// with every number a float.
+// The export's documents: the fields of the Convex album tables (albumAlbums, albumItems,
+// albumUploads, albumTasks) as an export has them, with every number a float.
 export type ConvexS3Object = {
   bucket: string;
   key: string;

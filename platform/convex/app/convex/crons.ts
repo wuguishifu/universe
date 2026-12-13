@@ -11,12 +11,6 @@ crons.interval(
 );
 
 crons.interval(
-  'expire abandoned album uploads',
-  { hours: 6 },
-  internal.album.uploads.expireStale,
-);
-
-crons.interval(
   'expire unused desktop sign-in codes',
   { hours: 1 },
   internal.access.desktopSignIn.expireStale,

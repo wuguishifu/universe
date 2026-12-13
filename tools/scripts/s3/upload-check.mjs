@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the public upload path into Garage end to end, the way janktm-web and Convex will use it:
-// Traefik's public router and read timeout, the incoming bucket's CORS rules, and what the album's key
+// Checks the public upload path into Garage end to end, the way janktm-web and janktm-service use it:
+// Traefik's public router and read timeout, the incoming bucket's CORS rules, and what the signing key
 // can and can't do. Browser requests are imitated with an Origin header. Node can read every response
 // header, so the script checks Access-Control-Expose-Headers itself.
 //
@@ -10,12 +10,12 @@
 //   --slow     also PUT one object slowly for longer than Traefik's 60s default read timeout
 //   --browser  print a presigned PUT and a snippet to paste into the devtools console on an allowed origin
 //
-// Reads these from the environment first, then from ENV_FILE (default tools/scripts/s3/.env.local). The
-// ALBUM_S3_* names are the ones the Convex deployment will use.
-//   ALBUM_S3_ACCESS_KEY_ID, ALBUM_S3_SECRET_ACCESS_KEY   the album's Convex key (required)
-//   ALBUM_S3_PUBLIC_ENDPOINT    default https://s3-public.wuguishifu.dev
-//   ALBUM_S3_REGION             default S3_REGION, then garage
-//   ALBUM_S3_UPLOAD_BUCKET      default janktm-album-incoming
+// Reads these from the environment first, then from ENV_FILE (default tools/scripts/s3/.env.local). They
+// have the names janktm-service signs uploads with.
+//   S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY   the signing key (required)
+//   S3_PUBLIC_ENDPOINT          the endpoint browsers upload to (required)
+//   S3_REGION                   default garage
+//   ALBUM_INCOMING_BUCKET       default janktm-album-incoming
 //   UPLOAD_CHECK_ORIGINS        default https://janktm.com,http://localhost:4203
 //   UPLOAD_CHECK_LOCKED_BUCKET  a bucket the public router must not let writes into, default janktm-album
 //   S3_ENDPOINT                 the private endpoint, only used to warn when it's reachable
@@ -59,9 +59,11 @@ const envFile =
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const env = process.env;
-const missing = ['ALBUM_S3_ACCESS_KEY_ID', 'ALBUM_S3_SECRET_ACCESS_KEY'].filter(
-  (name) => !env[name],
-);
+const missing = [
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
+  'S3_PUBLIC_ENDPOINT',
+].filter((name) => !env[name]);
 if (missing.length > 0) {
   console.error(
     `missing ${missing.join(', ')} (set them in the shell or in ${envFile})`,
@@ -69,11 +71,9 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-const endpoint = (
-  env.ALBUM_S3_PUBLIC_ENDPOINT ?? 'https://s3-public.wuguishifu.dev'
-).replace(/\/+$/, '');
-const region = env.ALBUM_S3_REGION ?? env.S3_REGION ?? 'garage';
-const bucket = env.ALBUM_S3_UPLOAD_BUCKET ?? 'janktm-album-incoming';
+const endpoint = env.S3_PUBLIC_ENDPOINT.replace(/\/+$/, '');
+const region = env.S3_REGION ?? 'garage';
+const bucket = env.ALBUM_INCOMING_BUCKET ?? 'janktm-album-incoming';
 const lockedBucket = env.UPLOAD_CHECK_LOCKED_BUCKET ?? 'janktm-album';
 const origins = (
   env.UPLOAD_CHECK_ORIGINS ?? 'https://janktm.com,http://localhost:4203'
@@ -94,8 +94,8 @@ const s3 = new S3Client({
   region,
   forcePathStyle: true,
   credentials: {
-    accessKeyId: env.ALBUM_S3_ACCESS_KEY_ID,
-    secretAccessKey: env.ALBUM_S3_SECRET_ACCESS_KEY,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
   },
   // Garage quirks (see @libs/nest-s3): no SDK checksums on requests or responses.
   requestChecksumCalculation: 'WHEN_REQUIRED',
@@ -174,7 +174,7 @@ function corsProblems(res, requestOrigin, { etag = true } = {}) {
   return problems;
 }
 
-/** An Error for a failed SDK call (the "Convex side": create, complete, abort, delete). */
+/** An Error for a failed SDK call (the server side: create, complete, abort, delete). */
 function sdkFailure(step, error) {
   const status = error?.$metadata?.httpStatusCode;
   const hint =
@@ -372,8 +372,8 @@ await check(`the key can't read ${bucket}`, async () => {
   return { detail: describe(res, text) };
 });
 
-// Multipart uploads go like janktm-web sends them: the browser makes every request, on URLs Convex
-// presigned, so each one has to get through the public router and CORS.
+// Multipart uploads go like janktm-web sends them: the browser makes every request, on URLs
+// janktm-service presigned, so each one has to get through the public router and CORS.
 
 /** A presigned request from `origin`, failing on an error status, an <Error> body, or bad CORS. */
 async function browserRequest(
