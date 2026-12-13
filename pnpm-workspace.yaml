@@ -101,8 +101,8 @@ catalog:
   '@xterm/addon-fit': 0.11.0
   '@xterm/xterm': 6.0.0
   aws4fetch: '^1.0.20'
-  axios: '*'
-  axios-retry: '*'
+  axios: '^1.20.0'
+  axios-retry: '^4.5.0'
   babel-preset-expo: '~56.0.14'
   bullmq: '^6.1.2'
   burnt: '^0.13.0'
