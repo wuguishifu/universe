@@ -3,7 +3,10 @@ import { expect, ServiceRequestError } from '../service';
 
 import { NetworkError, type UploadsApi } from './upload-queue';
 
-/** The queue's calls to the service. A request that got no answer is a NetworkError, to retry. */
+/**
+ * The queue's calls to the service. A request that got no answer is a NetworkError, which the queue
+ * retries, except for `start`: that makes a new upload each time, so it's only sent again on a 429.
+ */
 export function createUploadsApi(
   client: PhotosLibraryService['client'],
 ): UploadsApi {
