@@ -78,13 +78,17 @@ export class AlbumsController {
   }
 
   @TsRestHandler(items.legacy)
-  public legacyItem() {
+  public legacyItem(@UserId() userId: string) {
     return tsRestHandler(items.legacy, async ({ params: { legacyId } }) => {
       const found = await this.legacyItems.byLegacyId(legacyId);
-      if (!found) {
+      // Only for an item in an album the user can see, like every other read.
+      if (!found || !(await this.albumsService.canSee(found.albumId, userId))) {
         throw new AlbumApiError(404, 'not_found', `No item ${legacyId}`);
       }
-      return { status: 200, body: found };
+      return {
+        status: 200,
+        body: { itemId: found.itemId, albumSlug: found.albumSlug },
+      };
     });
   }
 }
