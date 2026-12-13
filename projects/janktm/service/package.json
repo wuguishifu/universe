@@ -9,6 +9,7 @@
     "@libs/nest-redis-cache": "workspace:*",
     "@libs/nest-s3": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
+    "@libs/photos-library-core": "workspace:*",
     "@libs/queue": "workspace:*",
     "@libs/redis-cache": "workspace:*",
     "@nestjs/schedule": "catalog:",
@@ -21,8 +22,6 @@
     "@projects/insights-search": "workspace:*",
     "@projects/janktm-contracts": "workspace:*",
     "@projects/janktm-db-schema": "workspace:*",
-    "aws4fetch": "catalog:",
-    "exifr": "catalog:",
     "tslib": "catalog:"
   }
 }

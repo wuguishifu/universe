@@ -1,0 +1,47 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.lib.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "ignoreDeprecations": "6.0"
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../../../platform/ffmpeg/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/ffmpeg/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../queue/tsconfig.lib.json"
+    },
+    {
+      "path": "../db-schema/tsconfig.lib.json"
+    },
+    {
+      "path": "../contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../nest/universe-db/tsconfig.lib.json"
+    },
+    {
+      "path": "../../nest/s3/tsconfig.lib.json"
+    },
+    {
+      "path": "../../live-events/nest/tsconfig.lib.json"
+    }
+  ],
+  "exclude": ["src/**/*.spec.ts"]
+}

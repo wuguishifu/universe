@@ -2,7 +2,9 @@
 
 The janktm photo album's backend, plus message search for janktm-web. It owns the album's data
 (the `janktm_album` Postgres schema, [`@projects/janktm-db-schema`](../db-schema/src/schema.ts)),
-signs every URL browsers use to upload and view media, and processes uploads into the album.
+signs every URL browsers use to upload and view media, and processes uploads into the album. The
+album itself is [`@libs/photos-library-core`](../../../libs/photos-library/core/README.md); this
+service gives it its tables and buckets, and serves its routes.
 
 ## How it works
 

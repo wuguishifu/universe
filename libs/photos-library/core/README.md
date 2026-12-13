@@ -1,0 +1,32 @@
+# `@libs/photos-library-core`
+
+A photos library's backend, as a Nest module: albums and items, uploads from the browser,
+processing on ffmpeg-worker, and backups on backups-worker. Each app that uses it has its own
+tables, buckets and queues, and keeps its own controllers.
+
+## How It Works
+
+- **`PhotosLibraryModule.forRootAsync`** takes the app's `schema` (any schema
+  [`createPhotosLibrarySchema`](../db-schema/README.md) made) and `config` (its buckets, the
+  public S3 endpoint and credentials uploads are signed with, and a default time zone for capture
+  times). It provides the stores and services, and runs the processors and the upkeep.
+- **The app registers what it needs:** `UniverseDbModule`, `S3Module` twice (the default store, and
+  `PHOTOS_LIBRARY_PUBLIC_S3_STORE` at the public endpoint, which URLs for browsers are signed for),
+  `BullRootModule`, `FfmpegClientModule`, `BackupsClientModule`, `LiveEventsModule` and
+  `ScheduleModule`.
+- **Queues:** every library has the same queue names (`PHOTOS_LIBRARY_QUEUE_CONFIG`), so each app
+  sets its own `BullRootModule` prefix to keep its jobs apart.
+- **Routes** are the app's: its controllers call `AlbumsService`, `UploadsService` and the queues,
+  against its own contracts, which mount
+  [`@libs/photos-library-contracts`](../contracts/README.md)' routes.
+- **Extra columns:** the stores read and return only the library's own columns
+  (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
+  accident. The app reads those with its own queries.
+- **Kinds:** item and derivative kinds are written out in both the contracts and the db-schema lib;
+  [`store/db.ts`](src/lib/store/db.ts) fails to compile if they drift.
+
+## Commands
+
+- Typecheck: `pnpm nx typecheck photos-library-core`
+- Lint: `pnpm nx lint photos-library-core`
+- Test: `pnpm nx test photos-library-core`

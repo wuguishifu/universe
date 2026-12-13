@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 
 import { AlbumsController } from './albums.controller';
-import { AlbumsService } from './albums.service';
+import { LegacyItemsStore } from './legacy-items.store';
 
 @Module({
   controllers: [AlbumsController],
-  providers: [AlbumsService],
+  providers: [LegacyItemsStore],
 })
 export class AlbumsModule {}

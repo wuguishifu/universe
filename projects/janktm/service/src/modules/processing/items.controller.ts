@@ -4,19 +4,22 @@ import { type Queue } from 'bullmq';
 
 import { randomUUID } from 'crypto';
 
+import {
+  jobStatus,
+  PHOTOS_LIBRARY_QUEUE_CONFIG,
+  type PhotosLibraryJob,
+} from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
 
 import { TokenAuthGuard } from '../../auth/token-auth.guard';
-import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
-import { jobStatus } from '../common/job-status';
 
-type ReprocessQueue = Queue<JanktmJob<'reprocess'>>;
+type ReprocessQueue = Queue<PhotosLibraryJob<'reprocess'>>;
 
 @UseGuards(TokenAuthGuard)
 @Controller()
 export class ItemsController {
   constructor(
-    @Inject(JANKTM_QUEUE_CONFIG.reprocess.queueName)
+    @Inject(PHOTOS_LIBRARY_QUEUE_CONFIG.reprocess.queueName)
     private readonly queue: ReprocessQueue,
   ) {}
 
@@ -25,7 +28,7 @@ export class ItemsController {
     return tsRestHandler(janktmRootRouter.items.reprocess, async ({ body }) => {
       const { itemIds, album, kind, all, derivatives } = body;
       const job = await this.queue.add(
-        JANKTM_QUEUE_CONFIG.reprocess.jobName,
+        PHOTOS_LIBRARY_QUEUE_CONFIG.reprocess.jobName,
         {
           selector: itemIds ? { itemIds } : { album, kind, all },
           derivatives,

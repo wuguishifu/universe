@@ -59,6 +59,9 @@
       "path": "../../../libs/queue/tsconfig.lib.json"
     },
     {
+      "path": "../../../libs/photos-library/core/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/nest/universe-db/tsconfig.lib.json"
     },
     {

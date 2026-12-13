@@ -4,19 +4,22 @@ import { type Queue } from 'bullmq';
 
 import { randomUUID } from 'crypto';
 
+import {
+  jobStatus,
+  PHOTOS_LIBRARY_QUEUE_CONFIG,
+  type PhotosLibraryJob,
+} from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
 
 import { TokenAuthGuard } from '../../auth/token-auth.guard';
-import { JANKTM_QUEUE_CONFIG, type JanktmJob } from '../../queues/queue';
-import { jobStatus } from '../common/job-status';
 
-type RetryBackupsQueue = Queue<JanktmJob<'retryBackups'>>;
+type RetryBackupsQueue = Queue<PhotosLibraryJob<'retryBackups'>>;
 
 @UseGuards(TokenAuthGuard)
 @Controller()
 export class BackupsController {
   constructor(
-    @Inject(JANKTM_QUEUE_CONFIG.retryBackups.queueName)
+    @Inject(PHOTOS_LIBRARY_QUEUE_CONFIG.retryBackups.queueName)
     private readonly queue: RetryBackupsQueue,
   ) {}
 
@@ -24,7 +27,7 @@ export class BackupsController {
   public retry() {
     return tsRestHandler(janktmRootRouter.backups.retry, async ({ body }) => {
       const job = await this.queue.add(
-        JANKTM_QUEUE_CONFIG.retryBackups.jobName,
+        PHOTOS_LIBRARY_QUEUE_CONFIG.retryBackups.jobName,
         { selector: body },
         // Unique per request: two in the same millisecond mustn't collapse into one job.
         { jobId: `retry-backups-${Date.now()}-${randomUUID().slice(0, 8)}` },
