@@ -187,7 +187,7 @@ export function planImport(data: ConvexAlbumExport): ImportPlan {
     pendingTasks.length > 0 &&
       `${pendingTasks.length} album tasks are still to do: let janktm-service finish them`,
     unchecksummed.length > 0 &&
-      `${unchecksummed.length} items have no checksum (e.g. ${unchecksummed[0]?._id}): backfill them first`,
+      `${unchecksummed.length} items have no checksum (e.g. ${unchecksummed[0]?._id}): pass --compute-checksums to read them from S3`,
   ].filter((blocker): blocker is string => typeof blocker === 'string');
   if (blockers.length > 0) throw new ImportBlockedError(blockers.join('\n'));
 

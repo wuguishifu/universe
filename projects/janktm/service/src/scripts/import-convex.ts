@@ -7,6 +7,7 @@
  *   nx convex convex-app -- export --prod --path <export>.zip   (then unzip it)
  *   nx import-convex janktm-service --args="<export dir>"
  *   nx import-convex janktm-service --args="<export dir> --verify"   (only compare)
+ *   nx import-convex janktm-service --args="<export dir> --compute-checksums"
  *
  * The export directory is absolute, or relative to projects/janktm/service.
  *
@@ -21,10 +22,14 @@
  *   of their album. Both are listed with their objects, to delete by hand.
  * - Upload rows aren't imported, only who uploaded each item. Albums' counts aren't either: they're
  *   counted from items now.
+ * - Every item needs its original's CRC64NVME, which uploads from before checksums lack. With
+ *   `--compute-checksums`, those originals are read from S3 (S3_* from .env.local) and checksummed.
  *
  * Uses UNIVERSE_DB_CONNECTION_STRING (from .env.local). Anywhere but localhost it also needs
  * `--yes`.
  */
+import { Crc64Nvme } from '@aws-sdk/checksums/crc';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { count, eq, sql } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -63,6 +68,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     verify: { type: 'boolean', default: false },
+    'compute-checksums': { type: 'boolean', default: false },
     yes: { type: 'boolean', default: false },
   },
 });
@@ -94,6 +100,7 @@ async function main() {
   }
 
   const data = readExport(resolve(exportDir));
+  if (values['compute-checksums']) await computeMissingChecksums(data);
   const plan = planImport(data);
   const client = postgres(connectionString, { max: 1 });
   const db = drizzle(client);
@@ -134,6 +141,64 @@ function readExport(dir: string): ConvexAlbumExport {
     uploads: table<ConvexUpload>('albumUploads'),
     tasks: table<ConvexTask>('albumTasks'),
   };
+}
+
+/**
+ * Fills in the checksums items lack (uploads from before checksums) by reading their originals
+ * from S3, a chunk at a time. Each original must still be the size its item says.
+ */
+async function computeMissingChecksums(data: ConvexAlbumExport) {
+  const missing = data.items.filter(
+    (item) => item.status !== 'duplicate' && !item.checksumCrc64nvme,
+  );
+  if (missing.length === 0) return;
+  const env = (name: string) => {
+    const value = process.env[name];
+    if (!value) throw new Error(`${name} is not set, for --compute-checksums`);
+    return value;
+  };
+  const s3 = new S3Client({
+    endpoint: env('S3_ENDPOINT'),
+    region: env('S3_REGION'),
+    credentials: {
+      accessKeyId: env('S3_ACCESS_KEY_ID'),
+      secretAccessKey: env('S3_SECRET_ACCESS_KEY'),
+    },
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+    // Garage serves a multipart object's composite checksum as the whole object's.
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
+  try {
+    for (const item of missing) {
+      const { bucket, key, sizeBytes } = item.original;
+      const response = await s3.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (!response.Body) throw new Error(`${bucket}/${key} has no body`);
+      const crc = new Crc64Nvme();
+      let read = 0;
+      const reader = response.Body.transformToWebStream().getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        crc.update(value);
+        read += value.byteLength;
+      }
+      if (read !== Math.round(sizeBytes)) {
+        throw new Error(
+          `${bucket}/${key} is ${read} bytes, but item ${item._id} says ${sizeBytes}`,
+        );
+      }
+      item.checksumCrc64nvme = Buffer.from(await crc.digest()).toString(
+        'base64',
+      );
+      console.log(
+        `Checksummed ${bucket}/${key} (${item._id}): ${item.checksumCrc64nvme}`,
+      );
+    }
+  } finally {
+    s3.destroy();
+  }
 }
 
 async function importAll(db: Db, plan: ImportPlan) {
