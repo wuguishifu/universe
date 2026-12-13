@@ -1,0 +1,28 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo"
+  },
+  "exclude": ["out-tsc", "dist", "eslint.config.mjs"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "expo-env.d.ts"],
+  "references": [
+    {
+      "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/photos-library/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/photos-library/client/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/web/auth/tsconfig.lib.json"
+    },
+    {
+      "path": "../contracts/tsconfig.lib.json"
+    }
+  ]
+}

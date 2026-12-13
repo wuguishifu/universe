@@ -1,0 +1,81 @@
+import { Image } from 'expo-image';
+import { Link } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { formatDuration } from '@libs/photos-library-client';
+import type { AlbumItemSummary } from '@libs/photos-library-contracts';
+
+import { useColors } from '../theme';
+
+/** A square in an album's grid, opening the item full screen. */
+export function ItemTile({
+  item,
+  slug,
+  size,
+}: {
+  item: AlbumItemSummary;
+  slug: string;
+  size: number;
+}) {
+  const colors = useColors();
+  return (
+    <Link
+      href={{
+        pathname: '/albums/[slug]/[itemId]',
+        params: { slug, itemId: item.id },
+      }}
+      asChild
+    >
+      <Pressable
+        accessibilityLabel={item.name}
+        style={({ pressed }) => [
+          { width: size, height: size, backgroundColor: colors.surface },
+          pressed && styles.pressed,
+        ]}
+      >
+        {item.thumb && (
+          <Image
+            source={item.thumb.url}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={100}
+            recyclingKey={item.id}
+          />
+        )}
+        {item.kind === 'video' && (
+          <View style={styles.badge}>
+            <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
+            {item.durationMs !== null && (
+              <Text style={styles.badgeText}>
+                {formatDuration(item.durationMs)}
+              </Text>
+            )}
+          </View>
+        )}
+      </Pressable>
+    </Link>
+  );
+}
+
+const styles = StyleSheet.create({
+  pressed: { opacity: 0.7 },
+  badge: {
+    position: 'absolute',
+    right: 4,
+    bottom: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+});

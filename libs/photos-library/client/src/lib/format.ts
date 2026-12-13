@@ -4,13 +4,23 @@ const dayAndTime = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 });
 
-/** "Jun 12, 2022", or a range like "Jun 12 – 14, 2022". */
+/**
+ * "Jun 12, 2022", or a range like "Jun 12 – 14, 2022". Hermes (React Native) has no `formatRange`,
+ * so there a range is both days in full: "Jun 12, 2022 – Jun 14, 2022".
+ */
 export function formatDateRange(
   startAt: number | null,
   endAt: number | null,
 ): string | null {
   if (startAt === null) return null;
-  return day.formatRange(startAt, endAt ?? startAt);
+  const end = endAt ?? startAt;
+  if (hasFormatRange(day)) return day.formatRange(startAt, end);
+  const [first, last] = [day.format(startAt), day.format(end)];
+  return first === last ? first : `${first} – ${last}`;
+}
+
+function hasFormatRange(format: Intl.DateTimeFormat): boolean {
+  return typeof Reflect.get(format, 'formatRange') === 'function';
 }
 
 /** "Jun 12, 2022". */

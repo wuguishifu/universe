@@ -65,15 +65,20 @@ export function useServiceClient<R extends AppRouter>(
 }
 
 /**
- * The QueryClient for a service's queries, for a client that's told when something changed (the
- * web's live events), so nothing goes stale by itself.
+ * The QueryClient for a service's queries. By default for a client that's told when something
+ * changed (the web's live events), so nothing goes stale by itself; one that isn't passes its own
+ * `staleTime` and `refetchOnWindowFocus`.
  */
-export function createServiceQueryClient(): QueryClient {
+export function createServiceQueryClient({
+  staleTime = Infinity,
+  refetchOnWindowFocus = false,
+}: { staleTime?: number; refetchOnWindowFocus?: boolean } = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: Infinity,
-        refetchOnWindowFocus: false,
+        staleTime,
+        refetchOnWindowFocus,
+        // A 4xx won't go differently the next time.
         retry: (failures, error) =>
           failures < 3 &&
           !(error instanceof ServiceRequestError && error.status < 500),

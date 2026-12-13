@@ -1,0 +1,146 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+
+import {
+  displayTitle,
+  formatCount,
+  formatDateRange,
+  useAlbum,
+  useAlbumItemsInfinite,
+} from '@libs/photos-library-client';
+
+import { describeLoadError } from '../../../../modules/library/album-errors';
+import { ItemTile } from '../../../../modules/library/item-tile';
+import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
+import { useColors } from '../../../../modules/theme';
+import { Button, Loading, Message } from '../../../../modules/ui/ui';
+
+/** Tiles per row, by the screen's width: 3 upright, more on its side. */
+const TILE_TARGET = 130;
+const GAP = 2;
+
+/** An album's items in a grid, loading more as it scrolls. */
+export default function AlbumScreen() {
+  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const album = useAlbum(slug);
+  const items = useAlbumItemsInfinite(album.data?.id);
+  const pull = usePullToRefresh(() =>
+    Promise.all([album.refetch(), items.refetch()]),
+  );
+
+  const columns = Math.max(3, Math.round(width / TILE_TARGET));
+  const size = (width - GAP * (columns - 1)) / columns;
+  const title = album.data ? displayTitle(album.data.title) : '';
+
+  const screen = <Stack.Screen options={{ title }} />;
+  if (album.isPending)
+    return (
+      <>
+        {screen}
+        <Loading />
+      </>
+    );
+  const { data } = album;
+  // A failed refetch keeps the album it had: these are for a first load that failed, or a 404.
+  if (!data) {
+    const gone = data === null;
+    return (
+      <>
+        {screen}
+        <Message
+          title={gone ? 'This album is gone' : "Couldn't load this album"}
+          body={
+            gone
+              ? "It was deleted, or it isn't shared with you anymore."
+              : describeLoadError(album.error)
+          }
+          action={
+            !gone && (
+              <Button title="Try again" onPress={() => void album.refetch()} />
+            )
+          }
+        />
+      </>
+    );
+  }
+
+  const dates = formatDateRange(data.startAt, data.endAt);
+  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
+
+  return (
+    <>
+      {screen}
+      <FlatList
+        key={columns}
+        data={list}
+        keyExtractor={(item) => item.id}
+        numColumns={columns}
+        contentInsetAdjustmentBehavior="automatic"
+        columnWrapperStyle={styles.row}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl {...pull} />}
+        renderItem={({ item }) => (
+          <ItemTile item={item} slug={slug} size={size} />
+        )}
+        onEndReachedThreshold={1.5}
+        onEndReached={() => {
+          if (items.hasNextPage && !items.isFetchingNextPage) {
+            void items.fetchNextPage();
+          }
+        }}
+        ListHeaderComponent={
+          <Text style={[styles.meta, { color: colors.muted }]}>
+            {[dates, formatCount(data.itemCount, 'item')]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        }
+        ListEmptyComponent={
+          items.isPending ? (
+            <Loading />
+          ) : items.isError ? (
+            <Message
+              title="Couldn't load the photos"
+              body={describeLoadError(items.error)}
+              action={
+                <Button
+                  title="Try again"
+                  onPress={() => void items.refetch()}
+                />
+              }
+            />
+          ) : (
+            <Message
+              title="Nothing here yet"
+              body="Photos and videos added to this album show up here once they're ready."
+            />
+          )
+        }
+        ListFooterComponent={
+          items.isFetchingNextPage ? (
+            <View style={styles.footer}>
+              <ActivityIndicator />
+            </View>
+          ) : null
+        }
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: GAP, flexGrow: 1 },
+  row: { gap: GAP },
+  meta: { fontSize: 15, paddingHorizontal: 16, paddingBottom: 12 },
+  footer: { padding: 24 },
+});

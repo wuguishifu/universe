@@ -8,9 +8,9 @@ processing and backups work as they do in janktm-service.
 ## How it works
 
 - **Routes** ([`@projects/memories-contracts`](../contracts/src/lib/root.ts)): the library's albums,
-  items and uploads are called by browsers on behalf of a signed-in user with a `memories` grant
-  (Convex Auth, checked by `ConvexJwtGuard`). `items/reprocess` and `backups/retry` are admin routes
-  behind `API_TOKEN`.
+  items and uploads are called by browsers and the iPhone app on behalf of a signed-in user with a
+  `memories` grant (Convex Auth, checked by `ConvexJwtGuard`). `items/reprocess` and
+  `backups/retry` are admin routes behind `API_TOKEN`.
 - **Shared albums:** someone sees the albums they own or were added to (`album_members`,
   [`album-access.ts`](src/modules/albums/album-access.ts)). Making an album makes you its owner;
   only the owner adds and removes members, and a member can leave.

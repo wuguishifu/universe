@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Memories",
+    "slug": "memories-mobile",
+    "version": "0.0.1",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "memories",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "dev.wuguishifu.memories",
+      "supportsTablet": false,
+      "appleTeamId": "7C3LJCLXTY",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#171717"
+        }
+      ]
+    ]
+  }
+}
