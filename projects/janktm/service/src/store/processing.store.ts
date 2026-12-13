@@ -172,6 +172,13 @@ export class ProcessingStore {
     error: string,
   ): Promise<{ applied: boolean; uploadedBy: string | null }> {
     return this.db.transaction(async (tx) => {
+      // The item first, then its job, as completeItem takes them, so the two can't deadlock.
+      const [locked] = await tx
+        .select({ id: albumItems.id })
+        .from(albumItems)
+        .where(eq(albumItems.id, itemId))
+        .for('update');
+      if (!locked) return { applied: false, uploadedBy: null };
       const [job] = await tx
         .update(albumItemJobs)
         .set({ state: 'failed', error: error.slice(0, 4000) })

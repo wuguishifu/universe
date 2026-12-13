@@ -19,7 +19,7 @@ import {
 } from '../modules/common/album-types';
 
 import { queueBackup, toBackupInput } from './backups.store';
-import { isUuid, type ItemRow, type UploadRow } from './db';
+import { isUuid, type ItemRow, type Tx, type UploadRow } from './db';
 import { newJob, toJobInput } from './processing.store';
 
 /** An upload and its item, if it has one, for `statuses`. */
@@ -160,7 +160,10 @@ export class UploadsStore {
       );
   }
 
-  /** An upload waiting to be promoted, with its album's title, or null. */
+  /**
+   * An upload waiting to be promoted, or promoted already (a retry finishes what's left), with its
+   * album's title. Null for anything else.
+   */
   public async toPromote(
     uploadId: string,
   ): Promise<(UploadRow & { albumTitle: string }) | null> {
@@ -170,7 +173,10 @@ export class UploadsStore {
       .from(albumUploads)
       .innerJoin(albumAlbums, eq(albumAlbums.id, albumUploads.albumId))
       .where(
-        and(eq(albumUploads.id, uploadId), eq(albumUploads.status, 'uploaded')),
+        and(
+          eq(albumUploads.id, uploadId),
+          inArray(albumUploads.status, ['uploaded', 'done', 'duplicate']),
+        ),
       );
     return row ? { ...row.upload, albumTitle: row.albumTitle } : null;
   }
@@ -194,42 +200,8 @@ export class UploadsStore {
       if (!upload) return { outcome: 'skipped' };
       const { uploaderId } = upload;
 
-      if (upload.status === 'done' && upload.itemId) {
-        // A retry: whatever's still to queue.
-        const [existing] = await tx
-          .select({
-            item: albumItems,
-            job: albumItemJobs,
-            backup: albumItemBackups,
-          })
-          .from(albumItems)
-          .leftJoin(albumItemJobs, eq(albumItemJobs.itemId, albumItems.id))
-          .leftJoin(
-            albumItemBackups,
-            eq(albumItemBackups.itemId, albumItems.id),
-          )
-          .where(eq(albumItems.id, upload.itemId));
-        if (!existing) return { outcome: 'skipped' };
-        const { job, backup } = existing;
-        return {
-          outcome: 'item',
-          albumId: upload.albumId,
-          uploaderId,
-          toQueue:
-            job?.state === 'queued'
-              ? [toJobInput(existing.item, job.token, job.derivatives)]
-              : [],
-          toBackup:
-            backup?.status === 'done' ? [] : [toBackupInput(existing.item)],
-        };
-      }
-      if (upload.status === 'duplicate') {
-        return {
-          outcome: 'duplicate',
-          uploaderId,
-          duplicateOf: upload.duplicateOfItemId,
-        };
-      }
+      const promoted = await this.promoted(tx, upload);
+      if (promoted) return promoted;
       if (upload.status !== 'uploaded') return { outcome: 'skipped' };
 
       const { media } = item;
@@ -312,10 +284,68 @@ export class UploadsStore {
   }
 
   /** Fails an `uploaded` upload that couldn't be made an item; its uploader, if it was one. */
+  /**
+   * What's left to do for an upload `addItem` already took (a retry): an item's job while it's
+   * still queued and its backup until it's done, or a duplicate's copies to delete. Null if it
+   * hasn't been taken.
+   */
+  public resume(uploadId: string): Promise<AddedItem | null> {
+    return this.db.transaction(async (tx) => {
+      const [upload] = await tx
+        .select()
+        .from(albumUploads)
+        .where(eq(albumUploads.id, uploadId))
+        .for('update');
+      return upload ? await this.promoted(tx, upload) : null;
+    });
+  }
+
+  private async promoted(tx: Tx, upload: UploadRow): Promise<AddedItem | null> {
+    const { uploaderId } = upload;
+    if (upload.status === 'done' && upload.itemId) {
+      // A retry: whatever's still to queue.
+      const [existing] = await tx
+        .select({
+          item: albumItems,
+          job: albumItemJobs,
+          backup: albumItemBackups,
+        })
+        .from(albumItems)
+        .leftJoin(albumItemJobs, eq(albumItemJobs.itemId, albumItems.id))
+        .leftJoin(albumItemBackups, eq(albumItemBackups.itemId, albumItems.id))
+        .where(eq(albumItems.id, upload.itemId));
+      if (!existing) return { outcome: 'skipped' };
+      const { job, backup } = existing;
+      return {
+        outcome: 'item',
+        albumId: upload.albumId,
+        uploaderId,
+        toQueue:
+          job?.state === 'queued'
+            ? [toJobInput(existing.item, job.token, job.derivatives)]
+            : [],
+        toBackup:
+          backup?.status === 'done' ? [] : [toBackupInput(existing.item)],
+      };
+    }
+    if (upload.status === 'duplicate') {
+      return {
+        outcome: 'duplicate',
+        uploaderId,
+        duplicateOf: upload.duplicateOfItemId,
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Fails an upload still waiting to be promoted (one that's an item or a duplicate already stays
+   * one). Returns it, so its copies can go: no item has them. Null if it wasn't waiting.
+   */
   public async failUpload(
     uploadId: string,
     error: string,
-  ): Promise<string | null> {
+  ): Promise<UploadRow | null> {
     const [failed] = await this.db
       .update(albumUploads)
       .set({
@@ -326,8 +356,8 @@ export class UploadsStore {
       .where(
         and(eq(albumUploads.id, uploadId), eq(albumUploads.status, 'uploaded')),
       )
-      .returning({ uploaderId: albumUploads.uploaderId });
-    return failed?.uploaderId ?? null;
+      .returning();
+    return failed ?? null;
   }
 
   /** Uploads that have waited since before `before` to be promoted, oldest first. */
