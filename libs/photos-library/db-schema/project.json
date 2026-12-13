@@ -1,0 +1,23 @@
+{
+  "name": "photos-library-db-schema",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/photos-library/db-schema/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "targets": {
+    "circular-deps": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm madge . --circular --extensions js,ts,tsx --warning",
+        "cwd": "libs/photos-library/db-schema"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/photos-library/db-schema"
+      }
+    }
+  }
+}

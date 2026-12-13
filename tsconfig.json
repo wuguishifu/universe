@@ -257,6 +257,9 @@
     },
     {
       "path": "./projects/janktm/db-schema"
+    },
+    {
+      "path": "./libs/photos-library/db-schema"
     }
   ],
   "compilerOptions": {

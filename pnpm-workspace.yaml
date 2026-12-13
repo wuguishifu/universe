@@ -3,6 +3,7 @@ packages:
   - 'libs/nest/*'
   - 'libs/web/*'
   - 'libs/live-events/*'
+  - 'libs/photos-library/*'
   - 'platform/*/*'
   - 'projects/*/*'
 allowBuilds:
