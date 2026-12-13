@@ -8,6 +8,7 @@ import {
 
 import { BullQueueModule } from '@libs/queue';
 
+import { EVERY_ALBUM, PHOTOS_LIBRARY_ACCESS } from './access';
 import { AlbumsService } from './albums/albums.service';
 import { BackupService } from './backups/backup.service';
 import { RecordBackupProcessor } from './backups/record-backup.processor';
@@ -102,6 +103,12 @@ export class PhotosLibraryModule {
           provide: PHOTOS_LIBRARY_CONFIG,
           inject: [PHOTOS_LIBRARY_OPTIONS],
           useFactory: ({ config }: PhotosLibraryOptions) => config,
+        },
+        {
+          provide: PHOTOS_LIBRARY_ACCESS,
+          inject: [PHOTOS_LIBRARY_OPTIONS],
+          useFactory: ({ access }: PhotosLibraryOptions) =>
+            access ?? EVERY_ALBUM,
         },
         ...exported,
         MetadataService,

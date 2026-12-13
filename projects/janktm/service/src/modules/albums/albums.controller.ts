@@ -1,7 +1,7 @@
 import { Controller, UseGuards } from '@nestjs/common';
 import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
 
-import { ConvexJwtGuard } from '@libs/nest-convex-auth';
+import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { AlbumApiError, AlbumsService } from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
 
@@ -20,67 +20,75 @@ export class AlbumsController {
   ) {}
 
   @TsRestHandler(albums.list)
-  public list() {
+  public list(@UserId() userId: string) {
     return tsRestHandler(albums.list, async () => ({
       status: 200,
-      body: await this.albumsService.list(),
+      body: await this.albumsService.list(userId),
     }));
   }
 
   @TsRestHandler(albums.create)
-  public create() {
+  public create(@UserId() userId: string) {
     return tsRestHandler(albums.create, async ({ body }) => ({
       status: 201,
-      body: await this.albumsService.create(body),
+      body: await this.albumsService.create(body, userId),
     }));
   }
 
   @TsRestHandler(albums.getBySlug)
-  public getBySlug() {
+  public getBySlug(@UserId() userId: string) {
     return tsRestHandler(albums.getBySlug, async ({ params: { slug } }) => ({
       status: 200,
-      body: await this.albumsService.getBySlug(slug),
+      body: await this.albumsService.getBySlug(slug, userId),
     }));
   }
 
   @TsRestHandler(albums.update)
-  public update() {
+  public update(@UserId() userId: string) {
     return tsRestHandler(
       albums.update,
       async ({ params: { albumId }, body }) => ({
         status: 200,
-        body: await this.albumsService.setHappenedAt(albumId, body.happenedAt),
+        body: await this.albumsService.setHappenedAt(
+          albumId,
+          body.happenedAt,
+          userId,
+        ),
       }),
     );
   }
 
   @TsRestHandler(albums.items)
-  public items() {
+  public items(@UserId() userId: string) {
     return tsRestHandler(
       albums.items,
       async ({ params: { albumId }, query }) => ({
         status: 200,
-        body: await this.albumsService.itemsPage(albumId, query),
+        body: await this.albumsService.itemsPage(albumId, query, userId),
       }),
     );
   }
 
   @TsRestHandler(items.get)
-  public item() {
+  public item(@UserId() userId: string) {
     return tsRestHandler(items.get, async ({ params: { itemId } }) => ({
       status: 200,
-      body: await this.albumsService.item(itemId),
+      body: await this.albumsService.item(itemId, userId),
     }));
   }
 
   @TsRestHandler(items.legacy)
-  public legacyItem() {
+  public legacyItem(@UserId() userId: string) {
     return tsRestHandler(items.legacy, async ({ params: { legacyId } }) => {
       const found = await this.legacyItems.byLegacyId(legacyId);
-      if (!found) {
+      // Only for an item in an album the user can see, like every other read.
+      if (!found || !(await this.albumsService.canSee(found.albumId, userId))) {
         throw new AlbumApiError(404, 'not_found', `No item ${legacyId}`);
       }
-      return { status: 200, body: found };
+      return {
+        status: 200,
+        body: { itemId: found.itemId, albumSlug: found.albumSlug },
+      };
     });
   }
 }

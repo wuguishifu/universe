@@ -15,9 +15,9 @@ export class LegacyItemsStore {
   /** Where an item from Convex is now, by its old ID. */
   public async byLegacyId(
     legacyId: string,
-  ): Promise<{ itemId: string; albumSlug: string } | null> {
+  ): Promise<{ itemId: string; albumId: string; albumSlug: string } | null> {
     const [found] = await this.db
-      .select({ itemId: items.id, albumSlug: albums.slug })
+      .select({ itemId: items.id, albumId: albums.id, albumSlug: albums.slug })
       .from(items)
       .innerJoin(albums, eq(albums.id, items.albumId))
       .where(eq(items.legacyId, legacyId));

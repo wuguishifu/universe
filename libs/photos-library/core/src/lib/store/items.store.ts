@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type { DerivativeKind } from '@libs/photos-library-contracts';
 
+import { type AlbumAccess, InjectAlbumAccess } from '../access';
 import { LibraryTables } from '../tables';
 
 import { type DerivativeRow, isUuid, type ItemRow } from './db';
@@ -18,11 +19,12 @@ export class ItemsStore {
   constructor(
     @Inject(UNIVERSE_DB) private readonly db: UniverseDb,
     private readonly t: LibraryTables,
+    @InjectAlbumAccess() private readonly access: AlbumAccess,
   ) {}
 
   /**
    * A page of an album's listed items, by when they were taken, then by ID (UUIDv7s sort by when
-   * they were made), and how many it has in all.
+   * they were made), and how many it has in all. Check that the viewer can see the album first.
    */
   public async page(
     albumId: string,
@@ -48,21 +50,35 @@ export class ItemsStore {
 
   /**
    * A listed item, with the items either side of it in its album's order, and how many come before
-   * it (for the page it's on). Null if it isn't listed.
+   * it (for the page it's on). Null if it isn't listed, or `viewer` can't see its album.
    */
-  public async get(itemId: string): Promise<{
+  public async get(
+    itemId: string,
+    viewer: string,
+  ): Promise<{
     item: ItemRecord;
     prev: ItemRecord | null;
     next: ItemRecord | null;
     position: number;
   } | null> {
     if (!isUuid(itemId)) return null;
-    const { items, columns } = this.t;
+    const { items, albums, columns } = this.t;
     const listed = this.listed();
+    const visible = this.access.visibleTo(viewer);
     const [row] = await this.db
       .select(columns.items)
       .from(items)
-      .where(and(eq(items.id, itemId), listed));
+      .where(
+        and(
+          eq(items.id, itemId),
+          listed,
+          visible &&
+            inArray(
+              items.albumId,
+              this.db.select({ id: albums.id }).from(albums).where(visible),
+            ),
+        ),
+      );
     if (!row) return null;
 
     const inAlbum = and(eq(items.albumId, row.albumId), listed);

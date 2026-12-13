@@ -1,3 +1,4 @@
+export * from './lib/access';
 export * from './lib/albums/albums.service';
 export * from './lib/backups/backup.service';
 export * from './lib/common/album-error';

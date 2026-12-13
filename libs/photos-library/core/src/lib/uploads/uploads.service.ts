@@ -72,7 +72,7 @@ export class UploadsService {
     uploaderId: string,
     body: StartUploadBody,
   ): Promise<StartedUpload> {
-    const album = await this.albums.get(body.albumId);
+    const album = await this.albums.get(body.albumId, uploaderId);
     if (!album) throw new AlbumApiError(404, 'not_found', 'No such album');
 
     const fileName = cleanFileName(body.fileName);

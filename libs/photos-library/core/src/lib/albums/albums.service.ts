@@ -21,7 +21,10 @@ import { slugify } from './slugs';
 const EARLIEST = Date.UTC(1900, 0, 1);
 const LATEST = Date.UTC(2200, 0, 1);
 
-/** The library's albums and items, as its web app reads them. */
+/**
+ * The library's albums and items, as its web app reads them, for a signed-in user (`viewer`): only
+ * what the app's `AlbumAccess` lets them see.
+ */
 @Injectable()
 export class AlbumsService {
   constructor(
@@ -31,25 +34,33 @@ export class AlbumsService {
     private readonly events: AlbumEvents,
   ) {}
 
-  public async list(): Promise<Album[]> {
-    const albums = await this.albums.list();
+  public async list(viewer: string): Promise<Album[]> {
+    const albums = await this.albums.list(viewer);
     return await Promise.all(albums.map((album) => this.toAlbum(album)));
   }
 
-  public async getBySlug(slug: string): Promise<Album> {
-    const album = await this.albums.getBySlug(slug);
+  /**
+   * Whether `viewer` can see the album: for what the library doesn't serve itself, like a
+   * subscription to the album's live events.
+   */
+  public async canSee(albumId: string, viewer: string): Promise<boolean> {
+    return (await this.albums.get(albumId, viewer)) !== null;
+  }
+
+  public async getBySlug(slug: string, viewer: string): Promise<Album> {
+    const album = await this.albums.getBySlug(slug, viewer);
     if (!album) throw notFound(`No album ${slug}`);
     return await this.toAlbum(album);
   }
 
   /**
-   * Makes an empty album to upload into. Its slug comes from the title, made unique, and doesn't
-   * change with it.
+   * Makes `viewer`'s empty album to upload into. Its slug comes from the title, made unique, and
+   * doesn't change with it.
    */
-  public async create(args: {
-    title: string;
-    happenedAt?: number;
-  }): Promise<Album> {
+  public async create(
+    args: { title: string; happenedAt?: number },
+    viewer: string,
+  ): Promise<Album> {
     const title = args.title.trim();
     if (!title) throw new AlbumApiError(400, 'empty_title', 'Give it a title');
     if (title.length > MAX_ALBUM_TITLE_LENGTH) {
@@ -61,29 +72,32 @@ export class AlbumsService {
       base: slugify(title),
       title,
       happenedAt,
+      creatorId: viewer,
     });
     this.events.albumsChanged(albumId);
-    return await this.get(albumId);
+    return await this.get(albumId, viewer);
   }
 
   /** Sets when the album happened, or clears it so it sorts by when it was made. */
   public async setHappenedAt(
     albumId: string,
     happenedAt: number | null,
+    viewer: string,
   ): Promise<Album> {
     const date = happenedAt === null ? null : validDate(happenedAt);
-    if (!(await this.albums.setHappenedAt(albumId, date))) {
+    if (!(await this.albums.setHappenedAt(albumId, date, viewer))) {
       throw notFound(`No album ${albumId}`);
     }
     this.events.albumsChanged(albumId);
-    return await this.get(albumId);
+    return await this.get(albumId, viewer);
   }
 
   public async itemsPage(
     albumId: string,
     { page, pageSize }: { page: number; pageSize: number },
+    viewer: string,
   ): Promise<AlbumItemsPage> {
-    const album = await this.albums.get(albumId);
+    const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
     const { items, total } = await this.items.page(album.id, {
       page,
@@ -98,8 +112,8 @@ export class AlbumsService {
     };
   }
 
-  public async item(itemId: string): Promise<AlbumItem> {
-    const found = await this.items.get(itemId);
+  public async item(itemId: string, viewer: string): Promise<AlbumItem> {
+    const found = await this.items.get(itemId, viewer);
     if (!found) throw notFound(`No item ${itemId}`);
     const { item, prev, next, position } = found;
     const { derivatives: d } = item;
@@ -131,8 +145,8 @@ export class AlbumsService {
     };
   }
 
-  private async get(albumId: string): Promise<Album> {
-    const album = await this.albums.get(albumId);
+  private async get(albumId: string, viewer: string): Promise<Album> {
+    const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
     return await this.toAlbum(album);
   }

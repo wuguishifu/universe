@@ -19,6 +19,11 @@ tables, buckets and queues, and keeps its own controllers.
 - **Routes** are the app's: its controllers call `AlbumsService`, `UploadsService` and the queues,
   against its own contracts, which mount
   [`@libs/photos-library-contracts`](../contracts/README.md)' routes.
+- **Access:** `forRootAsync`'s optional `access` (`AlbumAccess`) says which albums each signed-in
+  user can see, as a condition on `albums`, and can give an album's maker access in the transaction
+  that makes it. Every user-facing method takes the viewer's ID; admin routes and jobs see
+  everything. The default, `EVERY_ALBUM`, lets everyone see every album. Live events are the app's:
+  check `AlbumsService.canSee` before subscribing someone to an album's topic.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.
