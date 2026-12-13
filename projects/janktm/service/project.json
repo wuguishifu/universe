@@ -31,6 +31,14 @@
         "cwd": "projects/janktm/service"
       }
     },
+    "delete-import-duplicates": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/scripts/delete-import-duplicates.ts",
+        "cwd": "projects/janktm/service"
+      }
+    },
     "circular-deps": {
       "executor": "nx:run-commands",
       "options": {
