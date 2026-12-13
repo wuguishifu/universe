@@ -44,6 +44,7 @@ import type * as game_scoring from "../game/scoring.js";
 import type * as game_tables from "../game/tables.js";
 import type * as game_validators from "../game/validators.js";
 import type * as http from "../http.js";
+import type * as memories_people from "../memories/people.js";
 import type * as migrations from "../migrations.js";
 import type * as notifications_auth from "../notifications/auth.js";
 import type * as notifications_channels from "../notifications/channels.js";
@@ -103,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   "game/tables": typeof game_tables;
   "game/validators": typeof game_validators;
   http: typeof http;
+  "memories/people": typeof memories_people;
   migrations: typeof migrations;
   "notifications/auth": typeof notifications_auth;
   "notifications/channels": typeof notifications_channels;

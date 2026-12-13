@@ -278,6 +278,9 @@
     },
     {
       "path": "./libs/photos-library/web"
+    },
+    {
+      "path": "./projects/memories/web"
     }
   ],
   "compilerOptions": {

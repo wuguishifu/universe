@@ -1,0 +1,17 @@
+{
+  "name": "@projects/memories-web",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "start": "next start"
+  },
+  "dependencies": {
+    "@convex-dev/auth": "catalog:",
+    "@libs/photos-library-web": "workspace:*",
+    "@libs/web-auth": "workspace:*",
+    "@libs/web-ui": "workspace:*",
+    "@platform/convex-contracts": "workspace:*",
+    "@projects/memories-contracts": "workspace:*",
+    "@tanstack/react-query": "catalog:"
+  }
+}
