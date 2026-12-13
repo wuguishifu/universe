@@ -346,17 +346,42 @@ export type ExtraColumns = Record<string, PgColumnBuilderBase>;
 export type EmptyColumns = Record<never, never>;
 
 /**
+ * Whether an insert can leave the column out: it's nullable, has a default (`.default()`,
+ * `.defaultNow()`, `$defaultFn`, an identity), or is generated.
+ */
+type InsertSafe<TColumn> = TColumn extends { _: { notNull: true } }
+  ? TColumn extends { _: { hasDefault: true } }
+    ? true
+    : TColumn extends { _: { generated: object } }
+      ? true
+      : false
+  : true;
+
+/**
+ * Extra columns with every column an insert can leave out, and any other column this message, so
+ * it fails to compile and says why. Shared stores insert into every core table without knowing
+ * about a project's extra columns, so a NOT NULL column without a default would fail those inserts
+ * at runtime.
+ */
+export type InsertSafeColumns<TColumns extends ExtraColumns> = {
+  [K in keyof TColumns]: InsertSafe<TColumns[K]> extends true
+    ? TColumns[K]
+    : 'Extra columns must be nullable or have a default: shared stores insert without them';
+};
+
+/**
  * Optional per-table extension accepted by `createPhotosLibrarySchema`.
  *
- * Extra columns added to core tables that shared stores insert into (`albums`, `items`, `uploads`)
- * should be nullable or have a database default so shared inserts work without knowing about them.
+ * Extra columns must be nullable or have a default (see `InsertSafeColumns`), so shared stores'
+ * inserts work without knowing about them. This is checked when compiling, and again when the
+ * schema is built.
  */
 export type TableExtension<
   TTableName extends string,
   TBaseColumns extends ExtraColumns,
   TExtraColumns extends ExtraColumns = EmptyColumns,
 > = {
-  columns?: TExtraColumns;
+  columns?: TExtraColumns & InsertSafeColumns<TExtraColumns>;
   extraConfig?: (
     table: BuildExtraConfigColumns<
       TTableName,
@@ -460,15 +485,55 @@ export type PhotosLibrarySchema<
   >;
 };
 
-function mergeColumns<
-  TBase extends ExtraColumns,
-  TExtra extends ExtraColumns,
->(base: TBase, extra?: TExtra): TBase & TExtra;
-function mergeColumns(
-  base: ExtraColumns,
-  extra?: ExtraColumns,
-): ExtraColumns {
+function mergeColumns<TBase extends ExtraColumns, TExtra extends ExtraColumns>(
+  base: TBase,
+  extra?: TExtra,
+): TBase & TExtra;
+function mergeColumns(base: ExtraColumns, extra?: ExtraColumns): ExtraColumns {
   return extra ? { ...base, ...extra } : base;
+}
+
+/** The parts of a column builder's runtime config that say whether an insert can leave it out. */
+type InsertConfig = {
+  notNull: boolean;
+  hasDefault: boolean;
+  generated?: unknown;
+};
+
+function isInsertConfig(value: unknown): value is InsertConfig {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'notNull' in value &&
+    'hasDefault' in value
+  );
+}
+
+/**
+ * `InsertSafeColumns` again at runtime, for a schema the compiler couldn't check (a cast, or
+ * JavaScript).
+ */
+export function assertInsertSafeExtensions(
+  extensions: Record<string, { columns?: ExtraColumns } | undefined> = {},
+): void {
+  for (const [table, extension] of Object.entries(extensions)) {
+    for (const [key, builder] of Object.entries(extension?.columns ?? {})) {
+      // Drizzle keeps this on the builder, but types it as internal.
+      const config: unknown = Reflect.get(builder, 'config');
+      if (!isInsertConfig(config)) {
+        throw new Error(`Extra column ${table}.${key} isn't a column builder`);
+      }
+      if (
+        config.notNull &&
+        !config.hasDefault &&
+        config.generated === undefined
+      ) {
+        throw new Error(
+          `Extra column ${table}.${key} is NOT NULL without a default, so shared stores' inserts into ${table} would fail. Make it nullable or give it a default.`,
+        );
+      }
+    }
+  }
 }
 
 /**
@@ -510,6 +575,7 @@ export function createPhotosLibrarySchema<
   TUploadsExtra
 > {
   assertValidPgSchemaName(schema.schemaName);
+  assertInsertSafeExtensions(extensions);
   const enums = createPhotosLibraryEnums(schema);
 
   const albums = schema.table(
