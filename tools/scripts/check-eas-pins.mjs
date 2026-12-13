@@ -1,7 +1,6 @@
 // Checks that every eas.json build profile and EAS workflow (.eas/workflows/*.yml `defaults`) in the
-// repo pins its image and pnpm to what the root package.json uses, since EAS doesn't follow the root
-// on its own:
-// - an `sdk-N` image has to match the major version of the root `expo`
+// repo pins its image and pnpm to what the root uses, since EAS doesn't follow the root on its own:
+// - an `sdk-N` image has to match the major version of `expo` in the pnpm-workspace.yaml catalog
 // - `pnpm` has to match the root `packageManager`, or EAS can't read the lockfile
 //
 // Usage: node tools/scripts/check-eas-pins.mjs
@@ -10,11 +9,12 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 const root = JSON.parse(readFileSync('package.json', 'utf8'));
-const expoMajor = root.dependencies?.expo?.match(/\d+/)?.[0];
+const workspace = parse(readFileSync('pnpm-workspace.yaml', 'utf8'));
+const expoMajor = workspace.catalog?.expo?.match(/\d+/)?.[0];
 const pnpmVersion = root.packageManager?.match(/^pnpm@([^+]+)/)?.[1];
 if (!expoMajor || !pnpmVersion) {
   console.error(
-    'check-eas-pins: no expo dependency or pnpm packageManager in package.json',
+    'check-eas-pins: no expo in the pnpm-workspace.yaml catalog or no pnpm packageManager in package.json',
   );
   process.exit(1);
 }
@@ -39,7 +39,7 @@ const checkImage = (where, image) => {
   const sdk = image?.match(/^sdk-(\d+)$/)?.[1];
   if (sdk && sdk !== expoMajor) {
     errors.push(
-      `${where} is "${image}", but the root expo is ${expoMajor} (use "sdk-${expoMajor}")`,
+      `${where} is "${image}", but the catalog expo is ${expoMajor} (use "sdk-${expoMajor}")`,
     );
   }
 };

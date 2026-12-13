@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@libs/live-events-core": "workspace:*",
-    "@microsoft/fetch-event-source": "*",
-    "@tanstack/react-query": "*",
-    "react": "*"
+    "@microsoft/fetch-event-source": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:"
   }
 }
