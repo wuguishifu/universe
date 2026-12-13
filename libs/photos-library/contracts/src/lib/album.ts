@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { defineLiveTopics, liveTopic } from '@libs/live-events-core';
 
 /**
- * The album's API for janktm-web, on behalf of a signed-in user with a `janktm` grant. Times are
+ * A photos library's API, for a library's web app on behalf of a signed-in user. Times are
  * milliseconds since the epoch. Media URLs are presigned for the S3 store's public endpoint and
  * stay the same for hours, so browsers cache the media.
  */
@@ -227,13 +227,13 @@ export type UploadStatus = z.infer<typeof uploadStatusSchema>;
 // MARK: live events
 
 /**
- * What janktm-service tells janktm-web about as it happens (see `@libs/live-events-core`), on
- * `GET /api/events`:
+ * What a library's service tells its web app about as it happens (see `@libs/live-events-core`),
+ * on its event stream:
  * - `albums`: the list of albums changed (one was made or edited, or its items or cover did).
  * - `album`: an album's items changed, by its ID.
  * - `uploads`: a user's uploads moved on, by the user's ID: only that user can subscribe.
  */
-export const JANKTM_LIVE_TOPICS = defineLiveTopics({
+export const PHOTOS_LIBRARY_LIVE_TOPICS = defineLiveTopics({
   albums: liveTopic('albums', z.object({ albumId: z.string() })),
   album: liveTopic('album', z.object({}), { perId: true }),
   uploads: liveTopic('uploads', z.object({ uploadIds: z.array(z.string()) }), {
