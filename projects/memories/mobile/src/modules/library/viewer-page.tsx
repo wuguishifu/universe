@@ -4,7 +4,13 @@ import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { useAlbumItem } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
@@ -12,6 +18,8 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 const MAX_ZOOM = 4;
 /** How long a press is held before a Live Photo plays: shorter is a tap. */
 const HOLD_TO_PLAY_MS = 250;
+/** How long a Live Photo's motion takes to fade in over its still, and back out. */
+const LIVE_FADE_MS = 200;
 
 /**
  * One item, full screen: a photo to pinch and zoom, or a video with the system's controls. It shows
@@ -108,37 +116,42 @@ export function ViewerPage({
 }
 
 /**
- * A Live Photo's motion over its still, played from the start for each hold and stopped (back to
- * the start) when it ends. Run to its end while still held, it stays on the last frame.
+ * A Live Photo's motion over its still, faded in once it's playing from the start for each hold,
+ * and faded out when let go of, after which it stops and goes back to the start. Run to its end
+ * while still held, it stays on the last frame.
  */
 function LiveMotion({ url, hold }: { url: string; hold: number }) {
   const player = useVideoPlayer(url, (created) => {
     created.muted = true;
     created.loop = false;
   });
-  // The hold it started playing for: shown from then, so the still isn't covered by an empty
-  // player before the first frame, or by the last hold's last frame.
-  const [playingFor, setPlayingFor] = useState(0);
+  const [opacity] = useState(() => new Animated.Value(0));
   const holdRef = useRef(hold);
+  // In once it's playing, so the still isn't covered by an empty player before the first frame.
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
-    if (isPlaying) setPlayingFor(holdRef.current);
+    if (isPlaying && holdRef.current) fade(opacity, 1);
   });
   useEffect(() => {
     holdRef.current = hold;
     if (hold) {
-      player.play();
-    } else {
-      player.pause();
-      // Ready for the next hold, so it doesn't start from where this one stopped.
+      // Held again while still fading out: it's playing, so there's no event to fade back in on.
+      const wasPlaying = player.playing;
       player.currentTime = 0;
+      player.play();
+      if (wasPlaying) fade(opacity, 1);
+    } else {
+      // Stopped only once it's out of sight, so the fade shows it moving rather than frozen.
+      fade(opacity, 0, () => {
+        player.pause();
+        player.currentTime = 0;
+      });
     }
-  }, [hold, player]);
+  }, [hold, player, opacity]);
 
-  const shown = hold !== 0 && playingFor === hold;
   return (
-    <View
+    <Animated.View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { opacity: shown ? 1 : 0 }]}
+      style={[StyleSheet.absoluteFill, { opacity }]}
     >
       <VideoView
         player={player}
@@ -146,8 +159,19 @@ function LiveMotion({ url, hold }: { url: string; hold: number }) {
         contentFit="contain"
         nativeControls={false}
       />
-    </View>
+    </Animated.View>
   );
+}
+
+/** Fades to `toValue`, calling `onDone` only if another fade didn't cut it short. */
+function fade(value: Animated.Value, toValue: number, onDone?: () => void) {
+  Animated.timing(value, {
+    toValue,
+    duration: LIVE_FADE_MS,
+    useNativeDriver: true,
+  }).start(({ finished }) => {
+    if (finished) onDone?.();
+  });
 }
 
 function VideoPage({ url, active }: { url: string; active: boolean }) {

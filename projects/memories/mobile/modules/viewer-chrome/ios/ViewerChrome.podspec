@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name           = 'NavigationBarFade'
+  s.name           = 'ViewerChrome'
   s.version        = '1.0.0'
-  s.summary        = 'Fades the navigation bar of the screen it is in, instead of hiding it'
+  s.summary        = 'The viewer screen\'s navigation bar fade and black backdrop'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = ''

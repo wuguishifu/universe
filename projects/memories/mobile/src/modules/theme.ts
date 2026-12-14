@@ -52,6 +52,3 @@ const darkColors: Colors = {
   onPrimary: '#171717',
   danger: '#f87171',
 };
-
-/** What's behind an item opened full screen, in either scheme. */
-export const VIEWER_BACKGROUND = '#000000';

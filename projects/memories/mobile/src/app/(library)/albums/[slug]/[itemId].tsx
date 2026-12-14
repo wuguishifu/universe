@@ -23,7 +23,7 @@ import {
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
-import { NavigationBarFade } from '../../../../../modules/navigation-bar-fade';
+import { ViewerChrome } from '../../../../../modules/viewer-chrome';
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { LiveBadge } from '../../../../modules/library/live-badge';
 import { SaveButton } from '../../../../modules/library/save-button';
@@ -31,7 +31,6 @@ import {
   ViewerPage,
   ZoomTarget,
 } from '../../../../modules/library/viewer-page';
-import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
 /** Loads the album's next page once the viewer is this close to the end of what's loaded. */
@@ -52,9 +51,12 @@ export default function ViewerScreen() {
   const items = useAlbumItemsInfinite(album.data?.id);
   const single = useAlbumItem(itemId);
   const [chrome, setChrome] = useState(true);
-  const toggleChrome = () => setChrome((shown) => !shown);
   const [zoomed, setZoomed] = useState(false);
   const closing = useClosing();
+  // A drag down let go of short ends as a touch on the item, which isn't a tap.
+  const toggleChrome = () => {
+    if (!closing) setChrome((shown) => !shown);
+  };
   // Closing, the screen below needs its bar and status bar back, whatever this one had.
   const chromeShown = chrome || closing;
 
@@ -114,16 +116,10 @@ export default function ViewerScreen() {
   }
 
   return (
-    <View
-      style={[
-        styles.fill,
-        // Closing, the black goes at once: the zoom transition's own black (`dimmingColor`) is
-        // behind it, and fades as the item is dragged down, where this would go with the item.
-        { backgroundColor: closing ? 'transparent' : VIEWER_BACKGROUND },
-      ]}
-    >
+    // The black behind it is `ViewerChrome`'s, done natively, so closing it leaves only the item.
+    <View style={styles.fill}>
       <StatusBar style="light" hidden={!chromeShown} animated />
-      <NavigationBarFade visible={chromeShown} />
+      <ViewerChrome barVisible={chromeShown} backdropVisible={!closing} />
       <DismissalGuard zoomed={zoomed} />
       {content}
     </View>
@@ -230,19 +226,25 @@ function Single({
 
 /**
  * Whether the screen is closing: from the start of a drag down (or any other way back) until the
- * drag is let go of short of closing it, which starts the screen appearing again.
+ * drag, let go of short, has put the screen back.
  */
 function useClosing() {
   const navigation =
     useNavigation<NativeStackNavigationProp<Record<string, object>>>();
   const [closing, setClosing] = useState(false);
-  useEffect(
-    () =>
-      navigation.addListener('transitionStart', (event) =>
-        setClosing(event.data.closing),
-      ),
-    [navigation],
-  );
+  useEffect(() => {
+    const offStart = navigation.addListener('transitionStart', (event) =>
+      setClosing(event.data.closing),
+    );
+    // A drag let go of short doesn't start the screen appearing again: it's cancelled.
+    const offCancel = navigation.addListener('gestureCancel', () =>
+      setClosing(false),
+    );
+    return () => {
+      offStart();
+      offCancel();
+    };
+  }, [navigation]);
   return closing;
 }
 

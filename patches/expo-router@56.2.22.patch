@@ -1,8 +1,8 @@
 diff --git a/ios/LinkPreview/LinkZoomTransition.swift b/ios/LinkPreview/LinkZoomTransition.swift
-index 640a85fd61b5b944cdc1c65fb25062134cfdc16c..d58bb2579f2be91495c23b644f13c74b09175b67 100644
+index 640a85fd61b5b944cdc1c65fb25062134cfdc16c..a0f4747363a0563fcb405b33d49eb3f6abbf6a2b 100644
 --- a/ios/LinkPreview/LinkZoomTransition.swift
 +++ b/ios/LinkPreview/LinkZoomTransition.swift
-@@ -328,18 +328,28 @@ class LinkZoomTransitionEnabler: LinkZoomExpoView {
+@@ -328,18 +328,35 @@ class LinkZoomTransitionEnabler: LinkZoomExpoView {
            }
            return rect
          }
@@ -11,15 +11,15 @@ index 640a85fd61b5b944cdc1c65fb25062134cfdc16c..d58bb2579f2be91495c23b644f13c74b
 -        if let rect = self.dismissalBoundsRect {
 -          options.interactiveDismissShouldBegin = { context in
 -            let location = context.location
-+        // Patched (universe): a black dimming, so a screen with no background of its own while
-+        // it closes fades to black behind the zoomed item as it opens, and back as it's dragged
-+        // closed, like Photos.
-+        options.dimmingColor = .black
++        // Patched (universe): no dimming. UIKit holds it at full strength for as long as a drag
++        // to dismiss lasts, which hides the screen below until the drag is let go of; the zoomed
++        // screen fades its own backdrop instead (on the notification below), like Photos.
++        options.dimmingColor = .clear
 +        // Patched (universe): always decide whether a drag dismisses. Outside dismissalBoundsRect
 +        // never; otherwise a drag within 30° of straight down does, which UIKit is stricter about
 +        // by itself; anything else is UIKit's call.
 +        let rect = self.dismissalBoundsRect
-+        options.interactiveDismissShouldBegin = { context in
++        options.interactiveDismissShouldBegin = { [weak controller] context in
 +          let location = context.location
 +          if let rect {
              // Check each optional bound independently
@@ -27,12 +27,20 @@ index 640a85fd61b5b944cdc1c65fb25062134cfdc16c..d58bb2579f2be91495c23b644f13c74b
              if let maxX = rect.maxX, location.x > maxX { return false }
              if let minY = rect.minY, location.y < minY { return false }
              if let maxY = rect.maxY, location.y > maxY { return false }
-+          }
-+          let velocity = context.velocity
-+          if velocity.dy > 0 && abs(velocity.dx) <= velocity.dy * tan(Double.pi / 6) {
-             return true
+-            return true
            }
-+          return context.willBegin
++          let velocity = context.velocity
++          let begins =
++            (velocity.dy > 0 && abs(velocity.dx) <= velocity.dy * tan(Double.pi / 6))
++            || context.willBegin
++          // Patched (universe): tells the zoomed screen a drag to dismiss it is beginning, before
++          // the transition (and JS) hears of it, so it can fade its backdrop as the drag starts.
++          if begins {
++            NotificationCenter.default.post(
++              name: Notification.Name("ExpoRouterZoomInteractiveDismissWillBegin"),
++              object: controller)
++          }
++          return begins
          }
          controller.preferredTransition = .zoom(options: options) { _ in
            let sourceInfo = self.sourceRepository?.getSource(

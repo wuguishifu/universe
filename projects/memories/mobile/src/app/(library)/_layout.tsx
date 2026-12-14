@@ -26,6 +26,14 @@ export default function LibraryLayout() {
               headerBackButtonDisplayMode: 'minimal',
               // The viewer paints its own black, and drops it as it closes.
               contentStyle: { backgroundColor: 'transparent' },
+              // iOS 26 frosts scroll views' edges under the bar: over a photo it's a pale band, and
+              // one that goes with the photo as it's dragged closed.
+              scrollEdgeEffects: {
+                top: 'hidden',
+                bottom: 'hidden',
+                left: 'hidden',
+                right: 'hidden',
+              },
             }}
           />
           <Stack.Screen
