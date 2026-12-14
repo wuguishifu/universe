@@ -248,6 +248,19 @@ describe('buildItemRequest', () => {
     assert.match(allArgs(built), /\{\{ in:motion \}\}.*tonemap=tonemap=hable/);
   });
 
+  it("makes only a Live Photo's hover loop, reading only its motion", () => {
+    // What reprocessing a photo that just got its motion asks for.
+    const built = build({
+      format: 'heic',
+      original: { bucket: 'o', key: 'A/IMG_1.HEIC' },
+      motion: { bucket: 'originals', key: 'A/IMG_1.MOV' },
+      derivatives: ['hover'],
+    });
+    assert.deepEqual(Object.keys(built.request.inputs), ['motion']);
+    assert.equal(built.request.steps.length, 1);
+    assert.deepEqual(Object.keys(built.outputs), ['hover']);
+  });
+
   it("can't make a hover loop for a photo without motion", () => {
     assert.throws(() => build({ derivatives: ['hover'] }), /no motion/);
   });

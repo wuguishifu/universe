@@ -226,7 +226,8 @@ function NavButton({
 /**
  * A video plays its 1080p preview. A photo shows its thumbnail, scaled up, until the display image
  * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held (by
- * pointer, or Space/Enter).
+ * pointer, or Space/Enter). A photo's box is the photo's own shape, fit to the space, so hovering
+ * means hovering the photo and the badge sits on its corner.
  */
 function Media({ item }: { item: AlbumItem }) {
   // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
@@ -246,52 +247,67 @@ function Media({ item }: { item: AlbumItem }) {
     );
   }
 
+  const width = item.width ?? item.display?.width;
+  const height = item.height ?? item.display?.height;
+  const fitted = width && height ? { width, height } : null;
+
   return (
-    <div
-      className="relative size-full"
-      onPointerEnter={(e) => e.pointerType === 'mouse' && setHovering(true)}
-      onPointerLeave={() => setHovering(false)}
-    >
-      {item.thumb && (
-        <img
-          src={item.thumb.url}
-          alt=""
-          aria-hidden
-          className="absolute inset-0 size-full object-contain"
-        />
-      )}
-      {item.display && (
-        <img
-          src={item.display.url}
-          alt={item.name}
-          className="absolute inset-0 size-full object-contain"
-        />
-      )}
-      {item.isLivePhoto && item.hover && (
-        <>
-          {(hovering || held) && <MotionVideo src={item.hover.url} />}
-          <button
-            type="button"
-            aria-label="Play Live Photo"
-            onPointerDown={() => setHeld(true)}
-            onPointerUp={() => setHeld(false)}
-            onPointerCancel={() => setHeld(false)}
-            onKeyDown={(e) => {
-              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-                e.preventDefault();
-                setHeld(true);
+    <div className="flex size-full items-center justify-center [container-type:size]">
+      <div
+        className={cn('relative', !fitted && 'size-full')}
+        style={
+          fitted
+            ? {
+                aspectRatio: `${fitted.width} / ${fitted.height}`,
+                // As wide as fits: the space's width, or its height at the photo's shape.
+                width: `min(100cqw, 100cqh * ${fitted.width / fitted.height})`,
               }
-            }}
-            onKeyUp={(e) => {
-              if (e.key === ' ' || e.key === 'Enter') setHeld(false);
-            }}
-            onBlur={() => setHeld(false)}
-            className="absolute top-2 left-2"
-          >
-            <LiveBadge className="block px-2 py-1 text-xs" />
-          </button>
-        </>
-      )}
+            : undefined
+        }
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setHovering(true)}
+        onPointerLeave={() => setHovering(false)}
+      >
+        {item.thumb && (
+          <img
+            src={item.thumb.url}
+            alt=""
+            aria-hidden
+            className="absolute inset-0 size-full object-contain"
+          />
+        )}
+        {item.display && (
+          <img
+            src={item.display.url}
+            alt={item.name}
+            className="absolute inset-0 size-full object-contain"
+          />
+        )}
+        {item.isLivePhoto && item.hover && (
+          <>
+            {(hovering || held) && <MotionVideo src={item.hover.url} />}
+            <button
+              type="button"
+              aria-label="Play Live Photo"
+              onPointerDown={() => setHeld(true)}
+              onPointerUp={() => setHeld(false)}
+              onPointerCancel={() => setHeld(false)}
+              onKeyDown={(e) => {
+                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                  e.preventDefault();
+                  setHeld(true);
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') setHeld(false);
+              }}
+              onBlur={() => setHeld(false)}
+              className="absolute top-2 left-2"
+            >
+              <LiveBadge className="block px-2 py-1 text-xs" />
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
