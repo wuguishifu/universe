@@ -95,6 +95,11 @@ export default [
               ],
               notDependOnLibsWithTags: ['scope:private'],
             },
+            {
+              // Local tooling, such as dev stacks, may use anything; nothing shipped may use it.
+              sourceTag: 'scope:private',
+              onlyDependOnLibsWithTags: ['*'],
+            },
           ],
         },
       ],

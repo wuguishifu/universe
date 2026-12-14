@@ -293,6 +293,15 @@
     },
     {
       "path": "./projects/memories/mobile"
+    },
+    {
+      "path": "./platform/stack/constructs"
+    },
+    {
+      "path": "./projects/memories/dev"
+    },
+    {
+      "path": "./libs/stack"
     }
   ],
   "compilerOptions": {

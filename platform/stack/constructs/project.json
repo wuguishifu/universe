@@ -1,0 +1,8 @@
+{
+  "name": "stack-constructs",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "platform/stack/constructs/src",
+  "projectType": "library",
+  "tags": ["scope:private"],
+  "targets": {}
+}
