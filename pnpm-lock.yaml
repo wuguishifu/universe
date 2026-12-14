@@ -491,6 +491,9 @@ catalogs:
     expo-linking:
       specifier: ~56.0.19
       version: 56.0.19
+    expo-media-library:
+      specifier: ~56.0.11
+      version: 56.0.11
     expo-modules-core:
       specifier: ~56.0.27
       version: 56.0.27
@@ -2247,6 +2250,21 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  projects/memories/client:
+    dependencies:
+      '@libs/photos-library-client':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/client
+      '@projects/memories-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.104.3(react@19.2.3)
+      react:
+        specifier: 'catalog:'
+        version: 19.2.3
+
   projects/memories/contracts:
     dependencies:
       '@libs/photos-library-contracts':
@@ -2285,12 +2303,18 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@projects/memories-client':
+        specifier: workspace:*
+        version: link:../client
       '@projects/memories-contracts':
         specifier: workspace:*
         version: link:../contracts
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.3(react@19.2.3)
+      burnt:
+        specifier: 'catalog:'
+        version: 0.13.0(@types/react@19.2.18)(expo@56.0.24)(react-dom@19.2.3(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
       convex:
         specifier: 'catalog:'
         version: 1.51.1(react@19.2.3)
@@ -2318,6 +2342,9 @@ importers:
       expo-linking:
         specifier: 'catalog:'
         version: 56.0.19(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)
+      expo-media-library:
+        specifier: 'catalog:'
+        version: 56.0.11(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))
       expo-router:
         specifier: 'catalog:'
         version: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
@@ -2336,6 +2363,9 @@ importers:
       expo-system-ui:
         specifier: 'catalog:'
         version: 56.0.5(expo@56.0.24)(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(supports-color@8.1.1)
+      expo-updates:
+        specifier: 'catalog:'
+        version: 56.0.28(expo-dev-client@56.0.28(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)))(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)
       expo-video:
         specifier: 'catalog:'
         version: 56.1.4(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
@@ -2420,6 +2450,9 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@projects/memories-client':
+        specifier: workspace:*
+        version: link:../client
       '@projects/memories-contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -10715,6 +10748,12 @@ packages:
     resolution: {integrity: sha512-Fokawl2UkiExIF0bqGoblRFA8lYpROVD+EpvDwSW4LgqQyPwNua1gLSgHZjdl5GsVugfRMMWE3LHaibDyX93hw==}
     peerDependencies:
       expo: '*'
+
+  expo-media-library@56.0.11:
+    resolution: {integrity: sha512-DBuEqTUwG6NNCusxvjb+gmrHI6ZqGhnFkryraViqQc8HmedtFGB45rybxjgr7zxb5lc+W8ifz3B66dasbDGXOw==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
 
   expo-modules-autolinking@56.0.24:
     resolution: {integrity: sha512-4/8rb/MLwCQgZMkFjDBpQixxgS1DYUIoLmzml1YmxS8qM6Ayv4EMwREv/gDodqNdQTZWOvYTScXY2MorH4gI7A==}
@@ -25549,6 +25588,11 @@ snapshots:
     dependencies:
       expo: 56.0.24(4ae89be1a22fec7d1892d46c756d5878)
       expo-json-utils: 56.0.0
+
+  expo-media-library@56.0.11(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)):
+    dependencies:
+      expo: 56.0.24(4ae89be1a22fec7d1892d46c756d5878)
+      react-native: 0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)
 
   expo-modules-autolinking@56.0.24(supports-color@8.1.1)(typescript@6.0.3):
     dependencies:

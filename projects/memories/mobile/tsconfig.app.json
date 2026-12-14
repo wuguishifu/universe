@@ -15,19 +15,22 @@
   ],
   "references": [
     {
+      "path": "../contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../client/tsconfig.lib.json"
+    },
+    {
       "path": "../../../platform/convex/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/web/auth/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/photos-library/contracts/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/photos-library/client/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/web/auth/tsconfig.lib.json"
-    },
-    {
-      "path": "../contracts/tsconfig.lib.json"
     }
   ]
 }

@@ -286,6 +286,9 @@
       "path": "./libs/photos-library/web"
     },
     {
+      "path": "./projects/memories/client"
+    },
+    {
       "path": "./projects/memories/web"
     },
     {

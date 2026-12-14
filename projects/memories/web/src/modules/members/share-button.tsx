@@ -5,7 +5,7 @@ import { UsersIcon, XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { displayTitle, ServiceRequestError } from '@libs/photos-library-client';
+import { displayTitle } from '@libs/photos-library-client';
 import {
   Avatar,
   AvatarFallback,
@@ -31,17 +31,16 @@ import {
   Spinner,
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
-import type { Album, AlbumMember } from '@projects/memories-contracts';
-
-import { useMemoriesService } from '../memories-service/memories-service-context';
-
 import {
+  describeMemberError,
+  describeSharing,
+  type MemberRow as MemberRowState,
   useAddMember,
   useAlbumMembers,
+  useMemoriesService,
   useRemoveMember,
-} from './members-queries';
-
-type Person = { userId: string; name: string; email: string };
+} from '@projects/memories-client';
+import type { Album } from '@projects/memories-contracts';
 
 /** Opens who the album is shared with: its owner adds and removes people, a member can leave. */
 export function ShareButton({ album }: { album: Album }) {
@@ -72,13 +71,10 @@ function SharePanel({ album, onClose }: { album: Album; onClose: () => void }) {
   const remove = useRemoveMember(album.id);
   const [error, setError] = useState<string | null>(null);
 
-  const isOwner =
-    members.data?.some(
-      (member) => member.userId === userId && member.role === 'owner',
-    ) ?? false;
-  const memberIds = new Set(members.data?.map((member) => member.userId));
-  const addable = (people ?? []).filter(
-    (person) => !memberIds.has(person.userId),
+  const { isOwner, rows, addable } = describeSharing(
+    members.data ?? [],
+    people ?? [],
+    userId,
   );
   const busy = add.isPending || remove.isPending;
 
@@ -120,15 +116,12 @@ function SharePanel({ album, onClose }: { album: Album; onClose: () => void }) {
         </div>
       ) : (
         <ItemGroup className="gap-1">
-          {members.data.map((member) => (
+          {rows.map((row) => (
             <MemberRow
-              key={member.userId}
-              member={member}
-              person={people?.find((p) => p.userId === member.userId)}
-              isViewer={member.userId === userId}
-              canRemove={isOwner && member.role !== 'owner'}
+              key={row.member.userId}
+              row={row}
               busy={busy}
-              onRemove={() => run(() => remove.mutateAsync(member.userId))}
+              onRemove={() => run(() => remove.mutateAsync(row.member.userId))}
               onLeave={leave}
             />
           ))}
@@ -174,24 +167,16 @@ function SharePanel({ album, onClose }: { album: Album; onClose: () => void }) {
 }
 
 function MemberRow({
-  member,
-  person,
-  isViewer,
-  canRemove,
+  row: { member, person, name, isViewer, canRemove, canLeave },
   busy,
   onRemove,
   onLeave,
 }: {
-  member: AlbumMember;
-  person: Person | undefined;
-  isViewer: boolean;
-  canRemove: boolean;
+  row: MemberRowState;
   busy: boolean;
   onRemove: () => void;
   onLeave: () => void;
 }) {
-  // Someone whose grant was taken away stays a member, but isn't among `people`.
-  const name = person?.name ?? 'Someone without access';
   return (
     <Item size="sm" className="px-0">
       <ItemMedia>
@@ -223,7 +208,7 @@ function MemberRow({
           >
             <XIcon />
           </Button>
-        ) : isViewer ? (
+        ) : canLeave ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={onLeave}>
             Leave
           </Button>
@@ -231,19 +216,4 @@ function MemberRow({
       </ItemActions>
     </Item>
   );
-}
-
-const MESSAGES: Partial<Record<string, string>> = {
-  not_owner: "Only the album's owner can change who it's shared with.",
-  owner: "The album's owner can't be removed.",
-  not_found: 'The album is gone.',
-  unauthenticated: "You're signed out.",
-};
-
-function describeMemberError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
-    if (message) return message;
-  }
-  return 'Something went wrong. Try again?';
 }

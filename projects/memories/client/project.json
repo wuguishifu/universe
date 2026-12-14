@@ -1,0 +1,20 @@
+{
+  "name": "memories-client",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/memories/client/src",
+  "projectType": "library",
+  "tags": ["scope:shared"],
+  "// targets": "to see all targets run: nx show project memories-client --web",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --import @swc-node/register/esm-register --test \"src/**/*.spec.ts\"",
+        "cwd": "projects/memories/client",
+        "env": {
+          "SWC_NODE_PROJECT": "./tsconfig.lib.json"
+        }
+      }
+    }
+  }
+}

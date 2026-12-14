@@ -12,7 +12,8 @@ user's Convex token. Everything needs a `memories` grant.
   dark with the system setting.
 - **Sharing** is memories' own: **Share** in an album's header lists who it's shared with. Its owner
   adds anyone with a `memories` grant (Convex's `memories.people.list`, since members are kept by
-  user ID) and removes them; a member can leave.
+  user ID) and removes them; a member can leave. Its queries and rules are
+  [`@projects/memories-client`](../client/README.md)'s, which the phone app shares.
 
 ## Environment
 

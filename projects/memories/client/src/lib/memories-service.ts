@@ -11,7 +11,10 @@ export const MemoriesServiceContext = createContext<MemoriesService | null>(
   null,
 );
 
-/** memories-service with its own routes (members), for what the library doesn't cover. */
+/**
+ * memories-service with its own routes (members), for what the library doesn't cover. Each app
+ * provides it beside the library's service (the same client).
+ */
 export function useMemoriesService(): MemoriesService {
   const service = useContext(MemoriesServiceContext);
   if (!service) {
