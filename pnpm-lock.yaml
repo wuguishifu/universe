@@ -1421,6 +1421,18 @@ importers:
 
   libs/redis-cache: {}
 
+  libs/stack:
+    dependencies:
+      dotenv:
+        specifier: 'catalog:'
+        version: 17.4.2
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+
   libs/web/auth:
     dependencies:
       '@libs/web-ui':
@@ -1717,6 +1729,12 @@ importers:
       '@platform/postgres-backups-contracts':
         specifier: workspace:*
         version: link:../backups-contracts
+
+  platform/stack/constructs:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
 
   platform/transcription/client-nest:
     dependencies:
@@ -2279,6 +2297,15 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+
+  projects/memories/dev:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
 
   projects/memories/mobile:
     dependencies:
