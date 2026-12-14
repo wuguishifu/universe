@@ -35,11 +35,14 @@ export function SaveButton({ itemId }: { itemId: string }) {
     setSaving(true);
     // Its own name, so Photos knows what kind of file it is.
     const file = new File(originalsDirectory, item.name.replace(/[/\\]/g, '_'));
+    // Which step failed decides the message: retrying helps a download, not a file Photos refused.
+    let downloaded = false;
     try {
       originalsDirectory.create({ idempotent: true, intermediates: true });
       await File.downloadFileAsync(item.original.url, file, {
         idempotent: true,
       });
+      downloaded = true;
       await MediaLibrary.Asset.create(file.uri);
       Burnt.toast({
         title: 'Saved to Photos',
@@ -47,7 +50,12 @@ export function SaveButton({ itemId }: { itemId: string }) {
         haptic: 'success',
       });
     } catch {
-      Alert.alert("Couldn't save it", 'Check your connection and try again.');
+      Alert.alert(
+        "Couldn't save it",
+        downloaded
+          ? 'Photos couldn’t add this file.'
+          : 'Check your connection and try again.',
+      );
     } finally {
       if (file.exists) file.delete();
       setSaving(false);

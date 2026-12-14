@@ -6,7 +6,10 @@ import { albumKeys, expect } from '@libs/photos-library-client';
 
 import { useMemoriesService } from './memories-service';
 
-/** Under the library's keys, so whatever refreshes the library (the web's live events) refetches them too. */
+/**
+ * Under the library's keys, so refreshing the whole library (the web's live events do on reconnect)
+ * refetches them too. No live event is about members: the list is fetched again each time it's shown.
+ */
 const membersKey = (albumId: string) =>
   [...albumKeys.all, 'members', albumId] as const;
 
