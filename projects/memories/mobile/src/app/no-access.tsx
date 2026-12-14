@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMemoriesAccess } from '../modules/auth/access';
 import { useSignOut } from '../modules/auth/use-sign-out';
+import { useHideSplash } from '../modules/splash';
 import { useColors } from '../modules/theme';
 import { Button, Message } from '../modules/ui/ui';
 
@@ -12,6 +13,7 @@ export default function NoAccessScreen() {
   const access = useMemoriesAccess();
   const { signOut, pending } = useSignOut();
   const email = 'email' in access ? access.email : null;
+  useHideSplash();
 
   return (
     <SafeAreaView

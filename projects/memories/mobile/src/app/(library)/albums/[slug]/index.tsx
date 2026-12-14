@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import {
   displayTitle,
@@ -16,13 +18,25 @@ import {
   useAlbum,
   useAlbumItemsInfinite,
 } from '@libs/photos-library-client';
+import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
+import {
+  GridSkeleton,
+  Pulse,
+  TextSkeleton,
+  TileSkeletons,
+} from '../../../../modules/library/grid-skeleton';
 import { ItemTile } from '../../../../modules/library/item-tile';
 import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
+import { useFollowViewer } from '../../../../modules/library/viewer-transition';
+import {
+  useAlbumScroll,
+  useFinishLanding,
+} from '../../../../modules/library/zoom-transition';
 import { useColors } from '../../../../modules/theme';
-import { Button, Loading, Message } from '../../../../modules/ui/ui';
+import { Button, Message } from '../../../../modules/ui/ui';
 import { UploadButton } from '../../../../modules/upload/upload-button';
 import { useUploadTrayInset } from '../../../../modules/upload/upload-tray';
 
@@ -41,41 +55,68 @@ export default function AlbumScreen() {
     Promise.all([album.refetch(), items.refetch()]),
   );
   const trayInset = useUploadTrayInset();
+  const listRef = useRef<FlatList<AlbumItemSummary>>(null);
+  const finishLanding = useFinishLanding();
+  const onScroll = useAlbumScroll();
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
   const title = album.data ? displayTitle(album.data.title) : '';
+  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
+  useFollowViewer(
+    listRef,
+    list.map((item) => item.id),
+    columns,
+  );
 
   const loaded = album.data;
-  const screen = (
-    <Stack.Screen
-      options={{
-        title,
-        headerRight: loaded
-          ? () => (
-              <View style={styles.actions}>
-                <ShareButton slug={slug} />
-                <UploadButton album={loaded} />
-              </View>
-            )
-          : undefined,
-      }}
-    />
+  const Screen = useCallback(
+    () => (
+      <Stack.Screen
+        options={{
+          headerTransparent: true,
+          title,
+          headerRight: loaded
+            ? () => (
+                <View style={styles.actions}>
+                  <ShareButton slug={slug} />
+                  <UploadButton album={loaded} />
+                </View>
+              )
+            : undefined,
+        }}
+      />
+    ),
+    [loaded, slug, title],
   );
-  if (album.isPending)
+
+  // Laid out as the album will be, so nothing moves when it arrives.
+  if (album.isPending) {
     return (
       <>
-        {screen}
-        <Loading />
+        <Screen />
+        <GridSkeleton
+          header={
+            <View style={styles.meta}>
+              <Pulse>
+                <TextSkeleton sample="Dec 14, 2026 · 24 items" />
+              </Pulse>
+            </View>
+          }
+          columns={columns}
+          size={size}
+          gap={GAP}
+        />
       </>
     );
+  }
   const { data } = album;
   // A failed refetch keeps the album it had: these are for a first load that failed, or a 404.
   if (!data) {
     const gone = data === null;
     return (
       <>
-        {screen}
+        <Screen />
         <Message
           title={gone ? 'This album is gone' : "Couldn't load this album"}
           body={
@@ -94,12 +135,13 @@ export default function AlbumScreen() {
   }
 
   const dates = formatDateRange(data.startAt, data.endAt);
-  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <>
-      {screen}
-      <FlatList
+      <Screen />
+      <Animated.FlatList
+        ref={listRef}
+        onScroll={onScroll}
         key={columns}
         data={list}
         keyExtractor={(item) => item.id}
@@ -111,6 +153,15 @@ export default function AlbumScreen() {
         renderItem={({ item }) => (
           <ItemTile item={item} slug={slug} size={size} />
         )}
+        // Following the viewer to a row that isn't laid out yet: about where it would be.
+        // A viewer's item still shrinking into its square when the grid moves lands at once.
+        onScrollBeginDrag={finishLanding}
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({
+            offset: info.averageItemLength * info.index,
+            animated: false,
+          });
+        }}
         onEndReachedThreshold={1.5}
         onEndReached={() => {
           if (items.hasNextPage && !items.isFetchingNextPage) {
@@ -118,15 +169,17 @@ export default function AlbumScreen() {
           }
         }}
         ListHeaderComponent={
-          <Text style={[styles.meta, { color: colors.muted }]}>
-            {[dates, formatCount(data.itemCount, 'item')]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
+          <View style={styles.meta}>
+            <Text style={{ color: colors.muted }}>
+              {[dates, formatCount(data.itemCount, 'item')]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </View>
         }
         ListEmptyComponent={
           items.isPending ? (
-            <Loading />
+            <TileSkeletons columns={columns} size={size} gap={GAP} />
           ) : items.isError ? (
             <Message
               title="Couldn't load the photos"
@@ -160,7 +213,20 @@ export default function AlbumScreen() {
 const styles = StyleSheet.create({
   content: { gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  meta: { fontSize: 15, paddingHorizontal: 16, paddingBottom: 12 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    paddingHorizontal: 8,
+  },
+  meta: {
+    fontSize: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    width: '100%',
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   footer: { padding: 24 },
 });

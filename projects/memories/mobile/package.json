@@ -23,6 +23,8 @@
     "expo-constants": "catalog:",
     "expo-dev-client": "catalog:",
     "expo-file-system": "catalog:",
+    "expo-glass-effect": "catalog:",
+    "expo-haptics": "catalog:",
     "expo-image": "catalog:",
     "expo-image-picker": "catalog:",
     "expo-keep-awake": "catalog:",
@@ -38,7 +40,10 @@
     "expo-video": "catalog:",
     "react": "catalog:",
     "react-native": "catalog:",
+    "react-native-gesture-handler": "catalog:",
+    "react-native-reanimated": "catalog:",
     "react-native-safe-area-context": "catalog:",
-    "react-native-screens": "catalog:"
+    "react-native-screens": "catalog:",
+    "react-native-worklets": "catalog:"
   }
 }
