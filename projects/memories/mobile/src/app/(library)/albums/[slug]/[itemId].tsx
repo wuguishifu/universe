@@ -22,10 +22,6 @@ import {
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
-import {
-  fitInside,
-  useZoomTransition,
-} from '../../../../modules/library/use-zoom-transition';
 import { ViewerChrome } from '../../../../modules/library/viewer-chrome';
 import { ViewerPage } from '../../../../modules/library/viewer-page';
 import {
@@ -33,6 +29,10 @@ import {
   setShowingItem,
   takeOpeningRect,
 } from '../../../../modules/library/viewer-transition';
+import {
+  fitInside,
+  useZoomTransition,
+} from '../../../../modules/library/zoom-transition';
 import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
@@ -47,7 +47,7 @@ const OPEN_WAIT_MS = 150;
  * on its own. A tap hides the header and status bar.
  *
  * It opens and closes itself (`useZoomTransition`), over the album: the stack only shows and
- * removes it, at once.
+ * removes it, at once. It goes as soon as it starts closing, and the album draws the rest.
  */
 export default function ViewerScreen() {
   const { slug, itemId } = useLocalSearchParams<{
@@ -67,10 +67,17 @@ export default function ViewerScreen() {
   const [dragging, setDragging] = useState(false);
   const [closing, setClosing] = useState(false);
   const touchDragged = useRef(false);
+  const handedOff = useRef(false);
+  // The item showing, as it's loaded (the page's query): what the album draws once this is gone.
+  const detail = useAlbumItem(current?.id ?? itemId);
 
   const transition = useZoomTransition({
     from,
     fitted: fitInside(current?.width, current?.height, width, height),
+    flight: {
+      thumb: current?.thumb?.url,
+      display: detail.data?.display?.url,
+    },
     chrome,
     dragEnabled: !zoomed && !closing,
     findTarget: () =>
@@ -82,8 +89,8 @@ export default function ViewerScreen() {
       else setTimeout(() => (touchDragged.current = false), 250);
     },
     onClosing: () => setClosing(true),
-    onClosed: () => {
-      setShowingItem(undefined);
+    onHandOff: () => {
+      handedOff.current = true;
       router.back();
     },
   });
@@ -108,7 +115,13 @@ export default function ViewerScreen() {
   useEffect(() => {
     if (opened && current) setShowingItem(current.id);
   }, [opened, current]);
-  useEffect(() => () => setShowingItem(undefined), []);
+  // Unless it's closing: the square stays empty until the item lands in it.
+  useEffect(
+    () => () => {
+      if (!handedOff.current) setShowingItem(undefined);
+    },
+    [],
+  );
 
   // A drag down isn't a tap, even let go of short.
   const toggleChrome = () => {
