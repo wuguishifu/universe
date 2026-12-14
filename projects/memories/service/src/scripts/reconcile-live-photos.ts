@@ -17,8 +17,10 @@
  * stays in the backup store, untracked: backups only copy originals, so it's the motion's only
  * copy there.
  *
- * Then it asks the service (`items/reprocess`, with API_TOKEN) for a hover loop for every photo
- * that has motion but no hover loop yet, so a run that stopped halfway is finished by the next.
+ * Then it asks the service (`items/reprocess`, with API_TOKEN) to process every photo that has
+ * motion but no hover loop yet (and no job underway), so a run that stopped halfway, or a job that
+ * failed, is finished by the next. It asks for all of a photo's derivatives, not just the hover
+ * loop: a service from before hover-only requests worked fails those.
  *
  * Uses UNIVERSE_DB_CONNECTION_STRING, S3_* and API_TOKEN (from .env.local).
  */
@@ -153,7 +155,8 @@ async function main() {
           authorization: `Bearer ${apiToken}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ itemIds, derivatives: ['hover'] }),
+        // Every derivative that applies (stills and the hover loop), which any service can make.
+        body: JSON.stringify({ itemIds }),
       });
       if (res.status !== 202) {
         throw new Error(

@@ -95,9 +95,7 @@ export function buildItemRequest(
     };
   }
 
-  const inputs: FfmpegRequest['inputs'] = {
-    src: { type: 's3', ...input.original },
-  };
+  const inputs: FfmpegRequest['inputs'] = {};
   const steps: FfmpegRequest['steps'] = [];
   // HEIC grids come in as a stream group whose stitching filtergraph ffmpeg makes itself, which
   // can't be combined with -vf/-filter_complex: decode to a plain image first.
@@ -149,6 +147,11 @@ export function buildItemRequest(
         '{{ out:hover }}',
       ],
     });
+  }
+  // Only if a step reads it: the worker refuses an input nothing reads, and a reprocess can ask
+  // for just a Live Photo's hover loop, which only reads its motion.
+  if (steps.some((step) => step.args.includes('{{ in:src }}'))) {
+    inputs.src = { type: 's3', ...input.original };
   }
   return {
     request: { inputs, outputs: s3Outputs, steps },
