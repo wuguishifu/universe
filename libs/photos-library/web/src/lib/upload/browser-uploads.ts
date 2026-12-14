@@ -77,6 +77,8 @@ function put(
 }
 
 function whenVisible(signal: AbortSignal): Promise<void> {
+  // Canceled before this started listening: its abort event has already gone.
+  if (signal.aborted) return Promise.reject(signal.reason);
   if (!document.hidden) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const done = () => {

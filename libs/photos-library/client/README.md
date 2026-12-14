@@ -23,6 +23,10 @@ the DOM.
   (`contentIdentifier`) gets a Live Photo's HEIC or JPEG and its MOV sent as one upload: files are
   paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
   match.
+- **An upload tray's state** (`useUploadRows`, `summarizeUploads`): each file's status, from the
+  queue while it sends and from the service's `statuses` while it's processed, and what the tray's
+  header says. A client without live events passes `pollMs` to follow the statuses. Each platform
+  draws its own tray.
 - **Formatting** (`format.ts`) and album error messages (`describeAlbumError`) are shared, so every
   client words things the same way.
 

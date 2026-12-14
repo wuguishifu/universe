@@ -7,7 +7,12 @@
     "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo"
   },
   "exclude": ["out-tsc", "dist", "eslint.config.mjs"],
-  "include": ["src/**/*.ts", "src/**/*.tsx", "expo-env.d.ts"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "expo-env.d.ts",
+    "modules/**/*.ts"
+  ],
   "references": [
     {
       "path": "../../../platform/convex/contracts/tsconfig.lib.json"

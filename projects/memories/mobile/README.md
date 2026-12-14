@@ -18,7 +18,17 @@ same `memories` grant.
   scrolls, and the viewer (`/albums/[slug]/[itemId]`), which swipes through the grid's items, zooms
   photos, and plays videos' web-playable copies.
 
-Not built yet: uploads, new albums, sharing, saving an original to the phone, and TestFlight builds.
+- **Uploads:** an album's **+** opens the system photo picker, which hands over the original files
+  (HEIC and video as they are, a Live Photo's still, iCloud originals downloaded). They go through
+  `@libs/photos-library-client`'s upload queue, like the web's, with the phone's own
+  `UploadPlatform` ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums and
+  part copies are native ([`modules/file-ranges`](modules/file-ranges), Swift, off the JS thread),
+  and PUTs are upload tasks on a background URL session. A tray follows each file until it's in its
+  album, polling `statuses` (there are no live events), and refreshes the album once its new items
+  are ready. The screen stays awake while files send, since leaving the app stops the queue.
+- **New albums:** the album list's **+** asks for a title; the album is the user's.
+
+Not built yet: sharing, saving an original to the phone, and TestFlight builds.
 
 ## Environment
 
