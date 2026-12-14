@@ -4,12 +4,11 @@ import type { ReactNode } from 'react';
 
 import { useServiceClient } from '@libs/photos-library-client';
 import { PhotosLibraryProvider } from '@libs/photos-library-web';
+import { MemoriesServiceContext } from '@projects/memories-client';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
 import { MemoriesMark } from '../brand/mark';
 import { ShareButton } from '../members/share-button';
-
-import { MemoriesServiceContext } from './memories-service-context';
 
 /**
  * memories-service for the browser, which calls it directly with the user's Convex token (the

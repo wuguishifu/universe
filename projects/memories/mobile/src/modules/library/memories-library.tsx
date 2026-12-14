@@ -7,6 +7,7 @@ import {
   PhotosLibraryServiceContext,
   useServiceClient,
 } from '@libs/photos-library-client';
+import { MemoriesServiceContext } from '@projects/memories-client';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
 import { env } from '../env';
@@ -27,7 +28,8 @@ const STALE_AFTER_MS = 30_000;
 
 /**
  * memories-service, called directly with the user's Convex token (the service checks it, and the
- * `memories` grant), for the library's queries (`@libs/photos-library-client`). Lives in the
+ * `memories` grant), for the library's queries (`@libs/photos-library-client`) and memories' own
+ * (`@projects/memories-client`: members). Lives in the
  * signed-in screens' layout, so signing out drops the cache with them.
  */
 export function MemoriesLibrary({ children }: { children: ReactNode }) {
@@ -41,7 +43,9 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <PhotosLibraryServiceContext.Provider value={service}>
-        {children}
+        <MemoriesServiceContext.Provider value={service}>
+          {children}
+        </MemoriesServiceContext.Provider>
       </PhotosLibraryServiceContext.Provider>
     </QueryClientProvider>
   );

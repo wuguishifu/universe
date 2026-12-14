@@ -18,6 +18,7 @@ import {
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
+import { SaveButton } from '../../../../modules/library/save-button';
 import { ViewerPage } from '../../../../modules/library/viewer-page';
 import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
@@ -189,7 +190,7 @@ function Single({
   );
 }
 
-/** When it was taken, in the header. */
+/** When it was taken, in the header, and saving it to Photos. */
 function Title({
   item,
   chrome,
@@ -199,7 +200,10 @@ function Title({
 }) {
   return (
     <Stack.Screen
-      options={{ title: item && chrome ? formatTakenAt(item.takenAt) : '' }}
+      options={{
+        title: item && chrome ? formatTakenAt(item.takenAt) : '',
+        headerRight: item ? () => <SaveButton itemId={item.id} /> : undefined,
+      }}
     />
   );
 }

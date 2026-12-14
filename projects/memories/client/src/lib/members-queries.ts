@@ -4,9 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { albumKeys, expect } from '@libs/photos-library-client';
 
-import { useMemoriesService } from '../memories-service/memories-service-context';
+import { useMemoriesService } from './memories-service';
 
-/** Under the library's keys, so a reconnect of its live events refetches them too. */
+/** Under the library's keys, so whatever refreshes the library (the web's live events) refetches them too. */
 const membersKey = (albumId: string) =>
   [...albumKeys.all, 'members', albumId] as const;
 

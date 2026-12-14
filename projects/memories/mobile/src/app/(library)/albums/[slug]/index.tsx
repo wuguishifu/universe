@@ -19,6 +19,7 @@ import {
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { ItemTile } from '../../../../modules/library/item-tile';
+import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useColors } from '../../../../modules/theme';
 import { Button, Loading, Message } from '../../../../modules/ui/ui';
@@ -50,7 +51,14 @@ export default function AlbumScreen() {
     <Stack.Screen
       options={{
         title,
-        headerRight: loaded ? () => <UploadButton album={loaded} /> : undefined,
+        headerRight: loaded
+          ? () => (
+              <View style={styles.actions}>
+                <ShareButton slug={slug} />
+                <UploadButton album={loaded} />
+              </View>
+            )
+          : undefined,
       }}
     />
   );
@@ -152,6 +160,7 @@ export default function AlbumScreen() {
 const styles = StyleSheet.create({
   content: { gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   meta: { fontSize: 15, paddingHorizontal: 16, paddingBottom: 12 },
   footer: { padding: 24 },
 });

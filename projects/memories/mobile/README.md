@@ -27,8 +27,19 @@ same `memories` grant.
   album, polling `statuses` (there are no live events), and refreshes the album once its new items
   are ready. The screen stays awake while files send, since leaving the app stops the queue.
 - **New albums:** the album list's **+** asks for a title; the album is the user's.
+- **Sharing:** an album's people button opens who it's shared with
+  ([`@projects/memories-client`](../client/README.md), like memories-web's Share): its owner adds
+  anyone with a `memories` grant and removes members, and a member can leave.
+- **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
+  only to add to the library, never to read it.
 
-Not built yet: sharing, saving an original to the phone, and TestFlight builds.
+## Releases
+
+A merge to main that affects the app runs [`.eas/workflows/build.yml`](.eas/workflows/build.yml) on
+EAS: an over-the-air update when a store build with the same native fingerprint exists, and
+otherwise a new build (`eas.json`'s `production` profile), submitted to TestFlight. EAS builds and
+updates read the `EXPO_PUBLIC_*` variables below from the project's `production` environment on
+EAS.
 
 ## Environment
 

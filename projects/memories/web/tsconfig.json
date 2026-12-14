@@ -36,6 +36,9 @@
       "path": "../contracts"
     },
     {
+      "path": "../client"
+    },
+    {
       "path": "../../../platform/convex/contracts"
     },
     {

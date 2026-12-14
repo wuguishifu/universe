@@ -29,6 +29,15 @@ export default function LibraryLayout() {
             }}
           />
           <Stack.Screen
+            name="albums/[slug]/members"
+            options={{
+              presentation: 'formSheet',
+              headerShown: false,
+              sheetAllowedDetents: [0.6, 1],
+              sheetGrabberVisible: true,
+            }}
+          />
+          <Stack.Screen
             name="uploads"
             options={{
               presentation: 'formSheet',

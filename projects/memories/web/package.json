@@ -12,6 +12,7 @@
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
+    "@projects/memories-client": "workspace:*",
     "@projects/memories-contracts": "workspace:*",
     "@tanstack/react-query": "catalog:"
   }
