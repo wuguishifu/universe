@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import { S3Service } from '@libs/nest-s3';
+import {
+  type MovieInfo,
+  readMovieInfo,
+  readPhotoMetadata,
+} from '@libs/photos-library-media';
 
 import type { MediaInfo } from '../common/album-types';
 import { withoutUndefined } from '../common/without-undefined';
@@ -11,8 +16,6 @@ import {
   type TakenAtSource,
 } from '../media/capture-time';
 import type { MediaFormat } from '../media/media-format';
-import { type MovieInfo, readMovieInfo } from '../media/movie-info';
-import { readPhotoMetadata } from '../media/photo-metadata';
 
 /** An upload's original, in the originals bucket. */
 export type UploadedFile = {
@@ -20,10 +23,14 @@ export type UploadedFile = {
   fileName: string;
   kind: 'photo' | 'video';
   format: MediaFormat;
-  original: { bucket: string; key: string; sizeBytes: number };
+  original: S3File;
+  /** A Live Photo's video, for a still that's one. */
+  motion?: S3File;
   /** The file's last-modified time as the browser had it. */
   lastModified?: number;
 };
+
+type S3File = { bucket: string; key: string; sizeBytes: number };
 
 export type ItemMetadata = {
   media: MediaInfo;
@@ -31,6 +38,8 @@ export type ItemMetadata = {
   takenAtSource: TakenAtSource;
   /** Why some metadata couldn't be read; the item still gets the best capture time it can. */
   warning?: string;
+  /** The Live Photo IDs Apple gave the original and its motion, if they have them. */
+  contentIdentifiers: { original?: string; motion?: string };
 };
 
 /**
@@ -51,7 +60,8 @@ export class MetadataService {
       lastModified: file.lastModified,
     };
     let media: MediaInfo = {};
-    let warning: string | undefined;
+    const warnings: string[] = [];
+    const contentIdentifiers: ItemMetadata['contentIdentifiers'] = {};
 
     if (file.kind === 'video') {
       try {
@@ -66,7 +76,7 @@ export class MetadataService {
         clues.appleCreationDate = movie.appleCreationDate;
         clues.mvhdCreationTime = movie.creationTime;
       } catch (error) {
-        warning = `moov: ${messageOf(error)}`;
+        warnings.push(`moov: ${messageOf(error)}`);
       }
     } else if (file.format !== 'gif') {
       // exifr reads JPEG, HEIC and PNG; a GIF has no EXIF.
@@ -80,8 +90,21 @@ export class MetadataService {
         });
         clues.exifDateTime = photo.exifDateTime;
         clues.exifOffset = photo.exifOffset;
+        contentIdentifiers.original = photo.contentIdentifier;
       } catch (error) {
-        warning = `EXIF: ${messageOf(error)}`;
+        warnings.push(`EXIF: ${messageOf(error)}`);
+      }
+    }
+
+    if (file.motion) {
+      try {
+        const motion = await this.movieInfo(file.motion);
+        if (motion.hdr) media = { ...media, motionHdr: true };
+        // A Live Photo's video has Apple's creation date, with the offset its EXIF may lack.
+        clues.appleCreationDate = motion.appleCreationDate;
+        contentIdentifiers.motion = motion.contentIdentifier;
+      } catch (error) {
+        warnings.push(`motion moov: ${messageOf(error)}`);
       }
     }
 
@@ -90,11 +113,12 @@ export class MetadataService {
       media,
       takenAt,
       takenAtSource: source,
-      ...(warning ? { warning } : {}),
+      contentIdentifiers,
+      ...(warnings.length > 0 ? { warning: warnings.join('; ') } : {}),
     };
   }
 
-  private movieInfo(object: UploadedFile['original']): Promise<MovieInfo> {
+  private movieInfo(object: S3File): Promise<MovieInfo> {
     return readMovieInfo(object.sizeBytes, (start, end) =>
       this.s3.getObjectRange({
         bucket: object.bucket,

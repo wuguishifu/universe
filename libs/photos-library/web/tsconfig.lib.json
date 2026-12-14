@@ -25,6 +25,9 @@
       "path": "../contracts/tsconfig.lib.json"
     },
     {
+      "path": "../media/tsconfig.lib.json"
+    },
+    {
       "path": "../../live-events/web/tsconfig.lib.json"
     }
   ]

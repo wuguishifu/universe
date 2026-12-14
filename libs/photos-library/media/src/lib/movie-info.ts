@@ -1,5 +1,3 @@
-// No imports, so the spec can run this file on Node's type stripping.
-
 /**
  * What a MOV/MP4 says about itself in its `moov` box, read with a few small ranged reads rather
  * than downloading it: iPhones put `moov` after the media, so it's found by hopping box headers.
@@ -10,6 +8,11 @@ export type MovieInfo = {
   creationTime?: number;
   /** Apple's com.apple.quicktime.creationdate, which has the local offset. */
   appleCreationDate?: string;
+  /**
+   * Apple's com.apple.quicktime.content.identifier: a Live Photo's video has the same one as its
+   * still (see `readPhotoMetadata`).
+   */
+  contentIdentifier?: string;
   /** The video track's stored size, before rotation. */
   width?: number;
   height?: number;
@@ -70,12 +73,11 @@ export function parseMoov(moov: Uint8Array): MovieInfo {
       // The first video track; Live Photos and iPhone videos have one.
       if (track && info.width === undefined) Object.assign(info, track);
     } else if (box.type === 'meta') {
-      const date = appleCreationDate(box.body);
-      if (date) info.appleCreationDate = date;
+      Object.assign(info, appleMetadata(box.body));
     } else if (box.type === 'udta') {
       const meta = children(box.body).find((child) => child.type === 'meta');
-      const date = meta && appleCreationDate(meta.body);
-      if (date && !info.appleCreationDate) info.appleCreationDate = date;
+      // moov's own meta wins.
+      if (meta) Object.assign(info, { ...appleMetadata(meta.body), ...info });
     }
   }
   return info;
@@ -191,20 +193,35 @@ function isHdr(stsd: Uint8Array): boolean {
   return false;
 }
 
-const APPLE_CREATION_DATE = 'com.apple.quicktime.creationdate';
+type AppleFields = Pick<MovieInfo, 'appleCreationDate' | 'contentIdentifier'>;
+
+const APPLE_KEYS: [keyof AppleFields, string][] = [
+  ['appleCreationDate', 'com.apple.quicktime.creationdate'],
+  ['contentIdentifier', 'com.apple.quicktime.content.identifier'],
+];
+
+/** Apple's keys a QuickTime `meta` box has, of the ones `MovieInfo` keeps. */
+function appleMetadata(meta: Uint8Array): AppleFields {
+  const found: AppleFields = {};
+  for (const [field, key] of APPLE_KEYS) {
+    const value = appleValue(meta, key);
+    if (value) found[field] = value;
+  }
+  return found;
+}
 
 /**
- * com.apple.quicktime.creationdate from a QuickTime `meta` box: `keys` names the items and
- * `ilst` holds them, the Nth item's box type being the index N.
+ * A text value from a QuickTime `meta` box: `keys` names the items and `ilst` holds them, the Nth
+ * item's box type being the index N.
  */
-function appleCreationDate(meta: Uint8Array): string | undefined {
+function appleValue(meta: Uint8Array, name: string): string | undefined {
   // QuickTime's meta is a plain box, but ISO's has version/flags first: try both.
   for (const start of [0, 4]) {
     const boxes = children(meta.subarray(start));
     const keys = boxes.find((box) => box.type === 'keys');
     const ilst = boxes.find((box) => box.type === 'ilst');
     if (!keys || !ilst) continue;
-    const index = keyIndex(keys.body, APPLE_CREATION_DATE);
+    const index = keyIndex(keys.body, name);
     if (index === undefined) return undefined;
     // Item box types are the index as a big-endian uint32, read as four characters.
     const itemType = String.fromCharCode(

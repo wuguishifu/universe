@@ -199,7 +199,7 @@ function baseItemsColumns(
      * with the same checksum and size as one of its items is a duplicate.
      */
     checksumCrc64nvme: text('checksum_crc64nvme').notNull(),
-    /** A Live Photo's video. Only imported Live Photos have one: an upload is always one file. */
+    /** A Live Photo's video. */
     motionBucket: text('motion_bucket'),
     motionKey: text('motion_key'),
     motionEtag: text('motion_etag'),
@@ -323,6 +323,15 @@ function baseUploadsColumns(
     partCount: integer('part_count'),
     /** S3's ID for a multipart upload, once it's started. */
     s3UploadId: text('s3_upload_id'),
+    /**
+     * A Live Photo's video, sent with its still in one PUT to its own key in the incoming bucket.
+     * The client pairs them by the ID Apple gave both, which promoting checks again.
+     */
+    motionFileName: text('motion_file_name'),
+    motionSizeBytes: bigint('motion_size_bytes', { mode: 'number' }),
+    /** The video's CRC64NVME (base64), which its PUT is signed with. */
+    motionChecksumCrc64nvme: text('motion_checksum_crc64nvme'),
+    motionIncomingKey: text('motion_incoming_key'),
     status: enums.uploadStatus('status').notNull().default('uploading'),
     itemId: uuid('item_id').references(itemsIdRef, { onDelete: 'set null' }),
     duplicateOfItemId: uuid('duplicate_of_item_id').references(itemsIdRef, {
@@ -709,6 +718,10 @@ export function createPhotosLibrarySchema<
       index('uploads_uploader_id_status_idx').on(
         table.uploaderId,
         table.status,
+      ),
+      check(
+        'uploads_motion_check',
+        sql`num_nonnulls(${table.motionFileName}, ${table.motionSizeBytes}, ${table.motionChecksumCrc64nvme}, ${table.motionIncomingKey}) IN (0, 4)`,
       ),
       ...(extensions?.uploads?.extraConfig?.(table) ?? []),
     ],

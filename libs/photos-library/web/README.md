@@ -16,7 +16,9 @@ service client, queries, and the upload queue) are
   [`@libs/photos-library-contracts`](../contracts/README.md)), the `basePath` the pages live under,
   the app's `Mark` (for empty states), and optional `albumActions` for an album's header. It holds
   the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
-  put `UploadTray` inside it.
+  put `UploadTray` inside it. The browser reads each file's Live Photo ID (with
+  [`@libs/photos-library-media`](../media/README.md)), so a Live Photo exported as a HEIC or JPEG
+  and a MOV goes up as one.
 - **Pages are the app's:** Next routes have to live in the app, so each page renders one component
   from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the

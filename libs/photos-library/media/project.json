@@ -1,0 +1,26 @@
+{
+  "name": "photos-library-media",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/photos-library/media/src",
+  "projectType": "library",
+  "tags": ["scope:shared"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --import @swc-node/register/esm-register --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/photos-library/media",
+        "env": {
+          "SWC_NODE_PROJECT": "./tsconfig.lib.json"
+        }
+      }
+    },
+    "circular-deps": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm madge . --circular --extensions js,ts,tsx --warning",
+        "cwd": "libs/photos-library/media"
+      }
+    }
+  }
+}

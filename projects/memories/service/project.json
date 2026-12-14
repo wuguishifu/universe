@@ -16,6 +16,14 @@
         "production": {}
       }
     },
+    "reconcile-live-photos": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/scripts/reconcile-live-photos.ts",
+        "cwd": "projects/memories/service"
+      }
+    },
     "circular-deps": {
       "executor": "nx:run-commands",
       "options": {

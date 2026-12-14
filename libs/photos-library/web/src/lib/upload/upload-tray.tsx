@@ -143,6 +143,7 @@ function UploadRowItem({
           )}
         >
           {status === 'failed' && error ? error : formatBytes(entry.size)}
+          {entry.motion && ' · Live Photo'}
           {' · '}
           {entry.album.title}
         </p>

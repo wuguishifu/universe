@@ -11,17 +11,26 @@ import { InjectPhotosLibraryConfig, type PhotosLibraryConfig } from '../config';
 import { mediaFormat } from '../media/media-format';
 import { ProcessingService } from '../processing/processing.service';
 import { PHOTOS_LIBRARY_QUEUE_CONFIG, type PhotosLibraryJob } from '../queue';
+import type { UploadRow } from '../store/db';
 import { type AddedItem, UploadsStore } from '../store/uploads.store';
 
 import { MetadataService } from './metadata.service';
 import { attachmentDisposition, uploadedOriginalKey } from './upload-objects';
+
+type Location = { bucket: string; key: string };
+
+/** Where an upload's files are: the still or video, and a Live Photo's video too. */
+type UploadObjects = { incoming: Location[]; originals: Location[] };
 
 /**
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, adds it to its
  * album, and queues its processing and its backup. If its album already has the file (by the
  * CRC64NVME S3 checked the browser's upload against, and kept through the copy), the upload is a
  * duplicate instead, and both its copies go. Every step can be redone: a retry starts over, or once
- * the upload is an item or a duplicate, finishes what's left. The incoming object goes last.
+ * the upload is an item or a duplicate, finishes what's left. The incoming objects go last.
+ *
+ * A Live Photo's video moves with its still, and only if Apple gave both the same content
+ * identifier: the client pairs them by it, and a pair that doesn't match fails the upload.
  */
 @UniverseProcessor(PHOTOS_LIBRARY_QUEUE_CONFIG, 'promote', { concurrency: 4 })
 export class PromoteUploadProcessor extends WorkerHost {
@@ -63,47 +72,30 @@ export class PromoteUploadProcessor extends WorkerHost {
   }
 
   /**
-   * Fails the upload, and deletes what it left in storage: its copy in the originals bucket (if
-   * it got that far) and the incoming object. Only an upload still waiting is failed, and no item
-   * has its copy, whose key is the upload's own.
+   * Fails the upload, and deletes what it left in storage: its copies in the originals bucket (if
+   * it got that far) and the incoming objects. Only an upload still waiting is failed, and no item
+   * has its copies, whose keys are the upload's own.
    */
   private async giveUp(uploadId: string, message: string): Promise<void> {
     const failed = await this.uploads.failUpload(uploadId, message);
     if (!failed) return;
     this.events.uploadsChanged(failed.uploaderId, [uploadId]);
-    await this.s3.deleteObjects({
-      bucket: this.config.buckets.originals,
-      keys: [
-        uploadedOriginalKey({
-          albumId: failed.albumId,
-          uploadId: failed.id,
-          fileName: failed.fileName,
-        }),
-      ],
-    });
-    await this.deleteIncoming({
-      bucket: failed.incomingBucket,
-      key: failed.incomingKey,
-    });
+    const objects = this.objectsOf(failed);
+    await this.deleteAll(objects.originals);
+    await this.deleteAll(objects.incoming);
   }
 
   private async promote(uploadId: string): Promise<void> {
     const upload = await this.uploads.toPromote(uploadId);
     // Given up on, or gone.
     if (!upload) return;
+    const objects = this.objectsOf(upload);
     const incoming = { bucket: upload.incomingBucket, key: upload.incomingKey };
-    const original = {
-      bucket: this.config.buckets.originals,
-      key: uploadedOriginalKey({
-        albumId: upload.albumId,
-        uploadId: upload.id,
-        fileName: upload.fileName,
-      }),
-    };
+    const original = this.originalOf(upload, upload.fileName);
     if (upload.status !== 'uploaded') {
       // A retry after the upload was taken: finish what the last try didn't.
       const resumed = await this.uploads.resume(uploadId);
-      if (resumed) await this.finish(uploadId, resumed, { incoming, original });
+      if (resumed) await this.finish(uploadId, resumed, objects);
       return;
     }
 
@@ -118,7 +110,7 @@ export class PromoteUploadProcessor extends WorkerHost {
     }
     if (head.sizeBytes !== upload.sizeBytes) {
       // S3 enforces signed sizes, so this would be a bug: don't keep what it is.
-      await this.deleteIncoming(incoming);
+      await this.deleteAll([incoming]);
       throw new UnrecoverableError(
         `Expected ${upload.sizeBytes} bytes, got ${head.sizeBytes}`,
       );
@@ -144,26 +136,80 @@ export class PromoteUploadProcessor extends WorkerHost {
       etag: copied.etag,
       sizeBytes: copied.sizeBytes,
     };
-    const { media, takenAt, takenAtSource, warning } = await this.metadata.read(
-      {
+    const motion = await this.moveMotion(upload);
+    const { media, takenAt, takenAtSource, warning, contentIdentifiers } =
+      await this.metadata.read({
         albumName: upload.albumTitle,
         fileName: upload.fileName,
         kind: upload.kind,
         format,
         original: stored,
+        ...(motion ? { motion } : {}),
         lastModified: upload.lastModified?.getTime(),
-      },
-    );
+      });
     if (warning) this.logger.warn(`Upload ${uploadId} metadata: ${warning}`);
+    if (motion) {
+      // Unread isn't unpaired: try again, and fail it only if it never reads. The client paired
+      // them by their IDs, so a missing one is a read that went wrong too.
+      const { original: stillId, motion: motionId } = contentIdentifiers;
+      if (warning || !stillId || !motionId) {
+        throw new Error(
+          `Couldn't read the Live Photo's IDs${warning ? `: ${warning}` : ''}`,
+        );
+      }
+      if (stillId !== motionId) {
+        throw new UnrecoverableError(
+          "The Live Photo's photo and video don't go together",
+        );
+      }
+    }
 
     const added = await this.uploads.addItem(uploadId, {
       original: stored,
+      ...(motion ? { motion } : {}),
       checksumCrc64nvme,
       media,
       takenAt: new Date(takenAt),
       takenAtSource,
     });
-    await this.finish(uploadId, added, { incoming, original });
+    await this.finish(uploadId, added, objects);
+  }
+
+  /** Copies a Live Photo's video into the originals bucket, beside its still. Null for no video. */
+  private async moveMotion(upload: UploadRow): Promise<{
+    bucket: string;
+    key: string;
+    etag: string;
+    sizeBytes: number;
+  } | null> {
+    const { motionIncomingKey, motionFileName, motionSizeBytes } = upload;
+    if (!motionIncomingKey || !motionFileName || motionSizeBytes === null) {
+      return null;
+    }
+    const incoming = { bucket: upload.incomingBucket, key: motionIncomingKey };
+    const head = await this.s3.headObject(incoming);
+    if (!head) {
+      throw new UnrecoverableError(
+        "The Live Photo's video never arrived, or it's expired",
+      );
+    }
+    if (head.sizeBytes !== motionSizeBytes) {
+      // S3 enforces signed sizes, so this would be a bug: don't keep what it is.
+      await this.deleteAll([incoming]);
+      throw new UnrecoverableError(
+        `Expected a ${motionSizeBytes}-byte video, got ${head.sizeBytes}`,
+      );
+    }
+    const original = this.originalOf(upload, motionFileName);
+    await this.s3.copyObject({
+      from: incoming,
+      to: original,
+      contentType: 'video/quicktime',
+      contentDisposition: attachmentDisposition(motionFileName),
+    });
+    const copied = await this.s3.headObject(original);
+    if (!copied) throw new Error(`The copy at ${original.key} isn't there`);
+    return { ...original, etag: copied.etag, sizeBytes: copied.sizeBytes };
   }
 
   /**
@@ -173,42 +219,60 @@ export class PromoteUploadProcessor extends WorkerHost {
   private async finish(
     uploadId: string,
     added: AddedItem,
-    {
-      incoming,
-      original,
-    }: {
-      incoming: { bucket: string; key: string };
-      original: { bucket: string; key: string };
-    },
+    objects: UploadObjects,
   ): Promise<void> {
     if (added.outcome === 'item') {
       this.events.uploadsChanged(added.uploaderId, [uploadId]);
       await this.processing.enqueue(added.toQueue);
       // If this throws, the job is retried and finds the backup still to queue.
       await this.backups.enqueue(added.toBackup);
-      await this.deleteIncoming(incoming);
+      await this.deleteAll(objects.incoming);
       return;
     }
-    // A duplicate, or an upload failed or gone meanwhile: no item has the copy, whose key is the
-    // upload's own (its ID is in it), so it goes too.
-    await this.s3.deleteObjects({
-      bucket: original.bucket,
-      keys: [original.key],
-    });
-    await this.deleteIncoming(incoming);
+    // A duplicate, or an upload failed or gone meanwhile: no item has the copies, whose keys are
+    // the upload's own (its ID is in them), so they go too.
+    await this.deleteAll(objects.originals);
+    await this.deleteAll(objects.incoming);
     if (added.outcome === 'duplicate') {
       this.events.uploadsChanged(added.uploaderId, [uploadId]);
     }
   }
 
-  private async deleteIncoming(location: {
-    bucket: string;
-    key: string;
-  }): Promise<void> {
-    await this.s3.deleteObjects({
-      bucket: location.bucket,
-      keys: [location.key],
-    });
+  /** Where a file of the upload goes in the originals bucket. */
+  private originalOf(upload: UploadRow, fileName: string): Location {
+    return {
+      bucket: this.config.buckets.originals,
+      key: uploadedOriginalKey({
+        albumId: upload.albumId,
+        uploadId: upload.id,
+        fileName,
+      }),
+    };
+  }
+
+  private objectsOf(upload: UploadRow): UploadObjects {
+    const objects: UploadObjects = {
+      incoming: [{ bucket: upload.incomingBucket, key: upload.incomingKey }],
+      originals: [this.originalOf(upload, upload.fileName)],
+    };
+    if (upload.motionIncomingKey && upload.motionFileName) {
+      objects.incoming.push({
+        bucket: upload.incomingBucket,
+        key: upload.motionIncomingKey,
+      });
+      objects.originals.push(this.originalOf(upload, upload.motionFileName));
+    }
+    return objects;
+  }
+
+  private async deleteAll(locations: Location[]): Promise<void> {
+    const byBucket = new Map<string, string[]>();
+    for (const { bucket, key } of locations) {
+      byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), key]);
+    }
+    for (const [bucket, keys] of byBucket) {
+      await this.s3.deleteObjects({ bucket, keys });
+    }
   }
 }
 

@@ -1350,6 +1350,9 @@ importers:
       '@libs/photos-library-db-schema':
         specifier: workspace:*
         version: link:../db-schema
+      '@libs/photos-library-media':
+        specifier: workspace:*
+        version: link:../media
       '@libs/queue':
         specifier: workspace:*
         version: link:../../queue
@@ -1371,15 +1374,18 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
-      exifr:
-        specifier: 'catalog:'
-        version: 7.1.3
 
   libs/photos-library/db-schema:
     dependencies:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+
+  libs/photos-library/media:
+    dependencies:
+      exifr:
+        specifier: 'catalog:'
+        version: 7.1.3
 
   libs/photos-library/web:
     dependencies:
@@ -1392,6 +1398,9 @@ importers:
       '@libs/photos-library-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@libs/photos-library-media':
+        specifier: workspace:*
+        version: link:../media
       '@libs/web-ui':
         specifier: workspace:*
         version: link:../../web/ui
@@ -2363,6 +2372,9 @@ importers:
       '@libs/photos-library-core':
         specifier: workspace:*
         version: link:../../../libs/photos-library/core
+      '@libs/photos-library-media':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/media
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue
