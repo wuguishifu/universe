@@ -101,7 +101,7 @@ async function main() {
     const ambiguous = await findAmbiguous(sql);
     if (ambiguous.length > 0) {
       console.log(
-        `  (and ${ambiguous.length} names left alone, which more than one photo or video in an album has:)`,
+        `  (and ${plural(ambiguous.length, 'name')} left alone, which more than one photo or video in an album has:)`,
       );
       for (const { albumTitle, fileNames } of ambiguous) {
         console.log(`    ${albumTitle}: ${fileNames}`);
@@ -229,9 +229,9 @@ async function findAmbiguous(
     from ${items} i
     join ${albums} a on a.id = i.album_id
     where i.status = 'ready'
-    group by a.title, i.album_id, lower(regexp_replace(i.file_name, '\.[^.]*$', ''))
+    group by a.title, i.album_id, lower(regexp_replace(i.file_name, '\\.[^.]*$', ''))
     having count(*) > 2
-      and count(*) filter (where i.kind = 'video' and i.file_name ~* '\.mov$') > 0
+      and count(*) filter (where i.kind = 'video' and i.file_name ~* '\\.mov$') > 0
       and count(*) filter (where i.kind = 'photo') > 0
     order by a.title, 2`;
   return [...rows];
