@@ -31,6 +31,8 @@ export function ViewerPage({
   height,
   active,
   onTap,
+  onZoomedChange,
+  onShown,
 }: {
   summary: AlbumItemSummary;
   width: number;
@@ -38,8 +40,16 @@ export function ViewerPage({
   /** The page on screen: its video plays by itself, and the others' pause. */
   active: boolean;
   onTap: () => void;
+  /** Whether the page on screen is pinched in, reported by the active page only. */
+  onZoomedChange: (zoomed: boolean) => void;
+  /** Once something of it is on screen: what the viewer opening on it waits for. */
+  onShown?: () => void;
 }) {
   const { data: item } = useAlbumItem(summary.id);
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => {
+    if (active) onZoomedChange(zoomed);
+  }, [active, zoomed, onZoomedChange]);
   // Which hold is playing the motion (when it started), or 0.
   const [hold, setHold] = useState(0);
   const size = { width, height };
@@ -51,6 +61,14 @@ export function ViewerPage({
   if (summary.kind === 'video' && item?.preview) {
     return (
       <View style={size}>
+        {thumb && (
+          <Image
+            source={thumb}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+            onDisplay={onShown}
+          />
+        )}
         <VideoPage
           key={item.preview.url}
           url={item.preview.url}
@@ -68,6 +86,11 @@ export function ViewerPage({
       maximumZoomScale={MAX_ZOOM}
       minimumZoomScale={1}
       centerContent
+      // Unzoomed, a drag down closes the viewer: the page mustn't move with it.
+      alwaysBounceVertical={false}
+      alwaysBounceHorizontal={false}
+      scrollEventThrottle={16}
+      onScroll={(event) => setZoomed(event.nativeEvent.zoomScale > 1.01)}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
     >
@@ -86,12 +109,19 @@ export function ViewerPage({
         delayLongPress={HOLD_TO_PLAY_MS}
         style={size}
       >
-        {display && (
+        {/* The grid's copy first, already loaded, under the item's own until that arrives. */}
+        {thumb && (
+          <Image
+            source={thumb}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+            onDisplay={onShown}
+          />
+        )}
+        {display && display !== thumb && (
           <Image
             source={display}
-            placeholder={thumb}
-            placeholderContentFit="contain"
-            style={size}
+            style={StyleSheet.absoluteFill}
             contentFit="contain"
             transition={150}
           />

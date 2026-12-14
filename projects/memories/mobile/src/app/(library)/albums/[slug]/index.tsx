@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,11 +17,13 @@ import {
   useAlbum,
   useAlbumItemsInfinite,
 } from '@libs/photos-library-client';
+import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { ItemTile } from '../../../../modules/library/item-tile';
 import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
+import { useFollowViewer } from '../../../../modules/library/viewer-transition';
 import { useColors } from '../../../../modules/theme';
 import { Button, Loading, Message } from '../../../../modules/ui/ui';
 import { UploadButton } from '../../../../modules/upload/upload-button';
@@ -42,10 +44,17 @@ export default function AlbumScreen() {
     Promise.all([album.refetch(), items.refetch()]),
   );
   const trayInset = useUploadTrayInset();
+  const listRef = useRef<FlatList<AlbumItemSummary>>(null);
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
   const title = album.data ? displayTitle(album.data.title) : '';
+  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
+  useFollowViewer(
+    listRef,
+    list.map((item) => item.id),
+    columns,
+  );
 
   const loaded = album.data;
   const Screen = useCallback(
@@ -101,12 +110,12 @@ export default function AlbumScreen() {
   }
 
   const dates = formatDateRange(data.startAt, data.endAt);
-  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <>
       <Screen />
       <FlatList
+        ref={listRef}
         key={columns}
         data={list}
         keyExtractor={(item) => item.id}
@@ -118,6 +127,13 @@ export default function AlbumScreen() {
         renderItem={({ item }) => (
           <ItemTile item={item} slug={slug} size={size} />
         )}
+        // Following the viewer to a row that isn't laid out yet: about where it would be.
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({
+            offset: info.averageItemLength * info.index,
+            animated: false,
+          });
+        }}
         onEndReachedThreshold={1.5}
         onEndReached={() => {
           if (items.hasNextPage && !items.isFetchingNextPage) {

@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { formatDuration } from '@libs/photos-library-client';
@@ -9,8 +10,17 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import { useColors } from '../theme';
 
 import { LiveBadge } from './live-badge';
+import {
+  measureTile,
+  setOpeningRect,
+  trackTile,
+  useIsShowing,
+} from './viewer-transition';
 
-/** A square in an album's grid, opening the item full screen. */
+/**
+ * A square in an album's grid, opening the item full screen: it grows out of the square, and is left
+ * empty while the viewer is showing it (see `viewer-transition`).
+ */
 export function ItemTile({
   item,
   slug,
@@ -21,51 +31,55 @@ export function ItemTile({
   size: number;
 }) {
   const colors = useColors();
+  const router = useRouter();
+  const showing = useIsShowing(item.id);
+  const track = useMemo(() => trackTile(item.id), [item.id]);
+  const open = async () => {
+    setOpeningRect(await measureTile(item.id));
+    router.push({
+      pathname: '/albums/[slug]/[itemId]',
+      params: { slug, itemId: item.id },
+    });
+  };
   return (
-    <Link
-      href={{
-        pathname: '/albums/[slug]/[itemId]',
-        params: { slug, itemId: item.id },
-      }}
-      asChild
-    >
-      <TouchableOpacity activeOpacity={0.7}>
-        <View
-          style={{
-            width: size,
-            height: size,
-            backgroundColor: colors.surface,
-            overflow: 'hidden',
-            borderRadius: 4,
-          }}
-        >
-          {item.thumb && (
-            <Image
-              source={item.thumb.url}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={100}
-              recyclingKey={item.id}
-            />
-          )}
-          {item.isLivePhoto && (
-            <View style={styles.live}>
-              <LiveBadge />
-            </View>
-          )}
-          {item.kind === 'video' && (
-            <View style={styles.badge}>
-              <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
-              {item.durationMs !== null && (
-                <Text style={styles.badgeText}>
-                  {formatDuration(item.durationMs)}
-                </Text>
-              )}
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
-    </Link>
+    <TouchableOpacity activeOpacity={0.7} onPress={() => void open()}>
+      <View
+        ref={track}
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: colors.surface,
+          overflow: 'hidden',
+          borderRadius: 4,
+          opacity: showing ? 0 : 1,
+        }}
+      >
+        {item.thumb && (
+          <Image
+            source={item.thumb.url}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={100}
+            recyclingKey={item.id}
+          />
+        )}
+        {item.isLivePhoto && (
+          <View style={styles.live}>
+            <LiveBadge />
+          </View>
+        )}
+        {item.kind === 'video' && (
+          <View style={styles.badge}>
+            <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
+            {item.durationMs !== null && (
+              <Text style={styles.badgeText}>
+                {formatDuration(item.durationMs)}
+              </Text>
+            )}
+          </View>
+        )}
+      </View>
+    </TouchableOpacity>
   );
 }
 

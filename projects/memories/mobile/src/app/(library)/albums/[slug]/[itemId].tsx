@@ -1,6 +1,6 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,9 +8,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 
 import {
-  formatTakenAt,
   useAlbum,
   useAlbumItem,
   useAlbumItemsInfinite,
@@ -18,30 +22,98 @@ import {
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
-import { LiveBadge } from '../../../../modules/library/live-badge';
-import { SaveButton } from '../../../../modules/library/save-button';
+import {
+  fitInside,
+  useZoomTransition,
+} from '../../../../modules/library/use-zoom-transition';
+import { ViewerChrome } from '../../../../modules/library/viewer-chrome';
 import { ViewerPage } from '../../../../modules/library/viewer-page';
+import {
+  measureTile,
+  setShowingItem,
+  takeOpeningRect,
+} from '../../../../modules/library/viewer-transition';
 import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
 /** Loads the album's next page once the viewer is this close to the end of what's loaded. */
 const LOAD_MORE_WITHIN = 3;
+/** How long opening waits for the item to be on screen before it goes anyway. */
+const OPEN_WAIT_MS = 150;
 
 /**
  * An album's items full screen, swiping from one to the next through what the grid loaded (the same
  * query), and loading more near the end. An item that isn't in it (a link from elsewhere) is shown
  * on its own. A tap hides the header and status bar.
+ *
+ * It opens and closes itself (`useZoomTransition`), over the album: the stack only shows and
+ * removes it, at once.
  */
 export default function ViewerScreen() {
   const { slug, itemId } = useLocalSearchParams<{
     slug: string;
     itemId: string;
   }>();
+  const router = useRouter();
+  const { width, height } = useWindowDimensions();
   const album = useAlbum(slug);
   const items = useAlbumItemsInfinite(album.data?.id);
   const single = useAlbumItem(itemId);
+  const [from] = useState(takeOpeningRect);
+  const [current, setCurrent] = useState<AlbumItemSummary>();
+  const [opened, setOpened] = useState(false);
   const [chrome, setChrome] = useState(true);
-  const toggleChrome = () => setChrome((shown) => !shown);
+  const [zoomed, setZoomed] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const touchDragged = useRef(false);
+
+  const transition = useZoomTransition({
+    from,
+    fitted: fitInside(current?.width, current?.height, width, height),
+    chrome,
+    dragEnabled: !zoomed && !closing,
+    findTarget: () =>
+      current ? measureTile(current.id) : Promise.resolve(undefined),
+    onDrag: (dragged) => {
+      setDragging(dragged);
+      if (dragged) touchDragged.current = true;
+      // Let go short, the touch also ends as a tap on the item, just after.
+      else setTimeout(() => (touchDragged.current = false), 250);
+    },
+    onClosing: () => setClosing(true),
+    onClosed: () => {
+      setShowingItem(undefined);
+      router.back();
+    },
+  });
+
+  // Opens once there's something of the item to open: its square stays until then.
+  const openedRef = useRef(false);
+  const { open } = transition;
+  const startOpening = useCallback(() => {
+    if (openedRef.current) return;
+    openedRef.current = true;
+    open();
+    setOpened(true);
+  }, [open]);
+  useEffect(() => {
+    const timeout = setTimeout(startOpening, OPEN_WAIT_MS);
+    return () => clearTimeout(timeout);
+    // Once, from the first render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The square of the item showing is left empty, so the item seems to come out of it.
+  useEffect(() => {
+    if (opened && current) setShowingItem(current.id);
+  }, [opened, current]);
+  useEffect(() => () => setShowingItem(undefined), []);
+
+  // A drag down isn't a tap, even let go of short.
+  const toggleChrome = () => {
+    if (!touchDragged.current) setChrome((shown) => !shown);
+  };
 
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
   const startIndex = list.findIndex((item) => item.id === itemId);
@@ -57,19 +129,27 @@ export default function ViewerScreen() {
         list={list}
         startIndex={startIndex}
         onTap={toggleChrome}
+        onCurrent={setCurrent}
+        onZoomedChange={setZoomed}
+        onShown={startOpening}
         onNearEnd={() => {
           if (items.hasNextPage && !items.isFetchingNextPage) {
             void items.fetchNextPage();
           }
         }}
-        chrome={chrome}
       />
     );
   } else if (listLoading || single.isPending) {
     content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
   } else if (single.data) {
     content = (
-      <Single item={single.data} onTap={toggleChrome} chrome={chrome} />
+      <Single
+        item={single.data}
+        onTap={toggleChrome}
+        onCurrent={setCurrent}
+        onZoomedChange={setZoomed}
+        onShown={startOpening}
+      />
     );
   } else if (single.data === null) {
     content = (
@@ -92,12 +172,33 @@ export default function ViewerScreen() {
     );
   }
 
+  // Dragged or closing, the album shows through: the status bar goes back to its own.
+  const leaving = dragging || closing;
   return (
-    <View style={[styles.fill, { backgroundColor: VIEWER_BACKGROUND }]}>
-      <StatusBar style="light" hidden={!chrome} />
-      <Stack.Screen options={{ headerShown: chrome }} />
-      {content}
-    </View>
+    <GestureHandlerRootView style={styles.fill}>
+      <StatusBar
+        style={leaving ? 'auto' : 'light'}
+        hidden={!chrome && !leaving}
+        animated
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.backdrop, transition.backdropStyle]}
+      />
+      <GestureDetector gesture={transition.gesture}>
+        <Animated.View style={[styles.frame, transition.frameStyle]}>
+          <Animated.View style={[styles.fill, transition.contentStyle]}>
+            {content}
+          </Animated.View>
+        </Animated.View>
+      </GestureDetector>
+      <ViewerChrome
+        item={current}
+        shown={chrome && !leaving}
+        onBack={() => void transition.close()}
+        style={transition.chromeStyle}
+      />
+    </GestureHandlerRootView>
   );
 }
 
@@ -105,19 +206,27 @@ function Pager({
   list,
   startIndex,
   onTap,
+  onCurrent,
+  onZoomedChange,
+  onShown,
   onNearEnd,
-  chrome,
 }: {
   list: AlbumItemSummary[];
   startIndex: number;
   onTap: () => void;
+  onCurrent: (item: AlbumItemSummary) => void;
+  onZoomedChange: (zoomed: boolean) => void;
+  onShown: () => void;
   onNearEnd: () => void;
-  chrome: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(startIndex);
   const ref = useRef<FlatList<AlbumItemSummary>>(null);
   const current = list[index];
+
+  useEffect(() => {
+    if (current) onCurrent(current);
+  }, [current, onCurrent]);
 
   // A turned phone changes the page width: stay on the same item.
   useEffect(() => {
@@ -131,87 +240,77 @@ function Pager({
   }, [index, list.length, onNearEnd]);
 
   return (
-    <>
-      <Title item={current} chrome={chrome} />
-      <FlatList
-        ref={ref}
-        data={list}
-        keyExtractor={(item) => item.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        initialScrollIndex={startIndex}
-        getItemLayout={(_, i) => ({
-          length: width,
-          offset: width * i,
-          index: i,
-        })}
-        // A page and its neighbours: each fetches its item's media.
-        windowSize={3}
-        initialNumToRender={1}
-        maxToRenderPerBatch={2}
-        onMomentumScrollEnd={(event) =>
-          setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
-        }
-        renderItem={({ item, index: i }) => (
-          <ViewerPage
-            summary={item}
-            width={width}
-            height={height}
-            active={i === index}
-            onTap={onTap}
-          />
-        )}
-      />
-    </>
+    <FlatList
+      ref={ref}
+      data={list}
+      keyExtractor={(item) => item.id}
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+      initialScrollIndex={startIndex}
+      getItemLayout={(_, i) => ({
+        length: width,
+        offset: width * i,
+        index: i,
+      })}
+      // A page and its neighbours: each fetches its item's media.
+      windowSize={3}
+      initialNumToRender={1}
+      maxToRenderPerBatch={2}
+      onMomentumScrollEnd={(event) =>
+        setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
+      }
+      renderItem={({ item, index: i }) => (
+        <ViewerPage
+          summary={item}
+          width={width}
+          height={height}
+          active={i === index}
+          onTap={onTap}
+          onZoomedChange={onZoomedChange}
+          onShown={i === startIndex ? onShown : undefined}
+        />
+      )}
+    />
   );
 }
 
 function Single({
   item,
   onTap,
-  chrome,
+  onCurrent,
+  onZoomedChange,
+  onShown,
 }: {
   item: AlbumItemSummary;
   onTap: () => void;
-  chrome: boolean;
+  onCurrent: (item: AlbumItemSummary) => void;
+  onZoomedChange: (zoomed: boolean) => void;
+  onShown: () => void;
 }) {
   const { width, height } = useWindowDimensions();
+  useEffect(() => onCurrent(item), [item, onCurrent]);
   return (
-    <>
-      <Title item={item} chrome={chrome} />
+    <View style={styles.fill}>
       <ViewerPage
         summary={item}
         width={width}
         height={height}
         active
         onTap={onTap}
+        onZoomedChange={onZoomedChange}
+        onShown={onShown}
       />
-    </>
-  );
-}
-
-/** When it was taken, in the header, whether it's a Live Photo, and saving it to Photos. */
-function Title({
-  item,
-  chrome,
-}: {
-  item: AlbumItemSummary | undefined;
-  chrome: boolean;
-}) {
-  return (
-    <Stack.Screen
-      options={{
-        title: item && chrome ? formatTakenAt(item.takenAt) : '',
-        // Beside the back button, not in place of it.
-        headerBackVisible: true,
-        headerLeft: item?.isLivePhoto ? () => <LiveBadge label /> : undefined,
-        headerRight: item ? () => <SaveButton itemId={item.id} /> : undefined,
-      }}
-    />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: VIEWER_BACKGROUND,
+  },
+  // What shows of the screen while it opens and closes: the item, cropped to its square.
+  frame: { flex: 1, overflow: 'hidden' },
 });
