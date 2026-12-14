@@ -19,13 +19,13 @@
     "@libs/nest-universe-db": "workspace:*",
     "@libs/photos-library-contracts": "workspace:*",
     "@libs/photos-library-db-schema": "workspace:*",
+    "@libs/photos-library-media": "workspace:*",
     "@libs/queue": "workspace:*",
     "@nestjs/schedule": "catalog:",
     "@platform/backups-client-nest": "workspace:*",
     "@platform/ffmpeg-client-nest": "workspace:*",
     "@platform/ffmpeg-contracts": "workspace:*",
     "aws4fetch": "catalog:",
-    "drizzle-orm": "catalog:",
-    "exifr": "catalog:"
+    "drizzle-orm": "catalog:"
   }
 }

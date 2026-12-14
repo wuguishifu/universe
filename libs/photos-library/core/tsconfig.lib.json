@@ -41,6 +41,9 @@
     },
     {
       "path": "../../live-events/nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../media/tsconfig.lib.json"
     }
   ],
   "exclude": ["src/**/*.spec.ts"]

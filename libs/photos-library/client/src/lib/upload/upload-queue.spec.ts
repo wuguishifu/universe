@@ -11,14 +11,20 @@ import {
   type ByteRange,
   crc64nvme,
   HttpError,
+  livePhotoCandidates,
   type UploadEntry,
   UploadQueue,
   type UploadPlatform,
   type UploadsApi,
 } from './upload-queue';
 
-/** A file the fake platform knows only by its description. */
-type FakeFile = { name: string; size: number; lastModified?: number };
+/** A file the fake platform knows only by its description (and its Live Photo ID). */
+type FakeFile = {
+  name: string;
+  size: number;
+  lastModified?: number;
+  contentId?: string;
+};
 
 const MiB = 1024 ** 2;
 const ALBUM = { id: 'album-1', title: 'Trip' };
@@ -33,7 +39,7 @@ function fakePlatform(): FakePlatform {
   const platform: FakePlatform = {
     puts: [],
     putResult: (url) => Promise.resolve({ etag: `"etag ${url}"` }),
-    describe: (file) => file,
+    describe: ({ name, size, lastModified }) => ({ name, size, lastModified }),
     checksum: (_file, { start, end }) => Promise.resolve(`crc ${start}-${end}`),
     put: (url, _file, range, headers, onProgress) => {
       platform.puts.push({ url, range, headers });
@@ -65,7 +71,20 @@ function fakeApi(started: Started) {
   const api: UploadsApi = {
     start: (body) => {
       calls.start.push(body);
-      return Promise.resolve({ ...started, uploadId: `upload-${++uploads}` });
+      const motion =
+        body.motion && started.mode !== 'duplicate'
+          ? {
+              motion: {
+                url: 'https://s3/motion',
+                headers: { 'x-motion': '1' },
+              },
+            }
+          : {};
+      return Promise.resolve({
+        ...started,
+        ...motion,
+        uploadId: `upload-${++uploads}`,
+      });
     },
     signParts: (_uploadId, { parts }) => {
       calls.signParts.push(parts);
@@ -292,6 +311,148 @@ describe('UploadQueue', () => {
     const [entry] = await settled(queue);
     assert.equal(entry?.phase, 'canceled');
     assert.equal(calls.complete.length, 0);
+  });
+});
+
+describe('Live Photos', () => {
+  /** A platform that reads each file's `contentId`. */
+  function livePlatform(): FakePlatform {
+    const platform = fakePlatform();
+    platform.contentIdentifier = (file) => Promise.resolve(file.contentId);
+    return platform;
+  }
+  const single: Started = {
+    mode: 'single',
+    url: 'https://s3/single',
+    headers: {},
+  };
+
+  it('sends a still and its video as one upload when their IDs match', async () => {
+    const platform = livePlatform();
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      { name: 'IMG_0128.HEIC', size: 1000, contentId: 'live-1' },
+      { name: 'IMG_0128.MOV', size: 300, contentId: 'live-1' },
+    ]);
+
+    const entries = await settled(queue);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]?.phase, 'uploaded');
+    assert.equal(entries[0]?.size, 1300);
+    assert.equal(entries[0]?.loaded, 1300);
+    assert.deepEqual(calls.start, [
+      {
+        albumId: ALBUM.id,
+        fileName: 'IMG_0128.HEIC',
+        sizeBytes: 1000,
+        lastModified: undefined,
+        checksumCrc64nvme: 'crc 0-1000',
+        motion: {
+          fileName: 'IMG_0128.MOV',
+          sizeBytes: 300,
+          checksumCrc64nvme: 'crc 0-300',
+        },
+      },
+    ]);
+    assert.deepEqual(
+      platform.puts.map(({ url, range }) => [url, range.end]),
+      [
+        ['https://s3/motion', 300],
+        ['https://s3/single', 1000],
+      ],
+    );
+    assert.deepEqual(calls.complete, ['upload-1']);
+  });
+
+  it("sends a still and a video of the same name as two files when their IDs don't match", async () => {
+    for (const ids of [
+      ['live-1', 'live-2'],
+      ['live-1', undefined],
+      [undefined, undefined],
+    ]) {
+      const { api, calls } = fakeApi(single);
+      const queue = new UploadQueue(api, livePlatform());
+      queue.add(ALBUM, [
+        { name: 'IMG_1.jpg', size: 1000, contentId: ids[0] },
+        { name: 'IMG_1.mov', size: 300, contentId: ids[1] },
+      ]);
+
+      const entries = await settled(queue);
+      assert.deepEqual(
+        entries.map(({ name, size, phase, motion }) => ({
+          name,
+          size,
+          phase,
+          motion,
+        })),
+        [
+          {
+            name: 'IMG_1.jpg',
+            size: 1000,
+            phase: 'uploaded',
+            motion: undefined,
+          },
+          {
+            name: 'IMG_1.mov',
+            size: 300,
+            phase: 'uploaded',
+            motion: undefined,
+          },
+        ],
+        String(ids),
+      );
+      assert.equal(calls.start.length, 2);
+      assert.ok(calls.start.every((body) => body.motion === undefined));
+    }
+  });
+
+  it("doesn't pair on a platform that can't read IDs", async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, fakePlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.HEIC', size: 1000, contentId: 'live-1' },
+      { name: 'IMG_1.MOV', size: 300, contentId: 'live-1' },
+    ]);
+
+    assert.equal((await settled(queue)).length, 2);
+    assert.ok(calls.start.every((body) => body.motion === undefined));
+  });
+});
+
+describe('livePhotoCandidates', () => {
+  it('pairs a still with the one MOV of the same name, ignoring case', () => {
+    const pairs = livePhotoCandidates([
+      { name: 'IMG_1.HEIC', size: 1 },
+      { name: 'img_2.jpeg', size: 1 },
+      { name: 'IMG_1.mov', size: 1 },
+      { name: 'IMG_2.MOV', size: 1 },
+      { name: 'IMG_3.HEIC', size: 1 },
+    ]);
+    assert.deepEqual(
+      [...pairs],
+      [
+        [0, 2],
+        [1, 3],
+      ],
+    );
+  });
+
+  it("leaves out MP4s, PNGs, empty or too-big videos, and names it can't tell apart", () => {
+    const pairs = livePhotoCandidates([
+      { name: 'A.HEIC', size: 1 },
+      { name: 'A.mp4', size: 1 },
+      { name: 'B.png', size: 1 },
+      { name: 'B.mov', size: 1 },
+      { name: 'C.jpg', size: 1 },
+      { name: 'C.mov', size: 0 },
+      { name: 'D.jpg', size: 1 },
+      { name: 'D.mov', size: 64 * MiB },
+      { name: 'E.jpg', size: 1 },
+      { name: 'E.heic', size: 1 },
+      { name: 'E.mov', size: 1 },
+    ]);
+    assert.deepEqual([...pairs], []);
   });
 });
 

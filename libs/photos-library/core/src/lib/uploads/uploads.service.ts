@@ -3,10 +3,11 @@ import { type Queue } from 'bullmq';
 
 import { randomUUID } from 'node:crypto';
 
-import type {
-  StartedUpload,
-  StartUploadBody,
-  UploadStatus,
+import {
+  MAX_MOTION_BYTES,
+  type StartedUpload,
+  type StartUploadBody,
+  type UploadStatus,
 } from '@libs/photos-library-contracts';
 
 import { AlbumApiError } from '../common/album-error';
@@ -37,6 +38,10 @@ type PromoteQueue = Queue<PhotosLibraryJobData<'promote'>>;
 const MAX_IN_FLIGHT = 100;
 /** Longer than any upload ID S3 hands out. */
 const MAX_S3_UPLOAD_ID = 1024;
+/** Stills a Live Photo has, by content type: an iPhone takes HEIC, or JPEG. */
+const LIVE_PHOTO_STILLS = new Set(['image/heic', 'image/heif', 'image/jpeg']);
+/** A Live Photo's video is always a MOV. */
+const LIVE_PHOTO_MOTION = 'video/quicktime';
 
 /**
  * Uploads from the web app into an album (see the contracts' uploads routes). Bytes go straight from
@@ -67,6 +72,7 @@ export class UploadsService {
   /**
    * Starts uploading a file into an album: a single PUT's URL, or for a big file the URL that
    * creates a multipart upload. A single PUT's file the album already has is a duplicate at once.
+   * A Live Photo's still brings its video (`motion`), which gets a PUT of its own.
    */
   public async start(
     uploaderId: string,
@@ -96,6 +102,10 @@ export class UploadsService {
     ) {
       throw new AlbumApiError(400, 'bad_checksum', 'The checksum is missing');
     }
+    const motion = body.motion && {
+      ...checkMotion(body.motion, format.contentType),
+      incomingKey: randomUUID(),
+    };
 
     const key = randomUUID();
     const { contentType } = format;
@@ -114,7 +124,8 @@ export class UploadsService {
 
     // A single PUT's checksum is the whole file's, so a file the album already has needn't be
     // sent at all. Promoting still checks, for copies started at once (and multipart uploads,
-    // whose whole-file checksum only S3 knows).
+    // whose whole-file checksum only S3 knows). A Live Photo is its still: one the album has
+    // already is a duplicate, and its video isn't sent either.
     if (partCount === null && checksumCrc64nvme !== undefined) {
       const duplicateOf = await this.uploads.findItem(
         album.id,
@@ -139,7 +150,27 @@ export class UploadsService {
       );
     }
 
-    const uploadId = await this.uploads.create(values);
+    const uploadId = await this.uploads.create({
+      ...values,
+      ...(motion
+        ? {
+            motionFileName: motion.fileName,
+            motionSizeBytes: motion.sizeBytes,
+            motionChecksumCrc64nvme: motion.checksumCrc64nvme,
+            motionIncomingKey: motion.incomingKey,
+          }
+        : {}),
+    });
+    const motionPut = motion
+      ? {
+          motion: await presignUpload(this.storage, motion.incomingKey, {
+            kind: 'put',
+            contentType: LIVE_PHOTO_MOTION,
+            sizeBytes: motion.sizeBytes,
+            checksumCrc64nvme: motion.checksumCrc64nvme,
+          }),
+        }
+      : {};
 
     if (partCount === null) {
       const put = await presignUpload(this.storage, key, {
@@ -149,7 +180,13 @@ export class UploadsService {
         // Checked above.
         checksumCrc64nvme: checksumCrc64nvme ?? '',
       });
-      return { uploadId, mode: 'single', url: put.url, headers: put.headers };
+      return {
+        uploadId,
+        mode: 'single',
+        url: put.url,
+        headers: put.headers,
+        ...motionPut,
+      };
     }
     const create = await presignUpload(this.storage, key, {
       kind: 'create',
@@ -162,6 +199,7 @@ export class UploadsService {
       partCount,
       createUrl: create.url,
       createHeaders: create.headers,
+      ...motionPut,
     };
   }
 
@@ -344,6 +382,40 @@ export function statusOf({
       }
       return { uploadId, state: 'processing' };
   }
+}
+
+/**
+ * A Live Photo's video, if it can go with a still of `stillContentType`: a MOV, small enough for one
+ * PUT, with its checksum. Whether it's really the still's video is for promoting to check.
+ */
+function checkMotion(
+  motion: NonNullable<StartUploadBody['motion']>,
+  stillContentType: string,
+): { fileName: string; sizeBytes: number; checksumCrc64nvme: string } {
+  const bad = (message: string) =>
+    new AlbumApiError(400, 'bad_motion', message);
+  if (!LIVE_PHOTO_STILLS.has(stillContentType)) {
+    throw bad('Only a HEIC or JPEG photo can have a Live Photo video');
+  }
+  const fileName = cleanFileName(motion.fileName);
+  if (
+    fileName === null ||
+    uploadFormat(fileName)?.contentType !== LIVE_PHOTO_MOTION
+  ) {
+    throw bad('A Live Photo video is a MOV');
+  }
+  const { sizeBytes, checksumCrc64nvme } = motion;
+  if (
+    !Number.isSafeInteger(sizeBytes) ||
+    sizeBytes <= 0 ||
+    sizeBytes > MAX_MOTION_BYTES
+  ) {
+    throw bad('The Live Photo video is empty or too big');
+  }
+  if (!isCrc64nvme(checksumCrc64nvme)) {
+    throw bad("The Live Photo video's checksum is missing");
+  }
+  return { fileName, sizeBytes, checksumCrc64nvme };
 }
 
 /** A browser's last-modified time, if it's a time at all (after 1990, and not in the future). */

@@ -19,7 +19,10 @@ the DOM.
   signed with its CRC64NVME, and `complete`s them with the service (`createUploadsApi`). Anything
   that depends on the platform comes from its `UploadPlatform`: describing a file, checksumming a
   byte range (`crc64nvme` does the math), PUTting a byte range with progress, and whether the app is
-  hidden, since phones drop requests then.
+  hidden, since phones drop requests then. A platform that can read a file's Live Photo ID
+  (`contentIdentifier`) gets a Live Photo's HEIC or JPEG and its MOV sent as one upload: files are
+  paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
+  match.
 - **Formatting** (`format.ts`) and album error messages (`describeAlbumError`) are shared, so every
   client words things the same way.
 

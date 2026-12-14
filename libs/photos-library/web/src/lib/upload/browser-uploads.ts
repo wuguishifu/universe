@@ -4,6 +4,7 @@ import {
   NetworkError,
   type UploadPlatform,
 } from '@libs/photos-library-client';
+import { readContentIdentifier } from '@libs/photos-library-media';
 
 /** The file input's `accept`: what `isUploadable` takes. */
 export const UPLOAD_ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4';
@@ -28,6 +29,13 @@ export const browserUploads: UploadPlatform<File> = {
     put(url, file.slice(start, end), headers, onProgress, signal),
   isHidden: () => document.hidden,
   whenVisible,
+  // So a Live Photo's HEIC and MOV go up as one.
+  contentIdentifier: (file) =>
+    readContentIdentifier(
+      file,
+      async (start, end) =>
+        new Uint8Array(await file.slice(start, end + 1).arrayBuffer()),
+    ),
 };
 
 /** A PUT with upload progress, which fetch doesn't give. Resolves with the response's ETag. */

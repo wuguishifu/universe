@@ -25,6 +25,7 @@ export const MAX_ALBUM_TITLE_LENGTH = 200;
  * - `empty_title`, `title_too_long`, `invalid_date`: an album's fields.
  * - `unsupported_file`, `empty_file`, `too_large`, `bad_checksum`, `too_many_uploads`: an upload
  *   that can't start.
+ * - `bad_motion`: a Live Photo's video that can't go with its still (see `startUploadBodySchema`).
  * - `not_uploading`, `not_started`, `bad_upload`, `too_many_parts`, `bad_part`: a multipart upload
  *   used out of order.
  */
@@ -130,6 +131,8 @@ export type AlbumItem = z.infer<typeof albumItemSchema>;
 export const MAX_UPLOAD_STATUS_IDS = 500;
 /** Most parts one `signParts` call signs. */
 export const MAX_PARTS_PER_SIGN = 50;
+/** Largest Live Photo video taken, so it always goes up in one PUT. Real ones are a few MB. */
+export const MAX_MOTION_BYTES = 32 * 1024 ** 2;
 
 export const startUploadBodySchema = z.object({
   albumId: z.string(),
@@ -139,6 +142,18 @@ export const startUploadBodySchema = z.object({
   lastModified: z.number().optional(),
   /** The file's CRC64NVME, base64. A single PUT needs it; a part's goes to `signParts`. */
   checksumCrc64nvme: z.string().optional(),
+  /**
+   * A Live Photo's video, for a still (JPEG or HEIC) that's one: a MOV with the same Apple content
+   * identifier, sent in one PUT (at most `MAX_MOTION_BYTES`). Promoting checks they match.
+   */
+  motion: z
+    .object({
+      fileName: z.string(),
+      sizeBytes: z.number(),
+      /** The whole video's CRC64NVME, base64. */
+      checksumCrc64nvme: z.string(),
+    })
+    .optional(),
 });
 export type StartUploadBody = z.infer<typeof startUploadBodySchema>;
 
@@ -154,6 +169,8 @@ const signedRequestSchema = z.object({
  *   `signParts`. Every part is `partSize` bytes but the last.
  * - `duplicate`: the album already has a file with this checksum and size (`duplicateOf`), so
  *   there's nothing to send or `complete`. The upload is `duplicate` already.
+ *
+ * An upload started with `motion` has it too: PUT the video there, before `complete`.
  */
 export const startedUploadSchema = z.discriminatedUnion('mode', [
   z.object({
@@ -161,6 +178,7 @@ export const startedUploadSchema = z.discriminatedUnion('mode', [
     mode: z.literal('single'),
     url: z.string(),
     headers: z.record(z.string(), z.string()),
+    motion: signedRequestSchema.optional(),
   }),
   z.object({
     uploadId: z.string(),
@@ -169,6 +187,7 @@ export const startedUploadSchema = z.discriminatedUnion('mode', [
     partCount: z.number().int(),
     createUrl: z.string(),
     createHeaders: z.record(z.string(), z.string()),
+    motion: signedRequestSchema.optional(),
   }),
   z.object({
     uploadId: z.string(),

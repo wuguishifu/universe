@@ -39,8 +39,17 @@ export type AddedItem =
   /** The upload is gone, or isn't waiting to be promoted. */
   | { outcome: 'skipped' };
 
+type StoredObject = {
+  bucket: string;
+  key: string;
+  etag: string;
+  sizeBytes: number;
+};
+
 export type NewItem = {
-  original: { bucket: string; key: string; etag: string; sizeBytes: number };
+  original: StoredObject;
+  /** A Live Photo's video. */
+  motion?: StoredObject;
   checksumCrc64nvme: string;
   media: MediaInfo;
   takenAt: Date;
@@ -225,7 +234,7 @@ export class UploadsStore {
       if (promoted) return promoted;
       if (upload.status !== 'uploaded') return { outcome: 'skipped' };
 
-      const { media } = item;
+      const { media, motion } = item;
       const [created] = await tx
         .insert(items)
         .values({
@@ -238,6 +247,10 @@ export class UploadsStore {
           originalEtag: item.original.etag,
           originalSizeBytes: item.original.sizeBytes,
           checksumCrc64nvme: item.checksumCrc64nvme,
+          motionBucket: motion?.bucket ?? null,
+          motionKey: motion?.key ?? null,
+          motionEtag: motion?.etag ?? null,
+          motionSizeBytes: motion?.sizeBytes ?? null,
           mediaWidth: media.width,
           mediaHeight: media.height,
           durationMs: media.durationMs,
@@ -288,7 +301,7 @@ export class UploadsStore {
         this.t,
         tx,
         created,
-        derivativesFor(created.kind, false),
+        derivativesFor(created.kind, created.motionKey !== null),
       );
       const backup = await queueBackup(this.t, tx, created);
       await tx

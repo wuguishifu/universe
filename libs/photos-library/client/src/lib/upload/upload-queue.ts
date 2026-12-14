@@ -1,8 +1,9 @@
 import { Crc64Nvme } from '@aws-sdk/checksums/crc';
 
-import type {
-  StartedUpload,
-  StartUploadBody,
+import {
+  MAX_MOTION_BYTES,
+  type StartedUpload,
+  type StartUploadBody,
 } from '@libs/photos-library-contracts';
 
 import { ServiceRequestError } from '../service';
@@ -23,6 +24,11 @@ import { ServiceRequestError } from '../service';
  * XHR, a phone app its own files. So is knowing when the app is in the background: phones drop
  * requests then, so a failed request waits until it's in front again before it's retried, and
  * failures while it was hidden don't count against it.
+ *
+ * A Live Photo exported as two files (a HEIC or JPEG, and a MOV of the same name) goes up as one
+ * upload, if the platform can read the content identifier Apple gave each half
+ * (`UploadPlatform.contentIdentifier`): files are paired by name as they're added, and sent together
+ * only if their identifiers match. A pair that doesn't goes up as two files.
  *
  * It sticks to what React Native has too: no `crypto.randomUUID`, `AbortSignal.any` or
  * `signal.throwIfAborted`, and an abort's `reason` may be missing.
@@ -45,7 +51,10 @@ export type UploadEntry<F> = {
   album: { id: string; title: string };
   file: F;
   name: string;
+  /** Bytes it sends: the file's, and its Live Photo video's. */
   size: number;
+  /** A Live Photo's video, sent with its still (`file`). */
+  motion?: { file: F; name: string; size: number };
   /** Bytes sent so far. */
   loaded: number;
   phase: UploadPhase;
@@ -102,6 +111,11 @@ export type UploadPlatform<F> = {
   isHidden(): boolean;
   /** Resolves once it isn't hidden (at once if it isn't now), or rejects when `signal` aborts. */
   whenVisible(signal: AbortSignal): Promise<void>;
+  /**
+   * The Live Photo ID Apple gave the file, if it has one (`readContentIdentifier` in
+   * @libs/photos-library-media). Without this, Live Photos' halves go up as two files.
+   */
+  contentIdentifier?(file: F): Promise<string | undefined>;
 };
 
 /** Files sent at once, and parts of one big file. */
@@ -136,6 +150,41 @@ export function isUploadable(name: string): boolean {
   return dot > 0 && EXTENSIONS.has(name.slice(dot).toLowerCase());
 }
 
+/** A Live Photo's still is a HEIC or JPEG, and its video a MOV. */
+const LIVE_PHOTO_STILLS = new Set(['.heic', '.heif', '.jpg', '.jpeg']);
+
+/**
+ * Which files might be a Live Photo's two halves, by index: still to video. A still and a MOV
+ * pair when their names differ only in extension (ignoring case), and no other file has that name.
+ * Only a guess: their content identifiers decide.
+ */
+export function livePhotoCandidates(
+  files: readonly { name: string; size: number }[],
+): Map<number, number> {
+  const byName = new Map<string, { stills: number[]; videos: number[] }>();
+  files.forEach(({ name, size }, i) => {
+    const dot = name.lastIndexOf('.');
+    if (dot <= 0 || size <= 0) return;
+    const extension = name.slice(dot).toLowerCase();
+    const isStill = LIVE_PHOTO_STILLS.has(extension);
+    const isVideo = extension === '.mov' && size <= MAX_MOTION_BYTES;
+    if (!isStill && !isVideo) return;
+    const base = name.slice(0, dot).toLowerCase();
+    const group = byName.get(base) ?? { stills: [], videos: [] };
+    (isStill ? group.stills : group.videos).push(i);
+    byName.set(base, group);
+  });
+  const pairs = new Map<number, number>();
+  for (const { stills, videos } of byName.values()) {
+    const [still] = stills;
+    const [video] = videos;
+    if (stills.length === 1 && videos.length === 1) {
+      if (still !== undefined && video !== undefined) pairs.set(still, video);
+    }
+  }
+  return pairs;
+}
+
 export class UploadQueue<F> {
   private entries: readonly UploadEntry<F>[] = [];
   private readonly listeners = new Set<() => void>();
@@ -159,21 +208,41 @@ export class UploadQueue<F> {
 
   add(album: { id: string; title: string }, files: F[]): void {
     const batch = ++this.batches;
-    const added = files.map((file): UploadEntry<F> => {
-      const { name, size } = this.platform.describe(file);
-      const uploadable = isUploadable(name) && size > 0;
-      return {
-        key: String(++this.added),
-        batch,
-        album,
-        file,
-        name,
-        size,
-        loaded: 0,
-        phase: uploadable ? 'queued' : 'failed',
-        ...(uploadable ? {} : { error: unsupportedReason(size) }),
-      };
-    });
+    const described = files.map((file) => ({
+      file,
+      ...this.platform.describe(file),
+    }));
+    const motionOf = this.platform.contentIdentifier
+      ? livePhotoCandidates(described)
+      : new Map<number, number>();
+    const videos = new Set(motionOf.values());
+    const added = described.flatMap(
+      ({ file, name, size }, i): UploadEntry<F>[] => {
+        // Goes with its still.
+        if (videos.has(i)) return [];
+        const video = described[motionOf.get(i) ?? -1];
+        const motion = video && {
+          file: video.file,
+          name: video.name,
+          size: video.size,
+        };
+        const uploadable = isUploadable(name) && size > 0;
+        return [
+          {
+            key: String(++this.added),
+            batch,
+            album,
+            file,
+            name,
+            size: size + (motion?.size ?? 0),
+            ...(motion ? { motion } : {}),
+            loaded: 0,
+            phase: uploadable ? 'queued' : 'failed',
+            ...(uploadable ? {} : { error: unsupportedReason(size) }),
+          },
+        ];
+      },
+    );
     this.entries = [...this.entries, ...added];
     this.emit();
     this.pump();
@@ -263,17 +332,31 @@ export class UploadQueue<F> {
   ): Promise<void> {
     const { key } = entry;
     const { platform } = this;
-    const whole = { start: 0, end: entry.size };
+    const { size, lastModified } = platform.describe(entry.file);
+    const whole = { start: 0, end: size };
     let uploadId: string | undefined;
     let s3UploadId: string | undefined;
-    const onProgress = (loaded: number) =>
-      this.update(key, { loaded }, { progressOnly: true });
+    /** Progress through the file, after `before` bytes of its video. */
+    const progressAfter = (before: number) => (loaded: number) =>
+      this.update(key, { loaded: before + loaded }, { progressOnly: true });
     try {
+      const motion =
+        entry.motion && (await this.isLivePhoto(entry.file, entry.motion.file))
+          ? entry.motion
+          : undefined;
+      if (entry.motion && !motion) this.unpair(key);
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =
-        entry.size <= MULTIPART_THRESHOLD_BYTES
+        size <= MULTIPART_THRESHOLD_BYTES
           ? await platform.checksum(entry.file, whole, signal)
           : undefined;
+      const motionChecksum =
+        motion &&
+        (await platform.checksum(
+          motion.file,
+          { start: 0, end: motion.size },
+          signal,
+        ));
       // Each `start` makes a new upload, so it's only sent again when the service says it didn't
       // make one (429). Sent while the app is hidden, a phone could drop it after it got there.
       await platform.whenVisible(signal);
@@ -284,10 +367,18 @@ export class UploadQueue<F> {
           this.api.start({
             albumId: entry.album.id,
             fileName: entry.name,
-            sizeBytes: entry.size,
-            lastModified:
-              platform.describe(entry.file).lastModified || undefined,
+            sizeBytes: size,
+            lastModified: lastModified || undefined,
             checksumCrc64nvme,
+            ...(motion && motionChecksum
+              ? {
+                  motion: {
+                    fileName: motion.name,
+                    sizeBytes: motion.size,
+                    checksumCrc64nvme: motionChecksum,
+                  },
+                }
+              : {}),
           }),
         {
           retryIf: (error) =>
@@ -301,9 +392,27 @@ export class UploadQueue<F> {
 
       if (started.mode === 'duplicate') {
         // The album has it already: nothing to send, and `statuses` says it's a duplicate.
-        this.update(key, { phase: 'uploaded', loaded: entry.size });
+        this.update(key, {
+          phase: 'uploaded',
+          loaded: size + (motion?.size ?? 0),
+        });
         return;
       }
+      if (motion) {
+        const signed = started.motion;
+        if (!signed) throw new Error('The Live Photo video was not signed');
+        await withRetries(platform, signal, () =>
+          platform.put(
+            signed.url,
+            motion.file,
+            { start: 0, end: motion.size },
+            signed.headers,
+            progressAfter(0),
+            signal,
+          ),
+        );
+      }
+      const onProgress = progressAfter(motion?.size ?? 0);
       if (started.mode === 'single') {
         const { url, headers } = started;
         await withRetries(platform, signal, () =>
@@ -317,9 +426,10 @@ export class UploadQueue<F> {
         s3UploadId = created;
         const multipart = { uploadId: startedId, s3UploadId: created };
         const { parts, completeUrl } = await this.sendParts(
-          entry,
+          entry.file,
           {
             ...multipart,
+            size,
             partSize: started.partSize,
             partCount: started.partCount,
           },
@@ -342,7 +452,10 @@ export class UploadQueue<F> {
         );
       }
       await withRetries(platform, signal, () => this.api.complete(startedId));
-      this.update(key, { phase: 'uploaded', loaded: entry.size });
+      this.update(key, {
+        phase: 'uploaded',
+        loaded: size + (motion?.size ?? 0),
+      });
     } catch (error) {
       const canceled = signal.aborted;
       if (this.find(key)) {
@@ -365,16 +478,55 @@ export class UploadQueue<F> {
     }
   }
 
+  /**
+   * Whether a still and a MOV paired by name are really a Live Photo: Apple gave both the same
+   * content identifier. A file that can't be read isn't one.
+   */
+  private async isLivePhoto(still: F, video: F): Promise<boolean> {
+    const read = (file: F) =>
+      this.platform.contentIdentifier?.(file).catch(() => undefined);
+    const [stillId, videoId] = await Promise.all([read(still), read(video)]);
+    return stillId !== undefined && stillId === videoId;
+  }
+
+  /** Sends a still and video that turned out not to be a Live Photo as two files. */
+  private unpair(key: string): void {
+    const entry = this.find(key);
+    const motion = entry?.motion;
+    if (!entry || !motion) return;
+    this.entries = this.entries.flatMap((e) =>
+      e.key === key
+        ? [
+            { ...e, motion: undefined, size: e.size - motion.size },
+            {
+              key: String(++this.added),
+              batch: e.batch,
+              album: e.album,
+              file: motion.file,
+              name: motion.name,
+              size: motion.size,
+              loaded: 0,
+              phase: 'queued' as const,
+            },
+          ]
+        : [e],
+    );
+    this.emit();
+    this.pump();
+  }
+
   private async sendParts(
-    entry: UploadEntry<F>,
+    file: F,
     {
       uploadId,
       s3UploadId,
+      size,
       partSize,
       partCount,
     }: {
       uploadId: string;
       s3UploadId: string;
+      size: number;
       partSize: number;
       partCount: number;
     },
@@ -392,7 +544,7 @@ export class UploadQueue<F> {
 
     const partRange = (partNumber: number): ByteRange => {
       const start = (partNumber - 1) * partSize;
-      return { start, end: Math.min(start + partSize, entry.size) };
+      return { start, end: Math.min(start + partSize, size) };
     };
     /** Each part's checksum, computed once, for signing it again if its URL expires. */
     const checksums = new Map<number, string>();
@@ -416,11 +568,7 @@ export class UploadQueue<F> {
         for (const n of partNumbers) {
           let checksum = checksums.get(n);
           if (checksum === undefined) {
-            checksum = await platform.checksum(
-              entry.file,
-              partRange(n),
-              signal,
-            );
+            checksum = await platform.checksum(file, partRange(n), signal);
             checksums.set(n, checksum);
           }
           parts.push({ partNumber: n, checksumCrc64nvme: checksum });
@@ -465,7 +613,7 @@ export class UploadQueue<F> {
               const { url, headers } = await urlFor(partNumber);
               return await platform.put(
                 url,
-                entry.file,
+                file,
                 range,
                 headers,
                 (bytes) => {

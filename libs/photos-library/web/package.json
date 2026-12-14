@@ -18,6 +18,7 @@
     "@libs/live-events-web": "workspace:*",
     "@libs/photos-library-client": "workspace:*",
     "@libs/photos-library-contracts": "workspace:*",
+    "@libs/photos-library-media": "workspace:*",
     "@libs/web-ui": "workspace:*",
     "@tanstack/react-query": "catalog:"
   }
