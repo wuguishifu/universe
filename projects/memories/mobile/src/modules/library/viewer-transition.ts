@@ -10,8 +10,13 @@ export type Rect = { x: number; y: number; width: number; height: number };
  * back into it: where each square is, and which item the viewer is showing (its square is hidden,
  * since the viewer is drawing it). One viewer is open at a time.
  */
+/** How long a claim to open the viewer holds if the viewer never takes it. */
+const OPENING_CLAIM_MS = 1000;
+
 const tiles = new Map<string, View>();
 let opening: Rect | undefined;
+// When a square last started opening the viewer, until the viewer takes it.
+let openingAt = 0;
 let showing: string | undefined;
 const listeners = new Set<() => void>();
 
@@ -37,6 +42,16 @@ export function measureTile(itemId: string): Promise<Rect | undefined> {
   });
 }
 
+/**
+ * Claims the viewer for a square about to open it, unless another tap already has and the viewer
+ * isn't up yet: a second tap would open a second viewer over the first.
+ */
+export function claimOpening() {
+  if (Date.now() - openingAt < OPENING_CLAIM_MS) return false;
+  openingAt = Date.now();
+  return true;
+}
+
 /** Where the viewer about to open starts from: set by the square that opens it. */
 export function setOpeningRect(rect: Rect | undefined) {
   opening = rect;
@@ -46,6 +61,7 @@ export function setOpeningRect(rect: Rect | undefined) {
 export function takeOpeningRect() {
   const rect = opening;
   opening = undefined;
+  openingAt = 0;
   return rect;
 }
 

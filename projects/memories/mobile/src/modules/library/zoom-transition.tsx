@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
@@ -22,7 +23,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { VIEWER_BACKGROUND } from '../theme';
 
@@ -315,9 +316,19 @@ export function useZoomTransition({
     target.value = visible ? rect : shrunk(item.value, width, height);
   };
 
+  // The square being looked up as a drag starts, for a close to wait for.
+  const aiming = useRef<Promise<void>>(Promise.resolve());
+
   const startDrag = () => {
     onDrag(true);
-    void aim();
+    aiming.current = aim();
+  };
+
+  // A flick can end before its square is found: closing toward the last one would jump.
+  const closeFromDrag = async () => {
+    onClosing();
+    await aiming.current;
+    scheduleOnUI(settleClosed);
   };
 
   const settleClosed = () => {
@@ -350,8 +361,7 @@ export function useZoomTransition({
         (event.velocityY > CLOSE_VELOCITY ||
           (event.translationY > CLOSE_DISTANCE && event.velocityY > -150));
       if (close) {
-        scheduleOnRN(onClosing);
-        settleClosed();
+        scheduleOnRN(closeFromDrag);
       } else {
         dragX.value = withSpring(0, CANCEL_SPRING);
         dragY.value = withSpring(0, CANCEL_SPRING);
@@ -382,7 +392,7 @@ export function useZoomTransition({
     close: async () => {
       onClosing();
       await aim();
-      settleClosed();
+      scheduleOnUI(settleClosed);
     },
   };
 }

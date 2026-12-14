@@ -4,13 +4,14 @@ import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-import { formatDuration } from '@libs/photos-library-client';
+import { formatDuration, formatTakenAt } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { useColors } from '../theme';
 
 import { LiveBadge } from './live-badge';
 import {
+  claimOpening,
   measureTile,
   setOpeningRect,
   trackTile,
@@ -35,6 +36,7 @@ export function ItemTile({
   const showing = useIsShowing(item.id);
   const track = useMemo(() => trackTile(item.id), [item.id]);
   const open = async () => {
+    if (!claimOpening()) return;
     setOpeningRect(await measureTile(item.id));
     router.push({
       pathname: '/albums/[slug]/[itemId]',
@@ -42,7 +44,12 @@ export function ItemTile({
     });
   };
   return (
-    <TouchableOpacity activeOpacity={0.7} onPress={() => void open()}>
+    <TouchableOpacity
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`${describeKind(item)}, ${formatTakenAt(item.takenAt)}`}
+      onPress={() => void open()}
+    >
       <View
         ref={track}
         style={{
@@ -81,6 +88,11 @@ export function ItemTile({
       </View>
     </TouchableOpacity>
   );
+}
+
+function describeKind(item: AlbumItemSummary) {
+  if (item.kind === 'video') return 'Video';
+  return item.isLivePhoto ? 'Live Photo' : 'Photo';
 }
 
 const styles = StyleSheet.create({
