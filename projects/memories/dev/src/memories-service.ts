@@ -1,4 +1,5 @@
 import type {
+  Convex,
   Garage,
   Postgres,
   Redis,
@@ -17,20 +18,22 @@ export interface MemoriesServiceDeps {
   redis: Redis;
   s3: Garage;
   backupBucket: string;
+  /** Checks users' tokens and grants. */
+  convex: Convex;
+  /** memories-web's, which calls the service from the browser. */
+  webOrigins: () => string[];
 }
-
-/** Where `nx serve memories-web` runs, which calls the service from the browser. */
-const MEMORIES_WEB_ORIGIN = 'http://localhost:4207';
-
-/**
- * This stack has no Convex, so routes that need a signed-in user fail; the admin routes (with
- * API_TOKEN) work. `.invalid` never resolves.
- */
-const NO_CONVEX = 'http://convex.invalid';
 
 export function memoriesService(
   s: Stack,
-  { postgres, redis, s3, backupBucket }: MemoriesServiceDeps,
+  {
+    postgres,
+    redis,
+    s3,
+    backupBucket,
+    convex,
+    webOrigins,
+  }: MemoriesServiceDeps,
 ): Service {
   const port = s.port(3017);
   const apiToken = s.secret();
@@ -45,9 +48,9 @@ export function memoriesService(
       ...redis.env(),
       ...s3.env(),
       MEMORIES_BACKUP_BUCKET: backupBucket,
-      MEMORIES_WEB_ORIGINS: MEMORIES_WEB_ORIGIN,
-      CONVEX_URL: NO_CONVEX,
-      CONVEX_SITE_URL: NO_CONVEX,
+      MEMORIES_WEB_ORIGINS: webOrigins().join(','),
+      CONVEX_URL: convex.url,
+      CONVEX_SITE_URL: convex.siteUrl,
     }),
   });
 }

@@ -14,7 +14,9 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "dotenv": "catalog:",
+    "jose": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   }

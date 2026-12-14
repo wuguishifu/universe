@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@aws-sdk/checksums": "catalog:",
     "@libs/stack": "workspace:*",
-    "@platform/stack-constructs": "workspace:*"
+    "@platform/stack-constructs": "workspace:*",
+    "@projects/memories-contracts": "workspace:*",
+    "@ts-rest/core": "catalog:"
   }
 }

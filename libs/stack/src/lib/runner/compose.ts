@@ -7,6 +7,11 @@ import type { ContainerResource } from '../resources/container';
 
 import { exec, ExecError } from './exec';
 
+/** Keeps compose from reading `$NAME` in a value as one of this shell's variables. */
+function literal(value: string): string {
+  return value.replaceAll('$', '$$$$');
+}
+
 /** The stack's containers, as one docker compose project. */
 export class Compose {
   readonly file: string;
@@ -34,16 +39,29 @@ export class Compose {
       const { interval, timeout, retries, startPeriod } = service.healthcheck;
       services[resource.name] = {
         image: service.image,
-        ...(service.command ? { command: service.command } : {}),
-        ...(service.environment ? { environment: service.environment } : {}),
+        ...(service.entrypoint
+          ? { entrypoint: service.entrypoint.map(literal) }
+          : {}),
+        ...(service.command ? { command: service.command.map(literal) } : {}),
+        ...(service.environment
+          ? {
+              environment: Object.fromEntries(
+                Object.entries(service.environment).map(([key, value]) => [
+                  key,
+                  literal(value),
+                ]),
+              ),
+            }
+          : {}),
         // Postgres trusts every client and the other stores' keys are in this folder, so
         // nothing is published beyond this machine.
         ports: service.ports.map(
-          ({ container, host }) => `127.0.0.1:${host.value}:${container}`,
+          ({ container, host }) =>
+            `127.0.0.1:${host.value}:${typeof container === 'number' ? container : container.value}`,
         ),
         ...(volumes.length > 0 ? { volumes } : {}),
         healthcheck: {
-          test: service.healthcheck.test,
+          test: service.healthcheck.test.map(literal),
           ...(interval ? { interval } : {}),
           ...(timeout ? { timeout } : {}),
           ...(retries ? { retries } : {}),

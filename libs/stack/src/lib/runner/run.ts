@@ -77,6 +77,7 @@ class Run {
       ...this.stack.resources.map((r) => r.name),
       ...this.stack.tasks.map((t) => t.name),
       ...this.stack.services.map((s) => s.name),
+      ...this.stack.seeds.map((s) => s.name),
     ]);
     const dir = stackDir(workspaceRoot, definition.name);
     this.compose = new Compose(composeProject(definition.name), dir);
@@ -119,6 +120,7 @@ class Run {
 
     output.info('Picking ports');
     await assignPorts(stack.ports);
+    await this.step(Promise.all(stack.resources.map((r) => r.beforeStart())));
 
     output.info('Reading the nx projects');
     const launches = await this.step(this.resolveLaunches());
@@ -139,7 +141,13 @@ class Run {
 
     // One build of everything first, so services starting at once don't race to build the
     // same dependencies.
-    const builds = [...new Set(stack.services.map((s) => s.project))];
+    const builds = [
+      ...new Set(
+        stack.services
+          .filter((s) => s.options.build !== false)
+          .map((s) => s.project),
+      ),
+    ];
     if (builds.length > 0) {
       output.info(`Building ${builds.join(', ')}`);
       await this.step(
@@ -168,6 +176,13 @@ class Run {
       started.set(service, this.startService(service, launch, started));
     }
     await this.step(Promise.all(started.values()));
+
+    for (const seed of stack.seeds) {
+      output.info(`Seeding ${seed.name}`);
+      await this.step(
+        seed.run({ log: (message) => output.write(seed.name, `${message}\n`) }),
+      );
+    }
 
     output.info(summary(stack));
   }
@@ -385,8 +400,9 @@ function summary(stack: Stack): string {
   for (const service of stack.services) {
     const info = Object.entries(service.options.info?.() ?? {});
     if (!service.port && info.length === 0) continue;
-    rows.push([service.name, service.port ? service.url : '']);
-    for (const [key, value] of info) rows.push(['', `${key}=${value}`]);
+    // what a browser on this machine opens, which is the origin services allow
+    rows.push([service.name, service.port ? service.origin : '']);
+    for (const [key, value] of info) rows.push(['', `${key}: ${value}`]);
   }
   const width = Math.max(...rows.map(([name]) => name.length));
   return [

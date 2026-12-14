@@ -12,9 +12,13 @@ containers with their data.
 1. Picks a host port for every store and service: a preferred one when it's free, otherwise any.
 2. Works out each process's env and checks it against its env files (see below).
 3. Starts the stores with docker compose (project `stack-<name>`, published on 127.0.0.1 only)
-   and gets them ready: databases, Garage's layout, key and buckets.
-4. Builds the services' projects once, then runs the tasks (such as migrations) in order.
-5. Starts the services, each once those it runs `after` are ready, and prints where everything is.
+   and gets them ready: databases, Garage's layout, key, buckets and CORS, and Convex's environment
+   variables and auth keys.
+4. Builds the services' projects once (unless a service opts out with `build: false`), then runs
+   the tasks (such as migrations) in order.
+5. Starts the services, each once those it runs `after` are ready.
+6. Runs the seeds, functions that make data through the services' own APIs, then prints where
+   everything is.
 
 Each process gets the runner's own env (so `PATH` and anything exported in your shell), with its
 definition's env and `ENVIRONMENT=development` laid over it. The stack's values are made for each
@@ -37,6 +41,12 @@ A stack is a file whose default export is `defineStack()`. Resources and service
 addresses (`postgres.url()`, `redis.url`, `service.url`) and the env they're read from
 (`redis.env()`, `s3.env()`, matching the secrets paths `platform/redis` and `platform/s3`). Read
 those inside `env` functions, which run once every port is picked.
+
+- **Convex** (`s.convex()`) is a self-hosted backend with its own admin key and Convex Auth
+  signing keys. `convex.run()` calls any function as an admin and `convex.call()` calls a public
+  one as a client would, which is how seeds make accounts and sign in.
+- **CORS** for browser uploads: `s3.cors(bucket, () => [origin])`.
+- **Seeds** (`s.seed(name, fn)`) run in the runner once every service is ready.
 
 ```ts
 export default defineStack('example', (s) => {
@@ -73,6 +83,10 @@ Give each stack `up` and `down` targets that run [`src/cli.ts`](src/cli.ts), as
 
 Docker, and whatever the services need natively (e.g. ffmpeg for ffmpeg-worker). Services reload
 on file changes through the nx daemon; if `nx daemon` says it's disabled, run `nx reset`.
+
+Not built yet:
+
+- Reaching a stack from another device, such as a phone: everything is published on 127.0.0.1.
 
 ## Commands
 
