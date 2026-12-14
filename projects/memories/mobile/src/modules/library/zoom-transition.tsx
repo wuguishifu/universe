@@ -10,10 +10,12 @@ import {
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Extrapolation,
   interpolate,
   makeMutable,
   type SharedValue,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -42,6 +44,8 @@ const OPEN_SPRING = { duration: 450, dampingRatio: 0.85 };
 const CLOSE_SPRING = { duration: 400, dampingRatio: 1 };
 const CANCEL_SPRING = { duration: 350, dampingRatio: 1 };
 const CHROME_FADE_MS = 200;
+/** How quickly a closing item still on its way to its square fades when the album is scrolled. */
+const LANDING_FADE_MS = 150;
 
 /** The item the viewer is showing, as the grid has it and once it's loaded. */
 type Flight = { thumb?: string; display?: string };
@@ -62,12 +66,17 @@ type Geometry = {
   hasTarget: SharedValue<boolean>;
   /** 1 once the viewer is gone and the layer over the album is drawing the item. */
   handedOff: SharedValue<number>;
+  /** How far the album is scrolled, kept by the album as it scrolls (`useAlbumScroll`). */
+  scroll: SharedValue<number>;
+  /** How far it was scrolled when the viewer went: the item's square has moved since by the rest. */
+  scrollAtHandOff: SharedValue<number>;
 };
 
 const ZoomContext = createContext<
   | (Geometry & {
       setFlight: (flight: Flight | undefined) => void;
       landed: () => void;
+      finishLanding: () => void;
     })
   | null
 >(null);
@@ -86,6 +95,8 @@ export function ZoomTransitionProvider({ children }: { children: ReactNode }) {
     target: makeMutable({ x: 0, y: 0, width: 1, height: 1 }),
     hasTarget: makeMutable(false),
     handedOff: makeMutable(0),
+    scroll: makeMutable(0),
+    scrollAtHandOff: makeMutable(0),
   }));
   const [flight, setFlight] = useState<Flight>();
   const value = useMemo(
@@ -102,6 +113,22 @@ export function ZoomTransitionProvider({ children }: { children: ReactNode }) {
           setFlight(undefined);
         });
       },
+      finishLanding: () => {
+        if (!geometry.handedOff.value) return;
+        // It stops where it is (its spring ends unfinished, so `landed` doesn't run as well) and
+        // fades, while its square is back at once wherever the grid takes it.
+        cancelAnimation(geometry.progress);
+        setShowingItem(undefined);
+        geometry.handedOff.value = withTiming(
+          0,
+          { duration: LANDING_FADE_MS },
+          (finished) => {
+            'worklet';
+            // Not when cut short by the viewer opening again: the item is its own then.
+            if (finished) scheduleOnRN(setFlight, undefined);
+          },
+        );
+      },
     }),
     [geometry],
   );
@@ -111,6 +138,31 @@ export function ZoomTransitionProvider({ children }: { children: ReactNode }) {
       <Landing geometry={geometry} flight={flight} />
     </ZoomContext.Provider>
   );
+}
+
+/**
+ * The album's scroll handler: keeps where it's scrolled to on the UI thread, for a closing viewer's
+ * item to move with it. For the album's list, made with `Animated.FlatList`.
+ */
+export function useAlbumScroll() {
+  const context = useContext(ZoomContext);
+  if (!context)
+    throw new Error('useAlbumScroll needs a ZoomTransitionProvider');
+  const { scroll } = context;
+  return useAnimatedScrollHandler((event) => {
+    scroll.value = event.contentOffset.y;
+  });
+}
+
+/**
+ * Fades out a closing viewer's item still on its way to its square, and shows the square: for the
+ * album to call when it's scrolled, which moves the square out from under it.
+ */
+export function useFinishLanding() {
+  const context = useContext(ZoomContext);
+  if (!context)
+    throw new Error('useFinishLanding needs a ZoomTransitionProvider');
+  return context.finishLanding;
 }
 
 /**
@@ -129,28 +181,38 @@ function Landing({
   const shownStyle = useAnimatedStyle(() => ({
     opacity: geometry.handedOff.value,
   }));
+  // With the album, as it's scrolled under it: its square goes along, so it still lands in it.
+  const scrolledStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: geometry.scrollAtHandOff.value - geometry.scroll.value,
+      },
+    ],
+  }));
   return (
     <Animated.View
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, shownStyle]}
     >
       <Animated.View style={[styles.backdrop, backdropStyle]} />
-      <Animated.View style={[styles.frame, frameStyle]}>
-        <Animated.View style={[styles.fill, contentStyle]}>
-          {flight?.thumb && (
-            <Image
-              source={flight.thumb}
-              style={StyleSheet.absoluteFill}
-              contentFit="contain"
-            />
-          )}
-          {flight?.display && (
-            <Image
-              source={flight.display}
-              style={StyleSheet.absoluteFill}
-              contentFit="contain"
-            />
-          )}
+      <Animated.View style={[styles.fill, scrolledStyle]}>
+        <Animated.View style={[styles.frame, frameStyle]}>
+          <Animated.View style={[styles.fill, contentStyle]}>
+            {flight?.thumb && (
+              <Image
+                source={flight.thumb}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+              />
+            )}
+            {flight?.display && (
+              <Image
+                source={flight.display}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+              />
+            )}
+          </Animated.View>
         </Animated.View>
       </Animated.View>
     </Animated.View>
@@ -208,6 +270,8 @@ export function useZoomTransition({
     handedOff,
     setFlight,
     landed,
+    scroll,
+    scrollAtHandOff,
   } = context;
   const chromeShown = useSharedValue(chrome ? 1 : 0);
   const zoomStyles = useZoomStyles(context);
@@ -261,6 +325,7 @@ export function useZoomTransition({
 
   const settleClosed = () => {
     'worklet';
+    scrollAtHandOff.value = scroll.value;
     progress.value = withSpring(0, CLOSE_SPRING, (finished) => {
       'worklet';
       if (finished) scheduleOnRN(landed);

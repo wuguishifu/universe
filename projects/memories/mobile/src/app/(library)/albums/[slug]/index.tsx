@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import {
   displayTitle,
@@ -24,6 +25,10 @@ import { ItemTile } from '../../../../modules/library/item-tile';
 import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useFollowViewer } from '../../../../modules/library/viewer-transition';
+import {
+  useAlbumScroll,
+  useFinishLanding,
+} from '../../../../modules/library/zoom-transition';
 import { useColors } from '../../../../modules/theme';
 import { Button, Loading, Message } from '../../../../modules/ui/ui';
 import { UploadButton } from '../../../../modules/upload/upload-button';
@@ -45,6 +50,8 @@ export default function AlbumScreen() {
   );
   const trayInset = useUploadTrayInset();
   const listRef = useRef<FlatList<AlbumItemSummary>>(null);
+  const finishLanding = useFinishLanding();
+  const onScroll = useAlbumScroll();
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
@@ -114,8 +121,9 @@ export default function AlbumScreen() {
   return (
     <>
       <Screen />
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
+        onScroll={onScroll}
         key={columns}
         data={list}
         keyExtractor={(item) => item.id}
@@ -128,6 +136,8 @@ export default function AlbumScreen() {
           <ItemTile item={item} slug={slug} size={size} />
         )}
         // Following the viewer to a row that isn't laid out yet: about where it would be.
+        // A viewer's item still shrinking into its square when the grid moves lands at once.
+        onScrollBeginDrag={finishLanding}
         onScrollToIndexFailed={(info) => {
           listRef.current?.scrollToOffset({
             offset: info.averageItemLength * info.index,
