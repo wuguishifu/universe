@@ -422,10 +422,14 @@ async function cleanUpPrevious(
     }
   }
   if (previous) {
-    // only groups still led by an nx process: a recycled pid must not be killed
-    const groups = previous.groups.filter(
-      (pgid) => groupAlive(pgid) && (commandOf(pgid) ?? 'nx').includes('nx'),
-    );
+    const groups = previous.groups.filter((pgid) => {
+      if (!groupAlive(pgid)) return false;
+      // A group can outlive its leader, and its id isn't reused while any member is left, so a
+      // group with no leader is still ours. A live leader could be a recycled pid, so it has to
+      // be nx; if its command can't be read, leave it alone.
+      if (!processAlive(pgid)) return true;
+      return commandOf(pgid)?.includes('nx') ?? false;
+    });
     if (groups.length > 0) {
       output.info(
         `Stopping ${groups.length} process groups left by an earlier run`,

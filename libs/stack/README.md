@@ -16,9 +16,10 @@ containers with their data.
 4. Builds the services' projects once, then runs the tasks (such as migrations) in order.
 5. Starts the services, each once those it runs `after` are ready, and prints where everything is.
 
-Each process gets exactly the env its definition gives it, plus `ENVIRONMENT=development`. Values
-are made for each run (ports, tokens, Garage's key), so nothing is shared with a deployed
-environment.
+Each process gets the runner's own env (so `PATH` and anything exported in your shell), with its
+definition's env and `ENVIRONMENT=development` laid over it. The stack's values are made for each
+run (ports, tokens, Garage's key), so nothing is shared with a deployed environment. A key your
+shell exports and the definition leaves out does reach the process, and isn't checked.
 
 **Env files.** The `.env.local` files that `nx setup environment` writes point at a deployed
 environment, and a process would still read any key the stack leaves out. So `up` refuses to start
