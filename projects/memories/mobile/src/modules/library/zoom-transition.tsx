@@ -177,7 +177,9 @@ function Landing({
   geometry: Geometry;
   flight: Flight | undefined;
 }) {
-  const { frameStyle, contentStyle, backdropStyle } = useZoomStyles(geometry);
+  const { frameStyle, contentStyle, backdropStyle } = useZoomStyles(geometry, {
+    viewer: false,
+  });
   const shownStyle = useAnimatedStyle(() => ({
     opacity: geometry.handedOff.value,
   }));
@@ -274,7 +276,7 @@ export function useZoomTransition({
     scrollAtHandOff,
   } = context;
   const chromeShown = useSharedValue(chrome ? 1 : 0);
-  const zoomStyles = useZoomStyles(context);
+  const zoomStyles = useZoomStyles(context, { viewer: true });
 
   // Before the first frame, so it starts at the square, not where the last one closed.
   useState(() => {
@@ -318,19 +320,16 @@ export function useZoomTransition({
     void aim();
   };
 
-  const handOff = () => {
-    handedOff.value = 1;
-    onHandOff();
-  };
-
   const settleClosed = () => {
     'worklet';
     scrollAtHandOff.value = scroll.value;
+    // Here, on the UI thread, so the album's layer shows on the same frame the viewer's black goes.
+    handedOff.value = 1;
     progress.value = withSpring(0, CLOSE_SPRING, (finished) => {
       'worklet';
       if (finished) scheduleOnRN(landed);
     });
-    scheduleOnRN(handOff);
+    scheduleOnRN(onHandOff);
   };
 
   const gesture = Gesture.Pan()
@@ -388,14 +387,10 @@ export function useZoomTransition({
   };
 }
 
-function useZoomStyles({
-  progress,
-  dragX,
-  dragY,
-  item,
-  target,
-  hasTarget,
-}: Geometry) {
+function useZoomStyles(
+  { progress, dragX, dragY, item, target, hasTarget, handedOff }: Geometry,
+  { viewer }: { viewer: boolean },
+) {
   const { width, height } = useWindowDimensions();
 
   const geometry = useDerivedValue(() => {
@@ -448,6 +443,9 @@ function useZoomStyles({
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity:
+      // The viewer's black goes once the album's layer draws it, until the viewer is gone: the two
+      // over each other, part faded, are darker than either.
+      (viewer ? 1 - handedOff.value : 1) *
       clamp(progress.value) *
       interpolate(
         dragY.value,
