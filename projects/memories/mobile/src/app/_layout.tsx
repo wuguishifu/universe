@@ -52,7 +52,12 @@ function Root() {
         <Stack.Protected
           guard={access.status === 'signedOut' || access.status === 'loading'}
         >
-          <Stack.Screen name="sign-in" />
+          <Stack.Screen
+            name="sign-in"
+            // It replaces the library on signing out: going back to it, so it pops in from behind
+            // rather than pushing on top. Signing in still pushes the library.
+            options={{ animationTypeForReplace: 'pop' }}
+          />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
