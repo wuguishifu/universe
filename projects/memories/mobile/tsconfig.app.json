@@ -11,8 +11,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "expo-env.d.ts",
-    "modules/**/*.ts",
-    "modules/**/*.tsx"
+    "modules/**/*.ts"
   ],
   "references": [
     {

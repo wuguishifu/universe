@@ -210,5 +210,3 @@ catalog:
   webpack-dev-server: '^5.2.1'
   yaml: '^2.8.2'
   zod: '^4.3.6'
-patchedDependencies:
-  expo-router@56.2.22: patches/expo-router@56.2.22.patch

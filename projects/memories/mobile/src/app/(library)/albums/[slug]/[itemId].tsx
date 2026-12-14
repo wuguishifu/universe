@@ -1,10 +1,4 @@
-import {
-  type NativeStackNavigationProp,
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  usePreventZoomTransitionDismissal,
-} from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -23,14 +17,11 @@ import {
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
-import { ViewerChrome } from '../../../../../modules/viewer-chrome';
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { LiveBadge } from '../../../../modules/library/live-badge';
 import { SaveButton } from '../../../../modules/library/save-button';
-import {
-  ViewerPage,
-  ZoomTarget,
-} from '../../../../modules/library/viewer-page';
+import { ViewerPage } from '../../../../modules/library/viewer-page';
+import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
 /** Loads the album's next page once the viewer is this close to the end of what's loaded. */
@@ -39,8 +30,7 @@ const LOAD_MORE_WITHIN = 3;
 /**
  * An album's items full screen, swiping from one to the next through what the grid loaded (the same
  * query), and loading more near the end. An item that isn't in it (a link from elsewhere) is shown
- * on its own. A tap fades the header and status bar out. Opened from a grid square on iOS 18+, it
- * zooms out of it, and a drag down shrinks it back into that square.
+ * on its own. A tap hides the header and status bar.
  */
 export default function ViewerScreen() {
   const { slug, itemId } = useLocalSearchParams<{
@@ -51,14 +41,7 @@ export default function ViewerScreen() {
   const items = useAlbumItemsInfinite(album.data?.id);
   const single = useAlbumItem(itemId);
   const [chrome, setChrome] = useState(true);
-  const [zoomed, setZoomed] = useState(false);
-  const closing = useClosing();
-  // A drag down let go of short ends as a touch on the item, which isn't a tap.
-  const toggleChrome = () => {
-    if (!closing) setChrome((shown) => !shown);
-  };
-  // Closing, the screen below needs its bar and status bar back, whatever this one had.
-  const chromeShown = chrome || closing;
+  const toggleChrome = () => setChrome((shown) => !shown);
 
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
   const startIndex = list.findIndex((item) => item.id === itemId);
@@ -79,20 +62,14 @@ export default function ViewerScreen() {
             void items.fetchNextPage();
           }
         }}
-        onZoomedChange={setZoomed}
-        chrome={chromeShown}
+        chrome={chrome}
       />
     );
   } else if (listLoading || single.isPending) {
     content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
   } else if (single.data) {
     content = (
-      <Single
-        item={single.data}
-        onTap={toggleChrome}
-        onZoomedChange={setZoomed}
-        chrome={chromeShown}
-      />
+      <Single item={single.data} onTap={toggleChrome} chrome={chrome} />
     );
   } else if (single.data === null) {
     content = (
@@ -116,11 +93,9 @@ export default function ViewerScreen() {
   }
 
   return (
-    // The black behind it is `ViewerChrome`'s, done natively, so closing it leaves only the item.
-    <View style={styles.fill}>
-      <StatusBar style="light" hidden={!chromeShown} animated />
-      <ViewerChrome barVisible={chromeShown} backdropVisible={!closing} />
-      <DismissalGuard zoomed={zoomed} />
+    <View style={[styles.fill, { backgroundColor: VIEWER_BACKGROUND }]}>
+      <StatusBar style="light" hidden={!chrome} />
+      <Stack.Screen options={{ headerShown: chrome }} />
       {content}
     </View>
   );
@@ -131,14 +106,12 @@ function Pager({
   startIndex,
   onTap,
   onNearEnd,
-  onZoomedChange,
   chrome,
 }: {
   list: AlbumItemSummary[];
   startIndex: number;
   onTap: () => void;
   onNearEnd: () => void;
-  onZoomedChange: (zoomed: boolean) => void;
   chrome: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -160,7 +133,6 @@ function Pager({
   return (
     <>
       <Title item={current} chrome={chrome} />
-      <ZoomTarget item={current} width={width} height={height} />
       <FlatList
         ref={ref}
         data={list}
@@ -188,7 +160,6 @@ function Pager({
             height={height}
             active={i === index}
             onTap={onTap}
-            onZoomedChange={onZoomedChange}
           />
         )}
       />
@@ -199,65 +170,25 @@ function Pager({
 function Single({
   item,
   onTap,
-  onZoomedChange,
   chrome,
 }: {
   item: AlbumItemSummary;
   onTap: () => void;
-  onZoomedChange: (zoomed: boolean) => void;
   chrome: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   return (
     <>
       <Title item={item} chrome={chrome} />
-      <ZoomTarget item={item} width={width} height={height} />
       <ViewerPage
         summary={item}
         width={width}
         height={height}
         active
         onTap={onTap}
-        onZoomedChange={onZoomedChange}
       />
     </>
   );
-}
-
-/**
- * Whether the screen is closing: from the start of a drag down (or any other way back) until the
- * drag, let go of short, has put the screen back.
- */
-function useClosing() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<Record<string, object>>>();
-  const [closing, setClosing] = useState(false);
-  useEffect(() => {
-    const offStart = navigation.addListener('transitionStart', (event) =>
-      setClosing(event.data.closing),
-    );
-    // A drag let go of short doesn't start the screen appearing again: it's cancelled.
-    const offCancel = navigation.addListener('gestureCancel', () =>
-      setClosing(false),
-    );
-    return () => {
-      offStart();
-      offCancel();
-    };
-  }, [navigation]);
-  return closing;
-}
-
-/**
- * Pinched in, a drag pans the photo: only unzoomed does it dismiss. Its own component because the
- * hook re-renders whatever calls it on every change to the screen's options, and the screen sets
- * options as it renders: called from the screen, the two loop.
- */
-function DismissalGuard({ zoomed }: { zoomed: boolean }) {
-  usePreventZoomTransitionDismissal({
-    unstable_dismissalBoundsRect: zoomed ? { maxX: 0, maxY: 0 } : undefined,
-  });
-  return null;
 }
 
 /** When it was taken, in the header, whether it's a Live Photo, and saving it to Photos. */
@@ -271,21 +202,11 @@ function Title({
   return (
     <Stack.Screen
       options={{
-        title: item ? formatTakenAt(item.takenAt) : '',
+        title: item && chrome ? formatTakenAt(item.takenAt) : '',
         // Beside the back button, not in place of it.
         headerBackVisible: true,
         headerLeft: item?.isLivePhoto ? () => <LiveBadge label /> : undefined,
-        // Faded out with the bar, but the header still hit-tests its buttons on their own.
-        headerRight: item
-          ? () => (
-              <View
-                collapsable={false}
-                pointerEvents={chrome ? 'auto' : 'none'}
-              >
-                <SaveButton itemId={item.id} />
-              </View>
-            )
-          : undefined,
+        headerRight: item ? () => <SaveButton itemId={item.id} /> : undefined,
       }}
     />
   );

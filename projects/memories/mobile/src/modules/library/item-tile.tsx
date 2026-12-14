@@ -10,10 +10,7 @@ import { useColors } from '../theme';
 
 import { LiveBadge } from './live-badge';
 
-/**
- * A square in an album's grid, opening the item full screen. On iOS 18+ the item zooms out of the
- * square, and dragging it down shrinks it back in (the system's zoom transition, like Photos).
- */
+/** A square in an album's grid, opening the item full screen. */
 export function ItemTile({
   item,
   slug,
@@ -32,44 +29,42 @@ export function ItemTile({
       }}
       asChild
     >
-      <Link.AppleZoom>
-        <TouchableOpacity activeOpacity={0.7}>
-          <View
-            style={{
-              width: size,
-              height: size,
-              backgroundColor: colors.surface,
-              overflow: 'hidden',
-              borderRadius: 4,
-            }}
-          >
-            {item.thumb && (
-              <Image
-                source={item.thumb.url}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                transition={100}
-                recyclingKey={item.id}
-              />
-            )}
-            {item.isLivePhoto && (
-              <View style={styles.live}>
-                <LiveBadge />
-              </View>
-            )}
-            {item.kind === 'video' && (
-              <View style={styles.badge}>
-                <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
-                {item.durationMs !== null && (
-                  <Text style={styles.badgeText}>
-                    {formatDuration(item.durationMs)}
-                  </Text>
-                )}
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Link.AppleZoom>
+      <TouchableOpacity activeOpacity={0.7}>
+        <View
+          style={{
+            width: size,
+            height: size,
+            backgroundColor: colors.surface,
+            overflow: 'hidden',
+            borderRadius: 4,
+          }}
+        >
+          {item.thumb && (
+            <Image
+              source={item.thumb.url}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={100}
+              recyclingKey={item.id}
+            />
+          )}
+          {item.isLivePhoto && (
+            <View style={styles.live}>
+              <LiveBadge />
+            </View>
+          )}
+          {item.kind === 'video' && (
+            <View style={styles.badge}>
+              <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
+              {item.durationMs !== null && (
+                <Text style={styles.badgeText}>
+                  {formatDuration(item.durationMs)}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
     </Link>
   );
 }

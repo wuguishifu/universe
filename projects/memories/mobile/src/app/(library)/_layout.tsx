@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 
 import { MemoriesLibrary } from '../../modules/library/memories-library';
+import { VIEWER_BACKGROUND } from '../../modules/theme';
 import { UploadTray } from '../../modules/upload/upload-tray';
 import { UploadsProvider } from '../../modules/upload/uploads';
 
@@ -24,16 +25,7 @@ export default function LibraryLayout() {
               headerTransparent: true,
               headerTintColor: '#ffffff',
               headerBackButtonDisplayMode: 'minimal',
-              // The viewer paints its own black, and drops it as it closes.
-              contentStyle: { backgroundColor: 'transparent' },
-              // iOS 26 frosts scroll views' edges under the bar: over a photo it's a pale band, and
-              // one that goes with the photo as it's dragged closed.
-              scrollEdgeEffects: {
-                top: 'hidden',
-                bottom: 'hidden',
-                left: 'hidden',
-                right: 'hidden',
-              },
+              contentStyle: { backgroundColor: VIEWER_BACKGROUND },
             }}
           />
           <Stack.Screen
