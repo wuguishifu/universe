@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
+import { Link } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAlbumItem } from '@libs/photos-library-client';
@@ -18,6 +19,7 @@ export function ViewerPage({
   height,
   active,
   onTap,
+  onZoomedChange,
 }: {
   summary: AlbumItemSummary;
   width: number;
@@ -25,8 +27,14 @@ export function ViewerPage({
   /** The page on screen: its video plays by itself, and the others' pause. */
   active: boolean;
   onTap: () => void;
+  /** Whether the page on screen is pinched in, reported by the active page only. */
+  onZoomedChange: (zoomed: boolean) => void;
 }) {
   const { data: item } = useAlbumItem(summary.id);
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => {
+    if (active) onZoomedChange(zoomed);
+  }, [active, zoomed, onZoomedChange]);
   const size = { width, height };
   const thumb = summary.thumb?.url;
 
@@ -50,6 +58,11 @@ export function ViewerPage({
       maximumZoomScale={MAX_ZOOM}
       minimumZoomScale={1}
       centerContent
+      // Unzoomed, a drag down belongs to the zoom transition's dismissal, not a bounce.
+      alwaysBounceVertical={false}
+      alwaysBounceHorizontal={false}
+      scrollEventThrottle={16}
+      onScroll={(event) => setZoomed(event.nativeEvent.zoomScale > 1.01)}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
     >
@@ -84,4 +97,48 @@ function VideoPage({ url, active }: { url: string; active: boolean }) {
       nativeControls
     />
   );
+}
+
+/**
+ * Where the item sits on screen, unzoomed: what the zoom transition lines up with the grid's square,
+ * instead of the whole screen and its letterboxing. Invisible, and the size of the item that's
+ * showing, so a swipe to a wider or taller one moves it.
+ */
+export function ZoomTarget({
+  item,
+  width,
+  height,
+}: {
+  item: AlbumItemSummary | undefined;
+  width: number;
+  height: number;
+}) {
+  const fitted = fitInside(item?.width, item?.height, width, height);
+  return (
+    <Link.AppleZoomTarget>
+      <View
+        // An empty view is flattened away unless told not to, and the transition needs a real one.
+        collapsable={false}
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: (width - fitted.width) / 2,
+          top: (height - fitted.height) / 2,
+          ...fitted,
+        }}
+      />
+    </Link.AppleZoomTarget>
+  );
+}
+
+/** The item's size shown whole (`contain`) in the screen's, or the screen's without one. */
+function fitInside(
+  itemWidth: number | null | undefined,
+  itemHeight: number | null | undefined,
+  width: number,
+  height: number,
+) {
+  if (!itemWidth || !itemHeight) return { width, height };
+  const scale = Math.min(width / itemWidth, height / itemHeight);
+  return { width: itemWidth * scale, height: itemHeight * scale };
 }

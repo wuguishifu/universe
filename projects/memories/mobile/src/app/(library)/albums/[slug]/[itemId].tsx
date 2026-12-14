@@ -1,4 +1,10 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import {
+  type NativeStackNavigationProp,
+  Stack,
+  useLocalSearchParams,
+  useNavigation,
+  usePreventZoomTransitionDismissal,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -17,9 +23,13 @@ import {
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
+import { NavigationBarFade } from '../../../../../modules/navigation-bar-fade';
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { SaveButton } from '../../../../modules/library/save-button';
-import { ViewerPage } from '../../../../modules/library/viewer-page';
+import {
+  ViewerPage,
+  ZoomTarget,
+} from '../../../../modules/library/viewer-page';
 import { VIEWER_BACKGROUND } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
@@ -29,7 +39,8 @@ const LOAD_MORE_WITHIN = 3;
 /**
  * An album's items full screen, swiping from one to the next through what the grid loaded (the same
  * query), and loading more near the end. An item that isn't in it (a link from elsewhere) is shown
- * on its own. A tap hides the header and status bar.
+ * on its own. A tap fades the header and status bar out. Opened from a grid square on iOS 18+, it
+ * zooms out of it, and a drag down shrinks it back into that square.
  */
 export default function ViewerScreen() {
   const { slug, itemId } = useLocalSearchParams<{
@@ -41,6 +52,10 @@ export default function ViewerScreen() {
   const single = useAlbumItem(itemId);
   const [chrome, setChrome] = useState(true);
   const toggleChrome = () => setChrome((shown) => !shown);
+  const [zoomed, setZoomed] = useState(false);
+  const closing = useClosing();
+  // Closing, the screen below needs its bar and status bar back, whatever this one had.
+  const chromeShown = chrome || closing;
 
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
   const startIndex = list.findIndex((item) => item.id === itemId);
@@ -61,14 +76,20 @@ export default function ViewerScreen() {
             void items.fetchNextPage();
           }
         }}
-        chrome={chrome}
+        onZoomedChange={setZoomed}
+        chrome={chromeShown}
       />
     );
   } else if (listLoading || single.isPending) {
     content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
   } else if (single.data) {
     content = (
-      <Single item={single.data} onTap={toggleChrome} chrome={chrome} />
+      <Single
+        item={single.data}
+        onTap={toggleChrome}
+        onZoomedChange={setZoomed}
+        chrome={chromeShown}
+      />
     );
   } else if (single.data === null) {
     content = (
@@ -92,9 +113,17 @@ export default function ViewerScreen() {
   }
 
   return (
-    <View style={[styles.fill, { backgroundColor: VIEWER_BACKGROUND }]}>
-      <StatusBar style="light" hidden={!chrome} />
-      <Stack.Screen options={{ headerShown: chrome }} />
+    <View
+      style={[
+        styles.fill,
+        // Closing, the black goes at once: the zoom transition's own black (`dimmingColor`) is
+        // behind it, and fades as the item is dragged down, where this would go with the item.
+        { backgroundColor: closing ? 'transparent' : VIEWER_BACKGROUND },
+      ]}
+    >
+      <StatusBar style="light" hidden={!chromeShown} animated />
+      <NavigationBarFade visible={chromeShown} />
+      <DismissalGuard zoomed={zoomed} />
       {content}
     </View>
   );
@@ -105,12 +134,14 @@ function Pager({
   startIndex,
   onTap,
   onNearEnd,
+  onZoomedChange,
   chrome,
 }: {
   list: AlbumItemSummary[];
   startIndex: number;
   onTap: () => void;
   onNearEnd: () => void;
+  onZoomedChange: (zoomed: boolean) => void;
   chrome: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -132,6 +163,7 @@ function Pager({
   return (
     <>
       <Title item={current} chrome={chrome} />
+      <ZoomTarget item={current} width={width} height={height} />
       <FlatList
         ref={ref}
         data={list}
@@ -159,6 +191,7 @@ function Pager({
             height={height}
             active={i === index}
             onTap={onTap}
+            onZoomedChange={onZoomedChange}
           />
         )}
       />
@@ -169,25 +202,59 @@ function Pager({
 function Single({
   item,
   onTap,
+  onZoomedChange,
   chrome,
 }: {
   item: AlbumItemSummary;
   onTap: () => void;
+  onZoomedChange: (zoomed: boolean) => void;
   chrome: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   return (
     <>
       <Title item={item} chrome={chrome} />
+      <ZoomTarget item={item} width={width} height={height} />
       <ViewerPage
         summary={item}
         width={width}
         height={height}
         active
         onTap={onTap}
+        onZoomedChange={onZoomedChange}
       />
     </>
   );
+}
+
+/**
+ * Whether the screen is closing: from the start of a drag down (or any other way back) until the
+ * drag is let go of short of closing it, which starts the screen appearing again.
+ */
+function useClosing() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<Record<string, object>>>();
+  const [closing, setClosing] = useState(false);
+  useEffect(
+    () =>
+      navigation.addListener('transitionStart', (event) =>
+        setClosing(event.data.closing),
+      ),
+    [navigation],
+  );
+  return closing;
+}
+
+/**
+ * Pinched in, a drag pans the photo: only unzoomed does it dismiss. Its own component because the
+ * hook re-renders whatever calls it on every change to the screen's options, and the screen sets
+ * options as it renders: called from the screen, the two loop.
+ */
+function DismissalGuard({ zoomed }: { zoomed: boolean }) {
+  usePreventZoomTransitionDismissal({
+    unstable_dismissalBoundsRect: zoomed ? { maxX: 0, maxY: 0 } : undefined,
+  });
+  return null;
 }
 
 /** When it was taken, in the header, and saving it to Photos. */
@@ -201,8 +268,18 @@ function Title({
   return (
     <Stack.Screen
       options={{
-        title: item && chrome ? formatTakenAt(item.takenAt) : '',
-        headerRight: item ? () => <SaveButton itemId={item.id} /> : undefined,
+        title: item ? formatTakenAt(item.takenAt) : '',
+        // Faded out with the bar, but the header still hit-tests its buttons on their own.
+        headerRight: item
+          ? () => (
+              <View
+                collapsable={false}
+                pointerEvents={chrome ? 'auto' : 'none'}
+              >
+                <SaveButton itemId={item.id} />
+              </View>
+            )
+          : undefined,
       }}
     />
   );

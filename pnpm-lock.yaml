@@ -702,6 +702,9 @@ catalogs:
       specifier: ^4.3.6
       version: 4.6.5
 
+patchedDependencies:
+  expo-router@56.2.22: 7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240
+
 importers:
 
   .:
@@ -885,7 +888,7 @@ importers:
         version: 56.0.26(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)(typescript@6.0.3)
       expo-router:
         specifier: 'catalog:'
-        version: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
+        version: 56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3)
       expo-server-sdk:
         specifier: 'catalog:'
         version: 8.0.0
@@ -2392,7 +2395,7 @@ importers:
         version: 56.0.11(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))
       expo-router:
         specifier: 'catalog:'
-        version: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
+        version: 56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3)
       expo-secure-store:
         specifier: 'catalog:'
         version: 56.0.4(expo@56.0.24)
@@ -2566,7 +2569,7 @@ importers:
         version: 56.0.26(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)(supports-color@8.1.1)(typescript@6.0.3)
       expo-router:
         specifier: 'catalog:'
-        version: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
+        version: 56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3)
       expo-splash-screen:
         specifier: 'catalog:'
         version: 56.0.16(expo@56.0.24)(supports-color@8.1.1)(typescript@6.0.3)
@@ -18099,7 +18102,7 @@ snapshots:
       ws: 8.22.0
       zod: 3.25.76
     optionalDependencies:
-      expo-router: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
+      expo-router: 56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3)
       react-native: 0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)
     transitivePeerDependencies:
       - '@expo/dom-webview'
@@ -18481,7 +18484,7 @@ snapshots:
       react: 19.2.3
     optionalDependencies:
       '@expo/metro-runtime': 56.0.21(@expo/log-box@56.0.14)(expo@56.0.24)(react-dom@19.2.3(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
-      expo-router: 56.2.22(fd38b3604c02da1d4ef7932c9d9645a3)
+      expo-router: 56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3)
       react-dom: 19.2.3(react@19.2.3)
     transitivePeerDependencies:
       - supports-color
@@ -25677,7 +25680,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-router@56.2.22(fd38b3604c02da1d4ef7932c9d9645a3):
+  expo-router@56.2.22(patch_hash=7d6c60563f4909d65bb9e5869e15b224e1255e26352e7819ae63868fd4d5b240)(fd38b3604c02da1d4ef7932c9d9645a3):
     dependencies:
       '@expo/log-box': 56.0.14(@expo/dom-webview@56.0.6)(expo@56.0.24)(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
       '@expo/metro-runtime': 56.0.21(@expo/log-box@56.0.14)(expo@56.0.24)(react-dom@19.2.3(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)

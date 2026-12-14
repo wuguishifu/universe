@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 
 import { MemoriesLibrary } from '../../modules/library/memories-library';
-import { VIEWER_BACKGROUND } from '../../modules/theme';
 import { UploadTray } from '../../modules/upload/upload-tray';
 import { UploadsProvider } from '../../modules/upload/uploads';
 
@@ -25,7 +24,8 @@ export default function LibraryLayout() {
               headerTransparent: true,
               headerTintColor: '#ffffff',
               headerBackButtonDisplayMode: 'minimal',
-              contentStyle: { backgroundColor: VIEWER_BACKGROUND },
+              // The viewer paints its own black, and drops it as it closes.
+              contentStyle: { backgroundColor: 'transparent' },
             }}
           />
           <Stack.Screen
