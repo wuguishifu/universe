@@ -2354,6 +2354,9 @@ importers:
       '@libs/photos-library-core':
         specifier: workspace:*
         version: link:../../../libs/photos-library/core
+      '@libs/photos-library-media':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/media
       '@libs/queue':
         specifier: workspace:*
         version: link:../../../libs/queue

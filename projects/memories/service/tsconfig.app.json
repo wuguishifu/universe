@@ -60,6 +60,9 @@
     },
     {
       "path": "../../../libs/live-events/nest/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/photos-library/media/tsconfig.lib.json"
     }
   ]
 }

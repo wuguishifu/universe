@@ -9,6 +9,7 @@
     "@libs/nest-s3": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "@libs/photos-library-core": "workspace:*",
+    "@libs/photos-library-media": "workspace:*",
     "@libs/queue": "workspace:*",
     "@nestjs/schedule": "catalog:",
     "@platform/backups-client-nest": "workspace:*",
