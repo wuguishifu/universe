@@ -25,6 +25,7 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { NavigationBarFade } from '../../../../../modules/navigation-bar-fade';
 import { describeLoadError } from '../../../../modules/library/album-errors';
+import { LiveBadge } from '../../../../modules/library/live-badge';
 import { SaveButton } from '../../../../modules/library/save-button';
 import {
   ViewerPage,
@@ -257,7 +258,7 @@ function DismissalGuard({ zoomed }: { zoomed: boolean }) {
   return null;
 }
 
-/** When it was taken, in the header, and saving it to Photos. */
+/** When it was taken, in the header, whether it's a Live Photo, and saving it to Photos. */
 function Title({
   item,
   chrome,
@@ -269,6 +270,9 @@ function Title({
     <Stack.Screen
       options={{
         title: item ? formatTakenAt(item.takenAt) : '',
+        // Beside the back button, not in place of it.
+        headerBackVisible: true,
+        headerLeft: item?.isLivePhoto ? () => <LiveBadge label /> : undefined,
         // Faded out with the bar, but the header still hit-tests its buttons on their own.
         headerRight: item
           ? () => (

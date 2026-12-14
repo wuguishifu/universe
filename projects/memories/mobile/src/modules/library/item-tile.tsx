@@ -8,6 +8,8 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { useColors } from '../theme';
 
+import { LiveBadge } from './live-badge';
+
 /**
  * A square in an album's grid, opening the item full screen. On iOS 18+ the item zooms out of the
  * square, and dragging it down shrinks it back in (the system's zoom transition, like Photos).
@@ -50,6 +52,11 @@ export function ItemTile({
                 recyclingKey={item.id}
               />
             )}
+            {item.isLivePhoto && (
+              <View style={styles.live}>
+                <LiveBadge />
+              </View>
+            )}
             {item.kind === 'video' && (
               <View style={styles.badge}>
                 <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
@@ -69,6 +76,7 @@ export function ItemTile({
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
+  live: { position: 'absolute', left: 4, top: 4 },
   badge: {
     position: 'absolute',
     right: 4,

@@ -1,17 +1,22 @@
+import { useEventListener } from 'expo';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAlbumItem } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 const MAX_ZOOM = 4;
+/** How long a press is held before a Live Photo plays: shorter is a tap. */
+const HOLD_TO_PLAY_MS = 250;
 
 /**
  * One item, full screen: a photo to pinch and zoom, or a video with the system's controls. It shows
- * the grid's thumbnail until the item's own media (`items.get`) arrives.
+ * the grid's thumbnail until the item's own media (`items.get`) arrives. A Live Photo plays its
+ * motion while it's held down, and stops the moment it's let go.
  */
 export function ViewerPage({
   summary,
@@ -35,8 +40,13 @@ export function ViewerPage({
   useEffect(() => {
     if (active) onZoomedChange(zoomed);
   }, [active, zoomed, onZoomedChange]);
+  // Which hold is playing the motion (when it started), or 0.
+  const [hold, setHold] = useState(0);
   const size = { width, height };
   const thumb = summary.thumb?.url;
+  // Only the page on screen loads its motion: the `hover` derivative, which for a Live Photo is
+  // the whole motion, muted and smaller.
+  const motion = active && summary.isLivePhoto ? summary.hover?.url : undefined;
 
   if (summary.kind === 'video' && item?.preview) {
     return (
@@ -66,7 +76,21 @@ export function ViewerPage({
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
     >
-      <Pressable onPress={onTap} style={size}>
+      <Pressable
+        onPress={onTap}
+        onLongPress={
+          motion
+            ? () => {
+                setHold(Date.now());
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }
+            : undefined
+        }
+        // Also when a swipe or a drag down takes the touch over.
+        onPressOut={() => setHold(0)}
+        delayLongPress={HOLD_TO_PLAY_MS}
+        style={size}
+      >
         {display && (
           <Image
             source={display}
@@ -77,8 +101,52 @@ export function ViewerPage({
             transition={150}
           />
         )}
+        {motion && <LiveMotion url={motion} hold={hold} />}
       </Pressable>
     </ScrollView>
+  );
+}
+
+/**
+ * A Live Photo's motion over its still, played from the start for each hold and stopped (back to
+ * the start) when it ends. Run to its end while still held, it stays on the last frame.
+ */
+function LiveMotion({ url, hold }: { url: string; hold: number }) {
+  const player = useVideoPlayer(url, (created) => {
+    created.muted = true;
+    created.loop = false;
+  });
+  // The hold it started playing for: shown from then, so the still isn't covered by an empty
+  // player before the first frame, or by the last hold's last frame.
+  const [playingFor, setPlayingFor] = useState(0);
+  const holdRef = useRef(hold);
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (isPlaying) setPlayingFor(holdRef.current);
+  });
+  useEffect(() => {
+    holdRef.current = hold;
+    if (hold) {
+      player.play();
+    } else {
+      player.pause();
+      // Ready for the next hold, so it doesn't start from where this one stopped.
+      player.currentTime = 0;
+    }
+  }, [hold, player]);
+
+  const shown = hold !== 0 && playingFor === hold;
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { opacity: shown ? 1 : 0 }]}
+    >
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+      />
+    </View>
   );
 }
 
