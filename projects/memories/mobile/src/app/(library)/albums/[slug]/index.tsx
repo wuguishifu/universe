@@ -21,6 +21,12 @@ import {
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
+import {
+  GridSkeleton,
+  Pulse,
+  TextSkeleton,
+  TileSkeletons,
+} from '../../../../modules/library/grid-skeleton';
 import { ItemTile } from '../../../../modules/library/item-tile';
 import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
@@ -30,7 +36,7 @@ import {
   useFinishLanding,
 } from '../../../../modules/library/zoom-transition';
 import { useColors } from '../../../../modules/theme';
-import { Button, Loading, Message } from '../../../../modules/ui/ui';
+import { Button, Message } from '../../../../modules/ui/ui';
 import { UploadButton } from '../../../../modules/upload/upload-button';
 import { useUploadTrayInset } from '../../../../modules/upload/upload-tray';
 
@@ -84,11 +90,23 @@ export default function AlbumScreen() {
     [loaded, slug, title],
   );
 
+  // Laid out as the album will be, so nothing moves when it arrives.
   if (album.isPending) {
     return (
       <>
         <Screen />
-        <Loading />
+        <GridSkeleton
+          header={
+            <View style={styles.meta}>
+              <Pulse>
+                <TextSkeleton sample="Dec 14, 2026 · 24 items" />
+              </Pulse>
+            </View>
+          }
+          columns={columns}
+          size={size}
+          gap={GAP}
+        />
       </>
     );
   }
@@ -161,7 +179,7 @@ export default function AlbumScreen() {
         }
         ListEmptyComponent={
           items.isPending ? (
-            <Loading />
+            <TileSkeletons columns={columns} size={size} gap={GAP} />
           ) : items.isError ? (
             <Message
               title="Couldn't load the photos"

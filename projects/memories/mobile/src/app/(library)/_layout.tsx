@@ -2,10 +2,12 @@ import { Stack } from 'expo-router';
 
 import { MemoriesLibrary } from '../../modules/library/memories-library';
 import { ZoomTransitionProvider } from '../../modules/library/zoom-transition';
+import { useHideSplash } from '../../modules/splash';
 import { UploadTray } from '../../modules/upload/upload-tray';
 import { UploadsProvider } from '../../modules/upload/uploads';
 
 export default function LibraryLayout() {
+  useHideSplash();
   return (
     <MemoriesLibrary>
       <UploadsProvider>

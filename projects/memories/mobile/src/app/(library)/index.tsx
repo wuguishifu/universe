@@ -3,6 +3,7 @@ import {
   View,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
@@ -10,23 +11,27 @@ import {
 import { useAlbums } from '@libs/photos-library-client';
 
 import { AccountButton } from '../../modules/library/account-button';
-import { AlbumCard } from '../../modules/library/album-card';
+import { AlbumCard, AlbumCardSkeleton } from '../../modules/library/album-card';
+import { Pulse } from '../../modules/library/grid-skeleton';
 import { NewAlbumButton } from '../../modules/library/new-album-button';
 import { usePullToRefresh } from '../../modules/library/use-pull-to-refresh';
-import { Button, Loading, Message } from '../../modules/ui/ui';
+import { Button, Message } from '../../modules/ui/ui';
 import { useUploadTrayInset } from '../../modules/upload/upload-tray';
 
 const COLUMNS = 2;
 const PADDING = 16;
 const GAP = 16;
+const ROW_GAP = 24;
 
 /** The albums someone made or was added to, newest first. */
 export default function AlbumsScreen() {
   const albums = useAlbums();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const pull = usePullToRefresh(albums.refetch);
   const trayInset = useUploadTrayInset();
   const cardWidth = (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
+  // Enough to fill the screen: a card is its square cover and two lines under it.
+  const skeletonRows = Math.ceil(height / (cardWidth + 60 + ROW_GAP));
 
   return (
     <>
@@ -41,7 +46,24 @@ export default function AlbumsScreen() {
         }}
       />
       {albums.isPending ? (
-        <Loading />
+        // Laid out as the list will be, so nothing moves when it arrives.
+        <ScrollView
+          scrollEnabled={false}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={styles.content}
+        >
+          <Pulse>
+            <View style={styles.skeletonRows}>
+              {Array.from({ length: skeletonRows }, (_, row) => (
+                <View key={row} style={[styles.row, styles.skeletonRow]}>
+                  {Array.from({ length: COLUMNS }, (_, column) => (
+                    <AlbumCardSkeleton key={column} width={cardWidth} />
+                  ))}
+                </View>
+              ))}
+            </View>
+          </Pulse>
+        </ScrollView>
       ) : albums.data === undefined ? (
         // A failed refetch keeps the albums it had: this is for a first load that failed.
         <Message
@@ -79,8 +101,10 @@ export default function AlbumsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: PADDING, gap: 24, flexGrow: 1 },
+  content: { padding: PADDING, gap: ROW_GAP, flexGrow: 1 },
   row: { gap: GAP },
+  skeletonRows: { gap: ROW_GAP },
+  skeletonRow: { flexDirection: 'row' },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',

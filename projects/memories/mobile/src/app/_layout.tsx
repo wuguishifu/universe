@@ -1,15 +1,12 @@
 import { Stack, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 
 import { useMemoriesAccess } from '../modules/auth/access';
 import { ConvexAuth } from '../modules/auth/convex-auth';
+import { useHideSplash } from '../modules/splash';
 import { useColors, useNavigationTheme } from '../modules/theme';
-
-// Up until it's known whether someone's signed in, so the sign-in screen doesn't flash first.
-void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
@@ -29,9 +26,9 @@ function Root() {
   const colors = useColors();
   const theme = useNavigationTheme();
 
-  useEffect(() => {
-    if (access.status !== 'loading') void SplashScreen.hideAsync();
-  }, [access.status]);
+  // The sign-in screen is the one under the splash already. Signed in, the screen they land on
+  // hides it once it's drawn, so sign-in doesn't show while the route changes.
+  useHideSplash(access.status === 'signedOut');
 
   // The root view shows through before the first render and wherever a screen doesn't cover it.
   useEffect(() => {
@@ -41,7 +38,11 @@ function Root() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+        }}
+      >
         <Stack.Protected guard={access.status === 'ok'}>
           <Stack.Screen name="(library)" />
         </Stack.Protected>
