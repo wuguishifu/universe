@@ -81,5 +81,10 @@ export default function AlbumsScreen() {
 const styles = StyleSheet.create({
   content: { padding: PADDING, gap: 24, flexGrow: 1 },
   row: { gap: GAP },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    paddingHorizontal: 8,
+  },
 });

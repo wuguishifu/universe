@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -47,35 +48,41 @@ export default function AlbumScreen() {
   const title = album.data ? displayTitle(album.data.title) : '';
 
   const loaded = album.data;
-  const screen = (
-    <Stack.Screen
-      options={{
-        title,
-        headerRight: loaded
-          ? () => (
-              <View style={styles.actions}>
-                <ShareButton slug={slug} />
-                <UploadButton album={loaded} />
-              </View>
-            )
-          : undefined,
-      }}
-    />
+  const Screen = useCallback(
+    () => (
+      <Stack.Screen
+        options={{
+          headerTransparent: true,
+          title,
+          headerRight: loaded
+            ? () => (
+                <View style={styles.actions}>
+                  <ShareButton slug={slug} />
+                  <UploadButton album={loaded} />
+                </View>
+              )
+            : undefined,
+        }}
+      />
+    ),
+    [loaded, slug, title],
   );
-  if (album.isPending)
+
+  if (album.isPending) {
     return (
       <>
-        {screen}
+        <Screen />
         <Loading />
       </>
     );
+  }
   const { data } = album;
   // A failed refetch keeps the album it had: these are for a first load that failed, or a 404.
   if (!data) {
     const gone = data === null;
     return (
       <>
-        {screen}
+        <Screen />
         <Message
           title={gone ? 'This album is gone' : "Couldn't load this album"}
           body={
@@ -98,7 +105,7 @@ export default function AlbumScreen() {
 
   return (
     <>
-      {screen}
+      <Screen />
       <FlatList
         key={columns}
         data={list}
@@ -118,11 +125,13 @@ export default function AlbumScreen() {
           }
         }}
         ListHeaderComponent={
-          <Text style={[styles.meta, { color: colors.muted }]}>
-            {[dates, formatCount(data.itemCount, 'item')]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
+          <View style={styles.meta}>
+            <Text style={{ color: colors.muted }}>
+              {[dates, formatCount(data.itemCount, 'item')]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </View>
         }
         ListEmptyComponent={
           items.isPending ? (
@@ -160,7 +169,20 @@ export default function AlbumScreen() {
 const styles = StyleSheet.create({
   content: { gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  meta: { fontSize: 15, paddingHorizontal: 16, paddingBottom: 12 },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    paddingHorizontal: 8,
+  },
+  meta: {
+    fontSize: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    width: '100%',
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   footer: { padding: 24 },
 });

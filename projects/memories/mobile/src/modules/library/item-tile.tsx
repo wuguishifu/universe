@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { formatDuration } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
@@ -27,33 +27,37 @@ export function ItemTile({
       }}
       asChild
     >
-      <Pressable
-        accessibilityLabel={item.name}
-        style={({ pressed }) => [
-          { width: size, height: size, backgroundColor: colors.surface },
-          pressed && styles.pressed,
-        ]}
-      >
-        {item.thumb && (
-          <Image
-            source={item.thumb.url}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={100}
-            recyclingKey={item.id}
-          />
-        )}
-        {item.kind === 'video' && (
-          <View style={styles.badge}>
-            <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
-            {item.durationMs !== null && (
-              <Text style={styles.badgeText}>
-                {formatDuration(item.durationMs)}
-              </Text>
-            )}
-          </View>
-        )}
-      </Pressable>
+      <TouchableOpacity activeOpacity={0.7}>
+        <View
+          style={{
+            width: size,
+            height: size,
+            backgroundColor: colors.surface,
+            overflow: 'hidden',
+            borderRadius: 4,
+          }}
+        >
+          {item.thumb && (
+            <Image
+              source={item.thumb.url}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={100}
+              recyclingKey={item.id}
+            />
+          )}
+          {item.kind === 'video' && (
+            <View style={styles.badge}>
+              <SymbolView name="play.fill" size={10} tintColor="#ffffff" />
+              {item.durationMs !== null && (
+                <Text style={styles.badgeText}>
+                  {formatDuration(item.durationMs)}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
     </Link>
   );
 }

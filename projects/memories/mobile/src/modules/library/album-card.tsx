@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   displayTitle,
-  formatCount,
   formatDateRange,
   formatDay,
 } from '@libs/photos-library-client';
@@ -54,7 +53,7 @@ export function AlbumCard({ album, width }: { album: Album; width: number }) {
           {displayTitle(album.title)}
         </Text>
         <Text numberOfLines={1} style={[styles.meta, { color: colors.muted }]}>
-          {dates} · {formatCount(album.itemCount, 'item')}
+          {dates}
         </Text>
       </Pressable>
     </Link>
