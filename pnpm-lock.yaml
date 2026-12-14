@@ -1423,9 +1423,15 @@ importers:
 
   libs/stack:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 'catalog:'
+        version: 3.1146.0
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
+      jose:
+        specifier: 'catalog:'
+        version: 5.10.0
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -1735,6 +1741,9 @@ importers:
       '@libs/stack':
         specifier: workspace:*
         version: link:../../../libs/stack
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
 
   platform/transcription/client-nest:
     dependencies:
@@ -2300,12 +2309,21 @@ importers:
 
   projects/memories/dev:
     dependencies:
+      '@aws-sdk/checksums':
+        specifier: 'catalog:'
+        version: 3.1001.1
       '@libs/stack':
         specifier: workspace:*
         version: link:../../../libs/stack
       '@platform/stack-constructs':
         specifier: workspace:*
         version: link:../../../platform/stack/constructs
+      '@projects/memories-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ts-rest/core':
+        specifier: 'catalog:'
+        version: 3.53.0-rc.1(@types/node@24.19.1)
 
   projects/memories/mobile:
     dependencies:

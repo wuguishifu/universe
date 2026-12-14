@@ -1,3 +1,5 @@
+import { PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3';
+
 import { randomToken, type Port } from '../values';
 
 import {
@@ -23,6 +25,10 @@ export class Garage extends ContainerResource {
   readonly accessKeyId = `GK${randomToken(12)}`;
   readonly secretAccessKey = randomToken(32);
   private readonly rpcSecret = randomToken(32);
+  private readonly corsRules: Array<{
+    bucket: string;
+    origins: () => string[];
+  }> = [];
 
   constructor(
     name: string,
@@ -35,6 +41,18 @@ export class Garage extends ContainerResource {
 
   get endpoint(): string {
     return `http://127.0.0.1:${this.port.value}`;
+  }
+
+  /**
+   * Lets browsers on these origins upload into `bucket` on presigned URLs (PUT, and multipart
+   * uploads' POST and DELETE). `origins` runs once every port is picked.
+   */
+  cors(bucket: string, origins: () => string[]): this {
+    if (!this.buckets.includes(bucket)) {
+      throw new Error(`${this.name} has no bucket ${bucket}`);
+    }
+    this.corsRules.push({ bucket, origins });
+    return this;
   }
 
   /** The keys of the `platform/s3` secrets path. */
@@ -117,6 +135,45 @@ export class Garage extends ContainerResource {
       );
     }
     log(`buckets: ${this.buckets.join(', ')}`);
+
+    if (this.corsRules.length === 0) return;
+    // the CLI can't set CORS: only the S3 API can
+    const client = new S3Client({
+      endpoint: this.endpoint,
+      region: this.region,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: this.accessKeyId,
+        secretAccessKey: this.secretAccessKey,
+      },
+    });
+    try {
+      for (const { bucket, origins } of this.corsRules) {
+        const allowed = origins();
+        await client.send(
+          new PutBucketCorsCommand({
+            Bucket: bucket,
+            CORSConfiguration: {
+              CORSRules: [
+                {
+                  AllowedOrigins: allowed,
+                  // PUT files and parts; POST creates and completes multipart uploads; DELETE
+                  // aborts one
+                  AllowedMethods: ['PUT', 'POST', 'DELETE'],
+                  AllowedHeaders: ['*'],
+                  // multipart uploads need each part's ETag
+                  ExposeHeaders: ['ETag'],
+                  MaxAgeSeconds: 3600,
+                },
+              ],
+            },
+          }),
+        );
+        log(`${bucket} takes uploads from ${allowed.join(', ')}`);
+      }
+    } finally {
+      client.destroy();
+    }
   }
 
   describe(): string {

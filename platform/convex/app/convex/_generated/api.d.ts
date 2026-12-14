@@ -15,6 +15,7 @@ import type * as access_emails from "../access/emails.js";
 import type * as access_functions from "../access/functions.js";
 import type * as access_helpers from "../access/helpers.js";
 import type * as access_internal from "../access/internal.js";
+import type * as access_seed from "../access/seed.js";
 import type * as access_tables from "../access/tables.js";
 import type * as access_viewer from "../access/viewer.js";
 import type * as auth from "../auth.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   "access/functions": typeof access_functions;
   "access/helpers": typeof access_helpers;
   "access/internal": typeof access_internal;
+  "access/seed": typeof access_seed;
   "access/tables": typeof access_tables;
   "access/viewer": typeof access_viewer;
   auth: typeof auth;

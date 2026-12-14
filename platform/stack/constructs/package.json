@@ -14,6 +14,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@libs/stack": "workspace:*"
+    "@libs/stack": "workspace:*",
+    "zod": "catalog:"
   }
 }

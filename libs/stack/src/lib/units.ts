@@ -35,6 +35,12 @@ export interface ServiceOptions extends NxUnitOptions {
   after?: Service[];
   /** Values to print in the summary once the stack is up, such as a generated API token. */
   info?: () => Record<string, string>;
+  /**
+   * Whether the runner builds the project before starting anything (the default). Turn it off
+   * for a target that needs no build, or whose `build` isn't for local use, such as a Next app's
+   * production build or an EAS build.
+   */
+  build?: boolean;
 }
 
 /** A long-running nx target, such as `serve`, stopped when the stack stops. */
@@ -86,4 +92,14 @@ export class Task {
   ) {
     this.name = options.name ?? `${project}:${target}`;
   }
+}
+
+export interface SeedContext {
+  log(message: string): void;
+}
+
+/** A function the runner calls once every service is ready (`Stack.seed`). */
+export interface Seed {
+  name: string;
+  run(context: SeedContext): Promise<void>;
 }
