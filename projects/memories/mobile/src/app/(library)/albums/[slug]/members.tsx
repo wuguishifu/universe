@@ -26,6 +26,7 @@ import {
   useRemoveMember,
 } from '@projects/memories-client';
 
+import { describeLoadError } from '../../../../modules/library/album-errors';
 import { type Colors, useColors } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
@@ -55,6 +56,25 @@ export default function MembersScreen() {
     }
   };
 
+  // A failed refetch keeps the album it had: these are for a first load that failed, or a 404.
+  if (!album.isPending && !album.data) {
+    const gone = album.data === null;
+    return (
+      <Message
+        title={gone ? 'This album is gone' : "Couldn't load this album"}
+        body={
+          gone
+            ? "It was deleted, or it isn't shared with you anymore."
+            : describeLoadError(album.error)
+        }
+        action={
+          !gone && (
+            <Button title="Try again" onPress={() => void album.refetch()} />
+          )
+        }
+      />
+    );
+  }
   if (members.error) {
     return (
       <Message
