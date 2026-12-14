@@ -149,10 +149,15 @@ export class PromoteUploadProcessor extends WorkerHost {
       });
     if (warning) this.logger.warn(`Upload ${uploadId} metadata: ${warning}`);
     if (motion) {
-      // Unread isn't unpaired: try again, and fail it only if it never reads.
-      if (warning) throw new Error(`Couldn't read the Live Photo: ${warning}`);
+      // Unread isn't unpaired: try again, and fail it only if it never reads. The client paired
+      // them by their IDs, so a missing one is a read that went wrong too.
       const { original: stillId, motion: motionId } = contentIdentifiers;
-      if (!stillId || stillId !== motionId) {
+      if (warning || !stillId || !motionId) {
+        throw new Error(
+          `Couldn't read the Live Photo's IDs${warning ? `: ${warning}` : ''}`,
+        );
+      }
+      if (stillId !== motionId) {
         throw new UnrecoverableError(
           "The Live Photo's photo and video don't go together",
         );

@@ -344,6 +344,8 @@ export class UploadQueue<F> {
         entry.motion && (await this.isLivePhoto(entry.file, entry.motion.file))
           ? entry.motion
           : undefined;
+      // Canceled while reading: the video mustn't go up on its own.
+      throwIfAborted(signal);
       if (entry.motion && !motion) this.unpair(key);
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =

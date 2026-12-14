@@ -407,6 +407,34 @@ describe('Live Photos', () => {
     }
   });
 
+  it("doesn't send the video on its own when the pair is canceled while its IDs are read", async () => {
+    const platform = livePlatform();
+    let release!: () => void;
+    const reading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    platform.contentIdentifier = async (file) => {
+      await reading;
+      // They don't match, so the pair would be split.
+      return file.name;
+    };
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      { name: 'IMG_1.HEIC', size: 1000 },
+      { name: 'IMG_1.MOV', size: 300 },
+    ]);
+    queue.cancel(queue.getSnapshot()[0]?.key ?? '');
+    release();
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.map(({ name, phase }) => ({ name, phase })),
+      [{ name: 'IMG_1.HEIC', phase: 'canceled' }],
+    );
+    assert.equal(calls.start.length, 0);
+  });
+
   it("doesn't pair on a platform that can't read IDs", async () => {
     const { api, calls } = fakeApi(single);
     const queue = new UploadQueue(api, fakePlatform());
