@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Pressable,
   ScrollView,
@@ -19,6 +20,8 @@ const MAX_ZOOM = 4;
 const HOLD_TO_PLAY_MS = 250;
 /** How long a Live Photo's motion takes to fade in over its still, and back out. */
 const LIVE_FADE_MS = 200;
+/** How long a held Live Photo can take to start before a spinner shows: cached motion never does. */
+const SPINNER_DELAY_MS = 200;
 
 /**
  * One item, full screen: a photo to pinch and zoom, or a video with the system's controls. It shows
@@ -138,7 +141,7 @@ export function ViewerPage({
 /**
  * A Live Photo's motion over its still, faded in once it's playing from the start for each hold,
  * and faded out when let go of, after which it stops and goes back to the start. Run to its end
- * while still held, it stays on the last frame.
+ * while still held, it stays on the last frame. A spinner shows over the still while it loads.
  */
 function LiveMotion({ url, hold }: { url: string; hold: number }) {
   const player = useVideoPlayer(url, (created) => {
@@ -146,10 +149,18 @@ function LiveMotion({ url, hold }: { url: string; hold: number }) {
     created.loop = false;
   });
   const [opacity] = useState(() => new Animated.Value(0));
+  const [spinner] = useState(() => new Animated.Value(0));
   const holdRef = useRef(hold);
   // In once it's playing, so the still isn't covered by an empty player before the first frame.
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
-    if (isPlaying && holdRef.current) fade(opacity, 1);
+    if (isPlaying && holdRef.current) {
+      fade(opacity, 1);
+      fade(spinner, 0);
+    }
+  });
+  // It isn't going to play, so there's nothing left to wait for.
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'error') fade(spinner, 0);
   });
   useEffect(() => {
     holdRef.current = hold;
@@ -159,34 +170,55 @@ function LiveMotion({ url, hold }: { url: string; hold: number }) {
       player.currentTime = 0;
       player.play();
       if (wasPlaying) fade(opacity, 1);
+      else if (player.status !== 'error') {
+        fade(spinner, 1, { delay: SPINNER_DELAY_MS });
+      }
     } else {
+      fade(spinner, 0);
       // Stopped only once it's out of sight, so the fade shows it moving rather than frozen.
-      fade(opacity, 0, () => {
-        player.pause();
-        player.currentTime = 0;
+      fade(opacity, 0, {
+        onDone: () => {
+          player.pause();
+          player.currentTime = 0;
+        },
       });
     }
-  }, [hold, player, opacity]);
+  }, [hold, player, opacity, spinner]);
 
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { opacity }]}
-    >
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="contain"
-        nativeControls={false}
-      />
-    </Animated.View>
+    <>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { opacity }]}
+      >
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          nativeControls={false}
+        />
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.center, { opacity: spinner }]}
+      >
+        <View style={styles.spinner}>
+          <ActivityIndicator color="#ffffff" />
+        </View>
+      </Animated.View>
+    </>
   );
 }
 
 /** Fades to `toValue`, calling `onDone` only if another fade didn't cut it short. */
-function fade(value: Animated.Value, toValue: number, onDone?: () => void) {
+function fade(
+  value: Animated.Value,
+  toValue: number,
+  { delay = 0, onDone }: { delay?: number; onDone?: () => void } = {},
+) {
   Animated.timing(value, {
     toValue,
+    delay,
     duration: LIVE_FADE_MS,
     useNativeDriver: true,
   }).start(({ finished }) => {
@@ -210,3 +242,13 @@ function VideoPage({ url, active }: { url: string; active: boolean }) {
     />
   );
 }
+
+const styles = StyleSheet.create({
+  center: { alignItems: 'center', justifyContent: 'center' },
+  // Dark behind the white spinner, so it shows on a bright photo too.
+  spinner: {
+    padding: 12,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+});
