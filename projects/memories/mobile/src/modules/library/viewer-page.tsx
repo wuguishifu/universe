@@ -54,9 +54,12 @@ export function ViewerPage({
   const [hold, setHold] = useState(0);
   const size = { width, height };
   const thumb = summary.thumb?.url;
-  // Only the page on screen loads its motion: the `hover` derivative, which for a Live Photo is
-  // the whole motion, muted and smaller.
-  const motion = active && summary.isLivePhoto ? summary.hover?.url : undefined;
+  // Only the page on screen loads its motion: its full-size `preview`, or the grid's smaller
+  // `hover` loop (the whole motion too) until the item's own media arrives, or if it has none yet.
+  const motion =
+    active && summary.isLivePhoto
+      ? (item?.preview?.url ?? summary.hover?.url)
+      : undefined;
 
   if (summary.kind === 'video' && item?.preview) {
     return (

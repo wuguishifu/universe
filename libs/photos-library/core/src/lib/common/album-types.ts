@@ -44,11 +44,15 @@ export type BackupInput = {
   checksumCrc64nvme: string;
 };
 
-/** What an item gets: every kind gets stills, and anything that moves gets a hover loop. */
+/**
+ * What an item gets: every kind gets stills, and anything that moves gets a hover loop and a
+ * preview to play full screen (a Live Photo's from its motion).
+ */
 export function derivativesFor(
   kind: AlbumItemKind,
   hasMotion: boolean,
 ): DerivativeKind[] {
-  if (kind === 'video') return ['thumb', 'display', 'hover', 'preview'];
-  return hasMotion ? ['thumb', 'display', 'hover'] : ['thumb', 'display'];
+  if (kind === 'video' || hasMotion)
+    return ['thumb', 'display', 'hover', 'preview'];
+  return ['thumb', 'display'];
 }
