@@ -314,21 +314,37 @@ function Media({ item }: { item: AlbumItem }) {
   );
 }
 
-/** A Live Photo's motion, fading in once it's actually playing (fresh each time it's shown). */
+/**
+ * A Live Photo's motion, fading in once it's actually playing (fresh each time it's shown), with a
+ * spinner over the still until then. The spinner waits a moment first, so motion that's already
+ * cached doesn't flash it.
+ */
 function MotionVideo({ src }: { src: string }) {
-  const [playing, setPlaying] = useState(false);
+  const [state, setState] = useState<'loading' | 'playing' | 'failed'>(
+    'loading',
+  );
   return (
-    <video
-      src={src}
-      autoPlay
-      muted
-      loop
-      playsInline
-      onPlaying={() => setPlaying(true)}
-      className={cn(
-        'absolute inset-0 size-full object-contain transition-opacity',
-        playing ? 'opacity-100' : 'opacity-0',
+    <>
+      <video
+        src={src}
+        autoPlay
+        muted
+        loop
+        playsInline
+        onPlaying={() => setState('playing')}
+        onError={() => setState('failed')}
+        className={cn(
+          'absolute inset-0 size-full object-contain transition-opacity',
+          state === 'playing' ? 'opacity-100' : 'opacity-0',
+        )}
+      />
+      {state === 'loading' && (
+        <div className="pointer-events-none absolute inset-0 flex animate-in items-center justify-center delay-200 fade-in fill-mode-backwards">
+          <span className="rounded-full bg-background/75 p-2.5 backdrop-blur-sm">
+            <Spinner className="size-6" />
+          </span>
+        </div>
       )}
-    />
+    </>
   );
 }
