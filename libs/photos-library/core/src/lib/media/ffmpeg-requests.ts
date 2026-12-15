@@ -14,7 +14,10 @@ export const PRESETS = {
   thumb: { maxSize: 512, quality: 80 },
   /** The lightbox's image. */
   display: { maxSize: 2048, quality: 82 },
-  /** A web-playable copy of a video. */
+  /**
+   * A web-playable copy of a video, or a Live Photo's motion at its own size (sound and all), for
+   * playing full screen. `hover` is too small for that.
+   */
   preview: {
     maxSize: 1920,
     bitrate: '5M',
@@ -25,7 +28,7 @@ export const PRESETS = {
   },
   /** A video's hover loop: stills spread evenly across it, played as a short clip. */
   hover: { maxSize: 640, stills: 20, fps: 4, bitrate: '1M' },
-  /** A Live Photo's hover loop: its motion as it is, smaller and muted. */
+  /** A Live Photo's hover loop: its motion as it is, smaller and muted (its `preview` is full size). */
   motion: { maxSize: 640, bitrate: '1.5M' },
   /** Where a video's poster frame comes from, unless it's shorter than twice this. */
   posterAtMs: 1000,
@@ -132,10 +135,14 @@ export function buildItemRequest(
       ],
     });
   }
-  if (wants('hover')) {
+  if (wants('hover') || wants('preview')) {
     if (!input.motion)
-      throw new Error(`Photo ${input.itemId} has no motion for a hover loop`);
+      throw new Error(
+        `Photo ${input.itemId} has no motion for a hover loop or preview`,
+      );
     inputs.motion = { type: 's3', ...input.motion };
+  }
+  if (wants('hover')) {
     steps.push({
       args: [
         '-i',
@@ -148,8 +155,13 @@ export function buildItemRequest(
       ],
     });
   }
+  if (wants('preview')) {
+    steps.push({
+      args: previewArgs('{{ in:motion }}', toneMap(input.media.motionHdr)),
+    });
+  }
   // Only if a step reads it: the worker refuses an input nothing reads, and a reprocess can ask
-  // for just a Live Photo's hover loop, which only reads its motion.
+  // for just a Live Photo's hover loop or preview, which only read its motion.
   if (steps.some((step) => step.args.includes('{{ in:src }}'))) {
     inputs.src = { type: 's3', ...input.original };
   }
@@ -171,33 +183,8 @@ function videoSteps(
   let source = '{{ in:src }}';
   let toSdr = toneMap(input.media.hdr);
   if (wants('preview')) {
-    const { preview } = PRESETS;
     steps.push({
-      args: [
-        '-i',
-        '{{ in:src }}',
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        '-vf',
-        toSdr + fit(preview.maxSize, true),
-        '-fpsmax',
-        String(preview.maxFps),
-        ...h264(preview.bitrate, [
-          '-maxrate',
-          preview.maxrate,
-          '-bufsize',
-          preview.bufsize,
-        ]),
-        '-c:a',
-        'aac',
-        '-b:a',
-        preview.audioBitrate,
-        '-ac',
-        '2',
-        '{{ out:preview }}',
-      ],
+      args: previewArgs('{{ in:src }}', toSdr),
       expectedDurationMs: durationMs,
     });
     source = '{{ out:preview }}';
@@ -250,6 +237,39 @@ function videoSteps(
     ),
   );
   return { steps, timeoutMs };
+}
+
+/**
+ * A playable copy of `source`'s first video, and its first audio if it has any: tone mapped by
+ * `toSdr`, and scaled down only past the preset's size.
+ */
+function previewArgs(source: string, toSdr: string): string[] {
+  const { preview } = PRESETS;
+  return [
+    '-i',
+    source,
+    '-map',
+    '0:v:0',
+    '-map',
+    '0:a:0?',
+    '-vf',
+    toSdr + fit(preview.maxSize, true),
+    '-fpsmax',
+    String(preview.maxFps),
+    ...h264(preview.bitrate, [
+      '-maxrate',
+      preview.maxrate,
+      '-bufsize',
+      preview.bufsize,
+    ]),
+    '-c:a',
+    'aac',
+    '-b:a',
+    preview.audioBitrate,
+    '-ac',
+    '2',
+    '{{ out:preview }}',
+  ];
 }
 
 /** WebP stills from one frame of `source`, decoded once and split for each size. */

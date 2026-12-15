@@ -261,6 +261,40 @@ describe('buildItemRequest', () => {
     assert.deepEqual(Object.keys(built.outputs), ['hover']);
   });
 
+  it("makes a Live Photo's preview from its motion, full size with its sound", () => {
+    const built = build({
+      motion: { bucket: 'originals', key: 'A/IMG_1.MOV' },
+      media: { motionHdr: true },
+      derivatives: ['thumb', 'display', 'hover', 'preview'],
+    });
+    assert.equal(built.outputs.preview?.key, 'item1/01234567/preview.mp4');
+    const preview = built.request.steps.find((step) =>
+      step.args.includes('{{ out:preview }}'),
+    );
+    const args = preview?.args.join(' ') ?? '';
+    assert.match(args, /-i \{\{ in:motion \}\}/);
+    assert.match(args, /-map 0:a:0\? .*-c:a aac/);
+    assert.match(args, /tonemap=tonemap=hable/);
+    assert.match(args, new RegExp(`min\\(${PRESETS.preview.maxSize},iw\\)`));
+  });
+
+  it("makes only a Live Photo's preview, reading only its motion", () => {
+    // What the backfill of Live Photos' previews asks for.
+    const built = build({
+      format: 'heic',
+      original: { bucket: 'o', key: 'A/IMG_1.HEIC' },
+      motion: { bucket: 'originals', key: 'A/IMG_1.MOV' },
+      derivatives: ['preview'],
+    });
+    assert.deepEqual(Object.keys(built.request.inputs), ['motion']);
+    assert.equal(built.request.steps.length, 1);
+    assert.deepEqual(Object.keys(built.outputs), ['preview']);
+  });
+
+  it("can't make a preview for a photo without motion", () => {
+    assert.throws(() => build({ derivatives: ['preview'] }), /no motion/);
+  });
+
   it("can't make a hover loop for a photo without motion", () => {
     assert.throws(() => build({ derivatives: ['hover'] }), /no motion/);
   });

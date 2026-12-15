@@ -113,7 +113,7 @@ const neighborSchema = z.object({
 /** One listed item, with everything the lightbox shows. */
 export const albumItemSchema = albumItemSummarySchema.extend({
   display: signedMediaSchema.nullable(),
-  /** A web-playable copy of a video. */
+  /** A web-playable copy of a video, or a Live Photo's motion at full size with its sound. */
   preview: signedMediaSchema.nullable(),
   /** A download of the original file. */
   original: z.object({ url: z.string(), sizeBytes: z.number() }),

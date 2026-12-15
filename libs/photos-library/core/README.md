@@ -28,7 +28,8 @@ tables, buckets and queues, and keeps its own controllers.
   promoting it moves it into the originals bucket, reads its metadata (with
   [`@libs/photos-library-media`](../media/README.md)) and makes it an item. A Live Photo's still
   brings its MOV (`motion`) in the same upload; promoting fails it unless Apple gave both the same
-  content identifier, and the item gets a hover loop of the video.
+  content identifier, and the item gets a hover loop of the video and a full-size copy with its
+  sound (`preview`) to play in the viewer.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

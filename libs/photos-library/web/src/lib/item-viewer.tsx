@@ -233,6 +233,8 @@ function Media({ item }: { item: AlbumItem }) {
   // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
   const [hovering, setHovering] = useState(false);
   const [held, setHeld] = useState(false);
+  // A Live Photo's full-size motion, or its grid loop if it hasn't been made yet.
+  const motion = item.preview ?? item.hover;
 
   if (item.kind === 'video' && item.preview) {
     return (
@@ -282,9 +284,9 @@ function Media({ item }: { item: AlbumItem }) {
             className="absolute inset-0 size-full object-contain"
           />
         )}
-        {item.isLivePhoto && item.hover && (
+        {item.isLivePhoto && motion && (
           <>
-            {(hovering || held) && <MotionVideo src={item.hover.url} />}
+            {(hovering || held) && <MotionVideo src={motion.url} />}
             <button
               type="button"
               aria-label="Play Live Photo"
