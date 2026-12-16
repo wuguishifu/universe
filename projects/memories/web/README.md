@@ -14,6 +14,8 @@ user's Convex token. Everything needs a `memories` grant.
   adds anyone with a `memories` grant (Convex's `memories.people.list`, since members are kept by
   user ID) and removes them; a member can leave. Its queries and rules are
   [`@projects/memories-client`](../client/README.md)'s, which the phone app shares.
+- **Selecting:** **Select** in an album's header lets items be selected, across pages (shift-click
+  for a range), and deleted for everyone.
 
 ## Environment
 

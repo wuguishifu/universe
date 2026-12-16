@@ -103,12 +103,16 @@ export class AlbumsService {
   ): Promise<AlbumItemsPage> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
-    const { items, total } = await this.items.page(album.id, {
-      page,
-      pageSize,
-    });
+    const [{ items, total }, isOwner] = await Promise.all([
+      this.items.page(album.id, { page, pageSize }),
+      this.albums.isOwner(album.id, viewer),
+    ]);
     return {
-      items: await Promise.all(items.map((item) => this.toSummary(item))),
+      items: await Promise.all(
+        items.map((item) =>
+          this.toSummary(item, canDelete(item, viewer, isOwner)),
+        ),
+      ),
       page,
       pageSize,
       pageCount: Math.ceil(total / pageSize),
@@ -121,6 +125,7 @@ export class AlbumsService {
     if (!found) throw notFound(`No item ${itemId}`);
     const { item, prev, next, position } = found;
     const { derivatives: d } = item;
+    const isOwner = await this.albums.isOwner(item.albumId, viewer);
     const neighbor = async (other: ItemRecord | null) =>
       other && {
         id: other.id,
@@ -128,7 +133,7 @@ export class AlbumsService {
       };
     const [summary, display, preview, originalUrl, prevItem, nextItem] =
       await Promise.all([
-        this.toSummary(item),
+        this.toSummary(item, canDelete(item, viewer, isOwner)),
         this.signer.media(d.display),
         this.signer.media(d.preview),
         this.signer.signDownload(
@@ -208,7 +213,10 @@ export class AlbumsService {
     };
   }
 
-  private async toSummary(item: ItemRecord): Promise<AlbumItemSummary> {
+  private async toSummary(
+    item: ItemRecord,
+    canDelete: boolean,
+  ): Promise<AlbumItemSummary> {
     const [thumb, hover] = await Promise.all([
       this.signer.media(item.derivatives.thumb),
       this.signer.media(item.derivatives.hover),
@@ -225,8 +233,18 @@ export class AlbumsService {
       durationMs: item.durationMs,
       thumb,
       hover,
+      canDelete,
     };
   }
+}
+
+/** The rule `ItemsStore.delete` enforces, for the app to show. */
+function canDelete(
+  item: ItemRecord,
+  viewer: string,
+  isOwner: boolean,
+): boolean {
+  return isOwner || item.uploadedBy === viewer;
 }
 
 function notFound(message: string): AlbumApiError {

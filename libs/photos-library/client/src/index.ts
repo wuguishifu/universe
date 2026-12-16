@@ -1,6 +1,7 @@
 export * from './lib/album-queries';
 export * from './lib/errors';
 export * from './lib/format';
+export * from './lib/item-selection';
 export * from './lib/photos-library-service';
 export * from './lib/service';
 export * from './lib/upload/upload-queue';

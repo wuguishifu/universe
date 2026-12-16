@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +17,7 @@ import {
   formatDateRange,
   useAlbum,
   useAlbumItemsInfinite,
+  useItemSelection,
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
@@ -28,6 +29,11 @@ import {
   TileSkeletons,
 } from '../../../../modules/library/grid-skeleton';
 import { ItemTile } from '../../../../modules/library/item-tile';
+import {
+  CancelSelectionButton,
+  SelectButton,
+} from '../../../../modules/library/select-button';
+import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
 import { ShareButton } from '../../../../modules/library/share-button';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useFollowViewer } from '../../../../modules/library/viewer-transition';
@@ -38,13 +44,16 @@ import {
 import { useColors } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 import { UploadButton } from '../../../../modules/upload/upload-button';
-import { useUploadTrayInset } from '../../../../modules/upload/upload-tray';
+import {
+  useHideUploadTray,
+  useUploadTrayInset,
+} from '../../../../modules/upload/upload-tray';
 
 /** Tiles per row, by the screen's width: 3 upright, more on its side. */
 const TILE_TARGET = 130;
 const GAP = 2;
 
-/** An album's items in a grid, loading more as it scrolls. */
+/** An album's items in a grid, loading more as it scrolls, to open or to select and delete. */
 export default function AlbumScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const colors = useColors();
@@ -58,6 +67,8 @@ export default function AlbumScreen() {
   const listRef = useRef<FlatList<AlbumItemSummary>>(null);
   const finishLanding = useFinishLanding();
   const onScroll = useAlbumScroll();
+  const selection = useItemSelection();
+  useHideUploadTray(selection.active);
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
@@ -70,31 +81,46 @@ export default function AlbumScreen() {
   );
 
   const loaded = album.data;
-  const Screen = useCallback(
-    () => (
-      <Stack.Screen
-        options={{
-          headerTransparent: true,
-          title,
-          headerRight: loaded
-            ? () => (
-                <View style={styles.actions}>
-                  <ShareButton slug={slug} />
-                  <UploadButton album={loaded} />
-                </View>
-              )
-            : undefined,
-        }}
-      />
-    ),
-    [loaded, slug, title],
+  const selectedCount = selection.items.length;
+  const screen = selection.active ? (
+    <Stack.Screen
+      options={{
+        headerTransparent: true,
+        title:
+          selectedCount === 0
+            ? 'Select items'
+            : `${selectedCount.toLocaleString()} selected`,
+        // Leaving the album would lose what's selected: Cancel first.
+        headerBackVisible: false,
+        gestureEnabled: false,
+        headerRight: () => <CancelSelectionButton selection={selection} />,
+      }}
+    />
+  ) : (
+    <Stack.Screen
+      options={{
+        headerTransparent: true,
+        title,
+        headerBackVisible: true,
+        gestureEnabled: true,
+        headerRight: loaded
+          ? () => (
+              <View style={styles.actions}>
+                {loaded.itemCount > 0 && <SelectButton selection={selection} />}
+                <ShareButton slug={slug} />
+                <UploadButton album={loaded} />
+              </View>
+            )
+          : undefined,
+      }}
+    />
   );
 
   // Laid out as the album will be, so nothing moves when it arrives.
   if (album.isPending) {
     return (
       <>
-        <Screen />
+        {screen}
         <GridSkeleton
           header={
             <View style={styles.meta}>
@@ -116,7 +142,7 @@ export default function AlbumScreen() {
     const gone = data === null;
     return (
       <>
-        <Screen />
+        {screen}
         <Message
           title={gone ? 'This album is gone' : "Couldn't load this album"}
           body={
@@ -138,7 +164,7 @@ export default function AlbumScreen() {
 
   return (
     <>
-      <Screen />
+      {screen}
       <Animated.FlatList
         ref={listRef}
         onScroll={onScroll}
@@ -151,7 +177,7 @@ export default function AlbumScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: trayInset }]}
         refreshControl={<RefreshControl {...pull} />}
         renderItem={({ item }) => (
-          <ItemTile item={item} slug={slug} size={size} />
+          <ItemTile item={item} slug={slug} size={size} selection={selection} />
         )}
         // Following the viewer to a row that isn't laid out yet: about where it would be.
         // A viewer's item still shrinking into its square when the grid moves lands at once.
@@ -178,7 +204,8 @@ export default function AlbumScreen() {
           </View>
         }
         ListEmptyComponent={
-          items.isPending ? (
+          // With more to load, deleting all that was here only empties it until that's fetched.
+          items.isPending || items.hasNextPage ? (
             <TileSkeletons columns={columns} size={size} gap={GAP} />
           ) : items.isError ? (
             <Message
@@ -206,6 +233,9 @@ export default function AlbumScreen() {
           ) : null
         }
       />
+      {selection.active && (
+        <SelectionToolbar albumId={data.id} selection={selection} />
+      )}
     </>
   );
 }

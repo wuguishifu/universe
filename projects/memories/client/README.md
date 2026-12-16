@@ -3,7 +3,7 @@
 memories' own client code, beside the photos library's
 ([`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)), for
 [memories-web](../web/README.md) and [memories-mobile](../mobile/README.md): who an album is shared
-with. It doesn't use the DOM.
+with, and deleting its items. It doesn't use the DOM.
 
 ## How it works
 
@@ -14,6 +14,9 @@ with. It doesn't use the DOM.
   the members and the people who can use memories (Convex's `memories.people.list`) into what a share
   screen shows: whether the viewer owns the album, each member's name and what the viewer can do to
   them, and who can still be added. `describeMemberError` words the routes' errors.
+- **Deleting items:** `useDeleteItems` deletes a batch from an album, and `describeDeletion` says
+  what that would do to confirm it: only the album's owner can delete what someone else added, so a
+  member's delete leaves those.
 
 ## Commands
 

@@ -30,6 +30,8 @@ same `memories` grant.
 - **Sharing:** an album's people button opens who it's shared with
   ([`@projects/memories-client`](../client/README.md), like memories-web's Share): its owner adds
   anyone with a `memories` grant and removes members, and a member can leave.
+- **Selecting:** an album's select button, or holding an item down, starts selecting; the bottom bar
+  deletes what's selected for everyone.
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
   only to add to the library, never to read it.
 
