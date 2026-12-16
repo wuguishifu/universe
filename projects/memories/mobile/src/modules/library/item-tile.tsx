@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableWithoutFeedback, View } from 'react-native';
 
 import {
   formatDuration,
@@ -54,8 +54,7 @@ export function ItemTile({
     });
   };
   return (
-    <TouchableOpacity
-      activeOpacity={0.7}
+    <TouchableWithoutFeedback
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={`${describeKind(item)}, ${formatTakenAt(item.takenAt)}`}
@@ -106,7 +105,7 @@ export function ItemTile({
         )}
         {selecting && <SelectionMark selected={selected} />}
       </View>
-    </TouchableOpacity>
+    </TouchableWithoutFeedback>
   );
 }
 
@@ -118,16 +117,17 @@ function SelectionMark({ selected }: { selected: boolean }) {
       style={[StyleSheet.absoluteFill, selected && styles.selected]}
     >
       <View style={styles.mark}>
-        {selected ? (
-          <SymbolView
-            name="checkmark.circle.fill"
-            size={22}
-            type="palette"
-            colors={['#ffffff', '#0a84ff']}
-          />
-        ) : (
-          <SymbolView name="circle" size={22} tintColor="#ffffff" />
-        )}
+        {
+          selected ? (
+            <SymbolView
+              name="checkmark.circle.fill"
+              size={22}
+              type="palette"
+              colors={['#ffffff', '#0a84ff']}
+            />
+          ) : null
+          // <SymbolView name="circle" size={22} tintColor="#ffffff" />
+        }
       </View>
     </View>
   );
