@@ -188,7 +188,7 @@ export function useSetAlbumDate() {
 }
 
 /**
- * Takes items that left an album (deleted, say) out of its loaded pages at once, then refetches what
+ * Takes items that left an album (deleted, or moved) out of its loaded pages at once, then refetches what
  * they change in the background. Counts stay as they were until then, so a page emptied here isn't
  * taken for one past the album's end.
  */

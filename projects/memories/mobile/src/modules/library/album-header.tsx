@@ -31,6 +31,7 @@ export function AlbumHeader({
   slug,
   selection,
   onDelete,
+  onMove,
 }: {
   /** Missing until it's loaded: there's only Back. */
   album: Album | undefined;
@@ -38,6 +39,8 @@ export function AlbumHeader({
   selection: ItemSelection;
   /** Deletes what's selected, given the label of the button it's asked from. */
   onDelete: (from: string) => void;
+  /** Asks where to move what's selected, given the same. */
+  onMove: (from: string) => void;
 }) {
   const router = useRouter();
   const { adding, addPhotos } = useAddPhotos(album);
@@ -59,8 +62,17 @@ export function AlbumHeader({
         icon: { type: 'sfSymbol', name: 'ellipsis' },
         sharesBackground: false,
         menu: {
+          // Otherwise it's a choice of one, and what was last tapped gets a checkmark.
+          multiselectable: true,
           items: selection.active
             ? [
+                {
+                  type: 'action',
+                  label: 'Move to Album',
+                  icon: { type: 'sfSymbol', name: 'folder' },
+                  disabled: selection.items.length === 0,
+                  onPress: () => onMove(MENU_LABEL),
+                },
                 {
                   type: 'action',
                   label: 'Delete',

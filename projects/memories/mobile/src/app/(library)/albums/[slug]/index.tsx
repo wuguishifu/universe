@@ -35,6 +35,7 @@ import { ItemTile } from '../../../../modules/library/item-tile';
 import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
 import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
 import { useDragSelect } from '../../../../modules/library/use-drag-select';
+import { useMoveSelected } from '../../../../modules/library/use-move-selected';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useFollowViewer } from '../../../../modules/library/viewer-transition';
 import {
@@ -52,7 +53,7 @@ import {
 const TILE_TARGET = 130;
 const GAP = 2;
 
-/** An album's items in a grid, loading more as it scrolls, to open or to select and delete. */
+/** An album's items in a grid, loading more as it scrolls, to open, or to select and move or delete. */
 export default function AlbumScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const colors = useColors();
@@ -91,12 +92,14 @@ export default function AlbumScreen() {
     album.data?.id ?? '',
     selection,
   );
+  const moveSelected = useMoveSelected(slug, selection);
   const header = (
     <AlbumHeader
       album={album.data ?? undefined}
       slug={slug}
       selection={selection}
       onDelete={(from) => void confirmDelete(from)}
+      onMove={(from) => void moveSelected(from)}
     />
   );
 

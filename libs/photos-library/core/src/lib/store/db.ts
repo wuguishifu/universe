@@ -29,6 +29,15 @@ export function isUuid(value: string): boolean {
   );
 }
 
+/** Whether a query failed on a unique constraint. Drizzle wraps Postgres' error as its `cause`. */
+export function isUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    ('code' in error && error.code === '23505') ||
+    isUniqueViolation(error.cause)
+  );
+}
+
 /** A timestamp column as the API has it: milliseconds since the epoch. */
 export function ms(date: Date): number;
 export function ms(date: Date | null): number | null;

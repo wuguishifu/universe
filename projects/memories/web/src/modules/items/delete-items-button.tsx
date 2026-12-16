@@ -51,7 +51,7 @@ export function DeleteItemsButton({ album, items, onRemoved }: SelectedItems) {
       <AlertDialogTrigger asChild>
         <Button variant="destructive">
           <Trash2Icon data-icon="inline-start" />
-          Delete
+          <span className="max-sm:sr-only">Delete</span>
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>

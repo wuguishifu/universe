@@ -192,6 +192,45 @@ export class AlbumsService {
     return { deleted };
   }
 
+  /**
+   * Moves items to another album, for everyone who sees either. IDs that aren't the album's items
+   * are skipped. Files the other album already has stay where they are: their items' IDs are
+   * returned as `duplicates`.
+   *
+   * Taking an item out of an album is allowed as deleting it is (see `deleteItems`): if one isn't
+   * theirs, none are moved. Putting it in the other takes only seeing it, as uploading does.
+   */
+  public async moveItems(
+    albumId: string,
+    { itemIds, toAlbumId }: { itemIds: string[]; toAlbumId: string },
+    viewer: string,
+  ): Promise<{ moved: number; duplicates: string[] }> {
+    const [from, to] = await Promise.all([
+      this.canSee(albumId, viewer),
+      this.canSee(toAlbumId, viewer),
+    ]);
+    if (!from) throw notFound(`No album ${albumId}`);
+    if (!to) throw notFound(`No album ${toAlbumId}`);
+    if (albumId === toAlbumId) {
+      throw new AlbumApiError(400, 'same_album', 'They are already there');
+    }
+    const result = await this.items.move(albumId, itemIds, toAlbumId, viewer);
+    if (!result) {
+      throw new AlbumApiError(
+        403,
+        'not_uploader',
+        "Only the album's owner can move what someone else uploaded",
+      );
+    }
+    if (result.moved > 0) {
+      for (const id of [albumId, toAlbumId]) {
+        this.events.albumChanged(id);
+        this.events.albumsChanged(id);
+      }
+    }
+    return result;
+  }
+
   private async get(albumId: string, viewer: string): Promise<Album> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
@@ -238,7 +277,7 @@ export class AlbumsService {
   }
 }
 
-/** The rule `ItemsStore.delete` enforces, for the app to show. */
+/** The rule `ItemsStore.delete` and `move` enforce, for the app to show. */
 function canDelete(
   item: ItemRecord,
   viewer: string,
