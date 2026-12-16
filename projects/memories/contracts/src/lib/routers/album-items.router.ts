@@ -13,7 +13,7 @@ export const albumItemsRoutes = c.router({
     method: 'POST',
     path: '/:albumId/items/delete',
     description:
-      "Deletes items from the album for good, for everyone it's shared with. They're gone once this answers, and their files are deleted after. IDs that aren't the album's items (deleted already, say) are skipped. `not_found` for an album the caller can't see.",
+      "Deletes items from the album for good, for everyone it's shared with. They're gone once this answers, and their files are deleted after. IDs that aren't the album's items (deleted already, say) are skipped. The album's owner can delete any item, and anyone else only what they uploaded: if one isn't theirs, none are deleted (`not_uploader`). `not_found` for an album the caller can't see.",
     pathParams: z.object({ albumId: z.string() }),
     body: z.object({
       itemIds: z.array(z.string().min(1)).min(1).max(MAX_DELETE_ITEMS),
@@ -23,6 +23,7 @@ export const albumItemsRoutes = c.router({
         /** How many of them were the album's items, and are gone now. */
         deleted: z.number().int(),
       }),
+      403: albumErrorSchema,
       404: albumErrorSchema,
     },
   },

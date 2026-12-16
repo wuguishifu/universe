@@ -124,14 +124,19 @@ export class ItemsStore {
    * Their backups' records stay. Returns how many there were (IDs that aren't the album's items are
    * skipped) and the files to delete now: not an original whose backup is still queued. Check that
    * the viewer can see the album first.
+   *
+   * Null, with nothing deleted, if `viewer` can't delete them all: they didn't upload one, and
+   * don't own the album.
    */
   public async delete(
     albumId: string,
     itemIds: string[],
-  ): Promise<{ deleted: number; toDelete: PendingDelete[] }> {
+    viewer: string,
+  ): Promise<{ deleted: number; toDelete: PendingDelete[] } | null> {
     const ids = [...new Set(itemIds)].filter(isUuid);
     if (ids.length === 0) return { deleted: 0, toDelete: [] };
-    const { items, derivatives, itemBackups, pendingDeletes, columns } = this.t;
+    const { albums, items, derivatives, itemBackups, pendingDeletes, columns } =
+      this.t;
     return await this.db.transaction(async (tx) => {
       // Locked first, so a job finishing now either has its derivatives found below, or finds the
       // item gone and deletes them itself. In order, so two overlapping deletes can't deadlock.
@@ -142,6 +147,15 @@ export class ItemsStore {
         .orderBy(asc(items.id))
         .for('update');
       if (rows.length === 0) return { deleted: 0, toDelete: [] };
+      if (rows.some((row) => row.uploadedBy !== viewer)) {
+        const owned = this.access.ownedBy?.(viewer);
+        if (!owned) return null;
+        const [album] = await tx
+          .select({ id: albums.id })
+          .from(albums)
+          .where(and(eq(albums.id, albumId), owned));
+        if (!album) return null;
+      }
       const found = rows.map((row) => row.id);
 
       const derivativeRows = await tx

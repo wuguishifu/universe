@@ -154,6 +154,9 @@ export class AlbumsService {
    * their files go from S3 after, a few at a time. Copies in the backup store stay, and so do their
    * records. IDs that aren't the album's items (deleted already, say) are skipped. Returns how many
    * were deleted.
+   *
+   * The album's owner can delete any of them, and anyone else only what they uploaded: if one isn't
+   * theirs, none are deleted.
    */
   public async deleteItems(
     albumId: string,
@@ -163,7 +166,15 @@ export class AlbumsService {
     if (!(await this.canSee(albumId, viewer))) {
       throw notFound(`No album ${albumId}`);
     }
-    const { deleted, toDelete } = await this.items.delete(albumId, itemIds);
+    const result = await this.items.delete(albumId, itemIds, viewer);
+    if (!result) {
+      throw new AlbumApiError(
+        403,
+        'not_uploader',
+        "Only the album's owner can delete what someone else uploaded",
+      );
+    }
+    const { deleted, toDelete } = result;
     if (deleted === 0) return { deleted };
     this.events.albumChanged(albumId);
     this.events.albumsChanged(albumId);
