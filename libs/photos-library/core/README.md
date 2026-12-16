@@ -30,6 +30,12 @@ tables, buckets and queues, and keeps its own controllers.
   brings its MOV (`motion`) in the same upload; promoting fails it unless Apple gave both the same
   content identifier, and the item gets a hover loop of the video and a full-size copy with its
   sound (`preview`) to play in the viewer.
+- **Deleting items** (`AlbumsService.deleteItems`) removes their rows at once, and puts their files
+  in `pending_deletes` in the same transaction. `DeleteObjectProcessor` then deletes those from S3,
+  a few a second so a big batch doesn't slow the store down, and upkeep queues any it missed. The
+  copies in the backup store stay, and so do their `item_backups` rows. An original whose backup is
+  still queued is kept until that's over. Backups only copy originals, so a Live Photo's video has
+  no copy once it's deleted.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

@@ -1,5 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import { randomUUID } from 'node:crypto';
 
@@ -18,6 +30,7 @@ import {
 } from '../common/album-types';
 import { LibraryTables } from '../tables';
 
+import { STUCK_AFTER_MS } from './backups.store';
 import { type Db, isUuid, type ItemRow } from './db';
 
 /** A derivative a job made. */
@@ -205,21 +218,48 @@ export class ProcessingStore {
       );
   }
 
-  /** Objects waiting to be deleted since before `before`, oldest first. */
+  /**
+   * Objects waiting to be deleted since before `before`, oldest first, without those kept for a
+   * backup that's still queued (and not stuck).
+   */
   public async pendingDeletes(
     before: Date,
     limit: number,
   ): Promise<S3Location[]> {
-    const { pendingDeletes } = this.t;
+    const { pendingDeletes, itemBackups } = this.t;
+    const backupQueued = this.db
+      .select({ itemId: itemBackups.itemId })
+      .from(itemBackups)
+      .where(
+        and(
+          eq(itemBackups.itemId, pendingDeletes.backupItemId),
+          eq(itemBackups.status, 'queued'),
+          gt(itemBackups.queuedAt, new Date(Date.now() - STUCK_AFTER_MS)),
+        ),
+      );
     return await this.db
       .select({
         bucket: pendingDeletes.bucket,
         key: pendingDeletes.key,
       })
       .from(pendingDeletes)
-      .where(lt(pendingDeletes.createdAt, before))
+      .where(
+        and(
+          lt(pendingDeletes.createdAt, before),
+          or(isNull(pendingDeletes.backupItemId), notExists(backupQueued)),
+        ),
+      )
       .orderBy(asc(pendingDeletes.createdAt))
       .limit(limit);
+  }
+
+  /** What's kept in `pending_deletes` for a deleted item's backup. */
+  public async heldForBackup(itemId: string): Promise<S3Location[]> {
+    const { pendingDeletes } = this.t;
+    return await this.db
+      .select({ bucket: pendingDeletes.bucket, key: pendingDeletes.key })
+      .from(pendingDeletes)
+      .where(eq(pendingDeletes.backupItemId, itemId));
   }
 
   /**
@@ -262,7 +302,9 @@ export class ProcessingStore {
         .from(items)
         .where(and(...where))
         .orderBy(asc(items.id))
-        .limit(limit);
+        .limit(limit)
+        // So none is deleted before it has its job, which would fail the whole page.
+        .for('update');
       const toQueue: JobInput[] = [];
       for (const item of page) {
         const applicable = derivativesFor(item.kind, item.motionKey !== null);

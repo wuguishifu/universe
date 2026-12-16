@@ -14,8 +14,8 @@
  * photo takes the video's capture time if only the video's has an offset (as promoting a Live
  * Photo upload does). An album whose cover was the video gets the photo. The video item goes,
  * and its derivatives go to `pending_deletes`, which the service's upkeep deletes. Its backup copy
- * stays in the backup store, untracked: backups only copy originals, so it's the motion's only
- * copy there.
+ * stays in the backup store, and so does its record (`item_backups`): backups only copy originals,
+ * so it's the motion's only copy there.
  *
  * Then it asks the service (`items/reprocess`, with API_TOKEN) to process every photo that has
  * motion but no hover loop yet (and no job underway), so a run that stopped halfway, or a job that

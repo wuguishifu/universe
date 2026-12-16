@@ -72,7 +72,8 @@ describe('createPhotosLibrarySchema', () => {
     assert.equal(itemJobsConfig.foreignKeys[0]?.onDelete, 'cascade');
 
     const itemBackupsConfig = getTableConfig(family.itemBackups);
-    assert.equal(itemBackupsConfig.foreignKeys[0]?.onDelete, 'cascade');
+    // A backup's record outlives its item.
+    assert.equal(itemBackupsConfig.foreignKeys.length, 0);
     assert.equal(itemBackupsConfig.indexes.length, 1);
     assert.equal(itemBackupsConfig.checks.length, 1);
 
@@ -81,7 +82,7 @@ describe('createPhotosLibrarySchema', () => {
 
     const uploadsConfig = getTableConfig(family.uploads);
     assert.equal(uploadsConfig.foreignKeys.length, 3);
-    assert.equal(uploadsConfig.indexes.length, 2);
+    assert.equal(uploadsConfig.indexes.length, 4);
 
     assert.equal(family.itemKind.schema, 'family_album');
     assert.equal(family.itemStatus.schema, 'family_album');

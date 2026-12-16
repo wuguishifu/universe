@@ -71,6 +71,15 @@ export const PHOTOS_LIBRARY_QUEUE_CONFIG = {
     jobSchema: z.object({ selector: retryBackupsSelectorSchema }),
     resultsSchema: z.object({ queued: z.number() }),
   },
+  /**
+   * Deletes an object in `pending_deletes` from S3, slowly (see `DeleteObjectProcessor`). Its ID is
+   * made from the object, so queueing one again is a no-op while its job is around.
+   */
+  deleteObject: {
+    queueName: 'album-delete-object',
+    jobName: 'delete-object',
+    jobSchema: s3LocationSchema,
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type PhotosLibraryQueueConfig = typeof PHOTOS_LIBRARY_QUEUE_CONFIG;
@@ -103,5 +112,12 @@ export const PHOTOS_LIBRARY_JOB_OPTIONS: Record<
     ...DEFAULT_QUEUE_CONFIG,
     removeOnComplete: { age: 7 * 24 * 60 * 60, count: 100 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 100 },
+  },
+  // Never kept: a finished job would make queueing its object again a no-op, and one that fails is
+  // still in `pending_deletes`, for upkeep to queue again.
+  deleteObject: {
+    ...DEFAULT_QUEUE_CONFIG,
+    removeOnComplete: true,
+    removeOnFail: true,
   },
 };

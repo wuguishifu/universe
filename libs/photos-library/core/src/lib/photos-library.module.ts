@@ -20,6 +20,8 @@ import {
   PHOTOS_LIBRARY_OPTIONS,
   type PhotosLibraryOptions,
 } from './config';
+import { DeleteObjectProcessor } from './deletes/delete-object.processor';
+import { DeletesService } from './deletes/deletes.service';
 import { CompleteItemProcessor } from './processing/complete-item.processor';
 import { ProcessingService } from './processing/processing.service';
 import { ReprocessProcessor } from './processing/reprocess.processor';
@@ -96,6 +98,7 @@ export class PhotosLibraryModule {
         registerQueue('promote'),
         registerQueue('recordBackup'),
         registerQueue('retryBackups'),
+        registerQueue('deleteObject'),
       ],
       providers: [
         { provide: PHOTOS_LIBRARY_OPTIONS, inject, useFactory },
@@ -111,6 +114,7 @@ export class PhotosLibraryModule {
             access ?? EVERY_ALBUM,
         },
         ...exported,
+        DeletesService,
         MetadataService,
         UploadsUpkeep,
         CompleteItemProcessor,
@@ -118,6 +122,7 @@ export class PhotosLibraryModule {
         PromoteUploadProcessor,
         RecordBackupProcessor,
         RetryBackupsProcessor,
+        DeleteObjectProcessor,
       ],
       exports: [PHOTOS_LIBRARY_CONFIG, ...exported],
     };

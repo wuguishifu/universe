@@ -6,11 +6,13 @@ import {
 } from '@libs/photos-library-contracts';
 
 import { c } from './contract';
+import { albumItemsRoutes } from './routers/album-items.router';
 import { membersRoutes } from './routers/members.router';
 
 /**
  * The photos library's routes (`@libs/photos-library-contracts`), with memories' own: who an album
- * is shared with (`albums.members`, `albums.addMember`, `albums.removeMember`).
+ * is shared with (`albums.members`, `albums.addMember`, `albums.removeMember`), and deleting its
+ * items (`albums.deleteItems`).
  *
  * `albums`, `uploads` and `items.get` are called on behalf of a signed-in user with a `memories`
  * grant, who only sees the albums they own or were added to. `backups` and the rest of `items` are
@@ -20,7 +22,7 @@ import { membersRoutes } from './routers/members.router';
 export const memoriesRootRouter = c.router(
   {
     albums: c.router(
-      { ...albumsRoutes, ...membersRoutes },
+      { ...albumsRoutes, ...albumItemsRoutes, ...membersRoutes },
       { pathPrefix: '/albums' },
     ),
     items: c.router(itemsRoutes, { pathPrefix: '/items' }),

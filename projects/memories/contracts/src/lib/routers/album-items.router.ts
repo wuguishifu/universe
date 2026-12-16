@@ -1,0 +1,29 @@
+import { z } from 'zod';
+
+import { albumErrorSchema } from '@libs/photos-library-contracts';
+
+import { c } from '../contract';
+
+/** Most items one `deleteItems` call takes. */
+export const MAX_DELETE_ITEMS = 1000;
+
+/** Changing an album's items, for a signed-in user who can see it. */
+export const albumItemsRoutes = c.router({
+  deleteItems: {
+    method: 'POST',
+    path: '/:albumId/items/delete',
+    description:
+      "Deletes items from the album for good, for everyone it's shared with. They're gone once this answers, and their files are deleted after. IDs that aren't the album's items (deleted already, say) are skipped. `not_found` for an album the caller can't see.",
+    pathParams: z.object({ albumId: z.string() }),
+    body: z.object({
+      itemIds: z.array(z.string().min(1)).min(1).max(MAX_DELETE_ITEMS),
+    }),
+    responses: {
+      200: z.object({
+        /** How many of them were the album's items, and are gone now. */
+        deleted: z.number().int(),
+      }),
+      404: albumErrorSchema,
+    },
+  },
+});

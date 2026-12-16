@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import {
   ALBUM_PAGE_SIZE,
@@ -12,6 +12,7 @@ import {
 import { AlbumApiError } from '../common/album-error';
 import { AlbumEvents } from '../common/album-events.service';
 import { MediaSigner } from '../common/media-signer.service';
+import { DeletesService } from '../deletes/deletes.service';
 import { type AlbumRecord, AlbumsStore } from '../store/albums.store';
 import { ms } from '../store/db';
 import { type ItemRecord, ItemsStore } from '../store/items.store';
@@ -27,11 +28,14 @@ const LATEST = Date.UTC(2200, 0, 1);
  */
 @Injectable()
 export class AlbumsService {
+  private readonly logger = new Logger(AlbumsService.name);
+
   constructor(
     private readonly albums: AlbumsStore,
     private readonly items: ItemsStore,
     private readonly signer: MediaSigner,
     private readonly events: AlbumEvents,
+    private readonly deletes: DeletesService,
   ) {}
 
   public async list(viewer: string): Promise<Album[]> {
@@ -143,6 +147,33 @@ export class AlbumsService {
       next: nextItem,
       page: Math.floor(position / ALBUM_PAGE_SIZE) + 1,
     };
+  }
+
+  /**
+   * Deletes items from an album for good, for everyone who sees it. They're gone once this returns;
+   * their files go from S3 after, a few at a time. Copies in the backup store stay, and so do their
+   * records. IDs that aren't the album's items (deleted already, say) are skipped. Returns how many
+   * were deleted.
+   */
+  public async deleteItems(
+    albumId: string,
+    itemIds: string[],
+    viewer: string,
+  ): Promise<{ deleted: number }> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    const { deleted, toDelete } = await this.items.delete(albumId, itemIds);
+    if (deleted === 0) return { deleted };
+    this.events.albumChanged(albumId);
+    this.events.albumsChanged(albumId);
+    // Not awaited: the items are deleted either way, and upkeep queues what this doesn't.
+    this.deletes.queue(toDelete).catch((error: unknown) => {
+      this.logger.warn(
+        `Couldn't queue ${toDelete.length} deletes: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+    return { deleted };
   }
 
   private async get(albumId: string, viewer: string): Promise<Album> {
