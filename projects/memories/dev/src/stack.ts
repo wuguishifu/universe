@@ -18,7 +18,7 @@ const INCOMING_BUCKET = 'memories-incoming';
 
 /**
  * memories on fresh stores: memories-service with the workers its flows need, memories-web,
- * Metro for memories-mobile, and Convex for sign-in. Seeded with two accounts and a shared album.
+ * Metro for memories-mobile, and Convex for sign-in. Seeded with two accounts and their albums.
  */
 export default defineStack('memories', (s) => {
   const postgres = s.postgres();

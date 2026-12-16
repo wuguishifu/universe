@@ -103,12 +103,16 @@ export class AlbumsService {
   ): Promise<AlbumItemsPage> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
-    const { items, total } = await this.items.page(album.id, {
-      page,
-      pageSize,
-    });
+    const [{ items, total }, isOwner] = await Promise.all([
+      this.items.page(album.id, { page, pageSize }),
+      this.albums.isOwner(album.id, viewer),
+    ]);
     return {
-      items: await Promise.all(items.map((item) => this.toSummary(item))),
+      items: await Promise.all(
+        items.map((item) =>
+          this.toSummary(item, canDelete(item, viewer, isOwner)),
+        ),
+      ),
       page,
       pageSize,
       pageCount: Math.ceil(total / pageSize),
@@ -121,6 +125,7 @@ export class AlbumsService {
     if (!found) throw notFound(`No item ${itemId}`);
     const { item, prev, next, position } = found;
     const { derivatives: d } = item;
+    const isOwner = await this.albums.isOwner(item.albumId, viewer);
     const neighbor = async (other: ItemRecord | null) =>
       other && {
         id: other.id,
@@ -128,7 +133,7 @@ export class AlbumsService {
       };
     const [summary, display, preview, originalUrl, prevItem, nextItem] =
       await Promise.all([
-        this.toSummary(item),
+        this.toSummary(item, canDelete(item, viewer, isOwner)),
         this.signer.media(d.display),
         this.signer.media(d.preview),
         this.signer.signDownload(
@@ -187,6 +192,45 @@ export class AlbumsService {
     return { deleted };
   }
 
+  /**
+   * Moves items to another album, for everyone who sees either. IDs that aren't the album's items
+   * are skipped. Files the other album already has stay where they are: their items' IDs are
+   * returned as `duplicates`.
+   *
+   * Taking an item out of an album is allowed as deleting it is (see `deleteItems`): if one isn't
+   * theirs, none are moved. Putting it in the other takes only seeing it, as uploading does.
+   */
+  public async moveItems(
+    albumId: string,
+    { itemIds, toAlbumId }: { itemIds: string[]; toAlbumId: string },
+    viewer: string,
+  ): Promise<{ moved: number; duplicates: string[] }> {
+    const [from, to] = await Promise.all([
+      this.canSee(albumId, viewer),
+      this.canSee(toAlbumId, viewer),
+    ]);
+    if (!from) throw notFound(`No album ${albumId}`);
+    if (!to) throw notFound(`No album ${toAlbumId}`);
+    if (albumId === toAlbumId) {
+      throw new AlbumApiError(400, 'same_album', 'They are already there');
+    }
+    const result = await this.items.move(albumId, itemIds, toAlbumId, viewer);
+    if (!result) {
+      throw new AlbumApiError(
+        403,
+        'not_uploader',
+        "Only the album's owner can move what someone else uploaded",
+      );
+    }
+    if (result.moved > 0) {
+      for (const id of [albumId, toAlbumId]) {
+        this.events.albumChanged(id);
+        this.events.albumsChanged(id);
+      }
+    }
+    return result;
+  }
+
   private async get(albumId: string, viewer: string): Promise<Album> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
@@ -208,7 +252,10 @@ export class AlbumsService {
     };
   }
 
-  private async toSummary(item: ItemRecord): Promise<AlbumItemSummary> {
+  private async toSummary(
+    item: ItemRecord,
+    canDelete: boolean,
+  ): Promise<AlbumItemSummary> {
     const [thumb, hover] = await Promise.all([
       this.signer.media(item.derivatives.thumb),
       this.signer.media(item.derivatives.hover),
@@ -225,8 +272,18 @@ export class AlbumsService {
       durationMs: item.durationMs,
       thumb,
       hover,
+      canDelete,
     };
   }
+}
+
+/** The rule `ItemsStore.delete` and `move` enforce, for the app to show. */
+function canDelete(
+  item: ItemRecord,
+  viewer: string,
+  isOwner: boolean,
+): boolean {
+  return isOwner || item.uploadedBy === viewer;
 }
 
 function notFound(message: string): AlbumApiError {

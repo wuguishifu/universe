@@ -83,6 +83,17 @@ export class AlbumsController {
     );
   }
 
+  @TsRestHandler(albums.moveItems)
+  public moveItems(@UserId() userId: string) {
+    return tsRestHandler(
+      albums.moveItems,
+      async ({ params: { albumId }, body }) => ({
+        status: 200,
+        body: await this.albumsService.moveItems(albumId, body, userId),
+      }),
+    );
+  }
+
   @TsRestHandler(albums.members)
   public members(@UserId() userId: string) {
     return tsRestHandler(albums.members, async ({ params: { albumId } }) => ({

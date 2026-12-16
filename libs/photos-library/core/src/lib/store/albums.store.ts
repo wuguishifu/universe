@@ -71,6 +71,18 @@ export class AlbumsStore {
     return album ?? null;
   }
 
+  /** Whether `viewer` owns the album, so they can delete anyone's items from it. */
+  public async isOwner(albumId: string, viewer: string): Promise<boolean> {
+    const owned = this.access.ownedBy?.(viewer);
+    if (!owned || !isUuid(albumId)) return false;
+    const { albums } = this.t;
+    const [album] = await this.db
+      .select({ id: albums.id })
+      .from(albums)
+      .where(and(eq(albums.id, albumId), owned));
+    return album !== undefined;
+  }
+
   /** The album's title, a capture time of last resort for its uploads, or null if it's gone. */
   public async titleOf(albumId: string): Promise<string | null> {
     const { albums } = this.t;

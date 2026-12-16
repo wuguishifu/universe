@@ -81,6 +81,8 @@ export const albumItemSummarySchema = z.object({
   thumb: signedMediaSchema.nullable(),
   /** A short muted loop, for anything that moves. */
   hover: signedMediaSchema.nullable(),
+  /** Whether the caller may delete it, or move it out: they uploaded it, or own its album. */
+  canDelete: z.boolean(),
 });
 export type AlbumItemSummary = z.infer<typeof albumItemSummarySchema>;
 

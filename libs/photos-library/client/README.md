@@ -14,7 +14,10 @@ the DOM.
   `useCreateAlbum`, `useSetAlbumDate`) read the service from `PhotosLibraryServiceContext`, which
   the platform's provider fills in, under a `QueryClientProvider`. `albumKeys` are their keys, by
   what changes them, for invalidating. Media URLs are signed for a window, so media queries are
-  keyed by it (`useSigningWindow`) and refetch before they expire.
+  keyed by it (`useSigningWindow`) and refetch before they expire. `dropAlbumItems` takes items that
+  left an album out of its loaded pages at once.
+- **Selecting** (`useItemSelection`): which of a grid's items are selected, to do something with them
+  all. Each platform draws its own.
 - **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT
   signed with its CRC64NVME, and `complete`s them with the service (`createUploadsApi`). Anything
   that depends on the platform comes from its `UploadPlatform`: describing a file, checksumming a

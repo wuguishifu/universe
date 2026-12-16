@@ -10,12 +10,21 @@ import { filesToDelete, type PendingDelete } from '../deletes/pending-deletes';
 import { LibraryTables } from '../tables';
 
 import { STUCK_AFTER_MS } from './backups.store';
-import { type DerivativeRow, isUuid, type ItemRow } from './db';
+import {
+  type DerivativeRow,
+  isUniqueViolation,
+  isUuid,
+  type ItemRow,
+  type Tx,
+} from './db';
 
 /** A listed item and its derivatives, by kind. */
 export type ItemRecord = ItemRow & {
   derivatives: Partial<Record<DerivativeKind, DerivativeRow>>;
 };
+
+/** How many times a move starts over when uploads keep adding what it's moving. */
+const MOVE_ATTEMPTS = 3;
 
 @Injectable()
 export class ItemsStore {
@@ -135,8 +144,7 @@ export class ItemsStore {
   ): Promise<{ deleted: number; toDelete: PendingDelete[] } | null> {
     const ids = [...new Set(itemIds)].filter(isUuid);
     if (ids.length === 0) return { deleted: 0, toDelete: [] };
-    const { albums, items, derivatives, itemBackups, pendingDeletes, columns } =
-      this.t;
+    const { items, derivatives, itemBackups, pendingDeletes, columns } = this.t;
     return await this.db.transaction(async (tx) => {
       // Locked first, so a job finishing now either has its derivatives found below, or finds the
       // item gone and deletes them itself. In order, so two overlapping deletes can't deadlock.
@@ -147,15 +155,7 @@ export class ItemsStore {
         .orderBy(asc(items.id))
         .for('update');
       if (rows.length === 0) return { deleted: 0, toDelete: [] };
-      if (rows.some((row) => row.uploadedBy !== viewer)) {
-        const owned = this.access.ownedBy?.(viewer);
-        if (!owned) return null;
-        const [album] = await tx
-          .select({ id: albums.id })
-          .from(albums)
-          .where(and(eq(albums.id, albumId), owned));
-        if (!album) return null;
-      }
+      if (!(await this.canRemove(tx, albumId, rows, viewer))) return null;
       const found = rows.map((row) => row.id);
 
       const derivativeRows = await tx
@@ -205,6 +205,113 @@ export class ItemsStore {
         toDelete: files.filter((file) => file.backupItemId === null),
       };
     });
+  }
+
+  /**
+   * Moves these items of an album, listed or not, to another one. Their files, and who uploaded
+   * them, stay as they are. IDs that aren't the album's items are skipped, and so are files the
+   * other album already has, which are returned as `duplicates`: they stay where they are. Check that
+   * the viewer can see both albums first.
+   *
+   * Null, with nothing moved, if `viewer` can't take them all out of the album: they didn't upload
+   * one, and don't own it.
+   */
+  public async move(
+    albumId: string,
+    itemIds: string[],
+    toAlbumId: string,
+    viewer: string,
+  ): Promise<{ moved: number; duplicates: string[] } | null> {
+    const ids = [...new Set(itemIds)].filter(isUuid);
+    if (ids.length === 0) return { moved: 0, duplicates: [] };
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.db.transaction((tx) =>
+          this.moveIn(tx, albumId, ids, toAlbumId, viewer),
+        );
+      } catch (error) {
+        // An upload put one of these files in the other album after they were compared: next time
+        // it's seen as a duplicate.
+        if (!isUniqueViolation(error) || attempt === MOVE_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  private async moveIn(
+    tx: Tx,
+    albumId: string,
+    ids: string[],
+    toAlbumId: string,
+    viewer: string,
+  ): Promise<{ moved: number; duplicates: string[] } | null> {
+    const { albums, items, columns } = this.t;
+    const rows = await tx
+      .select(columns.items)
+      .from(items)
+      .where(and(eq(items.albumId, albumId), inArray(items.id, ids)))
+      .orderBy(asc(items.id))
+      .for('update');
+    if (rows.length === 0) return { moved: 0, duplicates: [] };
+    if (!(await this.canRemove(tx, albumId, rows, viewer))) return null;
+    // Moving an item touches both albums (a trigger). Locked in order, and after the items as
+    // everything else does, so two moves in opposite directions can't deadlock.
+    await tx
+      .select({ id: albums.id })
+      .from(albums)
+      .where(inArray(albums.id, [albumId, toAlbumId]))
+      .orderBy(asc(albums.id))
+      .for('no key update');
+
+    const there = await tx
+      .select({
+        checksum: items.checksumCrc64nvme,
+        sizeBytes: items.originalSizeBytes,
+      })
+      .from(items)
+      .where(
+        and(
+          eq(items.albumId, toAlbumId),
+          inArray(
+            items.checksumCrc64nvme,
+            rows.map((row) => row.checksumCrc64nvme),
+          ),
+        ),
+      );
+    const files = new Set(there.map((f) => `${f.checksum}:${f.sizeBytes}`));
+    const isThere = (row: ItemRow) =>
+      files.has(`${row.checksumCrc64nvme}:${row.originalSizeBytes}`);
+    const duplicates = rows.filter(isThere).map((row) => row.id);
+    const moving = rows.filter((row) => !isThere(row)).map((row) => row.id);
+    if (moving.length === 0) return { moved: 0, duplicates };
+
+    await tx
+      .update(items)
+      .set({ albumId: toAlbumId })
+      .where(inArray(items.id, moving));
+    // An album's cover is one of its own items.
+    await tx
+      .update(albums)
+      .set({ coverItemId: null })
+      .where(and(eq(albums.id, albumId), inArray(albums.coverItemId, moving)));
+    return { moved: moving.length, duplicates };
+  }
+
+  /** Whether `viewer` may take all of these out of their album: they uploaded them, or own it. */
+  private async canRemove(
+    tx: Tx,
+    albumId: string,
+    rows: ItemRow[],
+    viewer: string,
+  ): Promise<boolean> {
+    if (rows.every((row) => row.uploadedBy === viewer)) return true;
+    const owned = this.access.ownedBy?.(viewer);
+    if (!owned) return false;
+    const { albums } = this.t;
+    const [album] = await tx
+      .select({ id: albums.id })
+      .from(albums)
+      .where(and(eq(albums.id, albumId), owned));
+    return album !== undefined;
   }
 
   /** Items the album lists: those processed (`ready`). */

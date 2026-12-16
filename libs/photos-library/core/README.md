@@ -21,8 +21,8 @@ tables, buckets and queues, and keeps its own controllers.
   [`@libs/photos-library-contracts`](../contracts/README.md)' routes.
 - **Access:** `forRootAsync`'s optional `access` (`AlbumAccess`) says which albums each signed-in
   user can see, as a condition on `albums`, and can give an album's maker access in the transaction
-  that makes it. Its `ownedBy` says who owns an album: they can delete any of its items, and anyone
-  else only what they uploaded. Every user-facing method takes the viewer's ID; admin routes and
+  that makes it. Its `ownedBy` says who owns an album: they can delete or move any of its items, and
+  anyone else only what they uploaded. Every user-facing method takes the viewer's ID; admin routes and
   jobs see everything. The default, `EVERY_ALBUM`, lets everyone see every album. Live events are
   the app's: check `AlbumsService.canSee` before subscribing someone to an album's topic.
 - **Uploads:** the client sends each file straight to the incoming bucket on presigned URLs, and
@@ -37,6 +37,10 @@ tables, buckets and queues, and keeps its own controllers.
   copies in the backup store stay, and so do their `item_backups` rows. An original whose backup is
   still queued is kept until that's over. Backups only copy originals, so a Live Photo's video has
   no copy once it's deleted.
+- **Moving items** (`AlbumsService.moveItems`) to another album the viewer sees only changes whose
+  items they are: files, uploaders and backups stay as they are. An album holds each file once, so one
+  the other album already has stays where it is and is returned as a duplicate. An album whose chosen
+  cover moves goes back to its first item's.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

@@ -1,14 +1,19 @@
 'use client';
 
 import {
+  type InfiniteData,
   keepPreviousData,
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { ALBUM_PAGE_SIZE } from '@libs/photos-library-contracts';
+import {
+  ALBUM_PAGE_SIZE,
+  type AlbumItemsPage,
+} from '@libs/photos-library-contracts';
 
 import { usePhotosLibraryService } from './photos-library-service';
 import { expect, ServiceRequestError } from './service';
@@ -180,6 +185,43 @@ export function useSetAlbumDate() {
         queryClient.invalidateQueries({ queryKey: albumKeys.bySlug() }),
       ]),
   });
+}
+
+/**
+ * Takes items that left an album (deleted, or moved) out of its loaded pages at once, then refetches what
+ * they change in the background. Counts stay as they were until then, so a page emptied here isn't
+ * taken for one past the album's end.
+ */
+export function dropAlbumItems(
+  queryClient: QueryClient,
+  albumId: string,
+  itemIds: readonly string[],
+): void {
+  const gone = new Set(itemIds);
+  queryClient.setQueriesData<AlbumItemsPage | InfiniteData<AlbumItemsPage>>(
+    { queryKey: albumKeys.items(albumId) },
+    (data) => {
+      if (!data) return data;
+      return 'pages' in data
+        ? { ...data, pages: data.pages.map((page) => without(page, gone)) }
+        : without(data, gone);
+    },
+  );
+  for (const queryKey of [
+    albumKeys.items(albumId),
+    albumKeys.item(),
+    albumKeys.bySlug(),
+    albumKeys.albums(),
+  ]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+}
+
+function without(
+  page: AlbumItemsPage,
+  gone: ReadonlySet<string>,
+): AlbumItemsPage {
+  return { ...page, items: page.items.filter((item) => !gone.has(item.id)) };
 }
 
 async function orNull<T>(load: () => Promise<T>): Promise<T | null> {

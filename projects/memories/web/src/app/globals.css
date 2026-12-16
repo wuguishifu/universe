@@ -44,6 +44,8 @@
 
   /* Behind an item opened full screen. */
   --album-viewer-background: oklch(0.145 0 0);
+  /* The header's height (app-header.tsx), which sticks above the album pages. */
+  --album-sticky-top: 3.5rem;
 }
 
 /* The dark palette, twice: for the system setting, and for anything with the `dark` class. */

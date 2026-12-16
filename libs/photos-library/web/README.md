@@ -14,7 +14,9 @@ service client, queries, and the upload queue) are
 - **`PhotosLibraryProvider`** goes in the layout above the library's pages, in a client component
   of the app's. It takes the client (it needs at least the routes of
   [`@libs/photos-library-contracts`](../contracts/README.md)), the `basePath` the pages live under,
-  the app's `Mark` (for empty states), and optional `albumActions` for an album's header. It holds
+  the app's `Mark` (for empty states), optional `albumActions` for an album's header, and optional
+  `selectionActions`, what can be done with items selected in the grid (without it they can't be
+  selected). It holds
   the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
   put `UploadTray` inside it. The browser reads each file's Live Photo ID (with
   [`@libs/photos-library-media`](../media/README.md)), so a Live Photo exported as a HEIC or JPEG
@@ -25,7 +27,8 @@ service client, queries, and the upload queue) are
   `@modal/(.)[itemId]` route that opens an item over the grid.
 - **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds
   `@source` for this lib to its CSS, and sets `--album-viewer-background`, what's behind an item
-  opened full screen (always dark: the viewer has the `dark` class).
+  opened full screen (always dark: the viewer has the `dark` class), and `--album-sticky-top`, the
+  height of a header that sticks above the pages, if it has one.
 
 ## Commands
 

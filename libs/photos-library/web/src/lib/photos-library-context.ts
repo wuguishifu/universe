@@ -4,7 +4,16 @@ import type { ComponentType, ReactNode } from 'react';
 import { createContext, useContext } from 'react';
 
 import type { PhotosLibraryService } from '@libs/photos-library-client';
-import type { Album } from '@libs/photos-library-contracts';
+import type { Album, AlbumItemSummary } from '@libs/photos-library-contracts';
+
+/** What's selected in an album's grid, for an app's `selectionActions`. */
+export type SelectedItems = {
+  album: Album;
+  /** At least one, from any of the album's pages. */
+  items: AlbumItemSummary[];
+  /** Call once some have left the album, with how many: it stops selecting. */
+  onRemoved: (count: number) => void;
+};
 
 export type PhotosLibraryConfig = {
   /** The app's service, from `useServiceClient` with its own router. */
@@ -15,6 +24,8 @@ export type PhotosLibraryConfig = {
   Mark: ComponentType<{ className?: string }>;
   /** More buttons for an album's header, before its date and Upload. */
   albumActions?: (album: Album) => ReactNode;
+  /** Buttons for what can be done with selected items. Without it items can't be selected. */
+  selectionActions?: (selected: SelectedItems) => ReactNode;
 };
 
 export const PhotosLibraryContext = createContext<PhotosLibraryConfig | null>(

@@ -1,10 +1,10 @@
 'use client';
 
 import { cn } from 'cn';
-import { ArrowLeftIcon, PlayIcon } from 'lucide-react';
+import { ArrowLeftIcon, CircleCheckIcon, PlayIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, useTransition } from 'react';
 
 import {
   displayTitle,
@@ -13,10 +13,13 @@ import {
   formatDuration,
   useAlbum,
   useAlbumItems,
+  useItemSelection,
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import {
+  Button,
   buttonVariants,
+  Checkbox,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -38,17 +41,22 @@ import { AlbumDateButton } from './album-date';
 import { useWatchAlbum } from './album-live';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
+import { SelectionBar } from './selection-bar';
 import { UploadButton } from './upload/upload-button';
 
 /**
  * A page of an album's items, oldest first. Opening an item stays on this page: `@modal/(.)[itemId]`
- * shows it over the grid, so closing it comes straight back to the same scroll position.
+ * shows it over the grid, so closing it comes straight back to the same scroll position. Items can be
+ * selected, across pages, when the app has something to do with them (`selectionActions`).
  */
 export function AlbumItems({ slug, page }: { slug: string; page: number }) {
-  const { basePath, Mark, albumActions } = usePhotosLibrary();
+  const router = useRouter();
+  const { basePath, Mark, albumActions, selectionActions } = usePhotosLibrary();
   const { data: album, error } = useAlbum(slug);
   useWatchAlbum(album?.id);
   const items = useAlbumItems(album?.id, page);
+  const selection = useItemSelection();
+  const [changingPage, startChangingPage] = useTransition();
 
   // album/error.tsx offers to try again.
   if (error) throw error;
@@ -82,6 +90,19 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
 
   const dates = formatDateRange(album.startAt, album.endAt);
   const result = items.data;
+  const pageItems = result?.items ?? [];
+
+  const onRemoved = (count: number) => {
+    selection.end();
+    if (!result) return;
+    // The last pages may have gone with them.
+    const pageCount = Math.ceil((result.total - count) / result.pageSize);
+    if (pageCount >= 1 && page > pageCount) {
+      startChangingPage(() =>
+        router.replace(albumHref(basePath, slug, pageCount)),
+      );
+    }
+  };
 
   return (
     <>
@@ -93,11 +114,25 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
           <ArrowLeftIcon className="size-4" />
           All albums
         </Link>
-        <div className="mt-2 flex items-start justify-between gap-4">
-          <h1 className="font-display text-3xl font-semibold text-balance sm:text-4xl">
+        {/* The buttons go under the title when they'd leave it too little room. */}
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <h1 className="flex-1 basis-32 font-display text-3xl font-semibold text-balance sm:text-4xl">
             {displayTitle(album.title)}
           </h1>
-          <div className="mt-0.5 flex shrink-0 gap-2 sm:mt-1.5">
+          <div className="mt-0.5 flex max-w-full shrink-0 flex-wrap gap-2 sm:mt-1.5">
+            {selectionActions && album.itemCount > 0 && (
+              <Button
+                variant={selection.active ? 'secondary' : 'outline'}
+                size="lg"
+                aria-pressed={selection.active}
+                onClick={() =>
+                  selection.active ? selection.end() : selection.start()
+                }
+              >
+                <CircleCheckIcon data-icon="inline-start" />
+                <span className="max-sm:sr-only">Select</span>
+              </Button>
+            )}
             {albumActions?.(album)}
             <AlbumDateButton album={album} />
             <UploadButton
@@ -129,22 +164,31 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
           </EmptyHeader>
         </Empty>
       )}
-      {result && result.total > 0 && result.items.length === 0 && (
-        <Empty className="py-24">
-          <EmptyHeader>
-            <EmptyTitle className="font-display text-xl font-semibold">
-              There&apos;s no page {page}
-            </EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link
-              href={albumHref(basePath, slug, result.pageCount)}
-              className={buttonVariants({ variant: 'link' })}
-            >
-              Go to the last page
-            </Link>
-          </EmptyContent>
-        </Empty>
+      {result &&
+        result.total > 0 &&
+        page > result.pageCount &&
+        !changingPage && (
+          <Empty className="py-24">
+            <EmptyHeader>
+              <EmptyTitle className="font-display text-xl font-semibold">
+                There&apos;s no page {page}
+              </EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Link
+                href={albumHref(basePath, slug, result.pageCount)}
+                className={buttonVariants({ variant: 'link' })}
+              >
+                Go to the last page
+              </Link>
+            </EmptyContent>
+          </Empty>
+        )}
+
+      {selection.active && (
+        <SelectionBar selection={selection} pageItems={pageItems}>
+          {selectionActions?.({ album, items: selection.items, onRemoved })}
+        </SelectionBar>
       )}
 
       <ul
@@ -154,9 +198,21 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
           items.isPlaceholderData && 'opacity-60',
         )}
       >
-        {result?.items.map((item) => (
+        {pageItems.map((item) => (
           <li key={item.id}>
-            <ItemTile item={item} href={itemHref(basePath, slug, item.id)} />
+            {selection.active ? (
+              <SelectableTile
+                item={item}
+                selected={selection.has(item.id)}
+                onToggle={(range) =>
+                  range
+                    ? selection.extendTo(item, pageItems)
+                    : selection.toggle(item)
+                }
+              />
+            ) : (
+              <ItemTile item={item} href={itemHref(basePath, slug, item.id)} />
+            )}
           </li>
         ))}
         {result === undefined &&
@@ -277,7 +333,69 @@ function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
           )}
         />
       )}
-      <span className="pointer-events-none absolute inset-0 bg-primary/0 transition-colors group-hover:bg-primary/10" />
+      <TileHighlight />
+      <TileBadges item={item} />
+    </Link>
+  );
+}
+
+/**
+ * An item's square while selecting: clicking anywhere on it selects it, or with shift, everything
+ * from the last one clicked to it.
+ */
+function SelectableTile({
+  item,
+  selected,
+  onToggle,
+}: {
+  item: AlbumItemSummary;
+  selected: boolean;
+  onToggle: (range: boolean) => void;
+}) {
+  return (
+    <label
+      className="group relative block aspect-square cursor-pointer overflow-hidden bg-card select-none has-focus-visible:ring-3 has-focus-visible:ring-primary has-focus-visible:ring-inset"
+      // Every click on the square ends up here, the checkbox's own (and its Space) too. The label
+      // would click the checkbox again, and that click may not say whether shift was held.
+      onClick={(event) => {
+        event.preventDefault();
+        onToggle(event.shiftKey);
+      }}
+    >
+      {item.thumb && (
+        <img
+          src={item.thumb.url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className={cn(
+            'size-full object-cover transition-transform',
+            selected && 'scale-90',
+          )}
+        />
+      )}
+      <TileHighlight />
+      <TileBadges item={item} />
+      <Checkbox
+        checked={selected}
+        aria-label={item.name}
+        className="absolute top-1.5 right-1.5 size-5 rounded-full bg-background/75 backdrop-blur-sm"
+      />
+    </label>
+  );
+}
+
+function TileHighlight() {
+  return (
+    <span className="pointer-events-none absolute inset-0 bg-primary/0 transition-colors group-hover:bg-primary/10" />
+  );
+}
+
+/** What kind of item it is, over its square. */
+function TileBadges({ item }: { item: AlbumItemSummary }) {
+  return (
+    <>
       {item.kind === 'video' && (
         <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-md bg-background/75 px-1.5 py-0.5 text-xs font-semibold tabular-nums backdrop-blur-sm">
           <PlayIcon className="size-3 fill-current" />
@@ -285,7 +403,7 @@ function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
         </span>
       )}
       {item.isLivePhoto && <LiveBadge className="absolute top-1.5 left-1.5" />}
-    </Link>
+    </>
   );
 }
 
