@@ -1,6 +1,5 @@
-import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Alert, Pressable } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import {
   describeAlbumError,
@@ -9,7 +8,10 @@ import {
 
 import { useColors } from '../theme';
 
-/** Asks for a title, makes the album (the user owns it), and opens it to add photos. */
+/**
+ * Asks for a title, makes the album (the user owns it), and opens it to add photos. An item of the
+ * screen's bottom `Stack.Toolbar`.
+ */
 export function NewAlbumButton() {
   const colors = useColors();
   const router = useRouter();
@@ -30,12 +32,20 @@ export function NewAlbumButton() {
     }
   };
 
-  if (create.isPending) return <ActivityIndicator />;
+  if (create.isPending) {
+    return (
+      <Stack.Toolbar.View>
+        <View style={styles.pending}>
+          <ActivityIndicator />
+        </View>
+      </Stack.Toolbar.View>
+    );
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Stack.Toolbar.Button
+      icon="plus"
       accessibilityLabel="New album"
-      hitSlop={8}
+      tintColor={colors.text}
       onPress={() =>
         Alert.prompt('New album', 'Give it a title.', [
           { text: 'Cancel', style: 'cancel' },
@@ -45,8 +55,16 @@ export function NewAlbumButton() {
           },
         ])
       }
-    >
-      <SymbolView name="plus" size={22} tintColor={colors.text} />
-    </Pressable>
+    />
   );
 }
+
+const styles = StyleSheet.create({
+  // As big as the button it stands in for, so the search bar keeps its width.
+  pending: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

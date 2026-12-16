@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { useRef, type RefObject } from 'react';
 import {
   View,
   FlatList,
@@ -7,6 +8,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
+import type { SearchBarCommands } from 'react-native-screens';
 
 import { useAlbums } from '@libs/photos-library-client';
 
@@ -29,22 +31,14 @@ export default function AlbumsScreen() {
   const { width, height } = useWindowDimensions();
   const pull = usePullToRefresh(albums.refetch);
   const trayInset = useUploadTrayInset();
+  const searchBar = useRef<SearchBarCommands>(null);
   const cardWidth = (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
   // Enough to fill the screen: a card is its square cover and two lines under it.
   const skeletonRows = Math.ceil(height / (cardWidth + 60 + ROW_GAP));
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <View style={styles.actions}>
-              <NewAlbumButton />
-              <AccountButton />
-            </View>
-          ),
-        }}
-      />
+      <Stack.Screen options={{ headerRight: () => <AccountButton /> }} />
       {albums.isPending ? (
         // Laid out as the list will be, so nothing moves when it arrives.
         <ScrollView
@@ -75,6 +69,9 @@ export default function AlbumsScreen() {
         />
       ) : (
         <FlatList
+          // Not `keyboardDismissMode="on-drag"`: on iOS 26 UIKit cuts that animation off as it
+          // starts, so the keyboard vanishes. `Keyboard.dismiss()` only knows React Native's inputs.
+          onScrollBeginDrag={() => searchBar.current?.blur()}
           data={albums.data}
           keyExtractor={(album) => album.id}
           numColumns={COLUMNS}
@@ -96,19 +93,37 @@ export default function AlbumsScreen() {
           }
         />
       )}
+      {/* After the list: the large title only follows a scroll view that's the screen's first. */}
+      <AlbumsToolbar searchBar={searchBar} />
+    </>
+  );
+}
+
+/**
+ * The system's bottom bar, as Messages has: search, with making an album beside it. Before iOS 26
+ * a toolbar can't hold the search bar, so it's under the title instead.
+ */
+function AlbumsToolbar({
+  searchBar,
+}: {
+  searchBar: RefObject<SearchBarCommands | null>;
+}) {
+  return (
+    <>
+      {/* Only the field so far: typing in it doesn't filter the albums. */}
+      <Stack.SearchBar ref={searchBar} placeholder="Search" />
+      <Stack.Toolbar>
+        <Stack.Toolbar.SearchBarSlot />
+        <Stack.Toolbar.Spacer />
+        <NewAlbumButton />
+      </Stack.Toolbar>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: PADDING, gap: ROW_GAP, flexGrow: 1 },
+  content: { paddingHorizontal: PADDING, gap: ROW_GAP, flexGrow: 1 },
   row: { gap: GAP },
   skeletonRows: { gap: ROW_GAP },
   skeletonRow: { flexDirection: 'row' },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    paddingHorizontal: 8,
-  },
 });

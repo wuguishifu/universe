@@ -15,7 +15,7 @@ export default function LibraryLayout() {
           <Stack>
             <Stack.Screen
               name="index"
-              options={{ title: 'Albums', headerLargeTitle: true }}
+              options={{ title: 'Albums', headerTransparent: true }}
             />
             <Stack.Screen
               name="albums/[slug]/index"
