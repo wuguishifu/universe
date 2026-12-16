@@ -24,6 +24,8 @@ export function memoriesMobile(
     build: false,
     args: () => [`--port=${port.value}`],
     env: () => ({
+      // or the app takes its URLs from `.env.local`, even over these
+      EXPO_NO_DOTENV: '1',
       EXPO_PUBLIC_MEMORIES_SERVICE_URL: service.url,
       EXPO_PUBLIC_CONVEX_URL: convex.url,
       EXPO_PUBLIC_CONVEX_SITE_URL: convex.siteUrl,
