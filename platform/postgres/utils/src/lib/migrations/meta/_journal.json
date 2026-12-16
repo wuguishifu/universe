@@ -169,6 +169,13 @@
       "when": 1797206561529,
       "tag": "0023_photos_library_upload_motion",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797414618344,
+      "tag": "0024_photos_library_delete_items",
+      "breakpoints": true
     }
   ]
 }

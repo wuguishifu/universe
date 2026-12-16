@@ -1,9 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 
-import { S3Service } from '@libs/nest-s3';
-
 import { AlbumEvents } from '../common/album-events.service';
+import { DeletesService } from '../deletes/deletes.service';
 import { ProcessingStore } from '../store/processing.store';
 import { UploadsStore } from '../store/uploads.store';
 
@@ -13,14 +12,14 @@ import { UploadsService } from './uploads.service';
 const REQUEUE_AFTER_MS = 5 * 60 * 1000;
 /** Unfinished uploads are given up on after this (the incoming bucket aborts their parts sooner). */
 const EXPIRE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
-/** Replaced derivatives left this long (their delete after saving failed) are deleted again. */
+/** Objects left in `pending_deletes` this long (their delete failed, or was lost) are queued again. */
 const DELETE_AFTER_MS = 30 * 60 * 1000;
 const BATCH = 500;
 
 /**
  * The album's housekeeping, every few minutes. Writing to the database and queueing a job can't be
  * one step, so this catches what fell between: uploads `complete` marked but whose promotion never
- * got queued (or never ran), and derivatives whose delete failed.
+ * got queued (or never ran), and objects whose delete failed or never got queued.
  */
 @Injectable()
 export class UploadsUpkeep {
@@ -30,7 +29,7 @@ export class UploadsUpkeep {
     private readonly uploads: UploadsStore,
     private readonly uploadsService: UploadsService,
     private readonly processing: ProcessingStore,
-    private readonly s3: S3Service,
+    private readonly deletes: DeletesService,
     private readonly events: AlbumEvents,
   ) {}
 
@@ -78,13 +77,7 @@ export class UploadsUpkeep {
       new Date(Date.now() - DELETE_AFTER_MS),
       BATCH,
     );
-    const byBucket = new Map<string, string[]>();
-    for (const { bucket, key } of pending) {
-      byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), key]);
-    }
-    for (const [bucket, keys] of byBucket) {
-      await this.s3.deleteObjects({ bucket, keys });
-    }
-    await this.processing.deleted(pending);
+    // Through the queue, so a backlog goes at its pace rather than all at once.
+    await this.deletes.queue(pending);
   }
 }

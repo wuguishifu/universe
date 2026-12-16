@@ -44,8 +44,8 @@ export const {
 } = memoriesSchema;
 
 /**
- * - `owner`: made the album; can add and remove its members.
- * - `member`: can see the album, upload into it and edit it.
+ * - `owner`: made the album; can add and remove its members, and delete any of its items.
+ * - `member`: can see the album, upload into it, edit it, and delete the items they uploaded.
  */
 export const MEMORIES_ALBUM_ROLES = ['owner', 'member'] as const;
 export type MemoriesAlbumRole = (typeof MEMORIES_ALBUM_ROLES)[number];

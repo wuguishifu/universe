@@ -13,6 +13,12 @@ export const memoriesAlbumAccess: AlbumAccess = {
       eq(albumMembers.albumId, albums.id),
       eq(albumMembers.userId, userId),
     )})`,
+  ownedBy: (userId) =>
+    sql`exists (select 1 from ${albumMembers} where ${and(
+      eq(albumMembers.albumId, albums.id),
+      eq(albumMembers.userId, userId),
+      eq(albumMembers.role, 'owner'),
+    )})`,
   created: async (tx, albumId, userId) => {
     await tx.insert(albumMembers).values({ albumId, userId, role: 'owner' });
   },

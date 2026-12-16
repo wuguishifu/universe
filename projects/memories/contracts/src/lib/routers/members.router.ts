@@ -5,8 +5,8 @@ import { albumErrorSchema } from '@libs/photos-library-contracts';
 import { c } from '../contract';
 
 /**
- * - `owner`: made the album; adds and removes its members.
- * - `member`: sees the album, uploads into it and edits it.
+ * - `owner`: made the album; adds and removes its members, and can delete any of its items.
+ * - `member`: sees the album, uploads into it, edits it, and deletes the items they uploaded.
  */
 export const ALBUM_ROLES = ['owner', 'member'] as const;
 export const albumRoleSchema = z.enum(ALBUM_ROLES);

@@ -266,14 +266,10 @@ function baseItemJobsColumns(
   };
 }
 
-function baseItemBackupsColumns(
-  itemsIdRef: () => AnyPgColumn,
-  enums: PhotosLibraryEnums,
-) {
+function baseItemBackupsColumns(enums: PhotosLibraryEnums) {
   return {
-    itemId: uuid('item_id')
-      .primaryKey()
-      .references(itemsIdRef, { onDelete: 'cascade' }),
+    /** No foreign key: a backup's record outlives its item, as the copy does. */
+    itemId: uuid('item_id').primaryKey(),
     status: enums.backupStatus('status').notNull(),
     queuedAt: timestamp('queued_at', { withTimezone: true }),
     bucket: text('bucket'),
@@ -294,6 +290,11 @@ function basePendingDeletesColumns() {
   return {
     bucket: text('bucket').notNull(),
     key: text('key').notNull(),
+    /**
+     * For the original of an item deleted while its backup was queued: that item, whose backup
+     * still has to read the object, so it's kept until the backup is done or failed.
+     */
+    backupItemId: uuid('backup_item_id'),
     createdAt: createdAt(),
   };
 }
@@ -657,11 +658,14 @@ export function createPhotosLibrarySchema<
    *   never reported back) can still be found and retried.
    * - `done`: the copy is there, checked end to end by its CRC64NVME.
    * - `failed`: every attempt failed (see `error`).
+   *
+   * The backup store keeps every copy, so a deleted item's row stays too: it says the file (by its
+   * checksum and size) is backed up, and where.
    */
   const itemBackups = schema.table(
     'item_backups',
     mergeColumns(
-      baseItemBackupsColumns(() => items.id, enums),
+      baseItemBackupsColumns(enums),
       extensions?.itemBackups?.columns,
     ),
     (table) => [
@@ -682,8 +686,9 @@ export function createPhotosLibrarySchema<
   );
 
   /**
-   * Objects to delete: derivatives a newer job replaced, until the service has deleted them. Kept
-   * here, in the transaction that replaced them, so a delete that fails is retried.
+   * Objects to delete: a deleted item's files, and derivatives a newer job replaced, until the
+   * service has deleted them. Put here in the transaction that deleted or replaced them, so a
+   * delete that fails is retried.
    */
   const pendingDeletes = schema.table(
     'pending_deletes',
@@ -719,6 +724,9 @@ export function createPhotosLibrarySchema<
         table.uploaderId,
         table.status,
       ),
+      // Deleting an item clears it from its uploads, which looks them up by these.
+      index('uploads_item_id_idx').on(table.itemId),
+      index('uploads_duplicate_of_item_id_idx').on(table.duplicateOfItemId),
       check(
         'uploads_motion_check',
         sql`num_nonnulls(${table.motionFileName}, ${table.motionSizeBytes}, ${table.motionChecksumCrc64nvme}, ${table.motionIncomingKey}) IN (0, 4)`,

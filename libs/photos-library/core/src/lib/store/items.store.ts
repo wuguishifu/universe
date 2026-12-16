@@ -1,12 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type { DerivativeKind } from '@libs/photos-library-contracts';
 
 import { type AlbumAccess, InjectAlbumAccess } from '../access';
+import type { S3Location } from '../common/album-types';
+import { filesToDelete, type PendingDelete } from '../deletes/pending-deletes';
 import { LibraryTables } from '../tables';
 
+import { STUCK_AFTER_MS } from './backups.store';
 import { type DerivativeRow, isUuid, type ItemRow } from './db';
 
 /** A listed item and its derivatives, by kind. */
@@ -114,6 +117,94 @@ export class ItemsStore {
       next: next ? (neighbors.shift() ?? null) : null,
       position: counted?.position ?? 0,
     };
+  }
+
+  /**
+   * Deletes these items of an album, listed or not, and puts their files in `pending_deletes`.
+   * Their backups' records stay. Returns how many there were (IDs that aren't the album's items are
+   * skipped) and the files to delete now: not an original whose backup is still queued. Check that
+   * the viewer can see the album first.
+   *
+   * Null, with nothing deleted, if `viewer` can't delete them all: they didn't upload one, and
+   * don't own the album.
+   */
+  public async delete(
+    albumId: string,
+    itemIds: string[],
+    viewer: string,
+  ): Promise<{ deleted: number; toDelete: PendingDelete[] } | null> {
+    const ids = [...new Set(itemIds)].filter(isUuid);
+    if (ids.length === 0) return { deleted: 0, toDelete: [] };
+    const { albums, items, derivatives, itemBackups, pendingDeletes, columns } =
+      this.t;
+    return await this.db.transaction(async (tx) => {
+      // Locked first, so a job finishing now either has its derivatives found below, or finds the
+      // item gone and deletes them itself. In order, so two overlapping deletes can't deadlock.
+      const rows = await tx
+        .select(columns.items)
+        .from(items)
+        .where(and(eq(items.albumId, albumId), inArray(items.id, ids)))
+        .orderBy(asc(items.id))
+        .for('update');
+      if (rows.length === 0) return { deleted: 0, toDelete: [] };
+      if (rows.some((row) => row.uploadedBy !== viewer)) {
+        const owned = this.access.ownedBy?.(viewer);
+        if (!owned) return null;
+        const [album] = await tx
+          .select({ id: albums.id })
+          .from(albums)
+          .where(and(eq(albums.id, albumId), owned));
+        if (!album) return null;
+      }
+      const found = rows.map((row) => row.id);
+
+      const derivativeRows = await tx
+        .select({
+          itemId: derivatives.itemId,
+          bucket: derivatives.bucket,
+          key: derivatives.key,
+        })
+        .from(derivatives)
+        .where(inArray(derivatives.itemId, found));
+      const derivativesOf = new Map<string, S3Location[]>();
+      for (const { itemId, bucket, key } of derivativeRows) {
+        const others = derivativesOf.get(itemId) ?? [];
+        derivativesOf.set(itemId, [...others, { bucket, key }]);
+      }
+      const queuedRows = await tx
+        .select({ itemId: itemBackups.itemId })
+        .from(itemBackups)
+        .where(
+          and(
+            inArray(itemBackups.itemId, found),
+            eq(itemBackups.status, 'queued'),
+            gt(itemBackups.queuedAt, new Date(Date.now() - STUCK_AFTER_MS)),
+          ),
+        )
+        // So a backup finishing now is either seen as over here, or saved after this commits, when
+        // `DeletesService.backupOver` finds the original kept for it.
+        .for('update');
+      const backupQueued = new Set(queuedRows.map((row) => row.itemId));
+
+      const files = rows.flatMap((row) =>
+        filesToDelete({
+          id: row.id,
+          original: { bucket: row.originalBucket, key: row.originalKey },
+          motion:
+            row.motionBucket && row.motionKey
+              ? { bucket: row.motionBucket, key: row.motionKey }
+              : null,
+          derivatives: derivativesOf.get(row.id) ?? [],
+          backupQueued: backupQueued.has(row.id),
+        }),
+      );
+      await tx.insert(pendingDeletes).values(files).onConflictDoNothing();
+      await tx.delete(items).where(inArray(items.id, found));
+      return {
+        deleted: rows.length,
+        toDelete: files.filter((file) => file.backupItemId === null),
+      };
+    });
   }
 
   /** Items the album lists: those processed (`ready`). */

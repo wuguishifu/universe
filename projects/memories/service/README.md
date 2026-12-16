@@ -13,7 +13,8 @@ processing and backups work as they do in janktm-service.
   `backups/retry` are admin routes behind `API_TOKEN`.
 - **Shared albums:** someone sees the albums they own or were added to (`album_members`,
   [`album-access.ts`](src/modules/albums/album-access.ts)). Making an album makes you its owner;
-  only the owner adds and removes members, and a member can leave.
+  only the owner adds and removes members, and a member can leave. The owner can delete
+  any of the album's items, and a member only those they uploaded.
 - **Live events**: `GET /api/events` streams the library's topics as Server-Sent Events. A stream
   can only follow the albums its user can see, and their own uploads. Events don't leave the
   process, so the service runs as one instance.

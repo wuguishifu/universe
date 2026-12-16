@@ -2,8 +2,8 @@
 
 memories-service's API: the photos library's routes
 ([`@libs/photos-library-contracts`](../../../libs/photos-library/contracts/README.md)), mounted
-under `/api`, and the album members routes (`albums.members`, `albums.addMember`,
-`albums.removeMember`).
+under `/api`, with the album members routes (`albums.members`, `albums.addMember`,
+`albums.removeMember`) and `albums.deleteItems`.
 
 ## Commands
 

@@ -7,10 +7,14 @@ import {
   BackupsClient,
 } from '@platform/backups-client-nest';
 
+import { DeletesService } from '../deletes/deletes.service';
 import { PHOTOS_LIBRARY_QUEUE_CONFIG, type PhotosLibraryJob } from '../queue';
 import { BackupsStore } from '../store/backups.store';
 
-/** Saves an item's backup, or that it failed. */
+/**
+ * Saves an item's backup, or that it failed. If the item was deleted meanwhile, its original was
+ * kept for the backup to read, and can go now.
+ */
 @UniverseProcessor(PHOTOS_LIBRARY_QUEUE_CONFIG, 'recordBackup', {
   concurrency: 8,
 })
@@ -20,6 +24,7 @@ export class RecordBackupProcessor extends WorkerHost {
   constructor(
     private readonly backups: BackupsClient,
     private readonly store: BackupsStore,
+    private readonly deletes: DeletesService,
   ) {
     super();
   }
@@ -35,6 +40,7 @@ export class RecordBackupProcessor extends WorkerHost {
       // found and retried by item.
       this.logger.warn(`Item ${itemId}'s backup failed: ${error.message}`);
       await this.store.fail(itemId, error.message);
+      await this.deletes.backupOver(itemId);
       return;
     }
     const {
@@ -53,5 +59,6 @@ export class RecordBackupProcessor extends WorkerHost {
       sizeBytes,
       storageClass,
     });
+    await this.deletes.backupOver(itemId);
   }
 }
