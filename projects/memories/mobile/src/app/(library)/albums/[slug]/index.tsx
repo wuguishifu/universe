@@ -102,6 +102,7 @@ export default function AlbumScreen() {
         headerTransparent: true,
         title,
         headerBackVisible: true,
+        headerBackButtonDisplayMode: 'minimal',
         gestureEnabled: true,
         headerRight: loaded
           ? () => (
