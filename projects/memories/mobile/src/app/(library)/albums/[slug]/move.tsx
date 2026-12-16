@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +26,10 @@ import {
 } from '@projects/memories-client';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
-import { getMoveRequest } from '../../../../modules/library/use-move-selected';
+import {
+  clearMoveRequest,
+  getMoveRequest,
+} from '../../../../modules/library/use-move-selected';
 import { useColors } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
 
@@ -38,7 +41,8 @@ export default function MoveScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const colors = useColors();
   const router = useRouter();
-  const [request] = useState(getMoveRequest);
+  const [request] = useState(() => getMoveRequest(slug));
+  useEffect(clearMoveRequest, []);
   const album = useAlbum(slug);
   const albums = useAlbums();
   const move = useMoveItems(album.data?.id ?? '');

@@ -1,7 +1,7 @@
 'use client';
 
 import { Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { SelectedItems } from '@libs/photos-library-web';
 import {
@@ -25,9 +25,16 @@ import {
 /** Deletes the selected items for everyone, once it's confirmed. */
 export function DeleteItemsButton({ album, items, onRemoved }: SelectedItems) {
   const [open, setOpen] = useState(false);
-  const deleteItems = useDeleteItems(album.id);
+  // How many have left since the dialog opened, and `onRemoved` from before they did: it counts from
+  // the album's total, which is refetched while the dialog's still open.
+  const left = useRef({ count: 0, onRemoved });
+  const deleteItems = useDeleteItems(album.id, (deleted) => {
+    left.current.count += deleted;
+  });
   const { itemIds, title, body } = describeDeletion(items);
   const deleting = deleteItems.isPending;
+
+  const finish = () => left.current.onRemoved(left.current.count);
 
   const confirm = async () => {
     try {
@@ -36,7 +43,7 @@ export function DeleteItemsButton({ album, items, onRemoved }: SelectedItems) {
       // The dialog stays open, saying why.
       return;
     }
-    onRemoved(itemIds.length);
+    finish();
   };
 
   return (
@@ -44,8 +51,14 @@ export function DeleteItemsButton({ album, items, onRemoved }: SelectedItems) {
       open={open}
       onOpenChange={(next) => {
         if (deleting) return;
-        if (next) deleteItems.reset();
         setOpen(next);
+        if (next) {
+          deleteItems.reset();
+          left.current = { count: 0, onRemoved };
+        } else if (left.current.count > 0) {
+          // It failed partway: what did go isn't here to select anymore.
+          finish();
+        }
       }}
     >
       <AlertDialogTrigger asChild>

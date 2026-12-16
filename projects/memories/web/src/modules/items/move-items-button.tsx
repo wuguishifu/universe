@@ -1,7 +1,7 @@
 'use client';
 
 import { FolderInputIcon, ImagesIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   displayTitle,
@@ -39,17 +39,24 @@ import type { Album } from '@projects/memories-contracts';
 /** Moves the selected items to an album picked from a list of the others. */
 export function MoveItemsButton({ album, items, onRemoved }: SelectedItems) {
   const [open, setOpen] = useState(false);
-  const move = useMoveItems(album.id);
+  // How many have left since the dialog opened, and `onRemoved` from before they did: it counts from
+  // the album's total, which is refetched while the dialog's still open.
+  const left = useRef({ count: 0, onRemoved });
+  const move = useMoveItems(album.id, (moved) => {
+    left.current.count += moved;
+  });
   const [target, setTarget] = useState<Album | null>(null);
   const { itemIds, title, body } = describeMove(items);
   const stayed = move.data && target ? describeStayed(move.data, target) : null;
+
+  const finish = () => left.current.onRemoved(left.current.count);
 
   const moveTo = async (to: Album) => {
     setTarget(to);
     try {
       const moved = await move.mutateAsync({ itemIds, toAlbumId: to.id });
       // Otherwise the dialog stays to say what didn't move, and closing it is what finishes.
-      if (!describeStayed(moved, to)) onRemoved(moved.moved);
+      if (!describeStayed(moved, to)) finish();
     } catch {
       // The dialog stays open, saying why.
     }
@@ -61,8 +68,13 @@ export function MoveItemsButton({ album, items, onRemoved }: SelectedItems) {
       onOpenChange={(next) => {
         if (move.isPending) return;
         setOpen(next);
-        if (next) move.reset();
-        else if (move.data) onRemoved(move.data.moved);
+        if (next) {
+          move.reset();
+          left.current = { count: 0, onRemoved };
+        } else if (move.data || left.current.count > 0) {
+          // Also when it failed partway: what did move isn't here to select anymore.
+          finish();
+        }
       }}
     >
       <DialogTrigger asChild>

@@ -6,6 +6,8 @@ import { describeMove, type Move } from '@projects/memories-client';
 import { BarButtonSheet } from '../../../modules/bar-button-sheet';
 
 type MoveRequest = Move & {
+  /** The album they're in. */
+  slug: string;
   /** Called once they've moved, or as many as could. */
   onMoved: () => void;
 };
@@ -13,9 +15,14 @@ type MoveRequest = Move & {
 // For the sheet about to open: hundreds of items, and a callback, are no good as route params.
 let requested: MoveRequest | undefined;
 
-/** What the sheet was opened to move, or nothing when it was opened some other way (a link). */
-export function getMoveRequest() {
-  return requested;
+/** What the album's sheet was opened to move, or nothing when it was opened some other way (a link). */
+export function getMoveRequest(slug: string) {
+  return requested?.slug === slug ? requested : undefined;
+}
+
+/** Once the sheet has it, so one opened some other way later doesn't get it too. */
+export function clearMoveRequest() {
+  requested = undefined;
 }
 
 /**
@@ -37,7 +44,7 @@ export function useMoveSelected(slug: string, selection: ItemSelection) {
       });
       return;
     }
-    requested = { ...move, onMoved: selection.end };
+    requested = { ...move, slug, onMoved: selection.end };
     router.push({ pathname: '/albums/[slug]/move', params: { slug } });
   };
 }

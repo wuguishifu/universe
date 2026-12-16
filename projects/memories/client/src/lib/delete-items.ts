@@ -15,15 +15,21 @@ import {
 
 import { useMemoriesService } from './memories-service';
 
-/** Deletes items from the album for good. They leave its loaded pages as soon as they're gone. */
-export function useDeleteItems(albumId: string) {
+/**
+ * Deletes items from the album for good. They leave its loaded pages as soon as they're gone. Many go
+ * in batches: `onBatch` gets how many each deleted, so they're known if a later one fails.
+ */
+export function useDeleteItems(
+  albumId: string,
+  onBatch?: (deleted: number) => void,
+) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (itemIds: string[]) => {
       for (let i = 0; i < itemIds.length; i += MAX_DELETE_ITEMS) {
         const batch = itemIds.slice(i, i + MAX_DELETE_ITEMS);
-        expect(
+        const { deleted } = expect(
           await client.albums.deleteItems({
             params: { albumId },
             body: { itemIds: batch },
@@ -32,6 +38,7 @@ export function useDeleteItems(albumId: string) {
         );
         // Each batch as it goes: a later one failing doesn't bring these back.
         dropAlbumItems(queryClient, albumId, batch);
+        onBatch?.(deleted);
       }
     },
   });

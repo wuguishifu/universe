@@ -25,8 +25,14 @@ export type Moved = {
   duplicates: number;
 };
 
-/** Moves items from the album to another. They leave its loaded pages as soon as they've moved. */
-export function useMoveItems(albumId: string) {
+/**
+ * Moves items from the album to another. They leave its loaded pages as soon as they've moved. A big
+ * move goes in batches: `onBatch` gets how many each moved, so they're known if a later one fails.
+ */
+export function useMoveItems(
+  albumId: string,
+  onBatch?: (moved: number) => void,
+) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
@@ -59,6 +65,7 @@ export function useMoveItems(albumId: string) {
         void queryClient.invalidateQueries({
           queryKey: albumKeys.items(toAlbumId),
         });
+        onBatch?.(moved);
       }
       return total;
     },
