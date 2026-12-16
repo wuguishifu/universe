@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -45,7 +45,11 @@ export default function MoveScreen() {
   useEffect(clearMoveRequest, []);
   const album = useAlbum(slug);
   const albums = useAlbums();
-  const move = useMoveItems(album.data?.id ?? '');
+  // How many have moved, for when a big move fails partway.
+  const movedCount = useRef(0);
+  const move = useMoveItems(album.data?.id ?? '', (moved) => {
+    movedCount.current += moved;
+  });
   const movingTo = move.isPending ? move.variables.toAlbumId : undefined;
 
   if (!request || album.data === null) {
@@ -90,7 +94,16 @@ export default function MoveScreen() {
       const stayed = describeStayed(moved, to);
       if (stayed) Alert.alert(stayed.title, stayed.body);
     } catch (e) {
-      Alert.alert("Couldn't move them", describeMoveError(e));
+      if (movedCount.current === 0) {
+        Alert.alert("Couldn't move them", describeMoveError(e));
+        return;
+      }
+      // Those aren't in the album to select anymore. The sheet stays, to try the others again.
+      request.onMoved();
+      Alert.alert(
+        `Moved ${formatCount(movedCount.current, 'item')}`,
+        `The others didn't move. ${describeMoveError(e)}`,
+      );
     }
   };
   const others = albums.data.filter((other) => other.slug !== slug);

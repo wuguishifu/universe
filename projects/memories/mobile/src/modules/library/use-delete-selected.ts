@@ -1,6 +1,7 @@
+import { useRef } from 'react';
 import { Alert } from 'react-native';
 
-import type { ItemSelection } from '@libs/photos-library-client';
+import { formatCount, type ItemSelection } from '@libs/photos-library-client';
 import {
   describeDeleteError,
   describeDeletion,
@@ -14,14 +15,28 @@ import { BarButtonSheet } from '../../../modules/bar-button-sheet';
  * bar button it's given the label of.
  */
 export function useDeleteSelected(albumId: string, selection: ItemSelection) {
-  const deleteItems = useDeleteItems(albumId);
+  // How many are gone, for when a big delete fails partway.
+  const deletedCount = useRef(0);
+  const deleteItems = useDeleteItems(albumId, (deleted) => {
+    deletedCount.current += deleted;
+  });
 
   const remove = async (itemIds: string[]) => {
+    deletedCount.current = 0;
     try {
       await deleteItems.mutateAsync(itemIds);
       selection.end();
     } catch (error) {
-      Alert.alert("Couldn't delete them", describeDeleteError(error));
+      if (deletedCount.current === 0) {
+        Alert.alert("Couldn't delete them", describeDeleteError(error));
+        return;
+      }
+      // Those aren't in the album to select anymore.
+      selection.end();
+      Alert.alert(
+        `Deleted ${formatCount(deletedCount.current, 'item')}`,
+        `The others weren't deleted. ${describeDeleteError(error)}`,
+      );
     }
   };
 
