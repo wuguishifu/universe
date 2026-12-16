@@ -1,15 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
+  type FlatList,
   RefreshControl,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
+import Animated, { useAnimatedRef } from 'react-native-reanimated';
 
 import {
   formatCount,
@@ -31,6 +34,7 @@ import {
 import { ItemTile } from '../../../../modules/library/item-tile';
 import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
 import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
+import { useDragSelect } from '../../../../modules/library/use-drag-select';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useFollowViewer } from '../../../../modules/library/viewer-transition';
 import {
@@ -59,7 +63,7 @@ export default function AlbumScreen() {
     Promise.all([album.refetch(), items.refetch()]),
   );
   const trayInset = useUploadTrayInset();
-  const listRef = useRef<FlatList<AlbumItemSummary>>(null);
+  const listRef = useAnimatedRef<FlatList<AlbumItemSummary>>();
   const finishLanding = useFinishLanding();
   const onScroll = useAlbumScroll();
   const selection = useItemSelection();
@@ -73,6 +77,15 @@ export default function AlbumScreen() {
     list.map((item) => item.id),
     columns,
   );
+
+  const dragSelect = useDragSelect({
+    selection,
+    list,
+    columns,
+    size,
+    gap: GAP,
+    listRef,
+  });
 
   const { deleting, confirmDelete } = useDeleteSelected(
     album.data?.id ?? '',
@@ -136,74 +149,96 @@ export default function AlbumScreen() {
   return (
     <>
       {header}
-      <Animated.FlatList
-        ref={listRef}
-        onScroll={onScroll}
-        key={columns}
-        data={list}
-        keyExtractor={(item) => item.id}
-        numColumns={columns}
-        contentInsetAdjustmentBehavior="automatic"
-        columnWrapperStyle={styles.row}
-        contentContainerStyle={[styles.content, { paddingBottom: trayInset }]}
-        refreshControl={<RefreshControl {...pull} />}
-        renderItem={({ item }) => (
-          <ItemTile item={item} slug={slug} size={size} selection={selection} />
-        )}
-        // Following the viewer to a row that isn't laid out yet: about where it would be.
-        // A viewer's item still shrinking into its square when the grid moves lands at once.
-        onScrollBeginDrag={finishLanding}
-        onScrollToIndexFailed={(info) => {
-          listRef.current?.scrollToOffset({
-            offset: info.averageItemLength * info.index,
-            animated: false,
-          });
-        }}
-        onEndReachedThreshold={1.5}
-        onEndReached={() => {
-          if (items.hasNextPage && !items.isFetchingNextPage) {
-            void items.fetchNextPage();
-          }
-        }}
-        ListHeaderComponent={
-          <View style={styles.meta}>
-            <Text style={{ color: colors.muted }}>
-              {[dates, formatCount(data.itemCount, 'item')]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-          </View>
-        }
-        ListEmptyComponent={
-          // With more to load, deleting all that was here only empties it until that's fetched.
-          items.isPending || items.hasNextPage ? (
-            <TileSkeletons columns={columns} size={size} gap={GAP} />
-          ) : items.isError ? (
-            <Message
-              title="Couldn't load the photos"
-              body={describeLoadError(items.error)}
-              action={
-                <Button
-                  title="Try again"
-                  onPress={() => void items.refetch()}
-                />
+      <GestureHandlerRootView style={styles.grid}>
+        <GestureDetector gesture={dragSelect.gesture}>
+          <Animated.FlatList
+            ref={listRef}
+            onScroll={onScroll}
+            key={columns}
+            data={list}
+            keyExtractor={(item) => item.id}
+            numColumns={columns}
+            contentInsetAdjustmentBehavior="automatic"
+            // A drag selecting scrolls to either end of the grid, which are under the bars: without this
+            // it can't go past the content's own edges.
+            scrollToOverflowEnabled={selection.active}
+            columnWrapperStyle={styles.row}
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: trayInset },
+            ]}
+            refreshControl={<RefreshControl {...pull} />}
+            renderItem={({ item }) => (
+              <ItemTile
+                item={item}
+                slug={slug}
+                size={size}
+                selecting={selection.active}
+                selected={selection.has(item.id)}
+                onSelect={selection.toggle}
+              />
+            )}
+            // Following the viewer to a row that isn't laid out yet: about where it would be.
+            // A viewer's item still shrinking into its square when the grid moves lands at once.
+            onScrollBeginDrag={finishLanding}
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: false,
+              });
+            }}
+            onEndReachedThreshold={1.5}
+            onEndReached={() => {
+              if (items.hasNextPage && !items.isFetchingNextPage) {
+                void items.fetchNextPage();
               }
-            />
-          ) : (
-            <Message
-              title="Nothing here yet"
-              body="Photos and videos added to this album show up here once they're ready."
-            />
-          )
-        }
-        ListFooterComponent={
-          items.isFetchingNextPage ? (
-            <View style={styles.footer}>
-              <ActivityIndicator />
-            </View>
-          ) : null
-        }
-      />
+            }}
+            ListHeaderComponent={
+              <View
+                style={styles.meta}
+                ref={dragSelect.headerRef}
+                // Measured: it has to be a view of its own.
+                collapsable={false}
+              >
+                <Text style={{ color: colors.muted }}>
+                  {[dates, formatCount(data.itemCount, 'item')]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+            }
+            ListEmptyComponent={
+              // With more to load, deleting all that was here only empties it until that's fetched.
+              items.isPending || items.hasNextPage ? (
+                <TileSkeletons columns={columns} size={size} gap={GAP} />
+              ) : items.isError ? (
+                <Message
+                  title="Couldn't load the photos"
+                  body={describeLoadError(items.error)}
+                  action={
+                    <Button
+                      title="Try again"
+                      onPress={() => void items.refetch()}
+                    />
+                  }
+                />
+              ) : (
+                <Message
+                  title="Nothing here yet"
+                  body="Photos and videos added to this album show up here once they're ready."
+                />
+              )
+            }
+            ListFooterComponent={
+              items.isFetchingNextPage ? (
+                <View style={styles.footer}>
+                  <ActivityIndicator />
+                </View>
+              ) : null
+            }
+          />
+        </GestureDetector>
+      </GestureHandlerRootView>
       {selection.active && (
         <SelectionToolbar
           count={selection.items.length}
@@ -216,6 +251,7 @@ export default function AlbumScreen() {
 }
 
 const styles = StyleSheet.create({
+  grid: { flex: 1 },
   content: { gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
   meta: {

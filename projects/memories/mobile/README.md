@@ -34,7 +34,10 @@ same `memories` grant.
 - **Sharing:** Share in an album's menu opens who it's shared with
   ([`@projects/memories-client`](../client/README.md), like memories-web's Share): its owner adds
   anyone with a `memories` grant and removes members, and a member can leave.
-- **Selecting:** Select, or holding an item down, starts selecting; the trash button and the header's
+- **Selecting:** Select, or holding an item down, starts selecting. The finger that held it down can
+  drag on from there; after that, dragging sideways across the grid selects everything from where it
+  started to the finger, scrolling at the edges
+  ([`use-drag-select.ts`](src/modules/library/use-drag-select.ts)). The trash button and the header's
   menu delete what's selected for everyone. The confirmation is the system's action sheet, coming out
   of the button it was asked from ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking

@@ -1,15 +1,10 @@
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, Text, TouchableWithoutFeedback, View } from 'react-native';
 
-import {
-  formatDuration,
-  formatTakenAt,
-  type ItemSelection,
-} from '@libs/photos-library-client';
+import { formatDuration, formatTakenAt } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { useColors } from '../theme';
@@ -27,24 +22,31 @@ import {
  * A square in an album's grid, opening the item full screen: it grows out of the square, and is left
  * empty while the viewer is showing it (see `viewer-transition`). Holding it down starts selecting
  * with it, and while the grid is selecting a tap selects it instead.
+ *
+ * Memoized: a drag across the grid changes what's selected many times a second, and only the squares
+ * it changes should draw again.
  */
-export function ItemTile({
+export const ItemTile = memo(function ItemTile({
   item,
   slug,
   size,
-  selection,
+  selecting,
+  selected,
+  onSelect,
 }: {
   item: AlbumItemSummary;
   slug: string;
   size: number;
-  selection: ItemSelection;
+  /** Whether the grid is selecting, and this is selected. */
+  selecting: boolean;
+  selected: boolean;
+  /** Selects it, or unselects it. */
+  onSelect: (item: AlbumItemSummary) => void;
 }) {
   const colors = useColors();
   const router = useRouter();
   const showing = useIsShowing(item.id);
   const track = useMemo(() => trackTile(item.id), [item.id]);
-  const selecting = selection.active;
-  const selected = selection.has(item.id);
   const open = async () => {
     if (!claimOpening()) return;
     setOpeningRect(await measureTile(item.id));
@@ -58,15 +60,7 @@ export function ItemTile({
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={`${describeKind(item)}, ${formatTakenAt(item.takenAt)}`}
-      onPress={() => (selecting ? selection.toggle(item) : void open())}
-      onLongPress={
-        selecting
-          ? undefined
-          : () => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              selection.start(item);
-            }
-      }
+      onPress={() => (selecting ? onSelect(item) : void open())}
     >
       <View
         ref={track}
@@ -107,7 +101,7 @@ export function ItemTile({
       </View>
     </TouchableWithoutFeedback>
   );
-}
+});
 
 /** Over a square while selecting: whether it's selected, and dimmed if it is. */
 function SelectionMark({ selected }: { selected: boolean }) {

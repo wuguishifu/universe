@@ -6,9 +6,12 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import {
   addItems,
+  dragTo,
   EMPTY_SELECTION,
+  endDrag,
   extendTo,
   type SelectionState,
+  startDrag,
   toggleItem,
 } from './item-selection';
 
@@ -67,5 +70,37 @@ describe('extendTo', () => {
 
   it('only toggles the item when nothing was touched yet', () => {
     assert.deepEqual(ids(extendTo(EMPTY_SELECTION, b, list)), ['b']);
+  });
+});
+
+describe('dragging', () => {
+  const [, , c, , e] = list;
+  assert.ok(c && e);
+
+  it('selects what it crosses, either way from where it started', () => {
+    const started = startDrag(EMPTY_SELECTION, c);
+    assert.deepEqual(ids(started), ['c']);
+    assert.deepEqual(ids(dragTo(started, e, list)), ['c', 'd', 'e']);
+    assert.deepEqual(ids(dragTo(started, a, list)), ['a', 'b', 'c']);
+  });
+
+  it('puts back what it comes back from', () => {
+    const before = toggleItem(EMPTY_SELECTION, e);
+    const far = dragTo(startDrag(before, b), e, list);
+    assert.deepEqual(ids(far).sort(), ['b', 'c', 'd', 'e']);
+    // e was selected before the drag, so it stays; d wasn't.
+    assert.deepEqual(ids(dragTo(far, c, list)).sort(), ['b', 'c', 'e']);
+  });
+
+  it('unselects when it starts on a selected item', () => {
+    const all = addItems(EMPTY_SELECTION, list);
+    const dragged = dragTo(startDrag(all, b), d, list);
+    assert.deepEqual(ids(dragged), ['a', 'e']);
+    assert.deepEqual(ids(dragTo(dragged, b, list)), ['a', 'c', 'd', 'e']);
+  });
+
+  it('does nothing once it has ended', () => {
+    const ended = endDrag(dragTo(startDrag(EMPTY_SELECTION, a), b, list));
+    assert.deepEqual(ids(dragTo(ended, e, list)), ['a', 'b']);
   });
 });
