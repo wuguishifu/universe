@@ -180,7 +180,10 @@ export class ItemsStore {
             eq(itemBackups.status, 'queued'),
             gt(itemBackups.queuedAt, new Date(Date.now() - STUCK_AFTER_MS)),
           ),
-        );
+        )
+        // So a backup finishing now is either seen as over here, or saved after this commits, when
+        // `DeletesService.backupOver` finds the original kept for it.
+        .for('update');
       const backupQueued = new Set(queuedRows.map((row) => row.itemId));
 
       const files = rows.flatMap((row) =>
