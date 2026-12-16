@@ -84,6 +84,7 @@ export default function MoveScreen() {
   }
 
   const moveTo = async (to: Album) => {
+    movedCount.current = 0;
     try {
       const moved = await move.mutateAsync({
         itemIds: request.itemIds,
