@@ -1,80 +1,74 @@
 import { Stack } from 'expo-router';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { ItemSelection } from '@libs/photos-library-client';
-import {
-  describeDeleteError,
-  describeDeletion,
-  useDeleteItems,
-} from '@projects/memories-client';
+import { formatCount } from '@libs/photos-library-client';
 
 import { useColors } from '../theme';
 
-/** What to do with the selected items, in the system's bottom bar, as Photos has. */
+/** How many items are selected, and deleting them, in the system's bottom bar, as Photos has. */
 export function SelectionToolbar({
-  albumId,
-  selection,
+  count,
+  deleting,
+  onDelete,
 }: {
-  albumId: string;
-  selection: ItemSelection;
+  count: number;
+  deleting: boolean;
+  /** Given the label of the button it's asked from. */
+  onDelete: (from: string) => void;
 }) {
   const colors = useColors();
-  const deleteItems = useDeleteItems(albumId);
-
-  const remove = async (itemIds: string[]) => {
-    try {
-      await deleteItems.mutateAsync(itemIds);
-      selection.end();
-    } catch (error) {
-      Alert.alert("Couldn't delete them", describeDeleteError(error));
-    }
-  };
-
-  const confirm = () => {
-    const { itemIds, title, body } = describeDeletion(selection.items);
-    Alert.alert(
-      title,
-      body,
-      itemIds.length === 0
-        ? [{ text: 'OK' }]
-        : [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: () => void remove(itemIds),
-            },
-          ],
-    );
-  };
-
   return (
     <Stack.Toolbar>
+      {/* As wide as the button across from it, so the count is centered. */}
+      <Stack.Toolbar.Spacer width={BUTTON_SIZE} />
       <Stack.Toolbar.Spacer />
-      {deleteItems.isPending ? (
+      <Stack.Toolbar.View hidesSharedBackground>
+        <View style={styles.count}>
+          <Text style={[styles.countText, { color: colors.text }]}>
+            {count === 0
+              ? 'Select Items'
+              : `${formatCount(count, 'Item')} Selected`}
+          </Text>
+        </View>
+      </Stack.Toolbar.View>
+      <Stack.Toolbar.Spacer />
+      {deleting ? (
         <Stack.Toolbar.View>
-          <View style={styles.pending}>
+          <View style={styles.deleting}>
             <ActivityIndicator />
           </View>
         </Stack.Toolbar.View>
       ) : (
         <Stack.Toolbar.Button
           icon="trash"
-          accessibilityLabel="Delete"
-          tintColor={colors.danger}
-          disabled={selection.items.length === 0}
-          onPress={confirm}
+          accessibilityLabel={DELETE_LABEL}
+          disabled={count === 0}
+          onPress={() => onDelete(DELETE_LABEL)}
         />
       )}
     </Stack.Toolbar>
   );
 }
 
+const BUTTON_SIZE = 44;
+const DELETE_LABEL = 'Delete';
+
 const styles = StyleSheet.create({
+  count: {
+    width: 200,
+    height: BUTTON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontSize: 17,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
   // As big as the button it stands in for.
-  pending: {
-    width: 44,
-    height: 44,
+  deleting: {
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },

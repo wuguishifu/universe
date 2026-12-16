@@ -1,0 +1,63 @@
+diff --git a/ios/RNSScreenStackHeaderConfig.mm b/ios/RNSScreenStackHeaderConfig.mm
+index 1c844846a5c66e31cfa530ca462774d2fb6bbea1..10cb464db18cac85d92fc0f8fa4b6d2f091820c1 100644
+--- a/ios/RNSScreenStackHeaderConfig.mm
++++ b/ios/RNSScreenStackHeaderConfig.mm
+@@ -555,12 +555,18 @@ + (void)updateViewController:(UIViewController *)vc
+   }
+   navitem.scrollEdgeAppearance = scrollEdgeAppearance;
+ #if !TARGET_OS_TV
+-  navitem.hidesBackButton = config.hideBackButton;
++  // A change while the screen is up (not one that comes with a push or pop) animates: on iOS 26
++  // UIKit then morphs the old items into the new ones.
++  const BOOL animateItems = animated && vc.transitionCoordinator == nil && vc.viewIfLoaded.window != nil;
++  [navitem setHidesBackButton:config.hideBackButton animated:animateItems];
+   navitem.leftItemsSupplementBackButton = config.backButtonInCustomView;
++#else
++  const BOOL animateItems = NO;
+ #endif
+   navitem.titleView = nil;
+-  navitem.leftBarButtonItems = nil;
+-  navitem.rightBarButtonItems = nil;
++  // Collected and set once: clearing them first would leave nothing to animate from.
++  NSMutableArray<UIBarButtonItem *> *leftItems = [NSMutableArray new];
++  NSMutableArray<UIBarButtonItem *> *rightItems = [NSMutableArray new];
+ 
+ #if !TARGET_OS_TV
+   // We want to set navitem.searchController to nil only if we are sure
+@@ -573,17 +579,11 @@ + (void)updateViewController:(UIViewController *)vc
+     // `- [RNSScreenStackHeaderConfig replaceNavigationBarViewsWithSnapshotOfSubview:]` method.
+     switch (subview.type) {
+       case RNSScreenStackHeaderSubviewTypeLeft: {
+-        NSArray<UIBarButtonItem *> *currentItems = navitem.leftBarButtonItems ?: @[];
+-        NSMutableArray<UIBarButtonItem *> *mutableItems = [currentItems mutableCopy];
+-        [mutableItems addObject:[subview getUIBarButtonItem]];
+-        navitem.leftBarButtonItems = mutableItems;
++        [leftItems addObject:[subview getUIBarButtonItem]];
+         break;
+       }
+       case RNSScreenStackHeaderSubviewTypeRight: {
+-        NSArray<UIBarButtonItem *> *currentItems = navitem.rightBarButtonItems ?: @[];
+-        NSMutableArray<UIBarButtonItem *> *mutableItems = [currentItems mutableCopy];
+-        [mutableItems addObject:[subview getUIBarButtonItem]];
+-        navitem.rightBarButtonItems = mutableItems;
++        [rightItems addObject:[subview getUIBarButtonItem]];
+         break;
+       }
+       case RNSScreenStackHeaderSubviewTypeCenter:
+@@ -648,10 +648,12 @@ + (void)updateViewController:(UIViewController *)vc
+   // This assignment should be done after `navitem.titleView = ...` assignment (iOS 16.0 bug).
+   // See: https://github.com/software-mansion/react-native-screens/issues/1570 (comments)
+   navitem.title = config.title;
+-  navitem.leftBarButtonItems = [config barButtonItemsFromConfigs:config.headerLeftBarButtonItems
+-                                                withCurrentItems:navitem.leftBarButtonItems];
+-  navitem.rightBarButtonItems = [config barButtonItemsFromConfigs:config.headerRightBarButtonItems
+-                                                 withCurrentItems:navitem.rightBarButtonItems];
++  [navitem setLeftBarButtonItems:[config barButtonItemsFromConfigs:config.headerLeftBarButtonItems
++                                                  withCurrentItems:leftItems]
++                        animated:animateItems];
++  [navitem setRightBarButtonItems:[config barButtonItemsFromConfigs:config.headerRightBarButtonItems
++                                                   withCurrentItems:rightItems]
++                         animated:animateItems];
+ 
+   // Setting navigation bar visibility is split to mitigate iOS 26 bug with bar button items
+   // (setting nav bar visibility should be done after `navitem.*BarButtonItems`).

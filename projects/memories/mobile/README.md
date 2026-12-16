@@ -18,7 +18,11 @@ same `memories` grant.
   scrolls, and the viewer (`/albums/[slug]/[itemId]`), which swipes through the grid's items, zooms
   photos, and plays videos' web-playable copies.
 
-- **Uploads:** an album's **+** opens the system photo picker, which hands over the original files
+- **An album's header** has the system's own buttons
+  ([`album-header.tsx`](src/modules/library/album-header.tsx)): a menu (Share, Add Photos) and
+  Select. On iOS 26 menus grow out of their button and the buttons blur into each other as they
+  change, which needs header changes to be animated: `patches/react-native-screens.patch` does that.
+- **Uploads:** Add Photos in an album's menu opens the system photo picker, which hands over the original files
   (HEIC and video as they are, a Live Photo's still, iCloud originals downloaded). They go through
   `@libs/photos-library-client`'s upload queue, like the web's, with the phone's own
   `UploadPlatform` ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums and
@@ -27,11 +31,12 @@ same `memories` grant.
   album, polling `statuses` (there are no live events), and refreshes the album once its new items
   are ready. The screen stays awake while files send, since leaving the app stops the queue.
 - **New albums:** the album list's **+** asks for a title; the album is the user's.
-- **Sharing:** an album's people button opens who it's shared with
+- **Sharing:** Share in an album's menu opens who it's shared with
   ([`@projects/memories-client`](../client/README.md), like memories-web's Share): its owner adds
   anyone with a `memories` grant and removes members, and a member can leave.
-- **Selecting:** an album's select button, or holding an item down, starts selecting; the bottom bar
-  deletes what's selected for everyone.
+- **Selecting:** Select, or holding an item down, starts selecting; the trash button and the header's
+  menu delete what's selected for everyone. The confirmation is the system's action sheet, coming out
+  of the button it was asked from ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
   only to add to the library, never to read it.
 

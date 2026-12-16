@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useRef } from 'react';
 import {
   ActivityIndicator,
@@ -12,7 +12,6 @@ import {
 import Animated from 'react-native-reanimated';
 
 import {
-  displayTitle,
   formatCount,
   formatDateRange,
   useAlbum,
@@ -22,6 +21,7 @@ import {
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
+import { AlbumHeader } from '../../../../modules/library/album-header';
 import {
   GridSkeleton,
   Pulse,
@@ -29,12 +29,8 @@ import {
   TileSkeletons,
 } from '../../../../modules/library/grid-skeleton';
 import { ItemTile } from '../../../../modules/library/item-tile';
-import {
-  CancelSelectionButton,
-  SelectButton,
-} from '../../../../modules/library/select-button';
 import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
-import { ShareButton } from '../../../../modules/library/share-button';
+import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
 import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
 import { useFollowViewer } from '../../../../modules/library/viewer-transition';
 import {
@@ -43,7 +39,6 @@ import {
 } from '../../../../modules/library/zoom-transition';
 import { useColors } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
-import { UploadButton } from '../../../../modules/upload/upload-button';
 import {
   useHideUploadTray,
   useUploadTrayInset,
@@ -72,7 +67,6 @@ export default function AlbumScreen() {
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
-  const title = album.data ? displayTitle(album.data.title) : '';
   const list = items.data?.pages.flatMap((page) => page.items) ?? [];
   useFollowViewer(
     listRef,
@@ -80,40 +74,16 @@ export default function AlbumScreen() {
     columns,
   );
 
-  const loaded = album.data;
-  const selectedCount = selection.items.length;
-  const screen = selection.active ? (
-    <Stack.Screen
-      options={{
-        headerTransparent: true,
-        title:
-          selectedCount === 0
-            ? 'Select items'
-            : `${selectedCount.toLocaleString()} selected`,
-        // Leaving the album would lose what's selected: Cancel first.
-        headerBackVisible: false,
-        gestureEnabled: false,
-        headerRight: () => <CancelSelectionButton selection={selection} />,
-      }}
-    />
-  ) : (
-    <Stack.Screen
-      options={{
-        headerTransparent: true,
-        title,
-        headerBackVisible: true,
-        headerBackButtonDisplayMode: 'minimal',
-        gestureEnabled: true,
-        headerRight: loaded
-          ? () => (
-              <View style={styles.actions}>
-                {loaded.itemCount > 0 && <SelectButton selection={selection} />}
-                <ShareButton slug={slug} />
-                <UploadButton album={loaded} />
-              </View>
-            )
-          : undefined,
-      }}
+  const { deleting, confirmDelete } = useDeleteSelected(
+    album.data?.id ?? '',
+    selection,
+  );
+  const header = (
+    <AlbumHeader
+      album={album.data ?? undefined}
+      slug={slug}
+      selection={selection}
+      onDelete={(from) => void confirmDelete(from)}
     />
   );
 
@@ -121,7 +91,7 @@ export default function AlbumScreen() {
   if (album.isPending) {
     return (
       <>
-        {screen}
+        {header}
         <GridSkeleton
           header={
             <View style={styles.meta}>
@@ -143,7 +113,7 @@ export default function AlbumScreen() {
     const gone = data === null;
     return (
       <>
-        {screen}
+        {header}
         <Message
           title={gone ? 'This album is gone' : "Couldn't load this album"}
           body={
@@ -165,7 +135,7 @@ export default function AlbumScreen() {
 
   return (
     <>
-      {screen}
+      {header}
       <Animated.FlatList
         ref={listRef}
         onScroll={onScroll}
@@ -235,7 +205,11 @@ export default function AlbumScreen() {
         }
       />
       {selection.active && (
-        <SelectionToolbar albumId={data.id} selection={selection} />
+        <SelectionToolbar
+          count={selection.items.length}
+          deleting={deleting}
+          onDelete={(from) => void confirmDelete(from)}
+        />
       )}
     </>
   );
@@ -244,12 +218,6 @@ export default function AlbumScreen() {
 const styles = StyleSheet.create({
   content: { gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    paddingHorizontal: 8,
-  },
   meta: {
     fontSize: 15,
     paddingHorizontal: 16,
