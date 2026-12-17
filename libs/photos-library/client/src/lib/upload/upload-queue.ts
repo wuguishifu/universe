@@ -118,7 +118,7 @@ export type UploadPlatform<F> = {
   contentIdentifier?(file: F): Promise<string | undefined>;
 };
 
-/** Files sent at once, and parts of one big file. */
+/** Files sent at once (unless the queue's told otherwise), and parts of one big file. */
 const FILE_CONCURRENCY = 3;
 const PART_CONCURRENCY = 2;
 /** Part URLs signed per `signParts`; URLs are re-signed once they're this old (they last an hour). */
@@ -197,6 +197,7 @@ export class UploadQueue<F> {
   constructor(
     private readonly api: UploadsApi,
     private readonly platform: UploadPlatform<F>,
+    private readonly fileConcurrency = FILE_CONCURRENCY,
   ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -311,7 +312,7 @@ export class UploadQueue<F> {
   }
 
   private pump(): void {
-    while (this.running.size < FILE_CONCURRENCY) {
+    while (this.running.size < this.fileConcurrency) {
       const next = this.entries.find(
         (entry) => entry.phase === 'queued' && !this.running.has(entry.key),
       );
