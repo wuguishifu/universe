@@ -7,7 +7,7 @@ import {
   type GithubRelease,
   type LatestRelease,
   pickLatest,
-  RELEASES_REPO,
+  releasesRepo,
   type StaticManifest,
 } from './updates';
 
@@ -36,7 +36,7 @@ const manifestSchema = z.object({
 const PAGE_SIZE = 100;
 
 /**
- * Every app in the repo releases there, so one app's releases are spread through the list. This
+ * Every app in the monorepo releases there, so one app's releases are spread through the list. This
  * bounds how far back it's searched.
  */
 const MAX_PAGES = 10;
@@ -60,8 +60,9 @@ export async function loadLatestRelease(
   identifier: string,
   channel: Channel,
 ): Promise<LatestRelease | null> {
+  const repo = releasesRepo(identifier);
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const releases = await fetchReleasesPage(page);
+    const releases = await fetchReleasesPage(repo, page);
     const latest = pickLatest(releases, identifier, channel);
     if (latest) return latest;
     if (releases.length < PAGE_SIZE) break;
@@ -81,9 +82,12 @@ export async function loadManifest(url: string): Promise<StaticManifest> {
   return manifestSchema.parse(await response.json());
 }
 
-async function fetchReleasesPage(page: number): Promise<GithubRelease[]> {
-  const url = `https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=${PAGE_SIZE}&page=${page}`;
-  // Optional: the repo is public, but unauthenticated requests share a small per-IP rate limit.
+async function fetchReleasesPage(
+  repo: string,
+  page: number,
+): Promise<GithubRelease[]> {
+  const url = `https://api.github.com/repos/${repo}/releases?per_page=${PAGE_SIZE}&page=${page}`;
+  // Optional: the repos are public, but unauthenticated requests share a small per-IP rate limit.
   const token = process.env.GITHUB_TOKEN;
   const response = await fetch(url, {
     headers: {

@@ -11,6 +11,7 @@ import {
   parseChannel,
   parseVersion,
   pickLatest,
+  releasesRepo,
   toUpdateResponse,
 } from './updates.ts';
 
@@ -71,9 +72,20 @@ describe('pickLatest', () => {
   });
 });
 
+describe('releasesRepo', () => {
+  it('is the monorepo, except for apps with a repo of their own', () => {
+    assert.equal(releasesRepo(APP), 'wuguishifu/universe');
+    assert.equal(
+      releasesRepo('dev.wuguishifu.mic-router'),
+      'wuguishifu/windows-mic-router',
+    );
+  });
+});
+
 describe('parseVersion', () => {
   it('reads a bare version or a tag', () => {
     assert.deepEqual(parseVersion('1.2.3'), [1, 2, 3]);
+    assert.deepEqual(parseVersion('v1.2.3'), [1, 2, 3]);
     assert.deepEqual(parseVersion('clipper-desktop-v0.10.2'), [0, 10, 2]);
   });
 
