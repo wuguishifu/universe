@@ -54,10 +54,10 @@ export type Completion = {
   inUse: S3Location[];
   /** Derivatives saving replaced, now in `pending_deletes`: delete them, then `deleted` them. */
   replaced: S3Location[];
-  albumId: string | null;
+  /** The item, or null if it's been deleted. */
+  item: ItemRow | null;
   /** Whether saving listed it. */
   listed: boolean;
-  uploadedBy: string | null;
 };
 
 /** Items given new jobs per call. */
@@ -93,9 +93,8 @@ export class ProcessingStore {
           applied: false,
           inUse: [],
           replaced: [],
-          albumId: null,
+          item: null,
           listed: false,
-          uploadedBy: null,
         };
       }
       const before = await tx
@@ -111,9 +110,8 @@ export class ProcessingStore {
           applied: false,
           inUse: before.map(locationOf),
           replaced: [],
-          albumId: item.albumId,
+          item,
           listed: false,
-          uploadedBy: item.uploadedBy,
         };
       }
 
@@ -161,9 +159,8 @@ export class ProcessingStore {
         applied: true,
         inUse: [...after.values()],
         replaced,
-        albumId: item.albumId,
+        item,
         listed,
-        uploadedBy: item.uploadedBy,
       };
     });
   }

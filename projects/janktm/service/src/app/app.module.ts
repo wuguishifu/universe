@@ -7,6 +7,7 @@ import { RedisCacheModule } from '@libs/nest-redis-cache';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { PhotosLibraryModule } from '@libs/photos-library-core';
+import { TrackingModule } from '@platform/analytics-client-nest';
 import { BackupsClientModule } from '@platform/backups-client-nest';
 import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
@@ -67,6 +68,15 @@ import { AppController } from './app.controller';
         convexUrl: environment.convexUrl,
         convexSiteUrl: environment.convexSiteUrl,
         app: 'janktm',
+      }),
+    }),
+    TrackingModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: ({ environment }: EnvironmentService) => ({
+        serviceName: 'janktm/service',
+        enableBatching: true,
+        analyticsServiceBaseUrl: environment.analyticsServiceBaseUrl,
+        analyticsServiceApiKey: environment.analyticsServiceApiToken,
       }),
     }),
     // Live events stay in this process, so the service runs as one instance.

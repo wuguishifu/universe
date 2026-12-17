@@ -22,6 +22,9 @@ export const environmentSchema = baseEnvironmentSchema
      */
     redisUrl: z.string().min(1),
 
+    analyticsServiceBaseUrl: z.string().min(1),
+    analyticsServiceApiToken: z.string().min(1),
+
     /** Convex Auth's deployment, which signs in the users the album and search act for. */
     convexUrl: z.string().min(1),
     /** Convex Auth's JWT issuer. */

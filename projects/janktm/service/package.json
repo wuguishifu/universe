@@ -13,6 +13,7 @@
     "@libs/queue": "workspace:*",
     "@libs/redis-cache": "workspace:*",
     "@nestjs/schedule": "catalog:",
+    "@platform/analytics-client-nest": "workspace:*",
     "@platform/backups-client-nest": "workspace:*",
     "@platform/backups-contracts": "workspace:*",
     "@platform/convex-contracts": "workspace:*",

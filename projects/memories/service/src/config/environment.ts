@@ -15,6 +15,9 @@ export const environmentSchema = baseEnvironmentSchema
     /** Must be the ffmpeg and backups workers' Redis: flows only work within one. */
     redisUrl: z.string().min(1),
 
+    analyticsServiceBaseUrl: z.string().min(1),
+    analyticsServiceApiToken: z.string().min(1),
+
     /** Convex Auth's deployment, which signs in the users the library acts for. */
     convexUrl: z.string().min(1),
     /** Convex Auth's JWT issuer. */

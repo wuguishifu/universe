@@ -53,6 +53,9 @@
       "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
     },
     {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/redis-cache/tsconfig.lib.json"
     },
     {

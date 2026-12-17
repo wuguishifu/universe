@@ -9,6 +9,7 @@ import {
   PHOTOS_LIBRARY_PUBLIC_S3_STORE,
   PhotosLibraryModule,
 } from '@libs/photos-library-core';
+import { TrackingModule } from '@platform/analytics-client-nest';
 import { BackupsClientModule } from '@platform/backups-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 import { memoriesSchema } from '@projects/memories-db-schema';
@@ -56,6 +57,15 @@ import { AppController } from './app.controller';
         convexUrl: environment.convexUrl,
         convexSiteUrl: environment.convexSiteUrl,
         app: 'memories',
+      }),
+    }),
+    TrackingModule.forRootAsync({
+      inject: [EnvironmentService],
+      useFactory: ({ environment }: EnvironmentService) => ({
+        serviceName: 'memories/service',
+        enableBatching: true,
+        analyticsServiceBaseUrl: environment.analyticsServiceBaseUrl,
+        analyticsServiceApiKey: environment.analyticsServiceApiToken,
       }),
     }),
     // Live events stay in this process, so the service runs as one instance.

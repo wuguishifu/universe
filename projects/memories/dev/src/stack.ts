@@ -1,5 +1,6 @@
 import { defineStack } from '@libs/stack';
 import {
+  analyticsService,
   backupsWorker,
   convexDeploymentEnv,
   convexFunctions,
@@ -35,6 +36,8 @@ export default defineStack('memories', (s) => {
   ffmpegWorker(s, { redis, s3 });
   backupsWorker(s, { redis, s3, postgres, backupBuckets: [BACKUP_BUCKET] });
 
+  const analytics = analyticsService(s, { postgres });
+
   const webPort = s.port(4207);
   const origins = () => [webOrigin(webPort)];
   // browsers upload straight into the incoming bucket
@@ -45,6 +48,7 @@ export default defineStack('memories', (s) => {
     redis,
     s3,
     backupBucket: BACKUP_BUCKET,
+    analytics,
     convex,
     webOrigins: origins,
   });

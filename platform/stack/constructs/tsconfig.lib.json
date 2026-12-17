@@ -14,13 +14,16 @@
   "include": ["src/**/*.ts"],
   "references": [
     {
-      "path": "../../../libs/stack/tsconfig.lib.json"
-    },
-    {
       "path": "../../ffmpeg/worker/tsconfig.app.json"
     },
     {
       "path": "../../backups/worker/tsconfig.app.json"
+    },
+    {
+      "path": "../../analytics/service/tsconfig.app.json"
+    },
+    {
+      "path": "../../../libs/stack/tsconfig.lib.json"
     }
   ]
 }
