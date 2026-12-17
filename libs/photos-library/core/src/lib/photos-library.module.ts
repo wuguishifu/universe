@@ -79,7 +79,7 @@ const exported = [
  * buckets. The app keeps its controllers (and its auth), and registers what this needs:
  * `UniverseDbModule`, `S3Module` twice (the default store, and `PHOTOS_LIBRARY_PUBLIC_S3_STORE`),
  * `BullRootModule` with the app's own prefix, `FfmpegClientModule`, `BackupsClientModule`,
- * `LiveEventsModule` and `ScheduleModule`.
+ * `LiveEventsModule`, `TrackingModule` and `ScheduleModule`.
  */
 @Module({})
 export class PhotosLibraryModule {

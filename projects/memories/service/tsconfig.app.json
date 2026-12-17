@@ -41,7 +41,13 @@
       "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
     },
     {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/queue/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/photos-library/media/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/photos-library/core/tsconfig.lib.json"
@@ -60,9 +66,6 @@
     },
     {
       "path": "../../../libs/live-events/nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../libs/photos-library/media/tsconfig.lib.json"
     }
   ]
 }

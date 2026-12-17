@@ -5,6 +5,7 @@
     "platform/postgres",
     "platform/s3",
     "platform/redis",
+    "platform/analytics/client",
     "projects/memories/service"
   ]
 }

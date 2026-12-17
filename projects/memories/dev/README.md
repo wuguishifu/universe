@@ -1,8 +1,8 @@
 # memories-dev
 
-The memories [stack](../../../libs/stack): memories-service with ffmpeg-worker and backups-worker,
-memories-web, Metro for memories-mobile, and Convex for sign-in, on a fresh Postgres (migrated),
-Redis, Garage and Convex. Ctrl-C stops everything and deletes its data.
+The memories [stack](../../../libs/stack): memories-service with ffmpeg-worker, backups-worker
+and analytics-service, memories-web, Metro for memories-mobile, and Convex for sign-in, on a fresh
+Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and deletes its data.
 
 ## What's in it
 

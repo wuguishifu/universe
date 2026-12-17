@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { S3Service } from '@libs/nest-s3';
 import { DERIVATIVE_KINDS } from '@libs/photos-library-contracts';
 import { UniverseProcessor } from '@libs/queue';
+import { TrackingService } from '@platform/analytics-client-nest';
 import { FfmpegClient, FfmpegFailedError } from '@platform/ffmpeg-client-nest';
 
 import { AlbumEvents } from '../common/album-events.service';
@@ -26,6 +27,7 @@ export class CompleteItemProcessor extends WorkerHost {
     private readonly store: ProcessingStore,
     private readonly events: AlbumEvents,
     private readonly s3: S3Service,
+    private readonly tracking: TrackingService,
     @InjectPhotosLibraryConfig() private readonly config: PhotosLibraryConfig,
   ) {
     super();
@@ -77,12 +79,25 @@ export class CompleteItemProcessor extends WorkerHost {
     );
     if (!completion.applied) {
       this.logger.debug(`Item ${itemId}'s job ${token} is stale or done`);
-    } else if (completion.albumId) {
-      this.events.albumChanged(completion.albumId);
+    } else if (completion.item) {
+      const { item } = completion;
+      this.events.albumChanged(item.albumId);
       if (completion.listed) {
-        this.events.albumsChanged(completion.albumId);
-        this.events.uploadsChanged(completion.uploadedBy);
+        this.events.albumsChanged(item.albumId);
+        this.events.uploadsChanged(item.uploadedBy);
       }
+      // Only for results that were saved, so a retry doesn't count an item twice.
+      this.tracking.trackEvent({
+        name: 'album_item-processed',
+        properties: { itemId, albumId: item.albumId, kind: item.kind },
+        extra: {
+          derivatives: Object.keys(derivatives),
+          originalSizeBytes: item.originalSizeBytes,
+          motionSizeBytes: item.motionSizeBytes,
+          mediaDurationMs: item.durationMs,
+          ...result.analytics,
+        },
+      });
     }
     const bucket = this.config.buckets.derived;
     const doomed = toDelete(

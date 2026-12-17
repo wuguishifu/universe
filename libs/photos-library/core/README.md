@@ -12,8 +12,8 @@ tables, buckets and queues, and keeps its own controllers.
   times). It provides the stores and services, and runs the processors and the upkeep.
 - **The app registers what it needs:** `UniverseDbModule`, `S3Module` twice (the default store, and
   `PHOTOS_LIBRARY_PUBLIC_S3_STORE` at the public endpoint, which URLs for browsers are signed for),
-  `BullRootModule`, `FfmpegClientModule`, `BackupsClientModule`, `LiveEventsModule` and
-  `ScheduleModule`.
+  `BullRootModule`, `FfmpegClientModule`, `BackupsClientModule`, `LiveEventsModule`,
+  `TrackingModule` and `ScheduleModule`.
 - **Queues:** every library has the same queue names (`PHOTOS_LIBRARY_QUEUE_CONFIG`), so each app
   sets its own `BullRootModule` prefix to keep its jobs apart.
 - **Routes** are the app's: its controllers call `AlbumsService`, `UploadsService` and the queues,
@@ -31,6 +31,8 @@ tables, buckets and queues, and keeps its own controllers.
   brings its MOV (`motion`) in the same upload; promoting fails it unless Apple gave both the same
   content identifier, and the item gets a hover loop of the video and a full-size copy with its
   sound (`preview`) to play in the viewer.
+- **Analytics:** each item processed (or reprocessed) sends `album_item-processed`, with its
+  original's size and how long the ffmpeg job waited, downloaded, ran each step and uploaded.
 - **Deleting items** (`AlbumsService.deleteItems`) removes their rows at once, and puts their files
   in `pending_deletes` in the same transaction. `DeleteObjectProcessor` then deletes those from S3,
   a few a second so a big batch doesn't slow the store down, and upkeep queues any it missed. The

@@ -12,6 +12,7 @@
     "@libs/photos-library-media": "workspace:*",
     "@libs/queue": "workspace:*",
     "@nestjs/schedule": "catalog:",
+    "@platform/analytics-client-nest": "workspace:*",
     "@platform/backups-client-nest": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
     "@platform/ffmpeg-client-nest": "workspace:*",

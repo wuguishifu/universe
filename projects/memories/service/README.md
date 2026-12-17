@@ -30,6 +30,7 @@ From `environment-config.json`'s `secretsPaths` (`nx setup environment`):
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `UNIVERSE_DB_CONNECTION_STRING`                   | Postgres (the `memories` schema)                                                         |
 | `REDIS_URL`                                       | The Redis every service shares: flows only work within one                               |
+| `ANALYTICS_SERVICE_*`                             | analytics-service, which processing timings are sent to                                  |
 | `S3_*`                                            | The S3 store; `S3_PUBLIC_ENDPOINT` is the host browsers reach, which URLs are signed for |
 | `CONVEX_URL`, `CONVEX_SITE_URL`                   | Convex Auth, for signed-in users and their grants                                        |
 | `MEMORIES_WEB_ORIGINS`                            | The web app's origins, comma-separated, for CORS                                         |

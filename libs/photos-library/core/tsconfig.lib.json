@@ -25,7 +25,13 @@
       "path": "../../../platform/backups/client-nest/tsconfig.lib.json"
     },
     {
+      "path": "../../../platform/analytics/client-nest/tsconfig.lib.json"
+    },
+    {
       "path": "../../queue/tsconfig.lib.json"
+    },
+    {
+      "path": "../media/tsconfig.lib.json"
     },
     {
       "path": "../db-schema/tsconfig.lib.json"
@@ -41,9 +47,6 @@
     },
     {
       "path": "../../live-events/nest/tsconfig.lib.json"
-    },
-    {
-      "path": "../media/tsconfig.lib.json"
     }
   ],
   "exclude": ["src/**/*.spec.ts"]

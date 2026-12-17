@@ -7,6 +7,7 @@ import type {
   Service,
   Stack,
 } from '@libs/stack';
+import type { AnalyticsService } from '@platform/stack-constructs';
 
 // Type-only, so the stack checks the env against the app's schema without loading its code.
 // eslint-disable-next-line @nx/enforce-module-boundaries
@@ -18,6 +19,8 @@ export interface MemoriesServiceDeps {
   redis: Redis;
   s3: Garage;
   backupBucket: string;
+  /** Gets its processing timings. */
+  analytics: AnalyticsService;
   /** Checks users' tokens and grants. */
   convex: Convex;
   /** memories-web's, which calls the service from the browser. */
@@ -31,6 +34,7 @@ export function memoriesService(
     redis,
     s3,
     backupBucket,
+    analytics,
     convex,
     webOrigins,
   }: MemoriesServiceDeps,
@@ -47,6 +51,7 @@ export function memoriesService(
       ...postgres.env(),
       ...redis.env(),
       ...s3.env(),
+      ...analytics.env(),
       MEMORIES_BACKUP_BUCKET: backupBucket,
       MEMORIES_WEB_ORIGINS: webOrigins().join(','),
       CONVEX_URL: convex.url,
