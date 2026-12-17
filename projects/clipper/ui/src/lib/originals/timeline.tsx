@@ -120,7 +120,15 @@ export function Timeline({
       <div
         ref={track}
         className="relative h-16 cursor-pointer touch-none overflow-visible rounded-md bg-muted"
-        onPointerDown={(event) => drag(event, onSeek)}
+        onPointerDown={(event) => {
+          // A cut's menu is drawn outside the track, but React bubbles its presses here, and
+          // capturing the pointer would take the click from the menu's item.
+          const { currentTarget, target } = event;
+          if (!(target instanceof Node && currentTarget.contains(target))) {
+            return;
+          }
+          drag(event, onSeek);
+        }}
       >
         {/* What's left out of the cut, dimmed. */}
         <div
