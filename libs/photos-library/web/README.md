@@ -25,6 +25,8 @@ service client, queries, and the upload queue) are
   from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
   `@modal/(.)[itemId]` route that opens an item over the grid.
+- **Volume:** a video opened full screen starts at the volume the last one was left at, remembered
+  in the browser's localStorage, so each app has its own.
 - **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds
   `@source` for this lib to its CSS, and sets `--album-viewer-background`, what's behind an item
   opened full screen (always dark: the viewer has the `dark` class), and `--album-sticky-top`, the
