@@ -24,6 +24,7 @@ import { LiveBadge } from './album-items';
 import { useWatchAlbum } from './album-live';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
+import { rememberVolume } from './video-volume';
 
 const SWIPE_PX = 50;
 
@@ -224,10 +225,11 @@ function NavButton({
 }
 
 /**
- * A video plays its 1080p preview. A photo shows its thumbnail, scaled up, until the display image
- * has loaded over it; a Live Photo plays its motion while it's hovered or its badge is held (by
- * pointer, or Space/Enter). A photo's box is the photo's own shape, fit to the space, so hovering
- * means hovering the photo and the badge sits on its corner.
+ * A video plays its 1080p preview, at the volume the last one was left at. A photo shows its
+ * thumbnail, scaled up, until the display image has loaded over it; a Live Photo plays its motion
+ * while it's hovered or its badge is held (by pointer, or Space/Enter). A photo's box is the
+ * photo's own shape, fit to the space, so hovering means hovering the photo and the badge sits on
+ * its corner.
  */
 function Media({ item }: { item: AlbumItem }) {
   // Tracked apart, so letting go of the badge doesn't stop motion the hover started.
@@ -239,6 +241,7 @@ function Media({ item }: { item: AlbumItem }) {
   if (item.kind === 'video' && item.preview) {
     return (
       <video
+        ref={rememberVolume}
         src={item.preview.url}
         poster={item.display?.url}
         controls
