@@ -40,6 +40,9 @@
       "path": "./projects/sapphire/web"
     },
     {
+      "path": "./projects/apps-directory/web"
+    },
+    {
       "path": "./projects/portfolio/web"
     },
     {

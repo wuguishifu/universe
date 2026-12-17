@@ -110,10 +110,11 @@ tauri-app-config.json). The build runs in the `clipper-desktop` GitHub environme
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` sign it. Its
 `TAURI_SIGNING_PUBLIC_KEY` is added to the app's config as the updater's `pubkey`, so only release
 builds carry the updater's config. Each release also gets `dev.wuguishifu.clipper.update.json`,
-Tauri's update manifest, which sapphire-web's `/api/tauri/dev.wuguishifu.clipper/update` serves.
-After any app with the updater releases, the workflow tells that endpoint to refresh
-(`POST $SAPPHIRE_WEB_BASE_URL/api/tauri/revalidate`, with the repository's `SAPPHIRE_WEB_BASE_URL`
-variable and `SAPPHIRE_WEB_API_TOKEN` secret, sapphire-web's `API_TOKEN`).
+Tauri's update manifest, which apps-directory-web's `/api/tauri/dev.wuguishifu.clipper/update`
+serves. After any app with the updater releases, the workflow tells that endpoint to refresh
+(`POST $APPS_DIRECTORY_WEB_BASE_URL/api/tauri/revalidate`, with the repository's
+`APPS_DIRECTORY_WEB_BASE_URL` variable and `APPS_DIRECTORY_WEB_API_TOKEN` secret,
+apps-directory-web's `API_TOKEN`).
 
 Once a release is published, the workflow runs `nx postrelease clipper-desktop`, which tells
 clipper-web to refresh its downloads page (`POST $RELEASES_WEB_BASE_URL/api/releases/revalidate`).
@@ -123,11 +124,12 @@ has to match clipper-web's own `RELEASES_REVALIDATE_TOKEN`.
 
 ## Updates
 
-Clipper updates itself with `tauri-plugin-updater` (src-tauri/src/updater.rs), from sapphire-web's
-update endpoint for Tauri apps (`$SAPPHIRE_WEB_BASE_URL/api/tauri/dev.wuguishifu.clipper/update`).
-Only release builds do: the release workflow adds the updater's config, with the public key updates
-are verified against, and bakes in `SAPPHIRE_WEB_BASE_URL` from the repository's Actions variable.
-Any other build says it doesn't update itself.
+Clipper updates itself with `tauri-plugin-updater` (src-tauri/src/updater.rs), from
+apps-directory-web's update endpoint for Tauri apps
+(`$APPS_DIRECTORY_WEB_BASE_URL/api/tauri/dev.wuguishifu.clipper/update`). Only release builds do: the
+release workflow adds the updater's config, with the public key updates are verified against, and
+bakes in `APPS_DIRECTORY_WEB_BASE_URL` from the repository's Actions variable. Any other build says
+it doesn't update itself.
 
 - **Checking:** 10s after launch, then every 6 hours, when the update settings change, and from
   **Check now**. Stable releases only, unless **Get prerelease updates** is on.

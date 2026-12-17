@@ -523,7 +523,7 @@ jobs:
           cat "$NOTES"
 
       # tauri-plugin-updater's manifest, uploaded with the installers as <identifier>.update.json
-      # (the identifier from tauri.conf.json), which is how sapphire-web's update endpoint
+      # (the identifier from tauri.conf.json), which is how apps-directory-web's update endpoint
       # (/api/tauri/<identifier>/update) finds the app's releases among every app's.
       - name: Write update manifest
         if: matrix.app.updater
@@ -604,8 +604,8 @@ jobs:
           RELEASES_REVALIDATE_TOKEN: ${{ secrets.RELEASES_REVALIDATE_TOKEN }}
         run: pnpm nx run "$PROJECT:postrelease"
 
-  # Tells sapphire-web's update endpoint that apps were released, so installed apps see them on
-  # their next check instead of once its cache expires. Runs when any app with "updater" on was in
+  # Tells apps-directory-web's update endpoint that apps were released, so installed apps see them
+  # on their next check instead of once its cache expires. Runs when any app with "updater" on was in
   # this run's releases, even if another app's release failed. It only warns when it fails: the
   # releases are out either way, and apps find them once the cache expires.
   refresh-updates:
@@ -620,11 +620,11 @@ jobs:
       - name: Expire cached releases
         continue-on-error: true
         env:
-          BASE_URL: ${{ vars.SAPPHIRE_WEB_BASE_URL }}
-          TOKEN: ${{ secrets.SAPPHIRE_WEB_API_TOKEN }}
+          BASE_URL: ${{ vars.APPS_DIRECTORY_WEB_BASE_URL }}
+          TOKEN: ${{ secrets.APPS_DIRECTORY_WEB_API_TOKEN }}
         run: |
           if [ -z "$BASE_URL" ] || [ -z "$TOKEN" ]; then
-            echo "::warning::set the SAPPHIRE_WEB_BASE_URL variable and the SAPPHIRE_WEB_API_TOKEN secret to refresh the update endpoint after a release"
+            echo "::warning::set the APPS_DIRECTORY_WEB_BASE_URL variable and the APPS_DIRECTORY_WEB_API_TOKEN secret to refresh the update endpoint after a release"
             exit 0
           fi
           curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
