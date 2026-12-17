@@ -1,7 +1,7 @@
 # apps-directory-web
 
-Next.js app that serves the repo's released apps. For now that's only the update endpoint of its
-Tauri apps; it has no pages.
+Next.js app that serves this repo's released apps, and some released from their own repos. For now
+that's only the update endpoint of the Tauri ones; it has no pages.
 
 ## How it works
 
@@ -10,7 +10,8 @@ Tauri apps; it has no pages.
   GitHub release for the caller's platform and channel, or 204 when the app is up to date.
 - An app's releases are the ones carrying `<identifier>.update.json`, which the
   [build-tauri-apps](../../../.github/workflows/build-tauri-apps.yml) workflow uploads for every app
-  with `"updater": true`, so there's no list of apps here.
+  with `"updater": true`, so there's no list of them here. An app released from its own repo is
+  listed in [updates.ts](src/modules/tauri-updates/updates.ts), and uploads the same file.
 - GitHub's answers are cached for 10 minutes ([load.ts](src/modules/tauri-updates/load.ts)). The
   workflow calls `POST /api/tauri/revalidate` after a release so apps see it straight away.
 - sapphire-web served the endpoint before, and installed apps have its URL built in, so it forwards

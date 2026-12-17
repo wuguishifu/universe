@@ -15,7 +15,8 @@ import {
 } from '../../../../../modules/tauri-updates/updates';
 
 /**
- * The update endpoint of every Tauri app released from this repo, for tauri-plugin-updater:
+ * The update endpoint of every Tauri app released from this repo, and of the ones `releasesRepo`
+ * knows are released from their own, for tauri-plugin-updater:
  * `GET /api/tauri/<identifier>/update?target=<target>&arch=<arch>&current_version=<x.y.z>`, plus
  * `&channel=prerelease` to include every merge's release. Answers with the newest release's
  * update for that platform, or 204 when the app is up to date (or the release has no build for

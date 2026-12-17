@@ -4,12 +4,22 @@
  * The repo every Tauri app in the monorepo is released from (see
  * .github/workflows/build-tauri-apps.yml).
  */
-export const RELEASES_REPO = 'wuguishifu/universe';
+const RELEASES_REPO = 'wuguishifu/universe';
+
+/** The repos of apps that are released from their own, by identifier. */
+const OTHER_RELEASES_REPOS = new Map([
+  ['dev.wuguishifu.mic-router', 'wuguishifu/windows-mic-router'],
+]);
+
+/** The GitHub repo an app's releases are in. */
+export function releasesRepo(identifier: string): string {
+  return OTHER_RELEASES_REPOS.get(identifier) ?? RELEASES_REPO;
+}
 
 /**
  * A Tauri app's update manifest is a release asset named after its identifier, e.g.
- * `dev.wuguishifu.clipper.update.json`, so its releases are found among every app's without a list
- * of apps here.
+ * `dev.wuguishifu.clipper.update.json`, so the monorepo's apps are told apart without a list of
+ * them here.
  */
 export function manifestAssetName(identifier: string): string {
   return `${identifier}.update.json`;
@@ -54,10 +64,11 @@ export type Version = [major: number, minor: number, patch: number];
 
 /**
  * `X.Y.Z` as numbers, or null for anything else. A tag's version is what follows its last `-v`
- * (`<releaseName>-vX.Y.Z`), so pass it a tag or a bare version.
+ * (`<releaseName>-vX.Y.Z`), or its `v` in a repo with one app (`vX.Y.Z`), so pass it a tag or a
+ * bare version.
  */
 export function parseVersion(value: string): Version | null {
-  const match = /(?:^|-v)(\d+)\.(\d+)\.(\d+)$/.exec(value);
+  const match = /(?:^v?|-v)(\d+)\.(\d+)\.(\d+)$/.exec(value);
   if (!match) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
