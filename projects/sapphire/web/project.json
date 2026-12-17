@@ -61,13 +61,6 @@
         "command": "pnpm madge . --circular --extensions js,ts,tsx --warning --exclude \"(^|/)convex/_generated(/|$)\"",
         "cwd": "projects/sapphire/web"
       }
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node --test \"src/**/*.spec.ts\"",
-        "cwd": "projects/sapphire/web"
-      }
     }
   }
 }

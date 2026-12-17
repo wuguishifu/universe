@@ -1,4 +1,4 @@
-// Run with `nx test sapphire-web` (Node's built-in test runner).
+// Run with `nx test apps-directory-web` (Node's built-in test runner).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 

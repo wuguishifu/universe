@@ -1,5 +1,5 @@
-//! Updating Clipper (tauri-plugin-updater), from sapphire-web's update endpoint for Tauri apps
-//! (`$SAPPHIRE_WEB_BASE_URL/api/tauri/<identifier>/update`).
+//! Updating Clipper (tauri-plugin-updater), from apps-directory-web's update endpoint for Tauri
+//! apps (`$APPS_DIRECTORY_WEB_BASE_URL/api/tauri/<identifier>/update`).
 //!
 //! It checks shortly after launch and every few hours, and again when the update settings change
 //! or the UI asks. A new version is downloaded straight away with **Automatically download new
@@ -9,8 +9,8 @@
 //! Clipper and starts the new version.
 //!
 //! Only release builds have the updater's config (the release workflow adds it, with the public
-//! key), and only builds that know sapphire-web's URL know where to ask, so any other build never
-//! checks.
+//! key), and only builds that know apps-directory-web's URL know where to ask, so any other build
+//! never checks.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -214,16 +214,17 @@ impl Updates {
 }
 
 /// Whether this build updates itself: it has the updater's config (with the public key), which
-/// only release builds do, and knows sapphire-web's URL.
+/// only release builds do, and knows apps-directory-web's URL.
 pub fn enabled(app: &AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater") && base_url().is_some()
 }
 
-/// sapphire-web's URL: `SAPPHIRE_WEB_BASE_URL` when Clipper runs, else when it was built.
+/// apps-directory-web's URL: `APPS_DIRECTORY_WEB_BASE_URL` when Clipper runs, else when it was
+/// built.
 fn base_url() -> Option<String> {
-    std::env::var("SAPPHIRE_WEB_BASE_URL")
+    std::env::var("APPS_DIRECTORY_WEB_BASE_URL")
         .ok()
-        .or_else(|| option_env!("SAPPHIRE_WEB_BASE_URL").map(str::to_owned))
+        .or_else(|| option_env!("APPS_DIRECTORY_WEB_BASE_URL").map(str::to_owned))
         .map(|url| url.trim_end_matches('/').to_owned())
         .filter(|url| !url.is_empty())
 }
