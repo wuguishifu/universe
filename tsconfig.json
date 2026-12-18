@@ -305,6 +305,9 @@
     },
     {
       "path": "./libs/stack"
+    },
+    {
+      "path": "./libs/photos-library/uploader"
     }
   ],
   "compilerOptions": {

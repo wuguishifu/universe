@@ -1,0 +1,15 @@
+{
+  "name": "@libs/photos-library-uploader",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libs/photos-library-client": "workspace:*",
+    "@libs/photos-library-contracts": "workspace:*",
+    "@libs/photos-library-media": "workspace:*",
+    "@swc-node/register": "catalog:",
+    "@ts-rest/core": "catalog:",
+    "convex": "catalog:",
+    "zod": "catalog:"
+  }
+}
