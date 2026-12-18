@@ -380,7 +380,7 @@ function SelectableTile({
       <Checkbox
         checked={selected}
         aria-label={item.name}
-        className="absolute top-1.5 right-1.5 size-5 rounded-full bg-background/75 backdrop-blur-sm"
+        className="absolute top-1.5 right-1.5 size-5 rounded-full bg-background/85"
       />
     </label>
   );
@@ -392,12 +392,15 @@ function TileHighlight() {
   );
 }
 
-/** What kind of item it is, over its square. */
+/**
+ * What kind of item it is, over its square. Nothing drawn on every tile uses `backdrop-blur`: each
+ * one is its own blur pass on the GPU every frame the grid scrolls, and a page of them drops frames.
+ */
 function TileBadges({ item }: { item: AlbumItemSummary }) {
   return (
     <>
       {item.kind === 'video' && (
-        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-md bg-background/75 px-1.5 py-0.5 text-xs font-semibold tabular-nums backdrop-blur-sm">
+        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-xs font-semibold tabular-nums">
           <PlayIcon className="size-3 fill-current" />
           {item.durationMs !== null && formatDuration(item.durationMs)}
         </span>
@@ -411,7 +414,7 @@ export function LiveBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'rounded-md bg-background/75 px-1.5 py-0.5 text-[0.65rem] font-bold tracking-wider text-primary backdrop-blur-sm',
+        'rounded-md bg-background/85 px-1.5 py-0.5 text-[0.65rem] font-bold tracking-wider text-primary',
         className,
       )}
     >
