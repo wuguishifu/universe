@@ -18,8 +18,9 @@ import {
  * The memories photo library, owned by memories-service. Users live in Convex (Convex Auth), so a
  * user ID is a Convex user ID as text, with no foreign key.
  *
- * Two triggers keep `albums.updated_at` current, and `memories.uuidv7()` generates IDs. They're in
- * the schema's first migration because drizzle can't describe them.
+ * Triggers keep `albums.updated_at` current and `album_items` matching `items.album_id`, and
+ * `memories.uuidv7()` generates IDs. They're only in the migrations, because drizzle can't describe
+ * them (see `photosLibraryBootstrapSql`).
  */
 export const memoriesPgSchema = pgSchema('memories');
 
@@ -36,6 +37,7 @@ export const {
   uploadStatus,
   albums,
   items,
+  albumItems,
   derivatives,
   itemJobs,
   itemBackups,

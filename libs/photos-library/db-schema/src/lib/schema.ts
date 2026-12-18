@@ -228,6 +228,21 @@ function baseItemsColumns(
   };
 }
 
+function baseAlbumItemsColumns(
+  albumsIdRef: () => AnyPgColumn,
+  itemsIdRef: () => AnyPgColumn,
+) {
+  return {
+    albumId: uuid('album_id')
+      .notNull()
+      .references(albumsIdRef, { onDelete: 'cascade' }),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(itemsIdRef, { onDelete: 'cascade' }),
+    addedAt: createdAt('added_at'),
+  };
+}
+
 function baseDerivativesColumns(
   itemsIdRef: () => AnyPgColumn,
   enums: PhotosLibraryEnums,
@@ -346,6 +361,7 @@ function baseUploadsColumns(
 
 type BaseAlbumsColumns = ReturnType<typeof baseAlbumsColumns>;
 type BaseItemsColumns = ReturnType<typeof baseItemsColumns>;
+type BaseAlbumItemsColumns = ReturnType<typeof baseAlbumItemsColumns>;
 type BaseDerivativesColumns = ReturnType<typeof baseDerivativesColumns>;
 type BaseItemJobsColumns = ReturnType<typeof baseItemJobsColumns>;
 type BaseItemBackupsColumns = ReturnType<typeof baseItemBackupsColumns>;
@@ -463,6 +479,12 @@ export type PhotosLibrarySchema<
   schema: PgSchema<TSchemaName>;
   albums: ExtendedTable<TSchemaName, 'albums', BaseAlbumsColumns, TAlbumsExtra>;
   items: ExtendedTable<TSchemaName, 'items', BaseItemsColumns, TItemsExtra>;
+  albumItems: ExtendedTable<
+    TSchemaName,
+    'album_items',
+    BaseAlbumItemsColumns,
+    EmptyColumns
+  >;
   derivatives: ExtendedTable<
     TSchemaName,
     'derivatives',
@@ -625,6 +647,23 @@ export function createPhotosLibrarySchema<
     ],
   );
 
+  /**
+   * Which albums each item is in. The stores still read and write `items.album_id`, and a trigger
+   * (`items_mirror_album`) copies that here, so each item has exactly its one album's row.
+   */
+  const albumItems = schema.table(
+    'album_items',
+    baseAlbumItemsColumns(
+      () => albums.id,
+      () => items.id,
+    ),
+    (table) => [
+      primaryKey({ columns: [table.albumId, table.itemId] }),
+      // An item's albums, and deleting an item, which looks its rows up by it.
+      index('album_items_item_id_idx').on(table.itemId),
+    ],
+  );
+
   /** A file generated from an item, in the derived bucket. */
   const derivatives = schema.table(
     'derivatives',
@@ -740,6 +779,7 @@ export function createPhotosLibrarySchema<
     ...enums,
     albums,
     items,
+    albumItems,
     derivatives,
     itemJobs,
     itemBackups,

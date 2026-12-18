@@ -176,6 +176,13 @@
       "when": 1797414618344,
       "tag": "0024_photos_library_delete_items",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797637563826,
+      "tag": "0025_photos_library_album_items",
+      "breakpoints": true
     }
   ]
 }
