@@ -2,11 +2,11 @@ const PG_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 /**
  * Generates the schema-scoped SQL function (`uuidv7()`) and triggers (`albums_touch`,
- * `items_touch_album`) that Drizzle cannot represent directly.
+ * `items_touch_album`, `items_mirror_album`) that Drizzle cannot represent directly.
  *
  * Include the returned SQL in a new photos library schema's initial migration:
  * - Place `uuidv7Sql` right after `CREATE SCHEMA "<schema>";` (before `CREATE TABLE`).
- * - Place `triggersSql` after the `albums` and `items` tables are created.
+ * - Place `triggersSql` after the `albums`, `items` and `album_items` tables are created.
  */
 export function photosLibraryBootstrapSql(schemaName: string): {
   uuidv7Sql: string;
@@ -75,7 +75,30 @@ $$;
 --> statement-breakpoint
 CREATE TRIGGER "items_touch_album" AFTER INSERT OR DELETE OR UPDATE OF status, album_id
 ON "${schemaName}"."items"
-FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."touch_album_of_item"();`;
+FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."touch_album_of_item"();
+--> statement-breakpoint
+-- Keeps album_items matching items.album_id, which the stores write. A deleted item's row goes by
+-- its foreign key.
+CREATE FUNCTION "${schemaName}"."mirror_album_of_item"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.album_id IS NOT DISTINCT FROM OLD.album_id THEN
+      RETURN NULL;
+    END IF;
+    DELETE FROM "${schemaName}"."album_items"
+    WHERE album_id = OLD.album_id AND item_id = OLD.id;
+  END IF;
+  INSERT INTO "${schemaName}"."album_items" (album_id, item_id)
+  VALUES (NEW.album_id, NEW.id)
+  ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "items_mirror_album" AFTER INSERT OR UPDATE OF album_id
+ON "${schemaName}"."items"
+FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."mirror_album_of_item"();`;
 
   return { uuidv7Sql, triggersSql };
 }

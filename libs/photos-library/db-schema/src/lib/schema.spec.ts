@@ -64,6 +64,24 @@ describe('createPhotosLibrarySchema', () => {
     assert.equal(itemsConfig.indexes.length, 1);
     assert.equal(itemsConfig.checks.length, 1);
 
+    const albumItemsConfig = getTableConfig(family.albumItems);
+    assert.equal(albumItemsConfig.name, 'album_items');
+    assert.deepEqual(
+      albumItemsConfig.primaryKeys[0]?.columns.map((c) => c.name),
+      ['album_id', 'item_id'],
+    );
+    assert.deepEqual(
+      albumItemsConfig.foreignKeys.map((key) => [
+        key.reference().foreignTable,
+        key.onDelete,
+      ]),
+      [
+        [family.albums, 'cascade'],
+        [family.items, 'cascade'],
+      ],
+    );
+    assert.equal(albumItemsConfig.indexes.length, 1);
+
     const derivativesConfig = getTableConfig(family.derivatives);
     assert.equal(derivativesConfig.primaryKeys.length, 1);
     assert.equal(derivativesConfig.foreignKeys[0]?.onDelete, 'cascade');
@@ -225,6 +243,14 @@ describe('photosLibraryBootstrapSql', () => {
     assert.match(
       triggersSql,
       /CREATE TRIGGER "items_touch_album" AFTER INSERT OR DELETE OR UPDATE OF status, album_id\nON "family_album"\."items"/,
+    );
+    assert.match(
+      triggersSql,
+      /CREATE FUNCTION "family_album"\."mirror_album_of_item"\(\)/,
+    );
+    assert.match(
+      triggersSql,
+      /CREATE TRIGGER "items_mirror_album" AFTER INSERT OR UPDATE OF album_id\nON "family_album"\."items"/,
     );
   });
 });
