@@ -86,6 +86,14 @@ describe('uploads into a thread', () => {
     assert.deepEqual(ids(nextToAdd(uploads)), ['item-old']);
   });
 
+  it("doesn't wait for a file sent before whose item was deleted", () => {
+    const uploads = followStatuses(followEntries([], [sent('a'), sent('b')]), [
+      { uploadId: 'up-a', state: 'duplicate', duplicateOf: null },
+      item('b'),
+    ]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-b']);
+  });
+
   it('adds each once, and the next only after', () => {
     const entries = [sent('a'), sent('b')];
     let uploads = followStatuses(followEntries([], entries), [item('a')]);

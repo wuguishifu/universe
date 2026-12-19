@@ -106,10 +106,15 @@ export function followStatuses(
     if (status.state === 'failed' || status.state === 'aborted') {
       return { ...upload, state: 'over' };
     }
-    // A file the library has already goes in as the item it has.
-    const itemId =
-      status.state === 'duplicate' ? status.duplicateOf : status.itemId;
-    return itemId ? { ...upload, state: 'item', itemId } : upload;
+    if (status.state === 'duplicate') {
+      // A file the library has already goes in as the item it has, unless that was deleted since.
+      return status.duplicateOf
+        ? { ...upload, state: 'item', itemId: status.duplicateOf }
+        : { ...upload, state: 'over' };
+    }
+    return status.itemId
+      ? { ...upload, state: 'item', itemId: status.itemId }
+      : upload;
   });
   return same(uploads, next) ? uploads : next;
 }

@@ -55,7 +55,10 @@ export function AddToThreadButton({
   onAdded,
 }: {
   items: AlbumItemSummary[];
-  /** Once the dialog closes after they're added, with how many there were. */
+  /**
+   * Once the dialog closes after they're added, with how many are in the thread now. That counts any it
+   * had already: they aren't in a list of what's in no thread either.
+   */
   onAdded: (count: number) => void;
 }) {
   const [open, setOpen] = useState(false);
