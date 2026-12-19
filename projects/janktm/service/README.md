@@ -46,6 +46,4 @@ From `environment-config.json`'s `secretsPaths` (`nx setup environment`):
 nx serve janktm-service
 nx test janktm-service
 nx build janktm-service
-nx import-convex janktm-service --args="<export dir>"   # one-time move from a Convex export
-nx delete-import-duplicates janktm-service --args="<import output>"   # then delete what it left out
 ```
