@@ -85,7 +85,7 @@ export class CompleteItemProcessor extends WorkerHost {
         this.events.albumChanged(albumId);
         if (completion.listed) this.events.albumsChanged(albumId);
       }
-      if (completion.listed) this.events.uploadsChanged(item.uploadedBy);
+      this.events.uploadsChanged(item.uploadedBy);
       // Only for results that were saved, so a retry doesn't count an item twice.
       this.tracking.trackEvent({
         name: 'album_item-processed',

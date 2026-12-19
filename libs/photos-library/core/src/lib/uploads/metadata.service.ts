@@ -19,7 +19,8 @@ import type { MediaFormat } from '../media/media-format';
 
 /** An upload's original, in the originals bucket. */
 export type UploadedFile = {
-  albumName: string;
+  /** Null for a file that isn't for an album. */
+  albumName: string | null;
   fileName: string;
   kind: 'photo' | 'video';
   format: MediaFormat;

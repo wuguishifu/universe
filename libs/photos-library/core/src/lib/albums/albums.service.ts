@@ -1,21 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import {
-  ALBUM_PAGE_SIZE,
   type Album,
   type AlbumItem,
   type AlbumItemsPage,
-  type AlbumItemSummary,
   MAX_ALBUM_TITLE_LENGTH,
 } from '@libs/photos-library-contracts';
 
 import { AlbumApiError } from '../common/album-error';
 import { AlbumEvents } from '../common/album-events.service';
+import { ItemPresenter } from '../common/item-presenter.service';
 import { MediaSigner } from '../common/media-signer.service';
 import { DeletesService } from '../deletes/deletes.service';
 import { type AlbumRecord, AlbumsStore } from '../store/albums.store';
 import { ms } from '../store/db';
-import { type ItemRecord, ItemsStore } from '../store/items.store';
+import { type DeletedItems, ItemsStore } from '../store/items.store';
 
 import { slugify } from './slugs';
 
@@ -34,6 +33,7 @@ export class AlbumsService {
     private readonly albums: AlbumsStore,
     private readonly items: ItemsStore,
     private readonly signer: MediaSigner,
+    private readonly presenter: ItemPresenter,
     private readonly events: AlbumEvents,
     private readonly deletes: DeletesService,
   ) {}
@@ -103,19 +103,13 @@ export class AlbumsService {
   ): Promise<AlbumItemsPage> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
-    const { items, total } = await this.items.page(album.id, {
-      page,
-      pageSize,
-    });
-    return {
-      items: await Promise.all(
-        items.map((item) => this.toSummary(item, album.id, viewer)),
-      ),
-      page,
-      pageSize,
-      pageCount: Math.ceil(total / pageSize),
-      total,
-    };
+    const query = { page, pageSize };
+    return await this.presenter.page(
+      await this.items.page(album.id, query),
+      query,
+      album.id,
+      viewer,
+    );
   }
 
   /** The item as it is in the album with the slug `inAlbum` (see `ItemsStore.get`). */
@@ -126,34 +120,7 @@ export class AlbumsService {
   ): Promise<AlbumItem> {
     const found = await this.items.get(itemId, viewer, inAlbum);
     if (!found) throw notFound(`No item ${itemId}`);
-    const { item, albumId, prev, next, position } = found;
-    const { derivatives: d } = item;
-    const neighbor = async (other: ItemRecord | null) =>
-      other && {
-        id: other.id,
-        display: await this.signer.media(other.derivatives.display),
-      };
-    const [summary, display, preview, originalUrl, prevItem, nextItem] =
-      await Promise.all([
-        this.toSummary(item, albumId, viewer),
-        this.signer.media(d.display),
-        this.signer.media(d.preview),
-        this.signer.signDownload(
-          { bucket: item.originalBucket, key: item.originalKey },
-          item.fileName,
-        ),
-        neighbor(prev),
-        neighbor(next),
-      ]);
-    return {
-      ...summary,
-      display,
-      preview,
-      original: { url: originalUrl, sizeBytes: item.originalSizeBytes },
-      prev: prevItem,
-      next: nextItem,
-      page: Math.floor(position / ALBUM_PAGE_SIZE) + 1,
-    };
+    return await this.presenter.item(found, found.albumId, viewer);
   }
 
   /**
@@ -172,13 +139,24 @@ export class AlbumsService {
     if (!(await this.canSee(albumId, viewer))) {
       throw notFound(`No album ${albumId}`);
     }
-    const result = await this.items.delete(albumId, itemIds, viewer);
+    return this.finishDelete(
+      await this.items.delete(albumId, itemIds, viewer),
+      viewer,
+    );
+  }
+
+  /** What's left to do once `viewer`'s items are deleted (null if one wasn't theirs). */
+  public finishDelete(
+    result: DeletedItems | null,
+    viewer: string,
+  ): { deleted: number } {
     if (!result) {
       throw notUploader('Only whoever uploaded an item can delete it');
     }
     const { deleted, albumIds, toDelete } = result;
     if (deleted === 0) return { deleted };
     this.itemsChanged(albumIds);
+    this.events.uploadsChanged(viewer);
     // Not awaited: the items are deleted either way, and upkeep queues what this doesn't.
     this.deletes.queue(toDelete).catch((error: unknown) => {
       this.logger.warn(
@@ -210,7 +188,38 @@ export class AlbumsService {
         "Only the album's owner can take out what someone else uploaded",
       );
     }
-    if (result.removed > 0) this.itemsChanged([albumId]);
+    const { removed, uploaderIds } = result;
+    if (removed > 0) {
+      this.itemsChanged([albumId]);
+      for (const uploaderId of uploaderIds) {
+        this.events.uploadsChanged(uploaderId);
+      }
+    }
+    return { removed };
+  }
+
+  /**
+   * Adds items to an album, for everyone who sees it. Any others they're in keep them. IDs that aren't
+   * items are skipped. Files the album already has aren't added: their items' IDs are returned as
+   * `duplicates`.
+   *
+   * Only whoever uploaded an item can add it, since that shows it to the album's members: if one isn't
+   * theirs, none are added. The album only has to be one they see, as for uploading.
+   */
+  public async addItems(
+    albumId: string,
+    itemIds: string[],
+    viewer: string,
+  ): Promise<{ added: number; duplicates: string[] }> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    const result = await this.items.add(albumId, itemIds, viewer);
+    if (!result) throw notUploader('Only whoever uploaded an item can add it');
+    if (result.added > 0) {
+      this.itemsChanged([albumId]);
+      this.events.uploadsChanged(viewer);
+    }
     return result;
   }
 
@@ -238,7 +247,10 @@ export class AlbumsService {
     }
     const result = await this.items.move(albumId, itemIds, toAlbumId, viewer);
     if (!result) throw notUploader('Only whoever uploaded an item can move it');
-    if (result.moved > 0) this.itemsChanged([albumId, toAlbumId]);
+    if (result.moved > 0) {
+      this.itemsChanged([albumId, toAlbumId]);
+      this.events.uploadsChanged(viewer);
+    }
     return result;
   }
 
@@ -268,32 +280,6 @@ export class AlbumsService {
       addedAt: ms(album.createdAt),
       updatedAt: ms(album.updatedAt),
       cover: await this.signer.media(album.cover),
-    };
-  }
-
-  private async toSummary(
-    item: ItemRecord,
-    albumId: string,
-    viewer: string,
-  ): Promise<AlbumItemSummary> {
-    const [thumb, hover] = await Promise.all([
-      this.signer.media(item.derivatives.thumb),
-      this.signer.media(item.derivatives.hover),
-    ]);
-    return {
-      id: item.id,
-      albumId,
-      kind: item.kind,
-      isLivePhoto: item.motionKey !== null,
-      name: item.fileName,
-      takenAt: ms(item.takenAt),
-      width: item.width,
-      height: item.height,
-      durationMs: item.durationMs,
-      thumb,
-      hover,
-      // The rule `ItemsStore.delete` and `move` enforce, for the app to show.
-      canDelete: item.uploadedBy === viewer,
     };
   }
 }

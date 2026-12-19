@@ -24,10 +24,10 @@ type UploadObjects = { incoming: Location[]; originals: Location[] };
 
 /**
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, adds it to its
- * album, and queues its processing and its backup. If its album already has the file (by the
+ * album if it has one, and queues its processing and its backup. If its album already has the file (by the
  * CRC64NVME S3 checked the browser's upload against, and kept through the copy), the upload is a
  * duplicate instead, and both its copies go. They do too if only the uploader has it: that item is
- * added to the album. Every step can be redone: a retry starts over, or once the upload is an item
+ * added to the album, or without one, the upload is a duplicate of it. Every step can be redone: a retry starts over, or once the upload is an item
  * or a duplicate, finishes what's left. The incoming objects go last.
  *
  * A Live Photo's video moves with its still, and only if Apple gave both the same content
@@ -233,8 +233,10 @@ export class PromoteUploadProcessor extends WorkerHost {
       );
       if (isCopy) {
         // The uploader had the file, so the album got that item, which may be listed already.
-        this.events.albumChanged(added.albumId);
-        this.events.albumsChanged(added.albumId);
+        if (added.albumId !== null) {
+          this.events.albumChanged(added.albumId);
+          this.events.albumsChanged(added.albumId);
+        }
         await this.deleteAll(objects.originals);
       }
       await this.deleteAll(objects.incoming);

@@ -100,7 +100,8 @@ export type PhotosLibraryBackupStatus =
  * - `uploading`: the browser has URLs and is sending the file.
  * - `uploaded`: the browser says it's all there, and the service is checking and promoting it.
  * - `done`: it's `item_id` now, which is processed like any other item.
- * - `duplicate`: its album already had the file (`duplicate_of_item_id`), so it was dropped.
+ * - `duplicate`: its album (or the uploader's library, without one) already had the file
+ *   (`duplicate_of_item_id`), so it was dropped.
  * - `failed`: see `error`.
  * - `aborted`: the browser gave up on it, or it was never finished (`error` 'expired').
  */
@@ -330,7 +331,8 @@ function baseUploadsColumns(
 ) {
   return {
     id: uuidv7Id(schema),
-    albumId: uuid('album_id').notNull().references(albumsIdRef),
+    /** The album it's for, if it isn't just for the uploader's library. */
+    albumId: uuid('album_id').references(albumsIdRef),
     uploaderId: text('uploader_id').notNull(),
     /** Cleaned, for the item and its download. */
     fileName: text('file_name').notNull(),
@@ -656,6 +658,10 @@ export function createPhotosLibrarySchema<
       index('items_ready_album_id_taken_at_idx')
         .on(table.albumId, table.takenAt, table.id)
         .where(sql`${table.status} = 'ready'`),
+      // Someone's library, by when things were taken.
+      index('items_ready_uploaded_by_taken_at_idx')
+        .on(table.uploadedBy, table.takenAt, table.id)
+        .where(sql`${table.status} = 'ready'`),
       check(
         'items_motion_check',
         sql`num_nonnulls(${table.motionBucket}, ${table.motionKey}, ${table.motionEtag}, ${table.motionSizeBytes}) IN (0, 4)`,
@@ -756,7 +762,7 @@ export function createPhotosLibrarySchema<
   );
 
   /**
-   * A file someone is adding to an album from the app. It goes into the incoming bucket first;
+   * A file someone is adding to their library from the app, and to an album if it's for one. It goes into the incoming bucket first;
    * the service checks it, moves it into the originals bucket and makes it an item.
    */
   const uploads = schema.table(

@@ -46,7 +46,7 @@ export function ItemViewer({
   const { basePath, Mark } = usePhotosLibrary();
   const { data: item, error } = useAlbumItem(itemId, slug);
   // As a page there's no grid watching the album (as a modal, this is the same album).
-  useWatchAlbum(mode === 'page' ? item?.albumId : undefined);
+  useWatchAlbum(mode === 'page' ? (item?.albumId ?? undefined) : undefined);
 
   const backHref = albumHref(basePath, slug, item?.page);
   const hrefFor = (id: string) => itemHref(basePath, slug, id);

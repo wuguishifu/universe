@@ -4,6 +4,8 @@ import { albumErrorSchema } from '@libs/photos-library-contracts';
 
 import { c } from '../contract';
 
+/** Most items one `addItems` call takes. */
+export const MAX_ADD_ITEMS = 1000;
 /** Most items one `deleteItems` call takes. */
 export const MAX_DELETE_ITEMS = 1000;
 /** Most items one `removeItems` call takes. */
@@ -13,6 +15,26 @@ export const MAX_MOVE_ITEMS = 1000;
 
 /** Changing an album's items, for a signed-in user who can see it. */
 export const albumItemsRoutes = c.router({
+  addItems: {
+    method: 'POST',
+    path: '/:albumId/items/add',
+    description:
+      "Adds items the caller uploaded to the album, for everyone it's shared with. Any other albums they're in keep them. IDs that aren't items are skipped, and a file the album already has isn't added (`duplicates`). If one isn't the caller's, none are added (`not_uploader`). `not_found` for an album the caller can't see.",
+    pathParams: z.object({ albumId: z.string() }),
+    body: z.object({
+      itemIds: z.array(z.string().min(1)).min(1).max(MAX_ADD_ITEMS),
+    }),
+    responses: {
+      200: z.object({
+        /** How many of them are in the album now, and weren't. */
+        added: z.number().int(),
+        /** The items not added because the album has them, or the same file, already. */
+        duplicates: z.array(z.string()),
+      }),
+      403: albumErrorSchema,
+      404: albumErrorSchema,
+    },
+  },
   deleteItems: {
     method: 'POST',
     path: '/:albumId/items/delete',

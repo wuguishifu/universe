@@ -16,7 +16,9 @@ processing and backups work as they do in janktm-service.
   only the owner adds and removes members, and a member can leave. The owner can take
   any item out of the album, and a member only those they uploaded.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
-  which takes it out of every album, or move it to another.
+  which takes it out of every album, or add or move it to another.
+- **Library** (`/api/library`): everything the signed-in user uploaded, newest first, or only what's in
+  no album (`unfiled=true`). Uploads can go straight there, without an album.
 - **Live events**: `GET /api/events` streams the library's topics as Server-Sent Events. A stream
   can only follow the albums its user can see, and their own uploads. Events don't leave the
   process, so the service runs as one instance.

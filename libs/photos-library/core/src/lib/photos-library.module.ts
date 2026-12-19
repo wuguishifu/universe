@@ -14,6 +14,7 @@ import { BackupService } from './backups/backup.service';
 import { RecordBackupProcessor } from './backups/record-backup.processor';
 import { RetryBackupsProcessor } from './backups/retry-backups.processor';
 import { AlbumEvents } from './common/album-events.service';
+import { ItemPresenter } from './common/item-presenter.service';
 import { MediaSigner } from './common/media-signer.service';
 import {
   PHOTOS_LIBRARY_CONFIG,
@@ -22,6 +23,7 @@ import {
 } from './config';
 import { DeleteObjectProcessor } from './deletes/delete-object.processor';
 import { DeletesService } from './deletes/deletes.service';
+import { LibraryService } from './library/library.service';
 import { CompleteItemProcessor } from './processing/complete-item.processor';
 import { ProcessingService } from './processing/processing.service';
 import { ReprocessProcessor } from './processing/reprocess.processor';
@@ -69,6 +71,7 @@ const exported = [
   AlbumEvents,
   MediaSigner,
   AlbumsService,
+  LibraryService,
   UploadsService,
   ProcessingService,
   BackupService,
@@ -115,6 +118,7 @@ export class PhotosLibraryModule {
         },
         ...exported,
         DeletesService,
+        ItemPresenter,
         MetadataService,
         UploadsUpkeep,
         CompleteItemProcessor,

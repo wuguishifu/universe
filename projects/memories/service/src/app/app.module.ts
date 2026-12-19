@@ -19,6 +19,7 @@ import { memoriesAlbumAccess } from '../modules/albums/album-access';
 import { AlbumsModule } from '../modules/albums/albums.module';
 import { BackupsModule } from '../modules/backups/backups.module';
 import { EventsModule } from '../modules/events/events.module';
+import { LibraryModule } from '../modules/library/library.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
 import { UploadsModule } from '../modules/uploads/uploads.module';
 import { QueueModule } from '../queues/queue.module';
@@ -93,11 +94,13 @@ import { AppController } from './app.controller';
               secretAccessKey: s3.secretAccessKey,
             },
             defaultTimeZone: environment.memoriesDefaultTimeZone,
+            uploadsWithoutAlbum: true,
           },
         };
       },
     }),
     AlbumsModule,
+    LibraryModule,
     ProcessingModule,
     UploadsModule,
     BackupsModule,

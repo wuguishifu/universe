@@ -413,6 +413,15 @@ describe('uploaded originals', () => {
     assert.equal(key, '.uploads/a1/u1/IMG_0001.HEIC');
   });
 
+  it('go under `library` without an album', () => {
+    const key = uploadedOriginalKey({
+      albumId: null,
+      uploadId: 'u1',
+      fileName: 'IMG_0001.HEIC',
+    });
+    assert.equal(key, '.uploads/library/u1/IMG_0001.HEIC');
+  });
+
   it('download as their own file name', () => {
     assert.equal(
       attachmentDisposition('Bo’s "pic".HEIC'),

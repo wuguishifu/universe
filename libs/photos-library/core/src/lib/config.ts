@@ -38,6 +38,11 @@ export type PhotosLibraryConfig = {
   };
   /** For capture times without an offset (most EXIF), e.g. "America/Los_Angeles". */
   defaultTimeZone: string;
+  /**
+   * Whether an upload can leave out its album, for an app that shows people their own library
+   * (`LibraryService`). Default false: nothing would show it.
+   */
+  uploadsWithoutAlbum?: boolean;
 };
 
 export type PhotosLibraryOptions = {

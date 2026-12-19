@@ -13,14 +13,14 @@ import {
 import { c } from '../contract';
 
 /**
- * Uploads into an album, for a signed-in user. Bytes go from the browser
+ * Uploads into an album, or only the caller's library, for a signed-in user. Bytes go from the browser
  * straight to the S3 store's incoming bucket on presigned URLs, which these routes sign:
  * 1. `start` a file: a single PUT's URL, or the URL that creates a multipart upload, whose parts
  *    `signParts` signs a few at a time. Every PUT is signed with the CRC64NVME of what it sends. A
  *    single PUT's file that the album or the caller already has is done at once, with nothing to
  *    send.
  * 2. `complete` it once every byte is up (or `abort` it).
- * 3. The service checks it, moves it into the album and processes it; `statuses` follows it.
+ * 3. The service checks it, makes it an item (in the album, if any) and processes it; `statuses` follows it.
  * Only the uploader can see or touch an upload. Unprefixed: an app mounts it (at `/uploads`).
  */
 export const uploadsRoutes = c.router({
@@ -28,7 +28,7 @@ export const uploadsRoutes = c.router({
     method: 'POST',
     path: '',
     description:
-      "Starts uploading a file into an album. Call it as the file's turn comes: its URL lasts an hour.",
+      "Starts uploading a file, into an album if it has one. Call it as the file's turn comes: its URL lasts an hour.",
     body: startUploadBodySchema,
     responses: {
       201: startedUploadSchema,
