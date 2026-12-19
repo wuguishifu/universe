@@ -72,6 +72,17 @@ export class AlbumsController {
     );
   }
 
+  @TsRestHandler(albums.addItems)
+  public addItems(@UserId() userId: string) {
+    return tsRestHandler(
+      albums.addItems,
+      async ({ params: { albumId }, body: { itemIds } }) => ({
+        status: 200,
+        body: await this.albumsService.addItems(albumId, itemIds, userId),
+      }),
+    );
+  }
+
   @TsRestHandler(albums.deleteItems)
   public deleteItems(@UserId() userId: string) {
     return tsRestHandler(

@@ -25,6 +25,7 @@ export const MAX_ALBUM_TITLE_LENGTH = 200;
  * - `empty_title`, `title_too_long`, `invalid_date`: an album's fields.
  * - `unsupported_file`, `empty_file`, `too_large`, `bad_checksum`, `too_many_uploads`: an upload
  *   that can't start.
+ * - `no_album`: an upload without an album, for an app where each needs one.
  * - `bad_motion`: a Live Photo's video that can't go with its still (see `startUploadBodySchema`).
  * - `not_uploading`, `not_started`, `bad_upload`, `too_many_parts`, `bad_part`: a multipart upload
  *   used out of order.
@@ -69,7 +70,8 @@ export type Album = z.infer<typeof albumSchema>;
 /** An item as the grid shows it. */
 export const albumItemSummarySchema = z.object({
   id: z.string(),
-  albumId: z.string(),
+  /** The album it's shown in; null in its uploader's library. */
+  albumId: z.string().nullable(),
   kind: albumItemKindSchema,
   isLivePhoto: z.boolean(),
   /** Its file name, e.g. "IMG_5974.HEIC". */
@@ -81,7 +83,7 @@ export const albumItemSummarySchema = z.object({
   thumb: signedMediaSchema.nullable(),
   /** A short muted loop, for anything that moves. */
   hover: signedMediaSchema.nullable(),
-  /** Whether the caller may delete it, or move it to another album: they uploaded it. */
+  /** Whether the caller may delete it, or add or move it to another album: they uploaded it. */
   canDelete: z.boolean(),
 });
 export type AlbumItemSummary = z.infer<typeof albumItemSummarySchema>;
@@ -121,7 +123,8 @@ export const albumItemSchema = albumItemSummarySchema.extend({
   original: z.object({ url: z.string(), sizeBytes: z.number() }),
   /**
    * The items either side of it, in the order of the album `albumId`. That's the one it was asked for
-   * in, unless the item isn't there (or the caller can't see it): then it's another that has it.
+   * in, unless the item isn't there (or the caller can't see it): then it's another that has it. In
+   * the library, they're in its order.
    */
   prev: neighborSchema.nullable(),
   next: neighborSchema.nullable(),
@@ -140,7 +143,8 @@ export const MAX_PARTS_PER_SIGN = 50;
 export const MAX_MOTION_BYTES = 32 * 1024 ** 2;
 
 export const startUploadBodySchema = z.object({
-  albumId: z.string(),
+  /** Left out for a file that's only for the caller's library, if the app has those (else `no_album`). */
+  albumId: z.string().optional(),
   fileName: z.string(),
   sizeBytes: z.number(),
   /** `File.lastModified`. */
@@ -175,7 +179,7 @@ const signedRequestSchema = z.object({
  * - `duplicate`: an item has this file already, by its checksum and size (`duplicateOf`), so there's
  *   nothing to send or `complete`. If the album has it, the upload is `duplicate`. If only the caller
  *   does, their item has been added to the album, and the upload is as far as that item is (`ready`,
- *   say).
+ *   say). Without an album, the caller has it, and the upload is `duplicate`.
  *
  * An upload started with `motion` has it too: PUT the video there, before `complete`.
  */
@@ -233,8 +237,8 @@ export const abortUploadBodySchema = z.object({
 /**
  * Where an upload is, from sending to a listed item:
  * - `processing`: up, and being moved, made an item, or processed.
- * - `ready`: its item is in the album.
- * - `duplicate`: the album already had this file (`duplicateOf`), so it was dropped.
+ * - `ready`: its item is in the album, or the caller's library.
+ * - `duplicate`: the album (or the library) already had this file (`duplicateOf`), so it was dropped.
  * - `failed`: at `stage` `upload` it never became an item, and sending it again is the retry. At
  *   `processing` its item is in the album but failed, and reprocessing it can still list it.
  */
@@ -264,7 +268,8 @@ export type UploadStatus = z.infer<typeof uploadStatusSchema>;
  * on its event stream:
  * - `albums`: the list of albums changed (one was made or edited, or its items or cover did).
  * - `album`: an album's items changed, by its ID.
- * - `uploads`: a user's uploads moved on, by the user's ID: only that user can subscribe.
+ * - `uploads`: a user's uploads moved on, or what they uploaded changed (processed, deleted, or put in
+ *   or taken out of an album), by the user's ID: only that user can subscribe.
  */
 export const PHOTOS_LIBRARY_LIVE_TOPICS = defineLiveTopics({
   albums: liveTopic('albums', z.object({ albumId: z.string() })),

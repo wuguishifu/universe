@@ -20,7 +20,7 @@ export type CaptureClues = {
   /** A movie's mvhd creation time (UTC), in ms. */
   mvhdCreationTime?: number;
   fileName: string;
-  albumName: string;
+  albumName: string | null;
   /** The object's S3 LastModified, in ms. */
   lastModified?: number;
 };
@@ -76,7 +76,9 @@ export function captureTime(
     const at = zonedToUtc(named, timeZone);
     if (plausible(at)) return { takenAt: at, source: 'filename' };
   }
-  const dated = /^((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/.exec(clues.albumName);
+  const dated = /^((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/.exec(
+    clues.albumName ?? '',
+  );
   if (dated) {
     const at = zonedToUtc(
       [Number(dated[1]), Number(dated[2]) - 1, Number(dated[3]), 12, 0, 0],

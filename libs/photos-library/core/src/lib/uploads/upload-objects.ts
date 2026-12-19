@@ -3,18 +3,18 @@
 /**
  * Where an upload's original goes in the originals bucket, apart from the imported albums' folders;
  * the upload's ID keeps two phones' IMG_0001.HEIC apart. Starting the upload already cleaned the file name
- * (no slashes, no leading dot).
+ * (no slashes, no leading dot). An upload without an album goes under `library` instead of its ID.
  */
 export function uploadedOriginalKey({
   albumId,
   uploadId,
   fileName,
 }: {
-  albumId: string;
+  albumId: string | null;
   uploadId: string;
   fileName: string;
 }): string {
-  return `.uploads/${albumId}/${uploadId}/${fileName}`;
+  return `.uploads/${albumId ?? 'library'}/${uploadId}/${fileName}`;
 }
 
 /**

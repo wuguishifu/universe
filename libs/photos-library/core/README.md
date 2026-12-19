@@ -27,9 +27,12 @@ tables, buckets and queues, and keeps its own controllers.
   the app's: check `AlbumsService.canSee` before subscribing someone to an album's topic.
 - **Items and albums:** an item belongs to whoever uploaded it, and can be in any number of albums
   (`album_items`). Its files, processing and backup are its own, whichever albums it's in.
+- **Someone's library** (`LibraryService`) is everything they uploaded, newest first, whether it's in
+  albums or not (`unfiled` for only what's in none). Only they see it. With `uploadsWithoutAlbum` in
+  its config, an app also takes uploads that go into no album; by default each needs one.
 - **Duplicates:** a file is told by its CRC64NVME and size. Uploading one the album already has does
-  nothing, and uploading one the uploader already has adds their item to the album; neither is sent
-  if it's small enough for a single PUT, whose checksum is known up front. Someone else's copy is an
+  nothing, and uploading one the uploader already has adds their item to the album (or does nothing,
+  without an album); neither is sent if it's small enough for a single PUT, whose checksum is known up front. Someone else's copy is an
   item of its own.
 - **Uploads:** the client sends each file straight to the incoming bucket on presigned URLs, and
   promoting it moves it into the originals bucket, reads its metadata (with
@@ -39,9 +42,12 @@ tables, buckets and queues, and keeps its own controllers.
   sound (`preview`) to play in the viewer.
 - **Analytics:** each item processed (or reprocessed) sends `album_item-processed`, with its
   original's size and how long the ffmpeg job waited, downloaded, ran each step and uploaded.
+- **Adding items** to an album (`AlbumsService.addItems`) is for whoever uploaded them, since it shows
+  them to the album's members. They stay in any others.
 - **Taking items out** of an album (`AlbumsService.removeItems`) leaves them in any others, and
   leaves them their uploader's.
-- **Deleting items** (`AlbumsService.deleteItems`) is for whoever uploaded them, and takes them out of
+- **Deleting items** (`AlbumsService.deleteItems`, or `LibraryService.deleteItems` for ones in any album
+  or none) is for whoever uploaded them, and takes them out of
   every album. It removes their rows at once, and puts their files
   in `pending_deletes` in the same transaction. `DeleteObjectProcessor` then deletes those from S3,
   a few a second so a big batch doesn't slow the store down, and upkeep queues any it missed. The

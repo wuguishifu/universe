@@ -44,7 +44,7 @@ const LIVE_PHOTO_STILLS = new Set(['image/heic', 'image/heif', 'image/jpeg']);
 const LIVE_PHOTO_MOTION = 'video/quicktime';
 
 /**
- * Uploads from the web app into an album (see the contracts' uploads routes). Bytes go straight from
+ * Uploads from the web app, into an album or only their uploader's library (see the contracts' uploads routes). Bytes go straight from
  * the browser to the incoming bucket, and so does every other request to S3: this only signs them
  * and keeps track. Once a file is all up, `complete` queues its promotion, which checks it, moves it
  * into the originals bucket and makes it an item (or finds the uploader or the album has it already).
@@ -52,6 +52,7 @@ const LIVE_PHOTO_MOTION = 'video/quicktime';
 @Injectable()
 export class UploadsService {
   private readonly storage: UploadStorageConfig;
+  private readonly uploadsWithoutAlbum: boolean;
 
   constructor(
     private readonly uploads: UploadsStore,
@@ -60,27 +61,35 @@ export class UploadsService {
     @Inject(PHOTOS_LIBRARY_QUEUE_CONFIG.promote.queueName)
     private readonly promoteQueue: PromoteQueue,
     @InjectPhotosLibraryConfig()
-    { uploadSigning, buckets }: PhotosLibraryConfig,
+    { uploadSigning, buckets, uploadsWithoutAlbum }: PhotosLibraryConfig,
   ) {
     this.storage = {
       ...uploadSigning,
       endpoint: uploadSigning.endpoint.replace(/\/+$/, ''),
       bucket: buckets.incoming,
     };
+    this.uploadsWithoutAlbum = uploadsWithoutAlbum ?? false;
   }
 
   /**
-   * Starts uploading a file into an album: a single PUT's URL, or for a big file the URL that
+   * Starts uploading a file, into an album if the body has one: a single PUT's URL, or for a big file the URL that
    * creates a multipart upload. A single PUT's file that the album or the uploader already has isn't
-   * sent: it's a duplicate, or their item is added to the album, at once.
+   * sent: it's a duplicate, or their item is added to the album, at once. Without an album, only the
+   * uploader's own counts, and it's a duplicate.
    * A Live Photo's still brings its video (`motion`), which gets a PUT of its own.
    */
   public async start(
     uploaderId: string,
     body: StartUploadBody,
   ): Promise<StartedUpload> {
-    const album = await this.albums.get(body.albumId, uploaderId);
-    if (!album) throw new AlbumApiError(404, 'not_found', 'No such album');
+    const { albumId } = body;
+    if (albumId === undefined) {
+      if (!this.uploadsWithoutAlbum) {
+        throw new AlbumApiError(400, 'no_album', 'Choose an album');
+      }
+    } else if (!(await this.albums.get(albumId, uploaderId))) {
+      throw new AlbumApiError(404, 'not_found', 'No such album');
+    }
 
     const fileName = cleanFileName(body.fileName);
     const format = fileName === null ? undefined : uploadFormat(fileName);
@@ -111,7 +120,7 @@ export class UploadsService {
     const key = randomUUID();
     const { contentType } = format;
     const values = {
-      albumId: album.id,
+      albumId,
       uploaderId,
       fileName,
       kind: format.kind,
@@ -134,9 +143,10 @@ export class UploadsService {
       });
       if (known) {
         const { uploadId, itemId, added } = known;
-        if (added) {
-          this.events.albumChanged(album.id);
-          this.events.albumsChanged(album.id);
+        if (added && albumId !== undefined) {
+          this.events.albumChanged(albumId);
+          this.events.albumsChanged(albumId);
+          this.events.uploadsChanged(uploaderId, [uploadId]);
         }
         return { uploadId, mode: 'duplicate', duplicateOf: itemId };
       }

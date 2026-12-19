@@ -7,6 +7,7 @@ export * from './lib/common/album-types';
 export * from './lib/common/job-status';
 export * from './lib/common/media-signer.service';
 export * from './lib/config';
+export * from './lib/library/library.service';
 export * from './lib/photos-library.module';
 export * from './lib/processing/processing.service';
 export * from './lib/queue';

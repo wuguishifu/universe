@@ -27,7 +27,10 @@ export class AlbumEvents {
     );
   }
 
-  /** A user's uploads moved on. */
+  /**
+   * A user's uploads moved on, or what they uploaded changed: processed, deleted, or put in or taken
+   * out of an album.
+   */
   uploadsChanged(uploaderId: string | null, uploadIds: string[] = []): void {
     if (!uploaderId) return;
     this.live.publish(

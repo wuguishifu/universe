@@ -61,7 +61,7 @@ describe('createPhotosLibrarySchema', () => {
       itemsConfig.foreignKeys[0]?.reference().foreignTable,
       family.albums,
     );
-    assert.equal(itemsConfig.indexes.length, 1);
+    assert.equal(itemsConfig.indexes.length, 2);
     // Someone has one item of a file.
     assert.deepEqual(
       itemsConfig.uniqueConstraints
@@ -154,7 +154,7 @@ describe('createPhotosLibrarySchema', () => {
 
     const itemsConfig = getTableConfig(custom.items);
     assert.ok(itemsConfig.columns.some((c) => c.name === 'legacy_id'));
-    assert.equal(itemsConfig.indexes.length, 2);
+    assert.equal(itemsConfig.indexes.length, 3);
 
     // Extra consumer table referencing core tables and using shared helpers.
     const comments = customPg.table('comments', {

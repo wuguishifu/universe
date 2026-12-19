@@ -28,11 +28,12 @@ export type UploadWithItem = {
   jobError: string | null;
 };
 
-/** What adding a moved upload to its album did. */
+/** What making a moved upload an item, and adding it to its album, did. */
 export type AddedItem =
   | {
       outcome: 'item';
-      albumId: string;
+      /** Null if it's only for the uploader's library. */
+      albumId: string | null;
       uploaderId: string;
       /**
        * The item's original. It isn't the upload's copy if the uploader had the file already: that
@@ -106,8 +107,8 @@ export class UploadsStore {
 
   /**
    * Saves an upload that needn't be sent, since its file is here: `duplicate` of the album's item
-   * that has it, or `done` with the uploader's own item, which this adds to the album. Null, with
-   * nothing saved, for a file that's new.
+   * that has it, or `done` with the uploader's own item, which this adds to the album. Without an
+   * album it's a `duplicate` of their own item. Null, with nothing saved, for a file that's new.
    */
   public createKnown(
     values: NewUpload,
@@ -205,17 +206,17 @@ export class UploadsStore {
 
   /**
    * An upload waiting to be promoted, or promoted already (a retry finishes what's left), with its
-   * album's title. Null for anything else.
+   * album's title, if it's for one. Null for anything else.
    */
   public async toPromote(
     uploadId: string,
-  ): Promise<(UploadRow & { albumTitle: string }) | null> {
+  ): Promise<(UploadRow & { albumTitle: string | null }) | null> {
     if (!isUuid(uploadId)) return null;
     const { uploads, albums, columns } = this.t;
     const [row] = await this.db
       .select({ upload: columns.uploads, albumTitle: albums.title })
       .from(uploads)
-      .innerJoin(albums, eq(albums.id, uploads.albumId))
+      .leftJoin(albums, eq(albums.id, uploads.albumId))
       .where(
         and(
           eq(uploads.id, uploadId),
@@ -227,11 +228,12 @@ export class UploadsStore {
 
   /**
    * Makes a moved upload its uploader's item (`pending`, so unlisted until it's processed), adds it to
-   * the upload's album, and returns its job and backup to queue. A retry returns the job again while
+   * the upload's album if it has one, and returns its job and backup to queue. A retry returns the job again while
    * it's still queued, and the backup until it's done.
    *
    * If the album already has the file (by checksum and size), the upload is a duplicate of that item
    * instead, with nothing to queue. If it doesn't but the uploader does, their item is added to it.
+   * Without an album, it's a duplicate if the uploader has the file.
    */
   public addItem(uploadId: string, item: NewItem): Promise<AddedItem> {
     const { uploads, items, albumItems, columns } = this.t;
@@ -296,9 +298,11 @@ export class UploadsStore {
         })
         .returning(columns.items);
       if (!created) throw new Error("The item wasn't saved");
-      await tx
-        .insert(albumItems)
-        .values({ albumId: upload.albumId, itemId: created.id });
+      if (upload.albumId !== null) {
+        await tx
+          .insert(albumItems)
+          .values({ albumId: upload.albumId, itemId: created.id });
+      }
 
       const job = await newJob(
         this.t,
@@ -324,13 +328,14 @@ export class UploadsStore {
 
   /**
    * Finds a file that's here already, for an upload into an album: `added` if it's the uploader's own
-   * item, which this adds to the album, or not if the album has it, whoever uploaded that one. Null
-   * for a new file. Until the transaction ends, no other upload of the file gets past this, so two
+   * item, which this adds to the album, or not if the album has it, whoever uploaded that one. For
+   * one without an album, it's only the uploader's own, and there's nothing to add it to. Null for a
+   * new file. Until the transaction ends, no other upload of the file gets past this, so two
    * at once can't both make it an item.
    */
   private async addKnown(
     tx: Tx,
-    { albumId, uploaderId }: { albumId: string; uploaderId: string },
+    { albumId, uploaderId }: { albumId?: string | null; uploaderId: string },
     { checksumCrc64nvme, sizeBytes }: FileIdentity,
   ): Promise<{ itemId: string; added: boolean } | null> {
     const { items, albumItems } = this.t;
@@ -354,6 +359,7 @@ export class UploadsStore {
       .orderBy(asc(items.id))
       .limit(1)
       .for('key share');
+    if (!albumId) return own ? { itemId: own.id, added: false } : null;
     await lockAlbums(this.t, tx, [albumId]);
     const [inAlbum] = await tx
       .select({ id: items.id })
