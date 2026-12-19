@@ -372,7 +372,8 @@ async function merge(
       select album_id, ${keeper.id}::uuid, min(added_at) from ${albumItems}
       where item_id in ${tx(copyIds)}
       group by album_id
-      on conflict do nothing`;
+      on conflict (album_id, item_id) do update
+        set added_at = least(${albumItems}.added_at, excluded.added_at)`;
     await tx`
       update ${albums} set cover_item_id = ${keeper.id} where cover_item_id in ${tx(copyIds)}`;
     await tx`
