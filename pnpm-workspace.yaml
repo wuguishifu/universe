@@ -154,6 +154,7 @@ catalog:
   expo-updates: '~56.0.28'
   expo-video: '~56.1.4'
   expo-web-browser: '~56.0.6'
+  hash-wasm: '^4.13.0'
   husky: '^9.1.7'
   ioredis: '^6.0.0'
   jose: '^5.10.0'
