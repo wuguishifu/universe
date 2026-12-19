@@ -28,7 +28,8 @@ tables, buckets and queues, and keeps its own controllers.
 - **Items and albums:** an item belongs to whoever uploaded it, and can be in any number of albums
   (`album_items`). Its files, processing and backup are its own, whichever albums it's in.
 - **Someone's library** (`LibraryService`) is everything they uploaded, newest first, whether it's in
-  albums or not (`unfiled` for only what's in none). Only they see it. With `uploadsWithoutAlbum` in
+  albums or not (`unfiled` for only what's in none). Only they see it. An app that keeps items
+  somewhere of its own too gives a condition for those (`filedElsewhere`), so they aren't `unfiled`. With `uploadsWithoutAlbum` in
   its config, an app also takes uploads that go into no album; by default each needs one.
 - **Duplicates:** a file is told by its CRC64NVME and size. Uploading one the album already has does
   nothing, and uploading one the uploader already has adds their item to the album (or does nothing,

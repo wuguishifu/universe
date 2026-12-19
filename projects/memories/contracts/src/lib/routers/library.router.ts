@@ -11,7 +11,7 @@ import { c } from '../contract';
 
 import { MAX_DELETE_ITEMS } from './album-items.router';
 
-/** `true` for only what's in no album. Any other text is refused, not taken as true. */
+/** `true` for only what's in no album or thread. Any other text is refused, not taken as true. */
 const unfiledSchema = z
   .enum(['true', 'false'])
   .default('false')
@@ -23,6 +23,8 @@ export const libraryItemSchema = albumItemSchema.extend({
   albums: z.array(
     z.object({ id: z.string(), slug: z.string(), title: z.string() }),
   ),
+  /** The caller's threads it's in, by when it was added. */
+  threads: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
 });
 export type LibraryItem = z.infer<typeof libraryItemSchema>;
 
@@ -32,7 +34,7 @@ export const libraryRoutes = c.router({
     method: 'GET',
     path: '/items',
     description:
-      "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album.",
+      "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album or thread.",
     query: albumItemsQuerySchema.extend({ unfiled: unfiledSchema }),
     responses: { 200: albumItemsPageSchema },
   },
@@ -40,7 +42,7 @@ export const libraryRoutes = c.router({
     method: 'GET',
     path: '/items/:itemId',
     description:
-      "One of the caller's listed items, with everything the lightbox shows, its neighbors in the library (with `unfiled`, among those in no album) and the albums it's in.",
+      "One of the caller's listed items, with everything the lightbox shows, its neighbors in the library (with `unfiled`, among those in no album or thread) and the albums and threads it's in.",
     pathParams: z.object({ itemId: z.string() }),
     query: z.object({ unfiled: unfiledSchema }),
     responses: { 200: libraryItemSchema, 404: albumErrorSchema },

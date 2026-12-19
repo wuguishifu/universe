@@ -16,6 +16,13 @@
         "production": {}
       }
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "projects/memories/service"
+      }
+    },
     "reconcile-live-photos": {
       "cache": false,
       "executor": "nx:run-commands",

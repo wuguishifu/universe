@@ -1,4 +1,5 @@
 import { Inject } from '@nestjs/common';
+import type { SQL } from 'drizzle-orm';
 
 import type { PhotosLibrarySchema } from '@libs/photos-library-db-schema';
 
@@ -51,6 +52,11 @@ export type PhotosLibraryOptions = {
   config: PhotosLibraryConfig;
   /** Which albums each user can see. Default `EVERY_ALBUM`. */
   access?: AlbumAccess;
+  /**
+   * A condition on the library's `items` table that holds for items the app keeps somewhere of its own
+   * besides albums, so they don't count as `unfiled` in someone's library.
+   */
+  filedElsewhere?: () => SQL;
 };
 
 export const PHOTOS_LIBRARY_OPTIONS = Symbol('PHOTOS_LIBRARY_OPTIONS');

@@ -18,7 +18,12 @@ processing and backups work as they do in janktm-service.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
   which takes it out of every album, or add or move it to another.
 - **Library** (`/api/library`): everything the signed-in user uploaded, newest first, or only what's in
-  no album (`unfiled=true`). Uploads can go straight there, without an album.
+  no album or thread (`unfiled=true`). Uploads can go straight there, without an album.
+- **Threads** (`/api/threads`, [`threads`](src/modules/threads)): chats kept as screenshots in order,
+  with photos and videos around them (`context`), a title, a note and who's in it. Only their owner
+  sees them, and they only take items their owner uploaded, which stay in any albums they're in. The
+  photos library doesn't know about them: they're memories' own tables, on its items. To upload into
+  one, upload without an album, and add the item once `uploads.statuses` gives its ID.
 - **Live events**: `GET /api/events` streams the library's topics as Server-Sent Events. A stream
   can only follow the albums its user can see, and their own uploads. Events don't leave the
   process, so the service runs as one instance.

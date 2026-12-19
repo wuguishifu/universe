@@ -5,6 +5,7 @@ import {
   type AlbumItem,
   type AlbumItemsPage,
   type AlbumItemSummary,
+  type ItemMedia,
 } from '@libs/photos-library-contracts';
 
 import { ms } from '../store/db';
@@ -42,32 +43,45 @@ export class ItemPresenter {
     albumId: string | null,
     viewer: string,
   ): Promise<AlbumItem> {
-    const { derivatives: d } = item;
     const neighbor = async (other: ItemRecord | null) =>
       other && {
         id: other.id,
         display: await this.signer.media(other.derivatives.display),
       };
-    const [summary, display, preview, originalUrl, prevItem, nextItem] =
-      await Promise.all([
-        this.summary(item, albumId, viewer),
-        this.signer.media(d.display),
-        this.signer.media(d.preview),
-        this.signer.signDownload(
-          { bucket: item.originalBucket, key: item.originalKey },
-          item.fileName,
-        ),
-        neighbor(prev),
-        neighbor(next),
-      ]);
+    const [media, prevItem, nextItem] = await Promise.all([
+      this.media(item, albumId, viewer),
+      neighbor(prev),
+      neighbor(next),
+    ]);
+    return {
+      ...media,
+      prev: prevItem,
+      next: nextItem,
+      page: Math.floor(position / ALBUM_PAGE_SIZE) + 1,
+    };
+  }
+
+  /** An item with everything to show it full size, on its own. */
+  public async media(
+    item: ItemRecord,
+    albumId: string | null,
+    viewer: string,
+  ): Promise<ItemMedia> {
+    const { derivatives: d } = item;
+    const [summary, display, preview, originalUrl] = await Promise.all([
+      this.summary(item, albumId, viewer),
+      this.signer.media(d.display),
+      this.signer.media(d.preview),
+      this.signer.signDownload(
+        { bucket: item.originalBucket, key: item.originalKey },
+        item.fileName,
+      ),
+    ]);
     return {
       ...summary,
       display,
       preview,
       original: { url: originalUrl, sizeBytes: item.originalSizeBytes },
-      prev: prevItem,
-      next: nextItem,
-      page: Math.floor(position / ALBUM_PAGE_SIZE) + 1,
     };
   }
 

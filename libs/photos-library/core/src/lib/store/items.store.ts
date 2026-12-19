@@ -7,6 +7,7 @@ import {
   eq,
   gt,
   inArray,
+  not,
   notExists,
   sql,
 } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import type { DerivativeKind } from '@libs/photos-library-contracts';
 
 import { type AlbumAccess, InjectAlbumAccess } from '../access';
 import type { S3Location } from '../common/album-types';
+import { PHOTOS_LIBRARY_OPTIONS, type PhotosLibraryOptions } from '../config';
 import { filesToDelete, type PendingDelete } from '../deletes/pending-deletes';
 import { LibraryTables } from '../tables';
 
@@ -49,6 +51,8 @@ export class ItemsStore {
     @Inject(UNIVERSE_DB) private readonly db: UniverseDb,
     private readonly t: LibraryTables,
     @InjectAlbumAccess() private readonly access: AlbumAccess,
+    @Inject(PHOTOS_LIBRARY_OPTIONS)
+    private readonly options: PhotosLibraryOptions,
   ) {}
 
   /**
@@ -142,7 +146,8 @@ export class ItemsStore {
 
   /**
    * A page of the listed items `uploader` uploaded, whichever albums they're in, newest first by when
-   * they were taken, and how many there are in all. With `unfiled`, only those in no album.
+   * they were taken, and how many there are in all. With `unfiled`, only those in no album, nor
+   * anywhere else the app keeps them (`filedElsewhere`).
    */
   public async libraryPage(
     uploader: string,
@@ -172,8 +177,8 @@ export class ItemsStore {
 
   /**
    * A listed item `uploader` uploaded, placed in `libraryPage`'s order, and the albums it's in that
-   * they can see. With `unfiled`, it's placed among those in no album, even if it's in one itself
-   * (it was just added, say). Null if it isn't listed or isn't theirs.
+   * they can see. With `unfiled`, it's placed among those, even if it isn't one itself (it was just
+   * added to an album, say). Null if it isn't listed or isn't theirs.
    */
   public async libraryItem(
     itemId: string,
@@ -512,9 +517,25 @@ export class ItemsStore {
     return album !== undefined;
   }
 
-  /** The listed items `uploader` uploaded; with `unfiled`, only those in no album. */
+  /** These of `uploader`'s items that are listed, by ID. */
+  public async listedOf(
+    uploader: string,
+    itemIds: string[],
+  ): Promise<Map<string, ItemRecord>> {
+    if (itemIds.length === 0) return new Map();
+    const { items, columns } = this.t;
+    const rows = await this.db
+      .select(columns.items)
+      .from(items)
+      .where(and(inArray(items.id, itemIds), this.inLibrary(uploader, false)));
+    const records = await this.withDerivatives(rows);
+    return new Map(records.map((item) => [item.id, item]));
+  }
+
+  /** The listed items `uploader` uploaded; with `unfiled`, only those kept nowhere else. */
   private inLibrary(uploader: string, unfiled: boolean) {
     const { items, albumItems } = this.t;
+    const elsewhere = this.options.filedElsewhere?.();
     return and(
       eq(items.uploadedBy, uploader),
       this.listed(),
@@ -526,6 +547,7 @@ export class ItemsStore {
               .where(eq(albumItems.itemId, items.id)),
           )
         : undefined,
+      unfiled && elsewhere ? not(elsewhere) : undefined,
     );
   }
 
