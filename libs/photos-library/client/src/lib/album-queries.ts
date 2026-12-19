@@ -118,8 +118,8 @@ export function useAlbumItemsInfinite(
 }
 
 /**
- * The item, or null when it's gone or not listed yet. Its neighbors are those in the album with the
- * slug `album`: an item can be in several.
+ * The item, or null when it's gone or not listed yet. An item can be in several albums: its neighbors
+ * are those in the one with the slug `album`, or in another if it isn't there (see its `albumId`).
  */
 export function useAlbumItem(itemId: string, album?: string) {
   const { client, userId } = usePhotosLibraryService();

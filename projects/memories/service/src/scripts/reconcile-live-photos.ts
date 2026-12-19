@@ -180,7 +180,7 @@ async function main() {
 
 /**
  * Each ready photo (HEIC or JPEG, no motion yet) with a ready MOV of the same name in its album,
- * where no other photo or video there has that name.
+ * where no other photo or video has that name, there or in any other album the two are in.
  */
 async function findCandidates(sql: postgres.Sql): Promise<Candidate[]> {
   const items = sql(`${SCHEMA}.items`);
@@ -204,6 +204,9 @@ async function findCandidates(sql: postgres.Sql): Promise<Candidate[]> {
           where kind = 'photo' and ext in ('heic', 'heif', 'jpg', 'jpeg') and motion_key is null
         ) = 1
         and count(*) filter (where kind = 'video' and ext = 'mov') = 1
+    ),
+    crowded as (
+      select in_album, base from named group by in_album, base having count(*) > 2
     )
     -- Once for a pair that's in several albums.
     select distinct on (p.id, v.id) a.title as "albumTitle",
@@ -217,6 +220,11 @@ async function findCandidates(sql: postgres.Sql): Promise<Candidate[]> {
     join named p on p.in_album = g.in_album and p.base = g.base and p.kind = 'photo'
     join named v on v.in_album = g.in_album and v.base = g.base and v.kind = 'video'
     join ${albums} a on a.id = g.in_album
+    where not exists (
+      select 1 from named n
+      join crowded c on c.in_album = n.in_album and c.base = n.base
+      where n.id in (p.id, v.id)
+    )
     order by p.id, v.id, a.title`;
   return [...rows].sort(
     (a, b) =>

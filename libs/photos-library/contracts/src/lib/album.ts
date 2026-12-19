@@ -119,7 +119,10 @@ export const albumItemSchema = albumItemSummarySchema.extend({
   preview: signedMediaSchema.nullable(),
   /** A download of the original file. */
   original: z.object({ url: z.string(), sizeBytes: z.number() }),
-  /** The items either side of it, in the order of the album it was asked for in (`albumId`). */
+  /**
+   * The items either side of it, in the order of the album `albumId`. That's the one it was asked for
+   * in, unless the item isn't there (or the caller can't see it): then it's another that has it.
+   */
   prev: neighborSchema.nullable(),
   next: neighborSchema.nullable(),
   /** The page of `ALBUM_PAGE_SIZE` it's on, from 1. */
