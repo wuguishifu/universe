@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from 'convex/react';
+import { SearchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -11,6 +12,10 @@ import {
   Dialog,
   DialogContent,
   DialogTrigger,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
   Skeleton,
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
@@ -21,6 +26,14 @@ import { AddUserForm, EditUserForm } from './user-access-forms';
 
 export function UserList() {
   const data = useQuery(api.access.admin.users);
+  const [search, setSearch] = useState('');
+
+  // Emails are stored lowercase.
+  const term = search.trim().toLowerCase();
+  const matches =
+    data?.users.filter(
+      (user) => term === '' || (user.email?.includes(term) ?? false),
+    ) ?? [];
 
   return (
     <div className="space-y-6">
@@ -35,6 +48,7 @@ export function UserList() {
         </div>
         {data && <AddUserButton apps={data.apps} users={data.users} />}
       </div>
+      <UserSearch value={search} onChange={setSearch} />
       <Card className="py-0">
         <CardContent className="px-0">
           {data === undefined ? (
@@ -44,9 +58,13 @@ export function UserList() {
             </div>
           ) : data.users.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">No users yet.</p>
+          ) : matches.length === 0 ? (
+            <p className="p-4 text-sm break-words text-muted-foreground">
+              No users with an email matching &ldquo;{search.trim()}&rdquo;.
+            </p>
           ) : (
             <ul className="divide-y">
-              {data.users.map((user) => (
+              {matches.map((user) => (
                 <UserRow
                   key={user.email ?? user.userId}
                   user={user}
@@ -58,6 +76,46 @@ export function UserList() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function UserSearch({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <InputGroup>
+      <InputGroupAddon>
+        <SearchIcon />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search by email"
+        aria-label="Search users by email"
+        // Someone else's email: password managers shouldn't fill or save it.
+        autoComplete="off"
+        data-1p-ignore
+        data-bwignore="true"
+        // The clear button below replaces the browser's own.
+        className="[&::-webkit-search-cancel-button]:hidden"
+      />
+      {value !== '' && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label="Clear search"
+            onClick={() => onChange('')}
+          >
+            <XIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
   );
 }
 
