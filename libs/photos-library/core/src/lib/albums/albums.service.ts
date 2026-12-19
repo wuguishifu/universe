@@ -247,7 +247,10 @@ export class AlbumsService {
     }
     const result = await this.items.move(albumId, itemIds, toAlbumId, viewer);
     if (!result) throw notUploader('Only whoever uploaded an item can move it');
-    if (result.moved > 0) this.itemsChanged([albumId, toAlbumId]);
+    if (result.moved > 0) {
+      this.itemsChanged([albumId, toAlbumId]);
+      this.events.uploadsChanged(viewer);
+    }
     return result;
   }
 
