@@ -27,7 +27,8 @@ service client, queries, and the upload queue) are
 - **For an app's own pages** there are the parts those are made of: `ItemGrid`, `ItemTile`, `PageLinks`,
   `SelectButton` and `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
   library, if the service takes those, and `purpose` says what else they're for), `useUploads` for
-  the queue's files, and `ItemLightbox`.
+  the queue's files, `ItemLightbox`, and `NewAlbumForm` for making
+  an album inside another dialog.
 - **Volume:** a video opened full screen starts at the volume the last one was left at, remembered
   in the browser's localStorage, so each app has its own.
 - **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds

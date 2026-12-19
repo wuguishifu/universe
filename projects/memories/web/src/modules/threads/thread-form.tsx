@@ -39,6 +39,8 @@ export function ThreadForm({
   error,
   onSubmit,
   onCancel,
+  cancelLabel = 'Cancel',
+  children,
 }: {
   thread?: Thread;
   title: string;
@@ -49,6 +51,9 @@ export function ThreadForm({
   error: unknown;
   onSubmit: (fields: ThreadFields) => void;
   onCancel: () => void;
+  cancelLabel?: string;
+  /** More to fill in, at the end. */
+  children?: ReactNode;
 }) {
   const id = useId();
   const [title, setTitle] = useState(thread?.title ?? '');
@@ -90,7 +95,19 @@ export function ThreadForm({
           autoFocus
         />
       </Field>
-      <PeopleField id={`${id}-people`} value={people} onChange={setPeople} />
+      <Field
+        id={`${id}-people`}
+        label="People"
+        hint="Separate names with commas."
+      >
+        <Input
+          id={`${id}-people`}
+          value={people}
+          onChange={(event) => setPeople(event.target.value)}
+          placeholder="Alice, Bob"
+          autoComplete="off"
+        />
+      </Field>
       <Field
         id={`${id}-date`}
         label="Date"
@@ -118,6 +135,7 @@ export function ThreadForm({
           className="max-h-60"
         />
       </Field>
+      {children}
       {error != null && (
         <p role="alert" className="text-sm font-medium text-destructive">
           {describeThreadError(error)}
@@ -130,7 +148,7 @@ export function ThreadForm({
           disabled={busy}
           onClick={onCancel}
         >
-          Cancel
+          {cancelLabel}
         </Button>
         <Button type="submit" disabled={busy}>
           {busy ? busyLabel : submitLabel}
@@ -140,30 +158,7 @@ export function ThreadForm({
   );
 }
 
-/** Who's in the chat, as typed (see `parsePeople`). */
-export function PeopleField({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field id={id} label="People" hint="Separate names with commas.">
-      <Input
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Alice, Bob"
-        autoComplete="off"
-      />
-    </Field>
-  );
-}
-
-export function Field({
+function Field({
   id,
   label,
   hint,

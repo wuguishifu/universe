@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  describeInThread,
   describeThreadItems,
   guessThreadRoles,
   moveThreadItem,
@@ -71,6 +72,14 @@ describe('describeThreadItems', () => {
   it('refuses more than the service takes at once', () => {
     const many = Array.from({ length: 501 }, (_, i) => item(String(i), i));
     assert.deepEqual(describeThreadItems(many).items, []);
+  });
+});
+
+describe('describeInThread', () => {
+  it('only speaks up about ones there already', () => {
+    assert.equal(describeInThread(3, 3), null);
+    assert.match(describeInThread(2, 3) ?? '', /^One was there already/);
+    assert.match(describeInThread(0, 3) ?? '', /^They were there already/);
   });
 });
 

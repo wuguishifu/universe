@@ -2,6 +2,7 @@
 
 import {
   type QueryClient,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -37,18 +38,30 @@ export type ThreadFields = {
 export type ThreadItemToAdd = { itemId: string; role: ThreadItemRole };
 
 /** A page of the user's threads, from 1, newest first. */
-export function useThreads(
-  page: number,
-  { enabled = true }: { enabled?: boolean } = {},
-) {
+export function useThreads(page: number) {
   const { client, userId } = useMemoriesService();
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...threadKeys.list(), page, signingWindow],
     queryFn: async () =>
       expect(await client.threads.list({ query: { page } }), 200),
-    enabled: userId !== null && enabled,
+    enabled: userId !== null,
     placeholderData: (previous) => previous,
+  });
+}
+
+/** The user's threads a page at a time, newest first, for a list that loads more. */
+export function useThreadsInfinite() {
+  const { client, userId } = useMemoriesService();
+  const signingWindow = useSigningWindow();
+  return useInfiniteQuery({
+    queryKey: [...threadKeys.list(), 'infinite', signingWindow],
+    queryFn: async ({ pageParam }) =>
+      expect(await client.threads.list({ query: { page: pageParam } }), 200),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page < last.pageCount ? last.page + 1 : undefined,
+    enabled: userId !== null,
   });
 }
 
@@ -160,6 +173,8 @@ export function useArrangeThread(threadId: string) {
       );
     },
     onSuccess: (thread) => show(queryClient, thread),
+    // Some may be out of it all the same.
+    onError: () => refresh(queryClient),
   });
 }
 

@@ -24,11 +24,11 @@ user's Convex token. Everything needs a `memories` grant.
   around it beside them (its context). **Arrange** puts them in order, switches them between the two,
   and takes them out, all at once when it's saved. Files uploaded there go to the library, and
   `ThreadUploads`, beside the upload queue, adds each to the thread once it's an item.
-- **Make thread**, for items selected in the library or an album, puts them in a new thread or one
-  there is already, oldest first. It guesses which are screenshots, for the user to correct, and leaves
-  them in their albums.
+- **Add to thread**, for items selected in the library or an album, lists the user's threads. Picking
+  one asks whether they're screenshots or context; **New thread** makes one of them, guessing which are
+  which for the user to correct. They go in oldest first, and stay in their albums.
 - **Selecting:** **Select** in an album's header or the library's lets items be selected, across pages
-  (shift-click for a range), and added to an album (one of theirs, or a new one) or deleted from every
+  (shift-click for a range), and added to an album (one of theirs, or a **New album**) or deleted from every
   album they're in; in an album, also moved to another, or removed from it without being deleted.
   Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's
   from it.

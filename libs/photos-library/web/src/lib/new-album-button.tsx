@@ -9,7 +9,10 @@ import {
   fromDateInput,
   useCreateAlbum,
 } from '@libs/photos-library-client';
-import { MAX_ALBUM_TITLE_LENGTH } from '@libs/photos-library-contracts';
+import {
+  type Album,
+  MAX_ALBUM_TITLE_LENGTH,
+} from '@libs/photos-library-contracts';
 import {
   Button,
   Dialog,
@@ -27,6 +30,8 @@ import { usePhotosLibrary } from './photos-library-context';
 
 /** Opens a dialog that makes an empty album, then goes to it to upload. */
 export function NewAlbumButton() {
+  const router = useRouter();
+  const { basePath } = usePhotosLibrary();
   const [open, setOpen] = useState(false);
   // While the album is being made it can't be cancelled: it'll exist anyway, and the page goes to
   // it when it does.
@@ -47,8 +52,11 @@ export function NewAlbumButton() {
           {/* Mounted only while open, so it starts empty each time. */}
           {open && (
             <NewAlbumForm
+              description="It starts empty. Upload photos and videos to it next."
               submitting={submitting}
               setSubmitting={setSubmitting}
+              // Stays submitting: the dialog goes when the album page opens.
+              onCreated={({ slug }) => router.push(albumHref(basePath, slug))}
               onCancel={() => setOpen(false)}
             />
           )}
@@ -58,17 +66,23 @@ export function NewAlbumButton() {
   );
 }
 
-function NewAlbumForm({
+/** A dialog's content that makes an album, then hands it on. */
+export function NewAlbumForm({
+  description,
   submitting,
   setSubmitting,
+  onCreated,
   onCancel,
+  cancelLabel = 'Cancel',
 }: {
+  description: string;
   submitting: boolean;
   setSubmitting: (submitting: boolean) => void;
+  /** It's still `submitting` then, until the caller says otherwise. */
+  onCreated: (album: Album) => void;
   onCancel: () => void;
+  cancelLabel?: string;
 }) {
-  const router = useRouter();
-  const { basePath } = usePhotosLibrary();
   const createAlbum = useCreateAlbum();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
@@ -83,9 +97,7 @@ function NewAlbumForm({
     setSubmitting(true);
     try {
       const happenedAt = fromDateInput(date) ?? undefined;
-      const { slug } = await createAlbum.mutateAsync({ title, happenedAt });
-      // Stays submitting: the dialog goes when the album page opens.
-      router.push(albumHref(basePath, slug));
+      onCreated(await createAlbum.mutateAsync({ title, happenedAt }));
     } catch (e) {
       setError(describeAlbumError(e));
       setSubmitting(false);
@@ -102,9 +114,7 @@ function NewAlbumForm({
     >
       <DialogHeader>
         <DialogTitle>New album</DialogTitle>
-        <DialogDescription>
-          It starts empty. Upload photos and videos to it next.
-        </DialogDescription>
+        <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
         <Label htmlFor="new-album-title">Title</Label>
@@ -145,7 +155,7 @@ function NewAlbumForm({
           disabled={submitting}
           onClick={onCancel}
         >
-          Cancel
+          {cancelLabel}
         </Button>
         <Button type="submit" disabled={submitting}>
           {submitting ? 'Creating…' : 'Create album'}

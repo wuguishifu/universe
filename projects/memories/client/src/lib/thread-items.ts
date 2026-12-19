@@ -75,12 +75,22 @@ export function describeThreadItems<T extends Selected>(
   const stays = `Only you can see your threads. ${one ? 'This stays' : 'These stay'} in any albums ${one ? "it's" : "they're"} in.`;
   return {
     items,
-    title: `Make a thread from ${formatCount(items.length, 'item')}`,
+    title: `Add ${formatCount(items.length, 'item')} to a thread`,
     body:
       kept === 0
         ? stays
         : `${stays} The other ${kept === 1 ? 'one was' : `${kept} were`} uploaded by someone else, so ${kept === 1 ? "it's" : "they're"} left out.`,
   };
+}
+
+/** What to say about items the thread had already, or null when they were all added. */
+export function describeInThread(added: number, total: number): string | null {
+  const there = total - added;
+  if (there <= 0) return null;
+  if (added === 0) {
+    return `${total === 1 ? 'It was' : 'They were'} there already, so nothing changed. To switch between screenshot and context, use Arrange on the thread's page.`;
+  }
+  return `${there === 1 ? 'One was' : `${there.toLocaleString()} were`} there already, and ${there === 1 ? 'stays as it was' : 'stay as they were'}.`;
 }
 
 /** A phone's screen is at least this much taller than it's wide; its camera's photos aren't. */

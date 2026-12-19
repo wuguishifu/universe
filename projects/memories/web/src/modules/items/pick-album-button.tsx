@@ -4,6 +4,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { NewAlbumForm } from '@libs/photos-library-web';
 import {
   Button,
   Dialog,
@@ -52,6 +53,9 @@ export function PickAlbumButton<TResult>({
 }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Album | null>(null);
+  /** Making an album for them, instead of picking one. */
+  const [isNew, setIsNew] = useState(false);
+  const [creating, setCreating] = useState(false);
   const left = action.data && target ? describeLeft(action.data, target) : null;
 
   const pick = async (to: Album) => {
@@ -72,10 +76,11 @@ export function PickAlbumButton<TResult>({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (action.isPending) return;
+        if (action.isPending || creating) return;
         setOpen(next);
         if (next) {
           action.reset();
+          setIsNew(false);
           changed.start();
         } else if (action.data || changed.any()) {
           // Also when it failed partway: some did change.
@@ -89,28 +94,47 @@ export function PickAlbumButton<TResult>({
           <span className="max-lg:sr-only">{label}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{left?.title ?? plan.title}</DialogTitle>
-          <DialogDescription>{left?.body ?? plan.body}</DialogDescription>
-        </DialogHeader>
-        {action.error && (
-          <p role="alert" className="text-sm font-medium text-destructive">
-            {describeError(action.error)}
-          </p>
-        )}
-        {left || plan.itemIds.length === 0 ? (
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button>OK</Button>
-            </DialogClose>
-          </DialogFooter>
-        ) : (
-          <AlbumPicker
-            except={except}
-            picked={action.isPending ? target?.id : undefined}
-            onPick={(to) => void pick(to)}
+      <DialogContent showCloseButton={!action.isPending && !creating}>
+        {isNew ? (
+          <NewAlbumForm
+            description="What you selected goes in it once it's made."
+            submitting={creating}
+            setSubmitting={setCreating}
+            onCreated={(album) => {
+              // Back to the list, which has it now: if the rest fails, it can be picked there.
+              setCreating(false);
+              setIsNew(false);
+              void pick(album);
+            }}
+            onCancel={() => setIsNew(false)}
+            cancelLabel="Back"
           />
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>{left?.title ?? plan.title}</DialogTitle>
+              <DialogDescription>{left?.body ?? plan.body}</DialogDescription>
+            </DialogHeader>
+            {action.error && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {describeError(action.error)}
+              </p>
+            )}
+            {left || plan.itemIds.length === 0 ? (
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button>OK</Button>
+                </DialogClose>
+              </DialogFooter>
+            ) : (
+              <AlbumPicker
+                except={except}
+                picked={action.isPending ? target?.id : undefined}
+                onPick={(to) => void pick(to)}
+                onNew={() => setIsNew(true)}
+              />
+            )}
+          </>
         )}
       </DialogContent>
     </Dialog>

@@ -116,7 +116,8 @@ export function followStatuses(
 
 /**
  * What to add next: one thread's, of one role, up to the first that's still on its way, so they go in
- * in the order they were picked. Empty when there's nothing to add yet.
+ * in the order they were picked. Those that failed hold up the rest until they're retried or left out.
+ * Empty when there's nothing to add yet.
  */
 export function nextToAdd(uploads: readonly ThreadUpload[]): ThreadUpload[] {
   const groups = new Map<string, ThreadUpload[]>();
@@ -126,7 +127,7 @@ export function nextToAdd(uploads: readonly ThreadUpload[]): ThreadUpload[] {
   }
   for (const group of groups.values()) {
     const waiting = group.findIndex(({ state }) =>
-      ['sending', 'sent', 'adding'].includes(state),
+      ['sending', 'sent', 'adding', 'failed'].includes(state),
     );
     const ready = group
       .slice(0, waiting < 0 ? undefined : waiting)

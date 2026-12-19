@@ -141,7 +141,7 @@ function NoThreads() {
         </EmptyTitle>
         <EmptyDescription className="text-base">
           A thread keeps the screenshots of a chat together, in order. Select
-          some in your library or an album and choose Make thread, or start a
+          some in your library or an album and choose Add to thread, or start a
           new one here. Only you can see your threads.
         </EmptyDescription>
       </EmptyHeader>

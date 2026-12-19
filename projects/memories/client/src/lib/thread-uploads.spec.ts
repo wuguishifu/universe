@@ -97,6 +97,23 @@ describe('uploads into a thread', () => {
     assert.deepEqual(ids(nextToAdd(uploads)), ['item-b']);
   });
 
+  it('holds the rest back behind ones that failed to be added', () => {
+    let uploads = followStatuses(followEntries([], [sent('a'), sent('b')]), [
+      item('a'),
+      item('b'),
+    ]);
+    uploads = setUploadState(uploads, new Set(['a']), 'failed');
+    assert.deepEqual(nextToAdd(uploads), []);
+    assert.deepEqual(
+      ids(nextToAdd(setUploadState(uploads, new Set(['a']), 'item'))),
+      ['item-a', 'item-b'],
+    );
+    assert.deepEqual(
+      ids(nextToAdd(setUploadState(uploads, new Set(['a']), 'over'))),
+      ['item-b'],
+    );
+  });
+
   it('keeps following one sent after the tray forgets it', () => {
     let uploads = followEntries([], [sent('a'), entry('b')]);
     uploads = followEntries(uploads, []);

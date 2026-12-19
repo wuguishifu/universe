@@ -121,7 +121,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   <EmptyTitle>No screenshots yet</EmptyTitle>
                   <EmptyDescription>
                     Upload them here, or select some in your library and choose
-                    Make thread.
+                    Add to thread.
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>

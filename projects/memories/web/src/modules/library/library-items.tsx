@@ -35,7 +35,7 @@ import { byMonth, useLibraryItems } from '@projects/memories-client';
 import { MemoriesMark } from '../brand/mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
-import { MakeThreadButton } from '../threads/make-thread-button';
+import { AddToThreadButton } from '../threads/add-to-thread-button';
 
 import { libraryHref, libraryItemHref } from './paths';
 
@@ -130,10 +130,10 @@ export function LibraryItems({
 
       {selection.active && (
         <SelectionBar selection={selection} pageItems={pageItems}>
-          <MakeThreadButton
+          <AddToThreadButton
             items={selection.items}
             // They only leave the list of what's in no album or thread.
-            onMade={(count) => onRemoved(unfiled ? count : 0)}
+            onAdded={(count) => onRemoved(unfiled ? count : 0)}
           />
           <AddItemsButton
             album={null}
