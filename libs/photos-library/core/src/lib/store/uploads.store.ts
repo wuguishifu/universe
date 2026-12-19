@@ -19,7 +19,6 @@ import { LibraryTables } from '../tables';
 import { lockAlbums } from './album-items';
 import { queueBackup, toBackupInput } from './backups.store';
 import { isUuid, type ItemRow, type Tx, type UploadRow } from './db';
-import { type FileIdentity, fileLockKey } from './file-lock';
 import { newJob, toJobInput } from './processing.store';
 
 /** An upload and its item, if it has one, for `statuses`. */
@@ -53,6 +52,9 @@ type StoredObject = {
   etag: string;
   sizeBytes: number;
 };
+
+/** Which file it is: two with the same checksum and size are the same one. */
+type FileIdentity = { checksumCrc64nvme: string; sizeBytes: number };
 
 /** The uploads that `start` saves, before anything's sent. */
 type NewUpload = Omit<
@@ -332,10 +334,11 @@ export class UploadsStore {
     { checksumCrc64nvme, sizeBytes }: FileIdentity,
   ): Promise<{ itemId: string; added: boolean } | null> {
     const { items, albumItems } = this.t;
-    const lock = fileLockKey(this.t.schemaName, {
+    const lock = JSON.stringify([
+      this.t.schemaName,
       checksumCrc64nvme,
       sizeBytes,
-    });
+    ]);
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
     );
