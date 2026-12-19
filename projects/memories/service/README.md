@@ -44,5 +44,4 @@ From `environment-config.json`'s `secretsPaths` (`nx setup environment`):
 nx serve memories-service
 nx build memories-service
 nx reconcile-live-photos memories-service   # merge Live Photos uploaded as two items (dry run; --args="--yes --service-url <url>")
-nx merge-copies memories-service            # merge each uploader's copies of a file into one item (dry run; --args="--yes")
 ```

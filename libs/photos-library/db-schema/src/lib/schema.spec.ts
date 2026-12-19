@@ -61,7 +61,14 @@ describe('createPhotosLibrarySchema', () => {
       itemsConfig.foreignKeys[0]?.reference().foreignTable,
       family.albums,
     );
-    assert.equal(itemsConfig.indexes.length, 2);
+    assert.equal(itemsConfig.indexes.length, 1);
+    // Someone has one item of a file.
+    assert.deepEqual(
+      itemsConfig.uniqueConstraints
+        .find(({ name }) => name === 'items_checksum_size_uploaded_by_unique')
+        ?.columns.map((c) => c.name),
+      ['checksum_crc64nvme', 'original_size_bytes', 'uploaded_by'],
+    );
     assert.equal(itemsConfig.checks.length, 1);
 
     const albumItemsConfig = getTableConfig(family.albumItems);
@@ -147,7 +154,7 @@ describe('createPhotosLibrarySchema', () => {
 
     const itemsConfig = getTableConfig(custom.items);
     assert.ok(itemsConfig.columns.some((c) => c.name === 'legacy_id'));
-    assert.equal(itemsConfig.indexes.length, 3);
+    assert.equal(itemsConfig.indexes.length, 2);
 
     // Extra consumer table referencing core tables and using shared helpers.
     const comments = customPg.table('comments', {

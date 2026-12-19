@@ -200,7 +200,8 @@ function baseItemsColumns(
     }).notNull(),
     /**
      * The original's CRC64NVME (base64), as S3 has it. With its size, it says which file this is:
-     * uploading one again uses the uploader's item, and an album holds each file once.
+     * someone has one item of each file, which uploading it again uses, and an album holds each file
+     * once.
      */
     checksumCrc64nvme: text('checksum_crc64nvme').notNull(),
     /** A Live Photo's video. */
@@ -645,10 +646,12 @@ export function createPhotosLibrarySchema<
         table.checksumCrc64nvme,
         table.originalSizeBytes,
       ),
-      // Whether an upload's file is here already.
-      index('items_checksum_size_idx').on(
+      // Someone has one item of a file, whichever albums it's in. The uploader is last, so this also
+      // finds a file whoever uploaded it.
+      unique('items_checksum_size_uploaded_by_unique').on(
         table.checksumCrc64nvme,
         table.originalSizeBytes,
+        table.uploadedBy,
       ),
       index('items_ready_album_id_taken_at_idx')
         .on(table.albumId, table.takenAt, table.id)

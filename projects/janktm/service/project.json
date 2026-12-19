@@ -39,14 +39,6 @@
         "cwd": "projects/janktm/service"
       }
     },
-    "merge-copies": {
-      "cache": false,
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "tsx ../../../libs/photos-library/core/src/scripts/merge-copies.ts --schema janktm_album",
-        "cwd": "projects/janktm/service"
-      }
-    },
     "circular-deps": {
       "executor": "nx:run-commands",
       "options": {

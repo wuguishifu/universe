@@ -24,14 +24,6 @@
         "cwd": "projects/memories/service"
       }
     },
-    "merge-copies": {
-      "cache": false,
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "tsx ../../../libs/photos-library/core/src/scripts/merge-copies.ts --schema memories",
-        "cwd": "projects/memories/service"
-      }
-    },
     "circular-deps": {
       "executor": "nx:run-commands",
       "options": {
