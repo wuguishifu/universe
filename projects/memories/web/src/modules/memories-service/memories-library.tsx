@@ -8,15 +8,18 @@ import { MemoriesServiceContext } from '@projects/memories-client';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
 import { MemoriesMark } from '../brand/mark';
+import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
 import { MoveItemsButton } from '../items/move-items-button';
+import { RemoveItemsButton } from '../items/remove-items-button';
+import { LIBRARY_PATH } from '../library/paths';
 import { ShareButton } from '../members/share-button';
 
 /**
  * memories-service for the browser, which calls it directly with the user's Convex token (the
  * service checks it, and the `memories` grant), under the photos library's pages
- * (`@libs/photos-library-web`), with Share in each album's header, and Move and Delete for selected
- * items.
+ * (`@libs/photos-library-web`), with Share in each album's header, and adding to another album,
+ * moving, removing and deleting for selected items.
  */
 export function MemoriesLibrary({ children }: { children: ReactNode }) {
   const service = useServiceClient(memoriesRootRouter, memoriesServiceUrl());
@@ -25,11 +28,19 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
       <PhotosLibraryProvider
         service={service}
         basePath="/albums"
+        otherPaths={[LIBRARY_PATH]}
         Mark={MemoriesMark}
         albumActions={(album) => <ShareButton album={album} />}
         selectionActions={(selected) => (
           <>
+            <AddItemsButton
+              album={selected.album}
+              items={selected.items}
+              // Adding leaves them here.
+              onAdded={() => selected.onRemoved(0)}
+            />
             <MoveItemsButton {...selected} />
+            <RemoveItemsButton {...selected} />
             <DeleteItemsButton {...selected} />
           </>
         )}

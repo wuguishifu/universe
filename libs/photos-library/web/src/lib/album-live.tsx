@@ -22,7 +22,7 @@ const WatchAlbumContext = createContext<(albumId: string | null) => void>(
 
 /**
  * One stream of live events for every album page: changes to the album list, to the album on
- * screen, and to the user's own uploads. Each invalidates the queries it covers, and every
+ * screen, and to what the user uploaded. Each invalidates the queries it covers, and every
  * reconnect invalidates them all, since events sent while it was down are gone.
  */
 export function AlbumLiveEvents({ children }: { children: ReactNode }) {
@@ -56,7 +56,7 @@ export function AlbumLiveEvents({ children }: { children: ReactNode }) {
             albumKeys.item(),
           ];
         case 'uploads':
-          return [albumKeys.uploads()];
+          return [albumKeys.uploads(), albumKeys.library()];
       }
     },
   });

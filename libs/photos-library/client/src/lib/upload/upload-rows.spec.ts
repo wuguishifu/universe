@@ -64,7 +64,7 @@ describe('summarizeUploads', () => {
       KEEP_OPEN,
     );
     assert.equal(summary.title, '2 items added');
-    assert.equal(summary.detail, '1 failed · 1 file already in the album');
+    assert.equal(summary.detail, '1 failed · 1 file already there');
     assert.equal(summary.busy, false);
   });
 

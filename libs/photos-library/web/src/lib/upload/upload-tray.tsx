@@ -25,8 +25,8 @@ import { Button, Progress, Spinner } from '@libs/web-ui';
 import { useUploadQueue, useUploads } from './upload-provider';
 
 /**
- * The upload queue's progress, docked at the bottom of every album page while there's anything in
- * it: sending, then processing until each file is in its album. Expands into a list of files with
+ * The upload queue's progress, docked at the bottom of every page while there's anything in
+ * it: sending, then processing until each file is listed. Expands into a list of files with
  * cancel and retry.
  */
 export function UploadTray() {
@@ -145,7 +145,7 @@ function UploadRowItem({
           {status === 'failed' && error ? error : formatBytes(entry.size)}
           {entry.motion && ' · Live Photo'}
           {' · '}
-          {entry.album.title}
+          {entry.album?.title ?? 'Library'}
         </p>
       </div>
       <span

@@ -265,7 +265,7 @@ describe('UploadQueue', () => {
     assert.deepEqual(
       entries.map(({ phase, error }) => ({ phase, error })),
       [
-        { phase: 'failed', error: 'Not a photo or video the album takes' },
+        { phase: 'failed', error: 'Not a supported photo or video' },
         { phase: 'failed', error: 'The file is empty' },
       ],
     );

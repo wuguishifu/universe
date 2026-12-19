@@ -3,17 +3,18 @@
 import { PlusIcon } from 'lucide-react';
 import { useRef } from 'react';
 
+import type { UploadDestination } from '@libs/photos-library-client';
 import { Button } from '@libs/web-ui';
 
 import { UPLOAD_ACCEPT } from './browser-uploads';
 import { useUploadQueue } from './upload-provider';
 
-/** Opens the photo picker straight away; what's picked goes into the tray's queue for `album`. */
+/** Opens the photo picker straight away; what's picked goes into the tray's queue. */
 export function UploadButton({
   album,
   className,
 }: {
-  album: { id: string; title: string };
+  album: UploadDestination;
   className?: string;
 }) {
   const queue = useUploadQueue();

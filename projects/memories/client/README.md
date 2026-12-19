@@ -3,7 +3,7 @@
 memories' own client code, beside the photos library's
 ([`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)), for
 [memories-web](../web/README.md) and [memories-mobile](../mobile/README.md): who an album is shared
-with, and deleting and moving its items. It doesn't use the DOM.
+with, changing its items, and the user's own library. It doesn't use the DOM.
 
 ## How it works
 
@@ -14,7 +14,12 @@ with, and deleting and moving its items. It doesn't use the DOM.
   the members and the people who can use memories (Convex's `memories.people.list`) into what a share
   screen shows: whether the viewer owns the album, each member's name and what the viewer can do to
   them, and who can still be added. `describeMemberError` words the routes' errors.
-- **Deleting items:** `useDeleteItems` deletes a batch from an album, and `describeDeletion` says
+- **Library:** `useLibraryItems` and `useLibraryItem` read what the user uploaded, and `byMonth` groups
+  it. Their keys are under `albumKeys.library()`, which the library's live events refresh.
+- **Adding and removing items:** `useAddItems` adds a batch to an album, and `useRemoveItems` takes one
+  out without deleting it. `describeAddition`, `describeNotAdded` and `describeRemoval` say what that
+  would do, or did, by who may: whoever uploaded an item, and for removing, the album's owner too.
+- **Deleting items:** `useDeleteItems` deletes a batch from an album or the library, and `describeDeletion` says
   what that would do to confirm it: it deletes them from every album, and only whoever added one can,
   so it leaves what someone else did.
 - **Moving items:** `useMoveItems` moves a batch to another album, by the same rule (`describeMove`).

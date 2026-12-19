@@ -1,18 +1,14 @@
-import type { Metadata } from 'next';
-
 import { UploadTray } from '@libs/photos-library-web';
 
 import { AppHeader } from '../../modules/layout/app-header';
 import { MemoriesLibrary } from '../../modules/memories-service/memories-library';
 
-export const metadata: Metadata = { title: 'Albums · Memories' };
-
 /**
- * Behind sign-in with a `memories` grant (see proxy.ts). The albums come from memories-service,
- * kept fresh by its live events: each person sees the ones they made or were added to. Uploads live
- * here, above the album pages, so they keep going from page to page.
+ * Behind sign-in with a `memories` grant (see proxy.ts). Everything comes from memories-service, kept
+ * fresh by its live events: each person sees the albums they made or were added to, and their own
+ * library. Uploads live here, above both, so they keep going from page to page.
  */
-export default function AlbumsLayout({
+export default function PhotosLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (

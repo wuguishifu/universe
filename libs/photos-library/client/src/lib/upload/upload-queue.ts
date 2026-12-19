@@ -44,11 +44,14 @@ export type UploadPhase =
   | 'failed'
   | 'canceled';
 
+/** The album files are for, or null for only the uploader's library, in an app that has those. */
+export type UploadDestination = { id: string; title: string } | null;
+
 export type UploadEntry<F> = {
   key: string;
   /** Which `add` it came from: each is a batch, numbered in order. */
   batch: number;
-  album: { id: string; title: string };
+  album: UploadDestination;
   file: F;
   name: string;
   /** Bytes it sends: the file's, and its Live Photo video's. */
@@ -206,7 +209,7 @@ export class UploadQueue<F> {
 
   readonly getSnapshot = (): readonly UploadEntry<F>[] => this.entries;
 
-  add(album: { id: string; title: string }, files: F[]): void {
+  add(album: UploadDestination, files: F[]): void {
     const batch = ++this.batches;
     const described = files.map((file) => ({
       file,
@@ -367,7 +370,7 @@ export class UploadQueue<F> {
         signal,
         () =>
           this.api.start({
-            albumId: entry.album.id,
+            albumId: entry.album?.id,
             fileName: entry.name,
             sizeBytes: size,
             lastModified: lastModified || undefined,
@@ -875,7 +878,7 @@ function sum(values: Iterable<number>): number {
 // MARK: messages
 
 const ERROR_MESSAGES: Record<string, string> = {
-  unsupported_file: 'Not a photo or video the album takes',
+  unsupported_file: 'Not a supported photo or video',
   empty_file: 'The file is empty',
   too_large: 'Too big (16 GB at most)',
   too_many_uploads: 'Too many uploads at once; retry in a bit',

@@ -1,4 +1,8 @@
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const month = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+});
 const dayAndTime = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -26,6 +30,11 @@ function hasFormatRange(format: Intl.DateTimeFormat): boolean {
 /** "Jun 12, 2022". */
 export function formatDay(at: number): string {
   return day.format(at);
+}
+
+/** "June 2022". */
+export function formatMonth(at: number): string {
+  return month.format(at);
 }
 
 /** A date input's value ("2022-06-12") for the day `at` is in, in local time. */

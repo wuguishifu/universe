@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
 import {
@@ -20,19 +20,15 @@ import {
 import type { AlbumItem } from '@libs/photos-library-contracts';
 import { Button, buttonVariants, Spinner } from '@libs/web-ui';
 
-import { LiveBadge } from './album-items';
 import { useWatchAlbum } from './album-live';
+import { LiveBadge } from './item-grid';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
 import { rememberVolume } from './video-volume';
 
 const SWIPE_PX = 50;
 
-/**
- * One item, full screen, always dark, on the app's `--album-viewer-background`. As a modal (opened from the grid) closing goes back in history, to the
- * grid as it was; as a page (a direct link) it links to the album's page with the item on it.
- * Moving between items replaces the history entry either way, so one Back always leaves the viewer.
- */
+/** An album's item, full screen (see `ItemLightbox`). */
 export function ItemViewer({
   slug,
   itemId,
@@ -42,17 +38,52 @@ export function ItemViewer({
   itemId: string;
   mode: 'modal' | 'page';
 }) {
-  const router = useRouter();
-  const { basePath, Mark } = usePhotosLibrary();
+  const { basePath } = usePhotosLibrary();
   const { data: item, error } = useAlbumItem(itemId, slug);
   // As a page there's no grid watching the album (as a modal, this is the same album).
   useWatchAlbum(mode === 'page' ? (item?.albumId ?? undefined) : undefined);
 
-  const backHref = albumHref(basePath, slug, item?.page);
-  const hrefFor = (id: string) => itemHref(basePath, slug, id);
+  // album/error.tsx offers to try again.
+  if (error) throw error;
+  return (
+    <ItemLightbox
+      item={item}
+      mode={mode}
+      back={{
+        href: albumHref(basePath, slug, item?.page),
+        label: 'Back to the album',
+      }}
+      hrefFor={(id) => itemHref(basePath, slug, id)}
+    />
+  );
+}
+
+/**
+ * One item, full screen, always dark, on the app's `--album-viewer-background`. As a modal (opened
+ * from a grid) closing goes back in history, to the grid as it was; as a page (a direct link) it
+ * links to `back`, the grid's page with the item on it. Moving between items replaces the history
+ * entry either way, so one Back always leaves the viewer.
+ */
+export function ItemLightbox({
+  item,
+  mode,
+  back,
+  hrefFor,
+  children,
+}: {
+  /** Undefined while it loads, and null if there's none. */
+  item: AlbumItem | null | undefined;
+  mode: 'modal' | 'page';
+  back: { href: string; label: string };
+  hrefFor: (itemId: string) => string;
+  /** More about the item, under its name. */
+  children?: ReactNode;
+}) {
+  const router = useRouter();
+  const { Mark } = usePhotosLibrary();
 
   const latest = {
-    close: () => (mode === 'modal' ? router.back() : router.push(backHref)),
+    close: () => (mode === 'modal' ? router.back() : router.push(back.href)),
     prev: () =>
       item?.prev && router.replace(hrefFor(item.prev.id), { scroll: false }),
     next: () =>
@@ -93,9 +124,6 @@ export function ItemViewer({
 
   const swipeStart = useRef<number | null>(null);
 
-  // album/error.tsx offers to try again.
-  if (error) throw error;
-
   return (
     <div
       role="dialog"
@@ -115,8 +143,8 @@ export function ItemViewer({
           </Button>
         ) : (
           <Link
-            href={backHref}
-            aria-label="Back to the album"
+            href={back.href}
+            aria-label={back.label}
             className={buttonVariants({ variant: 'ghost', size: 'icon' })}
           >
             <XIcon />
@@ -134,6 +162,7 @@ export function ItemViewer({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+              {children}
             </>
           )}
         </div>
@@ -174,8 +203,8 @@ export function ItemViewer({
             <p className="text-muted-foreground">
               This one isn&apos;t available.
             </p>
-            <Link href={backHref} className="text-primary hover:underline">
-              Back to the album
+            <Link href={back.href} className="text-primary hover:underline">
+              {back.label}
             </Link>
           </div>
         ) : (

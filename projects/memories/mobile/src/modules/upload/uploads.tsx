@@ -91,7 +91,7 @@ function useRefreshAlbumsAsAdded(rows: readonly UploadRow<PickedFile>[]): void {
     for (const { entry, status } of rows) {
       if (status !== 'added' || seen.current.has(entry.key)) continue;
       seen.current.add(entry.key);
-      albums.add(entry.album.id);
+      if (entry.album) albums.add(entry.album.id);
     }
     if (albums.size === 0) return;
     for (const albumId of albums) {

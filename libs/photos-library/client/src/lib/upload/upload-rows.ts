@@ -19,7 +19,7 @@ export type UploadRowStatus =
   | 'sending'
   | 'processing'
   | 'added'
-  /** The album already had it, so it isn't added again. */
+  /** The album (or the library) already had it, so it isn't added again. */
   | 'duplicate'
   | 'failed'
   | 'canceled';
@@ -219,12 +219,12 @@ export function summarizeUploads(
     detail = `${formatBytes(totalBytes - sentBytes)} left · ${keepOpen}`;
   } else if (processing > 0) {
     title = `Processing ${formatCount(processing, 'file')}`;
-    detail = "They'll show up in the album when they're ready";
+    detail = "They'll show up when they're ready";
   } else {
     title = added > 0 ? `${formatCount(added, 'item')} added` : 'Nothing added';
     detail =
       duplicates > 0
-        ? `${formatCount(duplicates, 'file')} already in the album`
+        ? `${formatCount(duplicates, 'file')} already there`
         : null;
   }
   if (failed > 0) {

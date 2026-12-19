@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -33,13 +34,13 @@ const UploadContext = createContext<UploadQueue<File> | null>(null);
 const NO_ENTRIES: readonly UploadEntry<File>[] = [];
 
 /**
- * Holds the album's upload queue for every page under the library's base path, so uploads keep
+ * Holds the upload queue for every page of the library, so uploads keep
  * going while someone opens items or goes back to the list. Leaving the library (or the site) stops
  * them, so while any are going this keeps the screen awake, and asks before a link leaves the
  * library or the page unloads.
  */
 export function UploadProvider({ children }: { children: React.ReactNode }) {
-  const { service, basePath } = usePhotosLibrary();
+  const { service, basePath, otherPaths } = usePhotosLibrary();
   const { client } = service;
   const [queue] = useState(
     () => new UploadQueue(createUploadsApi(client), browserUploads),
@@ -54,7 +55,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   );
   useKeepAwake(sending);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
-  useLeaveGuard(sending, basePath, setLeavingTo);
+  useLeaveGuard(sending, [basePath, ...(otherPaths ?? [])], setLeavingTo);
   // Leaving the library in the app unmounts this: stop, rather than send with no tray to show it. Links
   // ask first; the back button and signing out don't.
   useEffect(() => () => queue.cancelAll(), [queue]);
@@ -82,19 +83,26 @@ export function useUploads(): readonly UploadEntry<File>[] {
   );
 }
 
-function isLibraryPath(pathname: string, basePath: string): boolean {
-  return pathname === basePath || pathname.startsWith(`${basePath}/`);
+function isLibraryPath(pathname: string, paths: readonly string[]): boolean {
+  return paths.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
 }
 
 /**
- * While `active`, catches clicks on links out of `basePath` and hands where they go to `onLeave`
+ * While `active`, catches clicks on links out of the library's `paths` and hands where they go to `onLeave`
  * instead. It listens on window, before React's own listeners, so `Link` never sees the click.
  */
 function useLeaveGuard(
   active: boolean,
-  basePath: string,
+  paths: readonly string[],
   onLeave: (href: string) => void,
 ): void {
+  // Kept in a ref: it's a new array each render, which mustn't resubscribe the listener.
+  const current = useRef(paths);
+  useEffect(() => {
+    current.current = paths;
+  });
   useEffect(() => {
     if (!active) return;
     const onClick = (event: MouseEvent) => {
@@ -124,7 +132,7 @@ function useLeaveGuard(
       // Another site is a whole page load, which `beforeunload` asks about.
       if (
         url.origin !== window.location.origin ||
-        isLibraryPath(url.pathname, basePath)
+        isLibraryPath(url.pathname, current.current)
       ) {
         return;
       }
@@ -135,7 +143,7 @@ function useLeaveGuard(
     window.addEventListener('click', onClick, { capture: true });
     return () =>
       window.removeEventListener('click', onClick, { capture: true });
-  }, [active, basePath, onLeave]);
+  }, [active, onLeave]);
 }
 
 /** Asks before following a link out of the library while files are still sending. */
@@ -153,8 +161,8 @@ function LeaveDialog({
         <DialogHeader>
           <DialogTitle>Leave while uploading?</DialogTitle>
           <DialogDescription>
-            Leaving the album cancels the files that are still uploading. Ones
-            that are already up keep processing.
+            Leaving cancels the files that are still uploading. Ones that are
+            already up keep processing.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
