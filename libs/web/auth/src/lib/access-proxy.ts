@@ -6,6 +6,11 @@ import {
   type RouteMatcherParam,
 } from '@convex-dev/auth/nextjs/server';
 import { fetchQuery } from 'convex/nextjs';
+import {
+  type NextMiddleware,
+  type NextRequest,
+  NextResponse,
+} from 'next/server';
 
 import { api } from '@platform/convex-contracts';
 
@@ -17,6 +22,7 @@ import {
   REDIRECT_PARAM,
   safeRedirectPath,
 } from './paths';
+import { isRejectedToken } from './rejected-token';
 
 export type AccessProxyOptions = {
   /** The app to check the user's grant for. */
@@ -40,7 +46,8 @@ export type AccessProxyOptions = {
  *   export default createAccessProxy({ app: 'janktm', protectedRoutes: ['/album(.*)'] });
  *   export const config = { matcher: ['/((?!.*\\..*|_next).*)', '/', '/(api|trpc)(.*)'] };
  *
- * - Signed out on a protected page: to the sign-in page, which comes back after sign-in.
+ * - Signed out on a protected page: to the sign-in page, which comes back after sign-in. A token
+ *   Convex rejects counts as signed out; Convex failing to answer is still an error.
  * - Signed in without a grant for `app`: to the no-access page (<NoAccess />).
  * - On the sign-in or no-access page when that doesn't apply: back into the app.
  *
@@ -57,18 +64,18 @@ export function createAccessProxy({
   noAccessPath = DEFAULT_NO_ACCESS_PATH,
   homePath = DEFAULT_HOME_PATH,
   cookieMaxAgeSeconds = 60 * 60 * 24 * 30,
-}: AccessProxyOptions) {
+}: AccessProxyOptions): NextMiddleware {
   const isSignInPage = createRouteMatcher([signInPath]);
   const isNoAccessPage = createRouteMatcher([noAccessPath]);
   const isProtected = protectedRoutes
     ? createRouteMatcher(protectedRoutes)
     : () => true;
 
-  return convexAuthNextjsMiddleware(
+  const proxy = convexAuthNextjsMiddleware(
     async (request, { convexAuth }) => {
       if (isSignInPage(request)) {
         const status = await accessStatus(app, convexAuth);
-        if (status === 'signedOut') return undefined;
+        if (status === 'signedOut') return signedOutResponse(request);
         if (status === 'noAccess') {
           return nextjsMiddlewareRedirect(request, noAccessPath);
         }
@@ -82,7 +89,7 @@ export function createAccessProxy({
       if (isNoAccessPage(request)) {
         const status = await accessStatus(app, convexAuth);
         if (status === 'signedOut') {
-          return nextjsMiddlewareRedirect(request, signInPath);
+          return signedOutResponse(request, signInPath);
         }
         if (status === 'ok') {
           return nextjsMiddlewareRedirect(request, homePath);
@@ -98,7 +105,7 @@ export function createAccessProxy({
         const params = new URLSearchParams({
           [REDIRECT_PARAM]: pathname + search,
         });
-        return nextjsMiddlewareRedirect(request, `${signInPath}?${params}`);
+        return signedOutResponse(request, `${signInPath}?${params}`);
       }
       if (status === 'noAccess') {
         return nextjsMiddlewareRedirect(request, noAccessPath);
@@ -107,6 +114,24 @@ export function createAccessProxy({
     },
     { cookieConfig: { maxAge: cookieMaxAgeSeconds } },
   );
+  return async (request, event) => restoreRedirect(await proxy(request, event));
+}
+
+/**
+ * When Convex Auth changes the cookies (it refreshed the token, or couldn't), it rebuilds the
+ * response as one that carries on to the page and keeps only its headers. A redirect would then
+ * show the page it leads away from, so this makes it a redirect again.
+ */
+function restoreRedirect(response: Awaited<ReturnType<NextMiddleware>>) {
+  if (
+    !response?.headers.has('location') ||
+    !response.headers.has('x-middleware-next')
+  ) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete('x-middleware-next');
+  return new Response(null, { status: 307, headers });
 }
 
 /** The middleware has already refreshed the token if it needed to, so one query settles it. */
@@ -116,10 +141,49 @@ async function accessStatus(
 ) {
   const token = await convexAuth.getToken();
   if (!token) return 'signedOut';
-  const { status } = await fetchQuery(
-    api.access.viewer.status,
-    { app },
-    { token },
-  );
-  return status;
+  try {
+    const { status } = await fetchQuery(
+      api.access.viewer.status,
+      { app },
+      { token },
+    );
+    return status;
+  } catch (error) {
+    if (!isRejectedToken(error)) throw error;
+    // Keys that don't match the deployment's would sign everyone out, with nothing else to say why.
+    // eslint-disable-next-line no-console
+    console.warn('Convex rejected the auth token:', error);
+    return 'signedOut';
+  }
+}
+
+/** Convex Auth's session cookies, which have the prefix everywhere but on localhost. */
+const SESSION_COOKIE = /^(__Host-)?__convexAuth(JWT|RefreshToken)$/;
+
+/**
+ * Carries on to the page, or to `redirectTo`, without any session cookies that are left. Convex
+ * Auth sends the token it finds along with the next sign-in, so one that Convex rejects would fail
+ * that too.
+ */
+function signedOutResponse(request: NextRequest, redirectTo?: string) {
+  const stale = request.cookies
+    .getAll()
+    .filter(({ name }) => SESSION_COOKIE.test(name));
+  // Before the response copies the request's headers, so the page doesn't render with them either.
+  for (const { name } of stale) request.cookies.delete(name);
+
+  const response = redirectTo
+    ? nextjsMiddlewareRedirect(request, redirectTo)
+    : NextResponse.next({ request: { headers: request.headers } });
+  for (const { name } of stale) {
+    response.cookies.set(name, '', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      // Browsers ignore a `__Host-` cookie without it, even one that's being deleted.
+      secure: name.startsWith('__Host-'),
+      maxAge: 0,
+    });
+  }
+  return response;
 }
