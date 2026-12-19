@@ -35,12 +35,13 @@ import { byMonth, useLibraryItems } from '@projects/memories-client';
 import { MemoriesMark } from '../brand/mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
+import { AddToThreadButton } from '../threads/add-to-thread-button';
 
 import { libraryHref, libraryItemHref } from './paths';
 
 /**
  * A page of everything the user uploaded, newest first, by month; or with `unfiled`, only what's in no
- * album. Opening an item shows it over the grid, as an album's does.
+ * album or thread. Opening an item shows it over the grid, as an album's does.
  */
 export function LibraryItems({
   unfiled,
@@ -103,7 +104,9 @@ export function LibraryItems({
           >
             <TabsList>
               <TabsTrigger value="all">Everything</TabsTrigger>
-              <TabsTrigger value="unfiled">Not in an album</TabsTrigger>
+              <TabsTrigger value="unfiled">
+                Not in an album or thread
+              </TabsTrigger>
             </TabsList>
           </Tabs>
           {result && result.total > 0 && (
@@ -127,10 +130,14 @@ export function LibraryItems({
 
       {selection.active && (
         <SelectionBar selection={selection} pageItems={pageItems}>
+          <AddToThreadButton
+            items={selection.items}
+            // They only leave the list of what's in no album or thread.
+            onAdded={(count) => onRemoved(unfiled ? count : 0)}
+          />
           <AddItemsButton
             album={null}
             items={selection.items}
-            // They only leave the list of what's in no album.
             onAdded={(count) => onRemoved(unfiled ? count : 0)}
           />
           <DeleteItemsButton
@@ -143,13 +150,13 @@ export function LibraryItems({
 
       {result ? (
         <div className="space-y-8">
-          {byMonth(pageItems).map((month) => (
+          {byMonth(pageItems, (item) => item.takenAt).map((month) => (
             <section key={month.key} aria-labelledby={`month-${month.key}`}>
               <h2
                 id={`month-${month.key}`}
                 className="mb-3 font-display text-lg font-semibold"
               >
-                {formatMonth(month.takenAt)}
+                {formatMonth(month.date)}
               </h2>
               <ItemGrid
                 items={month.items}
@@ -184,12 +191,14 @@ function NothingHere({ unfiled }: { unfiled: boolean }) {
           <MemoriesMark className="h-12 w-auto text-muted-foreground" />
         </EmptyMedia>
         <EmptyTitle className="font-display text-xl font-semibold">
-          {unfiled ? 'Everything is in an album' : 'Nothing here yet!'}
+          {unfiled
+            ? 'Everything is in an album or thread'
+            : 'Nothing here yet!'}
         </EmptyTitle>
         <EmptyDescription className="text-base">
           {unfiled
-            ? "Anything you upload here that isn't in an album shows up in this list."
-            : 'Upload photos and videos here, then add them to albums whenever you like. Only you can see your library.'}
+            ? "Anything you upload here that isn't in an album or thread shows up in this list."
+            : 'Upload photos and videos here, then put them in albums and threads whenever you like. Only you can see your library.'}
         </EmptyDescription>
       </EmptyHeader>
       {unfiled && (

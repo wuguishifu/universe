@@ -26,6 +26,9 @@ the DOM.
   (`contentIdentifier`) gets a Live Photo's HEIC or JPEG and its MOV sent as one upload: files are
   paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
   match.
+- **An upload's `purpose`:** something of the app's own that files are for besides an album, which the
+  library doesn't know about. Entries carry it, so the app can follow them and act once they're items
+  (`statuses` gives each its `itemId`), and the tray shows its title.
 - **An upload tray's state** (`useUploadRows`, `summarizeUploads`): each file's status, from the
   queue while it sends and from the service's `statuses` while it's processed, and what the tray's
   header says. A client without live events passes `pollMs` to follow the statuses. Each platform

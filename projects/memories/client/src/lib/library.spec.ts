@@ -15,8 +15,9 @@ describe('byMonth', () => {
       at(2025, 12, 31),
       at(2025, 1, 5),
     ];
+    const dateOf = (item: { takenAt: number }) => item.takenAt;
     assert.deepEqual(
-      byMonth(items).map((month) => [month.key, month.items.length]),
+      byMonth(items, dateOf).map((month) => [month.key, month.items.length]),
       [
         ['2026-1', 2],
         ['2025-12', 1],
@@ -24,9 +25,12 @@ describe('byMonth', () => {
       ],
     );
     assert.deepEqual(
-      byMonth(items).flatMap((month) => month.items),
+      byMonth(items, dateOf).flatMap((month) => month.items),
       items,
     );
-    assert.deepEqual(byMonth([]), []);
+    assert.deepEqual(
+      byMonth([], () => 0),
+      [],
+    );
   });
 });

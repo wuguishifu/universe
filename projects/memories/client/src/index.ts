@@ -7,3 +7,7 @@ export * from './lib/memories-service';
 export * from './lib/move-items';
 export * from './lib/remove-items';
 export * from './lib/sharing';
+export * from './lib/thread-items';
+export * from './lib/thread-uploads';
+export * from './lib/threads';
+export * from './lib/use-thread-uploads';
