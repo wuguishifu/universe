@@ -30,7 +30,9 @@ tables, buckets and queues, and keeps its own controllers.
 - **Duplicates:** a file is told by its CRC64NVME and size. Uploading one the album already has does
   nothing, and uploading one the uploader already has adds their item to the album; neither is sent
   if it's small enough for a single PUT, whose checksum is known up front. Someone else's copy is an
-  item of its own.
+  item of its own. An uploader who has several items of one file can have them merged into one that's in
+  all of their albums ([`merge-copies.ts`](src/scripts/merge-copies.ts), which each service has a
+  target for).
 - **Uploads:** the client sends each file straight to the incoming bucket on presigned URLs, and
   promoting it moves it into the originals bucket, reads its metadata (with
   [`@libs/photos-library-media`](../media/README.md)) and makes it an item. A Live Photo's still
