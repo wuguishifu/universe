@@ -24,9 +24,10 @@ service client, queries, and the upload queue) are
   from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
   `@modal/(.)[itemId]` route that opens an item over the grid.
-- **For an app's own pages** there are the parts those are made of: `ItemGrid`, `PageLinks`,
+- **For an app's own pages** there are the parts those are made of: `ItemGrid`, `ItemTile`, `PageLinks`,
   `SelectButton` and `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
-  library, if the service takes those) and `ItemLightbox`.
+  library, if the service takes those, and `purpose` says what else they're for), `useUploads` for
+  the queue's files, and `ItemLightbox`.
 - **Volume:** a video opened full screen starts at the volume the last one was left at, remembered
   in the browser's localStorage, so each app has its own.
 - **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds

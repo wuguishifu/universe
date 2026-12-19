@@ -1,0 +1,129 @@
+// Run with `nx test memories-client` (Node's built-in test runner, with SWC).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import type { UploadEntry } from '@libs/photos-library-client';
+
+import {
+  followEntries,
+  followStatuses,
+  nextToAdd,
+  setUploadState,
+  type ThreadUpload,
+  threadUploadPurpose,
+} from './thread-uploads';
+
+const entry = (
+  key: string,
+  more: Partial<UploadEntry<null>> = {},
+): UploadEntry<null> => ({
+  key,
+  batch: 1,
+  album: null,
+  purpose: threadUploadPurpose('t1', 'screenshot', 'Towel'),
+  file: null,
+  name: `${key}.png`,
+  size: 1,
+  loaded: 0,
+  phase: 'uploading',
+  ...more,
+});
+const sent = (key: string, more: Partial<UploadEntry<null>> = {}) =>
+  entry(key, { phase: 'uploaded', uploadId: `up-${key}`, ...more });
+const item = (key: string) => ({
+  uploadId: `up-${key}`,
+  state: 'processing' as const,
+  itemId: `item-${key}`,
+});
+const ids = (uploads: readonly ThreadUpload[]) => uploads.map((u) => u.itemId);
+
+describe('uploads into a thread', () => {
+  it('only follows files for a thread', () => {
+    const uploads = followEntries(
+      [],
+      [
+        entry('a'),
+        entry('b', { purpose: undefined }),
+        entry('c', { purpose: { id: 'other', title: 'Other' } }),
+        entry('d', { purpose: threadUploadPurpose('t2', 'context', 'Beach') }),
+      ],
+    );
+    assert.deepEqual(
+      uploads.map((u) => [u.key, u.threadId, u.role, u.threadTitle]),
+      [
+        ['a', 't1', 'screenshot', 'Towel'],
+        ['d', 't2', 'context', 'Beach'],
+      ],
+    );
+  });
+
+  it('adds them in the order they were picked, whichever is up first', () => {
+    let uploads = followEntries([], [entry('a'), sent('b'), sent('c')]);
+    uploads = followStatuses(uploads, [item('b'), item('c')]);
+    assert.deepEqual(nextToAdd(uploads), []);
+
+    uploads = followEntries(uploads, [sent('a'), sent('b'), sent('c')]);
+    uploads = followStatuses(uploads, [item('a')]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-a', 'item-b', 'item-c']);
+  });
+
+  it("doesn't wait for one that failed or was canceled", () => {
+    let uploads = followEntries(
+      [],
+      [entry('a', { phase: 'failed' }), sent('b'), sent('c')],
+    );
+    uploads = followStatuses(uploads, [
+      { uploadId: 'up-b', state: 'failed', stage: 'upload', error: 'No' },
+      item('c'),
+    ]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-c']);
+  });
+
+  it('adds the item the library has for a file sent before', () => {
+    const uploads = followStatuses(followEntries([], [sent('a')]), [
+      { uploadId: 'up-a', state: 'duplicate', duplicateOf: 'item-old' },
+    ]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-old']);
+  });
+
+  it('adds each once, and the next only after', () => {
+    const entries = [sent('a'), sent('b')];
+    let uploads = followStatuses(followEntries([], entries), [item('a')]);
+    uploads = setUploadState(uploads, new Set(['a']), 'adding');
+    uploads = followStatuses(uploads, [item('a'), item('b')]);
+    assert.deepEqual(nextToAdd(uploads), []);
+    uploads = setUploadState(uploads, new Set(['a']), 'over');
+    uploads = followStatuses(followEntries(uploads, entries), [item('a')]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-b']);
+  });
+
+  it('keeps following one sent after the tray forgets it', () => {
+    let uploads = followEntries([], [sent('a'), entry('b')]);
+    uploads = followEntries(uploads, []);
+    assert.deepEqual(
+      uploads.map((u) => u.key),
+      ['a'],
+    );
+    uploads = followStatuses(uploads, [item('a')]);
+    assert.deepEqual(ids(nextToAdd(uploads)), ['item-a']);
+  });
+
+  it('follows a retry as a new upload', () => {
+    let uploads = followEntries([], [entry('a', { phase: 'failed' })]);
+    uploads = followEntries(uploads, [entry('a')]);
+    uploads = followEntries(uploads, [sent('a', { uploadId: 'up-2' })]);
+    assert.deepEqual(
+      uploads.map((u) => [u.state, u.uploadId]),
+      [['sent', 'up-2']],
+    );
+  });
+
+  it('is the same array when nothing changed', () => {
+    const uploads = followEntries([], [entry('a'), sent('b')]);
+    assert.equal(
+      followEntries(uploads, [entry('a', { loaded: 1 }), sent('b')]),
+      uploads,
+    );
+    assert.equal(followStatuses(uploads, []), uploads);
+  });
+});

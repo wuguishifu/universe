@@ -1,6 +1,6 @@
 export const LIBRARY_PATH = '/library';
 
-/** What the library shows: everything, or only what's in no album. */
+/** What the library shows: everything, or only what's in no album or thread. */
 export type LibraryFilter = { unfiled: boolean };
 
 type SearchParams = Record<string, string | string[] | undefined>;

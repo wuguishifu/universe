@@ -9,4 +9,5 @@ export * from './lib/photos-library-context';
 export * from './lib/photos-library-provider';
 export * from './lib/selection-bar';
 export * from './lib/upload/upload-button';
+export { useUploads } from './lib/upload/upload-provider';
 export * from './lib/upload/upload-tray';

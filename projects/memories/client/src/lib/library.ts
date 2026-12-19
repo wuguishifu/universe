@@ -8,10 +8,7 @@ import {
   ServiceRequestError,
   useSigningWindow,
 } from '@libs/photos-library-client';
-import {
-  ALBUM_PAGE_SIZE,
-  type AlbumItemSummary,
-} from '@projects/memories-contracts';
+import { ALBUM_PAGE_SIZE } from '@projects/memories-contracts';
 
 import { useMemoriesService } from './memories-service';
 
@@ -21,7 +18,9 @@ export const libraryKeys = {
   item: () => [...albumKeys.library(), 'item'] as const,
 };
 
-/** A page of everything the user uploaded, from 1, newest first; `unfiled` is what's in no album. */
+/**
+ * A page of everything the user uploaded, from 1, newest first; `unfiled` is what's in none of their
+ * albums or threads. */
 export function useLibraryItems(
   page: number,
   {
@@ -81,17 +80,19 @@ export function useLibraryItem(
   });
 }
 
-/** Items in runs taken in the same month, in local time, keeping their order. */
-export function byMonth<T extends Pick<AlbumItemSummary, 'takenAt'>>(
-  items: readonly T[],
-): { key: string; takenAt: number; items: T[] }[] {
-  const months: { key: string; takenAt: number; items: T[] }[] = [];
-  for (const item of items) {
-    const date = new Date(item.takenAt);
+/** Things in runs dated the same month, in local time, keeping their order. */
+export function byMonth<T>(
+  things: readonly T[],
+  dateOf: (thing: T) => number,
+): { key: string; date: number; items: T[] }[] {
+  const months: { key: string; date: number; items: T[] }[] = [];
+  for (const thing of things) {
+    const at = dateOf(thing);
+    const date = new Date(at);
     const key = `${date.getFullYear()}-${date.getMonth() + 1}`;
     const last = months.at(-1);
-    if (last?.key === key) last.items.push(item);
-    else months.push({ key, takenAt: item.takenAt, items: [item] });
+    if (last?.key === key) last.items.push(thing);
+    else months.push({ key, date: at, items: [thing] });
   }
   return months;
 }

@@ -3,7 +3,7 @@
 memories' own client code, beside the photos library's
 ([`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)), for
 [memories-web](../web/README.md) and [memories-mobile](../mobile/README.md): who an album is shared
-with, changing its items, and the user's own library. It doesn't use the DOM.
+with, changing its items, and the user's own library and threads. It doesn't use the DOM.
 
 ## How it works
 
@@ -15,7 +15,14 @@ with, changing its items, and the user's own library. It doesn't use the DOM.
   screen shows: whether the viewer owns the album, each member's name and what the viewer can do to
   them, and who can still be added. `describeMemberError` words the routes' errors.
 - **Library:** `useLibraryItems` and `useLibraryItem` read what the user uploaded, and `byMonth` groups
-  it. Their keys are under `albumKeys.library()`, which the library's live events refresh.
+  it (and threads). Their keys are under `albumKeys.library()`, which the library's live events refresh.
+- **Threads:** queries and mutations for the [threads routes](../contracts/src/lib/routers/threads.router.ts)
+  (`threads.ts`), under the same keys, and what a screen needs to show, make and arrange one
+  (`thread-items.ts`): `describeThreadItems` for what can go in, `guessThreadRoles` for which look like
+  screenshots, and `moveThreadItem` and `switchThreadRole`.
+- **Uploading into a thread:** files go up with no album and a `threadUploadPurpose`. `useThreadUploads`
+  follows them and adds them to the thread as they become items, in the order they were picked. It has
+  to stay mounted as long as the upload queue.
 - **Adding and removing items:** `useAddItems` adds a batch to an album, and `useRemoveItems` takes one
   out without deleting it. `describeAddition`, `describeNotAdded` and `describeRemoval` say what that
   would do, or did, by who may: whoever uploaded an item, and for removing, the album's owner too.
