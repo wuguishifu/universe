@@ -47,7 +47,7 @@ const LIVE_PHOTO_MOTION = 'video/quicktime';
  * Uploads from the web app into an album (see the contracts' uploads routes). Bytes go straight from
  * the browser to the incoming bucket, and so does every other request to S3: this only signs them
  * and keeps track. Once a file is all up, `complete` queues its promotion, which checks it, moves it
- * into the originals bucket and makes it an item (or finds its album already has it).
+ * into the originals bucket and makes it an item (or finds the uploader or the album has it already).
  */
 @Injectable()
 export class UploadsService {
@@ -71,7 +71,8 @@ export class UploadsService {
 
   /**
    * Starts uploading a file into an album: a single PUT's URL, or for a big file the URL that
-   * creates a multipart upload. A single PUT's file the album already has is a duplicate at once.
+   * creates a multipart upload. A single PUT's file that the album or the uploader already has isn't
+   * sent: it's a duplicate, or their item is added to the album, at once.
    * A Live Photo's still brings its video (`motion`), which gets a PUT of its own.
    */
   public async start(
@@ -122,23 +123,22 @@ export class UploadsService {
       partCount,
     };
 
-    // A single PUT's checksum is the whole file's, so a file the album already has needn't be
-    // sent at all. Promoting still checks, for copies started at once (and multipart uploads,
-    // whose whole-file checksum only S3 knows). A Live Photo is its still: one the album has
-    // already is a duplicate, and its video isn't sent either.
+    // A single PUT's checksum is the whole file's, so one that's here already needn't be sent at
+    // all. Promoting still checks, for copies started at once (and multipart uploads, whose
+    // whole-file checksum only S3 knows). A Live Photo is its still: if that's here already, its
+    // video isn't sent either.
     if (partCount === null && checksumCrc64nvme !== undefined) {
-      const duplicateOf = await this.uploads.findItem(
-        album.id,
+      const known = await this.uploads.createKnown(values, {
         checksumCrc64nvme,
-        body.sizeBytes,
-      );
-      if (duplicateOf) {
-        const uploadId = await this.uploads.create({
-          ...values,
-          status: 'duplicate',
-          duplicateOfItemId: duplicateOf,
-        });
-        return { uploadId, mode: 'duplicate', duplicateOf };
+        sizeBytes: body.sizeBytes,
+      });
+      if (known) {
+        const { uploadId, itemId, added } = known;
+        if (added) {
+          this.events.albumChanged(album.id);
+          this.events.albumsChanged(album.id);
+        }
+        return { uploadId, mode: 'duplicate', duplicateOf: itemId };
       }
     }
 

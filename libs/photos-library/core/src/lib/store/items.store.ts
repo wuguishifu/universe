@@ -9,22 +9,14 @@ import type { S3Location } from '../common/album-types';
 import { filesToDelete, type PendingDelete } from '../deletes/pending-deletes';
 import { LibraryTables } from '../tables';
 
+import { albumsOf, lockAlbums, takeOut } from './album-items';
 import { STUCK_AFTER_MS } from './backups.store';
-import {
-  type DerivativeRow,
-  isUniqueViolation,
-  isUuid,
-  type ItemRow,
-  type Tx,
-} from './db';
+import { type DerivativeRow, isUuid, type ItemRow, type Tx } from './db';
 
 /** A listed item and its derivatives, by kind. */
 export type ItemRecord = ItemRow & {
   derivatives: Partial<Record<DerivativeKind, DerivativeRow>>;
 };
-
-/** How many times a move starts over when uploads keep adding what it's moving. */
-const MOVE_ATTEMPTS = 3;
 
 @Injectable()
 export class ItemsStore {
@@ -42,17 +34,22 @@ export class ItemsStore {
     albumId: string,
     { page, pageSize }: { page: number; pageSize: number },
   ): Promise<{ items: ItemRecord[]; total: number }> {
-    const { items, columns } = this.t;
-    const inAlbum = and(eq(items.albumId, albumId), this.listed());
+    const { items, albumItems, columns } = this.t;
+    const inAlbum = and(eq(albumItems.albumId, albumId), this.listed());
     const [rows, [counted]] = await Promise.all([
       this.db
         .select(columns.items)
         .from(items)
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
         .where(inAlbum)
         .orderBy(asc(items.takenAt), asc(items.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize),
-      this.db.select({ total: count() }).from(items).where(inAlbum),
+      this.db
+        .select({ total: count() })
+        .from(items)
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+        .where(inAlbum),
     ]);
     return {
       items: await this.withDerivatives(rows),
@@ -61,40 +58,42 @@ export class ItemsStore {
   }
 
   /**
-   * A listed item, with the items either side of it in its album's order, and how many come before
-   * it (for the page it's on). Null if it isn't listed, or `viewer` can't see its album.
+   * A listed item, with the items either side of it in an album's order, and how many come before
+   * it there (for the page it's on). The album is the one with the slug `inAlbum` if it has the item
+   * and `viewer` can see it, else the first they can see that the item was added to. Null if it isn't
+   * listed, or isn't in an album they can see.
    */
   public async get(
     itemId: string,
     viewer: string,
+    inAlbum?: string,
   ): Promise<{
     item: ItemRecord;
+    albumId: string;
     prev: ItemRecord | null;
     next: ItemRecord | null;
     position: number;
   } | null> {
     if (!isUuid(itemId)) return null;
-    const { items, albums, columns } = this.t;
+    const { items, albums, albumItems, columns } = this.t;
     const listed = this.listed();
-    const visible = this.access.visibleTo(viewer);
-    const [row] = await this.db
-      .select(columns.items)
+    const [found] = await this.db
+      .select({ item: columns.items, albumId: albumItems.albumId })
       .from(items)
-      .where(
-        and(
-          eq(items.id, itemId),
-          listed,
-          visible &&
-            inArray(
-              items.albumId,
-              this.db.select({ id: albums.id }).from(albums).where(visible),
-            ),
-        ),
-      );
-    if (!row) return null;
+      .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+      .innerJoin(albums, eq(albums.id, albumItems.albumId))
+      .where(and(eq(items.id, itemId), listed, this.access.visibleTo(viewer)))
+      .orderBy(
+        ...(inAlbum === undefined ? [] : [desc(eq(albums.slug, inAlbum))]),
+        asc(albumItems.addedAt),
+        asc(albumItems.albumId),
+      )
+      .limit(1);
+    if (!found) return null;
+    const { item: row, albumId } = found;
 
-    const inAlbum = and(eq(items.albumId, row.albumId), listed);
-    // A row comparison, so the grid's index finds the neighbors directly. Raw SQL takes no Date.
+    const around = and(eq(albumItems.albumId, albumId), listed);
+    // Raw SQL takes no Date.
     const here = sql`(${row.takenAt.toISOString()}::timestamptz, ${row.id}::uuid)`;
     const before = sql`(${items.takenAt}, ${items.id}) < ${here}`;
     const after = sql`(${items.takenAt}, ${items.id}) > ${here}`;
@@ -102,19 +101,22 @@ export class ItemsStore {
       this.db
         .select(columns.items)
         .from(items)
-        .where(and(inAlbum, before))
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+        .where(and(around, before))
         .orderBy(desc(items.takenAt), desc(items.id))
         .limit(1),
       this.db
         .select(columns.items)
         .from(items)
-        .where(and(inAlbum, after))
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+        .where(and(around, after))
         .orderBy(asc(items.takenAt), asc(items.id))
         .limit(1),
       this.db
         .select({ position: count() })
         .from(items)
-        .where(and(inAlbum, before)),
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+        .where(and(around, before)),
     ]);
     const [item, ...neighbors] = await this.withDerivatives(
       [row, prev, next].filter((r): r is ItemRow => r !== undefined),
@@ -122,6 +124,7 @@ export class ItemsStore {
     if (!item) return null;
     return {
       item,
+      albumId,
       prev: prev ? (neighbors.shift() ?? null) : null,
       next: next ? (neighbors.shift() ?? null) : null,
       position: counted?.position ?? 0,
@@ -129,34 +132,33 @@ export class ItemsStore {
   }
 
   /**
-   * Deletes these items of an album, listed or not, and puts their files in `pending_deletes`.
-   * Their backups' records stay. Returns how many there were (IDs that aren't the album's items are
-   * skipped) and the files to delete now: not an original whose backup is still queued. Check that
-   * the viewer can see the album first.
+   * Deletes these items of an album, listed or not, from every album they're in, and puts their files
+   * in `pending_deletes`. Their backups' records stay. Returns how many there were (IDs that aren't
+   * the album's items are skipped), the albums they were in, and the files to delete now: not an
+   * original whose backup is still queued. Check that the viewer can see the album first.
    *
-   * Null, with nothing deleted, if `viewer` can't delete them all: they didn't upload one, and
-   * don't own the album.
+   * Null, with nothing deleted, if `viewer` didn't upload them all.
    */
   public async delete(
     albumId: string,
     itemIds: string[],
     viewer: string,
-  ): Promise<{ deleted: number; toDelete: PendingDelete[] } | null> {
+  ): Promise<{
+    deleted: number;
+    albumIds: string[];
+    toDelete: PendingDelete[];
+  } | null> {
     const ids = [...new Set(itemIds)].filter(isUuid);
-    if (ids.length === 0) return { deleted: 0, toDelete: [] };
-    const { items, derivatives, itemBackups, pendingDeletes, columns } = this.t;
+    const { items, derivatives, itemBackups, pendingDeletes } = this.t;
     return await this.db.transaction(async (tx) => {
       // Locked first, so a job finishing now either has its derivatives found below, or finds the
-      // item gone and deletes them itself. In order, so two overlapping deletes can't deadlock.
-      const rows = await tx
-        .select(columns.items)
-        .from(items)
-        .where(and(eq(items.albumId, albumId), inArray(items.id, ids)))
-        .orderBy(asc(items.id))
-        .for('update');
-      if (rows.length === 0) return { deleted: 0, toDelete: [] };
-      if (!(await this.canRemove(tx, albumId, rows, viewer))) return null;
+      // item gone and deletes them itself.
+      const rows = await this.lockItems(tx, albumId, ids);
+      if (rows.length === 0) return { deleted: 0, albumIds: [], toDelete: [] };
+      if (!areAllOf(rows, viewer)) return null;
       const found = rows.map((row) => row.id);
+      const albumIds = await albumsOf(this.t, tx, found);
+      await lockAlbums(this.t, tx, albumIds);
 
       const derivativeRows = await tx
         .select({
@@ -202,19 +204,50 @@ export class ItemsStore {
       await tx.delete(items).where(inArray(items.id, found));
       return {
         deleted: rows.length,
+        albumIds,
         toDelete: files.filter((file) => file.backupItemId === null),
       };
     });
   }
 
   /**
-   * Moves these items of an album, listed or not, to another one. Their files, and who uploaded
-   * them, stay as they are. IDs that aren't the album's items are skipped, and so are files the
-   * other album already has, which are returned as `duplicates`: they stay where they are. Check that
-   * the viewer can see both albums first.
+   * Takes these items, listed or not, out of an album. They stay in any others, and stay their
+   * uploader's. Returns how many there were: IDs that aren't the album's items are skipped. Check
+   * that the viewer can see the album first.
    *
-   * Null, with nothing moved, if `viewer` can't take them all out of the album: they didn't upload
-   * one, and don't own it.
+   * Null, with nothing taken out, if `viewer` didn't upload them all and doesn't own the album.
+   */
+  public async remove(
+    albumId: string,
+    itemIds: string[],
+    viewer: string,
+  ): Promise<{ removed: number } | null> {
+    const ids = [...new Set(itemIds)].filter(isUuid);
+    return await this.db.transaction(async (tx) => {
+      const rows = await this.lockItems(tx, albumId, ids);
+      if (rows.length === 0) return { removed: 0 };
+      if (!areAllOf(rows, viewer) && !(await this.owns(tx, albumId, viewer))) {
+        return null;
+      }
+      await lockAlbums(this.t, tx, [albumId]);
+      await takeOut(
+        this.t,
+        tx,
+        albumId,
+        rows.map((row) => row.id),
+      );
+      return { removed: rows.length };
+    });
+  }
+
+  /**
+   * Moves these items of an album, listed or not, to another one; any others they're in keep them.
+   * IDs that aren't the album's items are skipped, and so are files the other album already has,
+   * which are returned as `duplicates`: they stay where they are. Check that the viewer can see both
+   * albums first.
+   *
+   * Null, with nothing moved, if `viewer` didn't upload them all: nobody else can show them to
+   * another album's members.
    */
   public async move(
     albumId: string,
@@ -223,87 +256,79 @@ export class ItemsStore {
     viewer: string,
   ): Promise<{ moved: number; duplicates: string[] } | null> {
     const ids = [...new Set(itemIds)].filter(isUuid);
-    if (ids.length === 0) return { moved: 0, duplicates: [] };
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.db.transaction((tx) =>
-          this.moveIn(tx, albumId, ids, toAlbumId, viewer),
+    const { items, albumItems } = this.t;
+    return await this.db.transaction(async (tx) => {
+      const rows = await this.lockItems(tx, albumId, ids);
+      if (rows.length === 0) return { moved: 0, duplicates: [] };
+      if (!areAllOf(rows, viewer)) return null;
+      await lockAlbums(this.t, tx, [albumId, toAlbumId]);
+
+      const there = await tx
+        .select({
+          checksum: items.checksumCrc64nvme,
+          sizeBytes: items.originalSizeBytes,
+        })
+        .from(items)
+        .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+        .where(
+          and(
+            eq(albumItems.albumId, toAlbumId),
+            inArray(
+              items.checksumCrc64nvme,
+              rows.map((row) => row.checksumCrc64nvme),
+            ),
+          ),
         );
-      } catch (error) {
-        // An upload put one of these files in the other album after they were compared: next time
-        // it's seen as a duplicate.
-        if (!isUniqueViolation(error) || attempt === MOVE_ATTEMPTS) throw error;
-      }
-    }
+      const files = new Set(there.map((f) => `${f.checksum}:${f.sizeBytes}`));
+      const isThere = (row: ItemRow) =>
+        files.has(`${row.checksumCrc64nvme}:${row.originalSizeBytes}`);
+      const duplicates = rows.filter(isThere).map((row) => row.id);
+      const moving = rows.filter((row) => !isThere(row)).map((row) => row.id);
+      if (moving.length === 0) return { moved: 0, duplicates };
+
+      await takeOut(this.t, tx, albumId, moving);
+      await tx
+        .insert(albumItems)
+        .values(moving.map((itemId) => ({ albumId: toAlbumId, itemId })));
+      return { moved: moving.length, duplicates };
+    });
   }
 
-  private async moveIn(
+  /** Those of these items that are in the album, locked in order so two changes can't deadlock. */
+  private async lockItems(
     tx: Tx,
     albumId: string,
-    ids: string[],
-    toAlbumId: string,
-    viewer: string,
-  ): Promise<{ moved: number; duplicates: string[] } | null> {
-    const { albums, items, columns } = this.t;
-    const rows = await tx
+    itemIds: string[],
+  ): Promise<ItemRow[]> {
+    if (itemIds.length === 0) return [];
+    const { items, albumItems, columns } = this.t;
+    const inAlbum = () =>
+      tx
+        .select({ itemId: albumItems.itemId })
+        .from(albumItems)
+        .where(
+          and(
+            eq(albumItems.albumId, albumId),
+            inArray(albumItems.itemId, itemIds),
+          ),
+        );
+    const locked = await tx
       .select(columns.items)
       .from(items)
-      .where(and(eq(items.albumId, albumId), inArray(items.id, ids)))
+      .where(inArray(items.id, inAlbum()))
       .orderBy(asc(items.id))
       .for('update');
-    if (rows.length === 0) return { moved: 0, duplicates: [] };
-    if (!(await this.canRemove(tx, albumId, rows, viewer))) return null;
-    // Moving an item touches both albums (a trigger). Locked in order, and after the items as
-    // everything else does, so two moves in opposite directions can't deadlock.
-    await tx
-      .select({ id: albums.id })
-      .from(albums)
-      .where(inArray(albums.id, [albumId, toAlbumId]))
-      .orderBy(asc(albums.id))
-      .for('no key update');
-
-    const there = await tx
-      .select({
-        checksum: items.checksumCrc64nvme,
-        sizeBytes: items.originalSizeBytes,
-      })
-      .from(items)
-      .where(
-        and(
-          eq(items.albumId, toAlbumId),
-          inArray(
-            items.checksumCrc64nvme,
-            rows.map((row) => row.checksumCrc64nvme),
-          ),
-        ),
-      );
-    const files = new Set(there.map((f) => `${f.checksum}:${f.sizeBytes}`));
-    const isThere = (row: ItemRow) =>
-      files.has(`${row.checksumCrc64nvme}:${row.originalSizeBytes}`);
-    const duplicates = rows.filter(isThere).map((row) => row.id);
-    const moving = rows.filter((row) => !isThere(row)).map((row) => row.id);
-    if (moving.length === 0) return { moved: 0, duplicates };
-
-    await tx
-      .update(items)
-      .set({ albumId: toAlbumId })
-      .where(inArray(items.id, moving));
-    // An album's cover is one of its own items.
-    await tx
-      .update(albums)
-      .set({ coverItemId: null })
-      .where(and(eq(albums.id, albumId), inArray(albums.coverItemId, moving)));
-    return { moved: moving.length, duplicates };
+    // Asked again: one could have left the album while this waited for its lock.
+    const still = new Set((await inAlbum()).map((row) => row.itemId));
+    return locked.filter((row) => still.has(row.id));
   }
 
-  /** Whether `viewer` may take all of these out of their album: they uploaded them, or own it. */
-  private async canRemove(
+  /** Whether `viewer` owns the album, so they can take out anyone's items. */
+  private async owns(
     tx: Tx,
     albumId: string,
-    rows: ItemRow[],
     viewer: string,
   ): Promise<boolean> {
-    if (rows.every((row) => row.uploadedBy === viewer)) return true;
     const owned = this.access.ownedBy?.(viewer);
     if (!owned) return false;
     const { albums } = this.t;
@@ -342,4 +367,8 @@ export class ItemsStore {
       derivatives: byItem.get(row.id) ?? {},
     }));
   }
+}
+
+function areAllOf(rows: ItemRow[], uploader: string): boolean {
+  return rows.every((row) => row.uploadedBy === uploader);
 }

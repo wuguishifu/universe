@@ -38,8 +38,9 @@ same `memories` grant.
   drag on from there; after that, dragging sideways across the grid selects everything from where it
   started to the finger, scrolling at the edges
   ([`use-drag-select.ts`](src/modules/library/use-drag-select.ts)). The trash button and the header's
-  menu delete what's selected for everyone. The confirmation is the system's action sheet, coming out
-  of the button it was asked from ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
+  menu delete what's selected, from every album and for everyone. The confirmation is the system's
+  action sheet, coming out of the button it was asked from
+  ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
 - **Moving:** the menu's Move to Album opens a sheet of the other albums over the grid
   ([`move.tsx`](<src/app/(library)/albums/[slug]/move.tsx>)); picking one moves what's selected there.
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking

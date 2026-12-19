@@ -12,9 +12,11 @@ import {
   derivativesFor,
   type JobInput,
   type MediaInfo,
+  type S3Location,
 } from '../common/album-types';
 import { LibraryTables } from '../tables';
 
+import { lockAlbums } from './album-items';
 import { queueBackup, toBackupInput } from './backups.store';
 import { isUuid, type ItemRow, type Tx, type UploadRow } from './db';
 import { newJob, toJobInput } from './processing.store';
@@ -32,6 +34,11 @@ export type AddedItem =
       outcome: 'item';
       albumId: string;
       uploaderId: string;
+      /**
+       * The item's original. It isn't the upload's copy if the uploader had the file already: that
+       * item was added to the album, and nothing has the copy.
+       */
+      original: S3Location;
       toQueue: JobInput[];
       toBackup: BackupInput[];
     }
@@ -45,6 +52,15 @@ type StoredObject = {
   etag: string;
   sizeBytes: number;
 };
+
+/** Which file it is: two with the same checksum and size are the same one. */
+type FileIdentity = { checksumCrc64nvme: string; sizeBytes: number };
+
+/** The uploads that `start` saves, before anything's sent. */
+type NewUpload = Omit<
+  PhotosLibrarySchema['uploads']['$inferInsert'],
+  'id' | 'status' | 'itemId' | 'duplicateOfItemId'
+>;
 
 export type NewItem = {
   original: StoredObject;
@@ -77,37 +93,8 @@ export class UploadsStore {
     return counted?.n ?? 0;
   }
 
-  /** The album's item with this checksum and size, if it has one (what `addItem` matches on). */
-  public async findItem(
-    albumId: string,
-    checksumCrc64nvme: string,
-    sizeBytes: number,
-  ): Promise<string | null> {
-    const { items } = this.t;
-    const [item] = await this.db
-      .select({ id: items.id })
-      .from(items)
-      .where(
-        and(
-          eq(items.albumId, albumId),
-          eq(items.checksumCrc64nvme, checksumCrc64nvme),
-          eq(items.originalSizeBytes, sizeBytes),
-        ),
-      );
-    return item?.id ?? null;
-  }
-
-  /** Saves a new upload: `uploading`, or `duplicate` of an item the album already has. */
-  public async create(
-    values: Omit<
-      PhotosLibrarySchema['uploads']['$inferInsert'],
-      'id' | 'status' | 'duplicateOfItemId'
-    > &
-      (
-        | { status?: 'uploading' }
-        | { status: 'duplicate'; duplicateOfItemId: string }
-      ),
-  ): Promise<string> {
+  /** Saves a new upload, `uploading`. */
+  public async create(values: NewUpload): Promise<string> {
     const { uploads } = this.t;
     const [created] = await this.db
       .insert(uploads)
@@ -115,6 +102,34 @@ export class UploadsStore {
       .returning({ id: uploads.id });
     if (!created) throw new Error("The upload wasn't saved");
     return created.id;
+  }
+
+  /**
+   * Saves an upload that needn't be sent, since its file is here: `duplicate` of the album's item
+   * that has it, or `done` with the uploader's own item, which this adds to the album. Null, with
+   * nothing saved, for a file that's new.
+   */
+  public createKnown(
+    values: NewUpload,
+    file: FileIdentity,
+  ): Promise<{ uploadId: string; itemId: string; added: boolean } | null> {
+    const { uploads } = this.t;
+    return this.db.transaction(async (tx) => {
+      const known = await this.addKnown(tx, values, file);
+      if (!known) return null;
+      const { itemId, added } = known;
+      const [created] = await tx
+        .insert(uploads)
+        .values({
+          ...values,
+          ...(added
+            ? { status: 'done', itemId }
+            : { status: 'duplicate', duplicateOfItemId: itemId }),
+        })
+        .returning({ id: uploads.id });
+      if (!created) throw new Error("The upload wasn't saved");
+      return { uploadId: created.id, itemId, added };
+    });
   }
 
   /** The upload, if it's `uploaderId`'s. */
@@ -211,16 +226,15 @@ export class UploadsStore {
   }
 
   /**
-   * Makes a moved upload an item of its album (`pending`, so unlisted until it's processed) and
-   * returns its job and backup to queue. A retry returns the job again while it's still queued,
-   * and the backup until it's done.
+   * Makes a moved upload its uploader's item (`pending`, so unlisted until it's processed), adds it to
+   * the upload's album, and returns its job and backup to queue. A retry returns the job again while
+   * it's still queued, and the backup until it's done.
    *
-   * If the album already has the file (by checksum and size), the upload is a duplicate of that
-   * item instead, with nothing to queue. The items' unique constraint decides, so two copies
-   * promoted at once can't both get in.
+   * If the album already has the file (by checksum and size), the upload is a duplicate of that item
+   * instead, with nothing to queue. If it doesn't but the uploader does, their item is added to it.
    */
   public addItem(uploadId: string, item: NewItem): Promise<AddedItem> {
-    const { uploads, items, columns } = this.t;
+    const { uploads, items, albumItems, columns } = this.t;
     return this.db.transaction(async (tx): Promise<AddedItem> => {
       const [upload] = await tx
         .select(columns.uploads)
@@ -234,11 +248,29 @@ export class UploadsStore {
       if (promoted) return promoted;
       if (upload.status !== 'uploaded') return { outcome: 'skipped' };
 
+      const known = await this.addKnown(tx, upload, {
+        checksumCrc64nvme: item.checksumCrc64nvme,
+        sizeBytes: item.original.sizeBytes,
+      });
+      if (known) {
+        const [taken] = await tx
+          .update(uploads)
+          .set({
+            ...(known.added
+              ? { status: 'done', itemId: known.itemId }
+              : { status: 'duplicate', duplicateOfItemId: known.itemId }),
+            updatedAt: new Date(),
+          })
+          .where(eq(uploads.id, uploadId))
+          .returning(columns.uploads);
+        const added = taken && (await this.promoted(tx, taken));
+        return added ?? { outcome: 'skipped' };
+      }
+
       const { media, motion } = item;
       const [created] = await tx
         .insert(items)
         .values({
-          albumId: upload.albumId,
           fileName: upload.fileName,
           kind: upload.kind,
           status: 'pending',
@@ -262,40 +294,11 @@ export class UploadsStore {
           takenAtSource: item.takenAtSource,
           uploadedBy: uploaderId,
         })
-        .onConflictDoNothing({
-          target: [
-            items.albumId,
-            items.checksumCrc64nvme,
-            items.originalSizeBytes,
-          ],
-        })
         .returning(columns.items);
-
-      if (!created) {
-        const [original] = await tx
-          .select({ id: items.id })
-          .from(items)
-          .where(
-            and(
-              eq(items.albumId, upload.albumId),
-              eq(items.checksumCrc64nvme, item.checksumCrc64nvme),
-              eq(items.originalSizeBytes, item.original.sizeBytes),
-            ),
-          );
-        await tx
-          .update(uploads)
-          .set({
-            status: 'duplicate',
-            duplicateOfItemId: original?.id ?? null,
-            updatedAt: new Date(),
-          })
-          .where(eq(uploads.id, uploadId));
-        return {
-          outcome: 'duplicate',
-          uploaderId,
-          duplicateOf: original?.id ?? null,
-        };
-      }
+      if (!created) throw new Error("The item wasn't saved");
+      await tx
+        .insert(albumItems)
+        .values({ albumId: upload.albumId, itemId: created.id });
 
       const job = await newJob(
         this.t,
@@ -312,13 +315,58 @@ export class UploadsStore {
         outcome: 'item',
         albumId: upload.albumId,
         uploaderId,
+        original: item.original,
         toQueue: [job],
         toBackup: [backup],
       };
     });
   }
 
-  /** Fails an `uploaded` upload that couldn't be made an item; its uploader, if it was one. */
+  /**
+   * Finds a file that's here already, for an upload into an album: `added` if it's the uploader's own
+   * item, which this adds to the album, or not if the album has it, whoever uploaded that one. Null
+   * for a new file. Until the transaction ends, no other upload of the file gets past this, so two
+   * at once can't both make it an item.
+   */
+  private async addKnown(
+    tx: Tx,
+    { albumId, uploaderId }: { albumId: string; uploaderId: string },
+    { checksumCrc64nvme, sizeBytes }: FileIdentity,
+  ): Promise<{ itemId: string; added: boolean } | null> {
+    const { items, albumItems } = this.t;
+    const lock = JSON.stringify([
+      this.t.schemaName,
+      checksumCrc64nvme,
+      sizeBytes,
+    ]);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
+    );
+    const isFile = and(
+      eq(items.checksumCrc64nvme, checksumCrc64nvme),
+      eq(items.originalSizeBytes, sizeBytes),
+    );
+    // Locked, so it isn't deleted before it's added. Before the album, as everything does.
+    const [own] = await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(and(eq(items.uploadedBy, uploaderId), isFile))
+      .orderBy(asc(items.id))
+      .limit(1)
+      .for('key share');
+    await lockAlbums(this.t, tx, [albumId]);
+    const [inAlbum] = await tx
+      .select({ id: items.id })
+      .from(items)
+      .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+      .where(and(eq(albumItems.albumId, albumId), isFile))
+      .limit(1);
+    if (inAlbum) return { itemId: inAlbum.id, added: false };
+    if (!own) return null;
+    await tx.insert(albumItems).values({ albumId, itemId: own.id });
+    return { itemId: own.id, added: true };
+  }
+
   /**
    * What's left to do for an upload `addItem` already took (a retry): an item's job while it's
    * still queued and its backup until it's done, or a duplicate's copies to delete. Null if it
@@ -357,6 +405,10 @@ export class UploadsStore {
         outcome: 'item',
         albumId: upload.albumId,
         uploaderId,
+        original: {
+          bucket: existing.item.originalBucket,
+          key: existing.item.originalKey,
+        },
         toQueue:
           job?.state === 'queued'
             ? [toJobInput(existing.item, job.token, job.derivatives)]

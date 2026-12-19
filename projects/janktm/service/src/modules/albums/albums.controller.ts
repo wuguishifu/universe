@@ -71,9 +71,9 @@ export class AlbumsController {
 
   @TsRestHandler(items.get)
   public item(@UserId() userId: string) {
-    return tsRestHandler(items.get, async ({ params: { itemId } }) => ({
+    return tsRestHandler(items.get, async ({ params: { itemId }, query }) => ({
       status: 200,
-      body: await this.albumsService.item(itemId, userId),
+      body: await this.albumsService.item(itemId, userId, query.album),
     }));
   }
 

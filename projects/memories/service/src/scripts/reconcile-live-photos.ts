@@ -6,7 +6,7 @@
  *   nx reconcile-live-photos memories-service                                       (dry run)
  *   nx reconcile-live-photos memories-service --args="--yes --service-url <url>"    (merges)
  *
- * A photo and a video are a pair when they're in the same album, their names differ only in
+ * A photo and a video are a pair when they're in the same albums, their names differ only in
  * extension (ignoring case, and no other item has that name), and Apple gave both the same
  * content identifier, read from S3 with a few ranged GETs per file.
  *
@@ -180,30 +180,36 @@ async function main() {
 
 /**
  * Each ready photo (HEIC or JPEG, no motion yet) with a ready MOV of the same name in its album,
- * where no other photo or video there has that name.
+ * where no other photo or video has that name, there or in any other album the two are in.
  */
 async function findCandidates(sql: postgres.Sql): Promise<Candidate[]> {
   const items = sql(`${SCHEMA}.items`);
+  const albumItems = sql(`${SCHEMA}.album_items`);
   const albums = sql(`${SCHEMA}.albums`);
   const rows = await sql<Candidate[]>`
     with named as (
-      select i.*,
+      select i.*, ai.album_id as in_album,
         lower(regexp_replace(i.file_name, '\\.[^.]*$', '')) as base,
         lower(substring(i.file_name from '\\.([^.]*)$')) as ext
       from ${items} i
+      join ${albumItems} ai on ai.item_id = i.id
       where i.status = 'ready'
     ),
     groups as (
-      select album_id, base
+      select in_album, base
       from named
-      group by album_id, base
+      group by in_album, base
       having count(*) = 2
         and count(*) filter (
           where kind = 'photo' and ext in ('heic', 'heif', 'jpg', 'jpeg') and motion_key is null
         ) = 1
         and count(*) filter (where kind = 'video' and ext = 'mov') = 1
+    ),
+    crowded as (
+      select in_album, base from named group by in_album, base having count(*) > 2
     )
-    select a.title as "albumTitle",
+    -- Once for a pair that's in several albums.
+    select distinct on (p.id, v.id) a.title as "albumTitle",
       p.id as "photoId", p.file_name as "photoName",
       p.original_bucket as "photoBucket", p.original_key as "photoKey",
       p.original_size_bytes::float8 as "photoSize",
@@ -211,11 +217,20 @@ async function findCandidates(sql: postgres.Sql): Promise<Candidate[]> {
       v.original_bucket as "videoBucket", v.original_key as "videoKey",
       v.original_size_bytes::float8 as "videoSize"
     from groups g
-    join named p on p.album_id = g.album_id and p.base = g.base and p.kind = 'photo'
-    join named v on v.album_id = g.album_id and v.base = g.base and v.kind = 'video'
-    join ${albums} a on a.id = g.album_id
-    order by a.title, p.file_name`;
-  return [...rows];
+    join named p on p.in_album = g.in_album and p.base = g.base and p.kind = 'photo'
+    join named v on v.in_album = g.in_album and v.base = g.base and v.kind = 'video'
+    join ${albums} a on a.id = g.in_album
+    where not exists (
+      select 1 from named n
+      join crowded c on c.in_album = n.in_album and c.base = n.base
+      where n.id in (p.id, v.id)
+    )
+    order by p.id, v.id, a.title`;
+  return [...rows].sort(
+    (a, b) =>
+      a.albumTitle.localeCompare(b.albumTitle) ||
+      a.photoName.localeCompare(b.photoName),
+  );
 }
 
 /**
@@ -226,13 +241,15 @@ async function findAmbiguous(
   sql: postgres.Sql,
 ): Promise<{ albumTitle: string; fileNames: string }[]> {
   const items = sql(`${SCHEMA}.items`);
+  const albumItems = sql(`${SCHEMA}.album_items`);
   const albums = sql(`${SCHEMA}.albums`);
   const rows = await sql<{ albumTitle: string; fileNames: string }[]>`
     select a.title as "albumTitle", string_agg(i.file_name, ', ' order by i.file_name) as "fileNames"
     from ${items} i
-    join ${albums} a on a.id = i.album_id
+    join ${albumItems} ai on ai.item_id = i.id
+    join ${albums} a on a.id = ai.album_id
     where i.status = 'ready'
-    group by a.title, i.album_id, lower(regexp_replace(i.file_name, '\\.[^.]*$', ''))
+    group by a.title, a.id, lower(regexp_replace(i.file_name, '\\.[^.]*$', ''))
     having count(*) > 2
       and count(*) filter (where i.kind = 'video' and i.file_name ~* '\\.mov$') > 0
       and count(*) filter (where i.kind = 'photo') > 0
@@ -297,9 +314,13 @@ function whyNot({ photoLiveId, videoLiveId }: Checked): string {
   return 'their Live Photo IDs differ';
 }
 
-/** Merges one pair. False if either item changed since it was found (it's left alone). */
+/**
+ * Merges one pair. False if either item changed since it was found, or they aren't in the same
+ * albums (they're left alone).
+ */
 async function merge(sql: postgres.Sql, pair: Checked): Promise<boolean> {
   const items = sql(`${SCHEMA}.items`);
+  const albumItems = sql(`${SCHEMA}.album_items`);
   const albums = sql(`${SCHEMA}.albums`);
   const derivatives = sql(`${SCHEMA}.derivatives`);
   const pendingDeletes = sql(`${SCHEMA}.pending_deletes`);
@@ -307,7 +328,7 @@ async function merge(sql: postgres.Sql, pair: Checked): Promise<boolean> {
     const rows = await tx<
       {
         id: string;
-        albumId: string;
+        albumIds: string[];
         motionKey: string | null;
         originalBucket: string;
         originalKey: string;
@@ -318,7 +339,10 @@ async function merge(sql: postgres.Sql, pair: Checked): Promise<boolean> {
         takenAtSource: string;
       }[]
     >`
-      select id, album_id as "albumId", motion_key as "motionKey",
+      select id, motion_key as "motionKey",
+        array(
+          select album_id::text from ${albumItems} where item_id = ${items}.id order by album_id
+        ) as "albumIds",
         original_bucket as "originalBucket", original_key as "originalKey",
         original_etag as "originalEtag", original_size_bytes::float8 as "originalSizeBytes",
         hdr, taken_at as "takenAt", taken_at_source::text as "takenAtSource"
@@ -331,10 +355,15 @@ async function merge(sql: postgres.Sql, pair: Checked): Promise<boolean> {
       !photo ||
       !video ||
       photo.motionKey !== null ||
-      photo.albumId !== video.albumId ||
       video.originalKey !== pair.videoKey
     ) {
       console.log(`  Skipped ${pair.photoName}: it changed meanwhile`);
+      return false;
+    }
+    if (photo.albumIds.join() !== video.albumIds.join()) {
+      console.log(
+        `  Skipped ${pair.photoName}: its video isn't in all the same albums`,
+      );
       return false;
     }
     // The video's creationdate has the offset a photo's EXIF can lack.

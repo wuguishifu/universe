@@ -183,6 +183,13 @@
       "when": 1797637563826,
       "tag": "0025_photos_library_album_items",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797639070337,
+      "tag": "0026_photos_library_shared_items",
+      "breakpoints": true
     }
   ]
 }

@@ -15,8 +15,8 @@ user's Convex token. Everything needs a `memories` grant.
   user ID) and removes them; a member can leave. Its queries and rules are
   [`@projects/memories-client`](../client/README.md)'s, which the phone app shares.
 - **Selecting:** **Select** in an album's header lets items be selected, across pages (shift-click
-  for a range), and moved to another album or deleted, which takes them out of this one for everyone
-  in it. The album's owner can do that to any item, and a member only to those they uploaded.
+  for a range), and moved to another album, or deleted from every album they're in. Someone can only
+  do that to the items they uploaded.
 
 ## Environment
 

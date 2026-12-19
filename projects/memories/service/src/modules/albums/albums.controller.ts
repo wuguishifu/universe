@@ -83,6 +83,17 @@ export class AlbumsController {
     );
   }
 
+  @TsRestHandler(albums.removeItems)
+  public removeItems(@UserId() userId: string) {
+    return tsRestHandler(
+      albums.removeItems,
+      async ({ params: { albumId }, body: { itemIds } }) => ({
+        status: 200,
+        body: await this.albumsService.removeItems(albumId, itemIds, userId),
+      }),
+    );
+  }
+
   @TsRestHandler(albums.moveItems)
   public moveItems(@UserId() userId: string) {
     return tsRestHandler(
@@ -124,9 +135,9 @@ export class AlbumsController {
 
   @TsRestHandler(items.get)
   public item(@UserId() userId: string) {
-    return tsRestHandler(items.get, async ({ params: { itemId } }) => ({
+    return tsRestHandler(items.get, async ({ params: { itemId }, query }) => ({
       status: 200,
-      body: await this.albumsService.item(itemId, userId),
+      body: await this.albumsService.item(itemId, userId, query.album),
     }));
   }
 }

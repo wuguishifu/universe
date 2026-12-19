@@ -61,7 +61,7 @@ describe('createPhotosLibrarySchema', () => {
       itemsConfig.foreignKeys[0]?.reference().foreignTable,
       family.albums,
     );
-    assert.equal(itemsConfig.indexes.length, 1);
+    assert.equal(itemsConfig.indexes.length, 2);
     assert.equal(itemsConfig.checks.length, 1);
 
     const albumItemsConfig = getTableConfig(family.albumItems);
@@ -147,7 +147,7 @@ describe('createPhotosLibrarySchema', () => {
 
     const itemsConfig = getTableConfig(custom.items);
     assert.ok(itemsConfig.columns.some((c) => c.name === 'legacy_id'));
-    assert.equal(itemsConfig.indexes.length, 2);
+    assert.equal(itemsConfig.indexes.length, 3);
 
     // Extra consumer table referencing core tables and using shared helpers.
     const comments = customPg.table('comments', {
@@ -238,11 +238,15 @@ describe('photosLibraryBootstrapSql', () => {
     );
     assert.match(
       triggersSql,
-      /CREATE FUNCTION "family_album"\."touch_album_of_item"\(\)/,
+      /CREATE TRIGGER "items_touch_albums" BEFORE UPDATE OF status OR DELETE\nON "family_album"\."items"/,
     );
     assert.match(
       triggersSql,
-      /CREATE TRIGGER "items_touch_album" AFTER INSERT OR DELETE OR UPDATE OF status, album_id\nON "family_album"\."items"/,
+      /CREATE TRIGGER "album_items_added" AFTER INSERT ON "family_album"\."album_items"/,
+    );
+    assert.match(
+      triggersSql,
+      /CREATE TRIGGER "album_items_removed" AFTER DELETE ON "family_album"\."album_items"/,
     );
     assert.match(
       triggersSql,

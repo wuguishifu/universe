@@ -20,8 +20,10 @@ const reference = createPhotosLibrarySchema(
  */
 @Injectable()
 export class LibraryTables {
+  public readonly schemaName: string;
   public readonly albums: PhotosLibrarySchema['albums'];
   public readonly items: PhotosLibrarySchema['items'];
+  public readonly albumItems: PhotosLibrarySchema['albumItems'];
   public readonly derivatives: PhotosLibrarySchema['derivatives'];
   public readonly itemJobs: PhotosLibrarySchema['itemJobs'];
   public readonly itemBackups: PhotosLibrarySchema['itemBackups'];
@@ -46,8 +48,10 @@ export class LibraryTables {
   constructor(
     @Inject(PHOTOS_LIBRARY_OPTIONS) { schema }: PhotosLibraryOptions,
   ) {
+    this.schemaName = schema.schema.schemaName;
     this.albums = schema.albums;
     this.items = schema.items;
+    this.albumItems = schema.albumItems;
     this.derivatives = schema.derivatives;
     this.itemJobs = schema.itemJobs;
     this.itemBackups = schema.itemBackups;

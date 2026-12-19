@@ -80,17 +80,18 @@ export class CompleteItemProcessor extends WorkerHost {
     if (!completion.applied) {
       this.logger.debug(`Item ${itemId}'s job ${token} is stale or done`);
     } else if (completion.item) {
-      const { item } = completion;
-      this.events.albumChanged(item.albumId);
-      if (completion.listed) {
-        this.events.albumsChanged(item.albumId);
-        this.events.uploadsChanged(item.uploadedBy);
+      const { item, albumIds } = completion;
+      for (const albumId of albumIds) {
+        this.events.albumChanged(albumId);
+        if (completion.listed) this.events.albumsChanged(albumId);
       }
+      if (completion.listed) this.events.uploadsChanged(item.uploadedBy);
       // Only for results that were saved, so a retry doesn't count an item twice.
       this.tracking.trackEvent({
         name: 'album_item-processed',
-        properties: { itemId, albumId: item.albumId, kind: item.kind },
+        properties: { itemId, kind: item.kind },
         extra: {
+          albumIds,
           derivatives: Object.keys(derivatives),
           originalSizeBytes: item.originalSizeBytes,
           motionSizeBytes: item.motionSizeBytes,

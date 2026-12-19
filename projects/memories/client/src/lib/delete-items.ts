@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
+  albumKeys,
   dropAlbumItems,
   expect,
   formatCount,
@@ -16,7 +17,8 @@ import {
 import { useMemoriesService } from './memories-service';
 
 /**
- * Deletes items from the album for good. They leave its loaded pages as soon as they're gone. Many go
+ * Deletes items of the album for good, from every album they're in. They leave its loaded pages as
+ * soon as they're gone, and other albums' are refetched. Many go
  * in batches: `onBatch` gets how many each deleted, so they're known if a later one fails.
  */
 export function useDeleteItems(
@@ -38,6 +40,7 @@ export function useDeleteItems(
         );
         // Each batch as it goes: a later one failing doesn't bring these back.
         dropAlbumItems(queryClient, albumId, batch);
+        void queryClient.invalidateQueries({ queryKey: albumKeys.items() });
         onBatch?.(deleted);
       }
     },
@@ -53,7 +56,7 @@ export type Deletion = {
 
 /**
  * What deleting the selected items would do, to confirm it. Anyone can select any item, but only
- * the album's owner can delete what someone else added, so a member's delete leaves those.
+ * whoever added one can delete it, so this leaves what someone else did.
  */
 export function describeDeletion(
   selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
@@ -66,22 +69,22 @@ export function describeDeletion(
     return {
       itemIds,
       title: kept === 1 ? "You can't delete this" : "You can't delete these",
-      body: "Only the album's owner can delete what someone else added.",
+      body: 'Only whoever added something can delete it.',
     };
   }
-  const gone = `${itemIds.length === 1 ? "It'll" : "They'll"} be gone for everyone in this album. You can't undo this.`;
+  const gone = `${itemIds.length === 1 ? "It'll" : "They'll"} be gone from every album, for everyone. You can't undo this.`;
   return {
     itemIds,
     title: `Delete ${formatCount(itemIds.length, 'item')}?`,
     body:
       kept === 0
         ? gone
-        : `${gone} The other ${kept === 1 ? 'one was' : `${kept} were`} added by someone else, so only the album's owner can delete ${kept === 1 ? 'it' : 'them'}.`,
+        : `${gone} The other ${kept === 1 ? 'one was' : `${kept} were`} added by someone else, so only they can delete ${kept === 1 ? 'it' : 'them'}.`,
   };
 }
 
 const MESSAGES: Partial<Record<string, string>> = {
-  not_uploader: "Only the album's owner can delete what someone else added.",
+  not_uploader: 'Only whoever added something can delete it.',
   not_found: 'The album is gone.',
   unauthenticated: "You're signed out.",
 };
