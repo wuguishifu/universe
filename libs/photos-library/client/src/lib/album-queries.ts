@@ -117,15 +117,21 @@ export function useAlbumItemsInfinite(
   });
 }
 
-/** The item, or null when it's gone or not listed yet. */
-export function useAlbumItem(itemId: string) {
+/**
+ * The item, or null when it's gone or not listed yet. Its neighbors are those in the album with the
+ * slug `album`: an item can be in several.
+ */
+export function useAlbumItem(itemId: string, album?: string) {
   const { client, userId } = usePhotosLibraryService();
   const signingWindow = useSigningWindow();
   return useQuery({
-    queryKey: [...albumKeys.item(), itemId, signingWindow],
+    queryKey: [...albumKeys.item(), itemId, { album }, signingWindow],
     queryFn: () =>
       orNull(async () =>
-        expect(await client.items.get({ params: { itemId } }), 200),
+        expect(
+          await client.items.get({ params: { itemId }, query: { album } }),
+          200,
+        ),
       ),
     enabled: userId !== null,
   });

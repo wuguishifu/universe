@@ -18,9 +18,8 @@ import {
  * The memories photo library, owned by memories-service. Users live in Convex (Convex Auth), so a
  * user ID is a Convex user ID as text, with no foreign key.
  *
- * Triggers keep `albums.updated_at` current and `album_items` matching `items.album_id`, and
- * `memories.uuidv7()` generates IDs. They're only in the migrations, because drizzle can't describe
- * them (see `photosLibraryBootstrapSql`).
+ * Triggers keep `albums.updated_at` current, and `memories.uuidv7()` generates IDs. They're only in
+ * the migrations, because drizzle can't describe them (see `photosLibraryBootstrapSql`).
  */
 export const memoriesPgSchema = pgSchema('memories');
 
@@ -46,8 +45,10 @@ export const {
 } = memoriesSchema;
 
 /**
- * - `owner`: made the album; can add and remove its members, and delete any of its items.
- * - `member`: can see the album, upload into it, edit it, and delete the items they uploaded.
+ * - `owner`: made the album; can add and remove its members, and take out any of its items.
+ * - `member`: can see the album, upload into it, edit it, and take out the items they uploaded.
+ *
+ * Either can only delete the items they uploaded.
  */
 export const MEMORIES_ALBUM_ROLES = ['owner', 'member'] as const;
 export type MemoriesAlbumRole = (typeof MEMORIES_ALBUM_ROLES)[number];

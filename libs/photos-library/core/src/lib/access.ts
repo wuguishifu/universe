@@ -6,7 +6,7 @@ import type { Tx } from './store/db';
 /**
  * Which albums a signed-in user can see, as the app decides: the library asks, on every read and
  * edit made for a user (admin routes, and jobs, see everything). Seeing an album means its items,
- * uploading into it, editing it, and deleting or moving the items they uploaded.
+ * uploading into it, editing it, and deleting, moving or taking out the items they uploaded.
  */
 export type AlbumAccess = {
   /**
@@ -16,8 +16,8 @@ export type AlbumAccess = {
   visibleTo(userId: string): SQL | undefined;
   /**
    * A condition on the library's `albums` table that holds for the albums `userId` owns, where they
-   * can delete or move anyone's items. Without it nobody owns any, and people only do that to their
-   * own.
+   * can take out anyone's items (but not delete them). Without it nobody owns any, and people only
+   * take out their own.
    */
   ownedBy?(userId: string): SQL;
   /**

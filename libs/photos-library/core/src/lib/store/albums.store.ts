@@ -71,18 +71,6 @@ export class AlbumsStore {
     return album ?? null;
   }
 
-  /** Whether `viewer` owns the album, so they can delete anyone's items from it. */
-  public async isOwner(albumId: string, viewer: string): Promise<boolean> {
-    const owned = this.access.ownedBy?.(viewer);
-    if (!owned || !isUuid(albumId)) return false;
-    const { albums } = this.t;
-    const [album] = await this.db
-      .select({ id: albums.id })
-      .from(albums)
-      .where(and(eq(albums.id, albumId), owned));
-    return album !== undefined;
-  }
-
   /** The album's title, a capture time of last resort for its uploads, or null if it's gone. */
   public async titleOf(albumId: string): Promise<string | null> {
     const { albums } = this.t;
@@ -142,11 +130,11 @@ export class AlbumsStore {
   }
 
   private async select(where?: SQL, order: SQL[] = []): Promise<AlbumRecord[]> {
-    const { albums, items, derivatives } = this.t;
+    const { albums, items, albumItems, derivatives } = this.t;
     const listed = sql`${items.status} = 'ready'`;
     const stats = this.db
       .select({
-        albumId: items.albumId,
+        albumId: albumItems.albumId,
         itemCount: sql<number>`count(*)::int`.as('item_count'),
         startAt: sql<Date | null>`min(${items.takenAt})`
           .mapWith(items.takenAt)
@@ -156,15 +144,17 @@ export class AlbumsStore {
           .as('end_at'),
       })
       .from(items)
+      .innerJoin(albumItems, eq(albumItems.itemId, items.id))
       .where(listed)
-      .groupBy(items.albumId)
+      .groupBy(albumItems.albumId)
       .as('stats');
     // The chosen cover while it's listed, else the first listed item, by the grid's order.
     const coverId = sql`coalesce(
       (select ${items.id} from ${items}
         where ${items.id} = ${albums.coverItemId} and ${listed}),
       (select ${items.id} from ${items}
-        where ${items.albumId} = ${albums.id} and ${listed}
+        join ${albumItems} on ${albumItems.itemId} = ${items.id}
+        where ${albumItems.albumId} = ${albums.id} and ${listed}
         order by ${items.takenAt}, ${items.id} limit 1)
     )`;
     const query = this.db

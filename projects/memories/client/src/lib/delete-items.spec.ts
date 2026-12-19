@@ -12,7 +12,7 @@ describe('describeDeletion', () => {
     assert.deepEqual(describeDeletion([mine('a'), mine('b')]), {
       itemIds: ['a', 'b'],
       title: 'Delete 2 items?',
-      body: "They'll be gone for everyone in this album. You can't undo this.",
+      body: "They'll be gone from every album, for everyone. You can't undo this.",
     });
   });
 

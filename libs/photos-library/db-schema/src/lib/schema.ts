@@ -182,7 +182,11 @@ function baseItemsColumns(
 ) {
   return {
     id: uuidv7Id(schema),
-    albumId: uuid('album_id').notNull().references(albumsIdRef),
+    /**
+     * Unused: `album_items` says which albums an item is in. Older rows still have it, and the
+     * `items_mirror_album` trigger copies anything written to it there.
+     */
+    albumId: uuid('album_id').references(albumsIdRef),
     /** For display and downloads, e.g. "IMG_5974.HEIC". */
     fileName: text('file_name').notNull(),
     kind: enums.itemKind('kind').notNull(),
@@ -195,8 +199,8 @@ function baseItemsColumns(
       mode: 'number',
     }).notNull(),
     /**
-     * The original's CRC64NVME (base64), as S3 has it. An album holds each file once: an upload
-     * with the same checksum and size as one of its items is a duplicate.
+     * The original's CRC64NVME (base64), as S3 has it. With its size, it says which file this is:
+     * uploading one again uses the uploader's item, and an album holds each file once.
      */
     checksumCrc64nvme: text('checksum_crc64nvme').notNull(),
     /** A Live Photo's video. */
@@ -222,7 +226,10 @@ function baseItemsColumns(
     /** As displayed (after rotation), from the display derivative once there is one. */
     width: integer('width'),
     height: integer('height'),
-    /** External user ID as text (no foreign key), unset for pre-upload folder imports. */
+    /**
+     * Whose item it is: an external user ID as text (no foreign key), unset for pre-upload folder
+     * imports.
+     */
     uploadedBy: text('uploaded_by'),
     createdAt: createdAt(),
   };
@@ -622,7 +629,10 @@ export function createPhotosLibrarySchema<
     ],
   );
 
-  /** A photo or video. A Live Photo is one photo with a `motion` video. */
+  /**
+   * A photo or video someone uploaded, in any number of albums (`album_items`). A Live Photo is one
+   * photo with a `motion` video.
+   */
   const items = schema.table(
     'items',
     mergeColumns(
@@ -635,7 +645,11 @@ export function createPhotosLibrarySchema<
         table.checksumCrc64nvme,
         table.originalSizeBytes,
       ),
-      // An album's listing, and the items either side of one: by when they were taken, then by ID.
+      // Whether an upload's file is here already.
+      index('items_checksum_size_idx').on(
+        table.checksumCrc64nvme,
+        table.originalSizeBytes,
+      ),
       index('items_ready_album_id_taken_at_idx')
         .on(table.albumId, table.takenAt, table.id)
         .where(sql`${table.status} = 'ready'`),
@@ -647,10 +661,7 @@ export function createPhotosLibrarySchema<
     ],
   );
 
-  /**
-   * Which albums each item is in. The stores still read and write `items.album_id`, and a trigger
-   * (`items_mirror_album`) copies that here, so each item has exactly its one album's row.
-   */
+  /** Which albums each item is in. */
   const albumItems = schema.table(
     'album_items',
     baseAlbumItemsColumns(

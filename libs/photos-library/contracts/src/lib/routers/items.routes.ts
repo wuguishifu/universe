@@ -34,8 +34,9 @@ export const itemsRoutes = c.router({
     method: 'GET',
     path: '/:itemId',
     description:
-      'One listed item, with its lightbox image, video, a download of the original, and its neighbors. For a signed-in user.',
+      "One listed item, with its lightbox image, video, a download of the original, and its neighbors in an album. That's the one with the slug `album` if the item is in it, else the first the caller can see that it was added to. For a signed-in user.",
     pathParams: z.object({ itemId: z.string() }),
+    query: z.object({ album: z.string().optional() }),
     responses: { 200: albumItemSchema, 404: albumErrorSchema },
   },
   reprocess: {

@@ -26,8 +26,9 @@ type UploadObjects = { incoming: Location[]; originals: Location[] };
  * Moves an upload into the originals bucket and makes it an item: reads its metadata, adds it to its
  * album, and queues its processing and its backup. If its album already has the file (by the
  * CRC64NVME S3 checked the browser's upload against, and kept through the copy), the upload is a
- * duplicate instead, and both its copies go. Every step can be redone: a retry starts over, or once
- * the upload is an item or a duplicate, finishes what's left. The incoming objects go last.
+ * duplicate instead, and both its copies go. They do too if only the uploader has it: that item is
+ * added to the album. Every step can be redone: a retry starts over, or once the upload is an item
+ * or a duplicate, finishes what's left. The incoming objects go last.
  *
  * A Live Photo's video moves with its still, and only if Apple gave both the same content
  * identifier: the client pairs them by it, and a pair that doesn't match fails the upload.
@@ -127,7 +128,7 @@ export class PromoteUploadProcessor extends WorkerHost {
     const checksumCrc64nvme =
       copied.checksumCrc64nvme ?? head.checksumCrc64nvme;
     if (!checksumCrc64nvme) {
-      // Every upload is signed with one, so S3 has it: without it, the album can't tell copies apart.
+      // Every upload is signed with one, so S3 has it: without it, copies can't be told apart.
       throw new UnrecoverableError('S3 has no CRC64NVME for the file');
     }
 
@@ -213,7 +214,7 @@ export class PromoteUploadProcessor extends WorkerHost {
   }
 
   /**
-   * Queues a new item's processing and backup, or deletes a duplicate's copy, then the incoming
+   * Queues a new item's processing and backup, or deletes a copy no item has, then the incoming
    * object. All of it can be redone, so a retry that finds the upload taken calls this again.
    */
   private async finish(
@@ -226,6 +227,16 @@ export class PromoteUploadProcessor extends WorkerHost {
       await this.processing.enqueue(added.toQueue);
       // If this throws, the job is retried and finds the backup still to queue.
       await this.backups.enqueue(added.toBackup);
+      const { bucket, key } = added.original;
+      const isCopy = !objects.originals.some(
+        (object) => object.bucket === bucket && object.key === key,
+      );
+      if (isCopy) {
+        // The uploader had the file, so the album got that item, which may be listed already.
+        this.events.albumChanged(added.albumId);
+        this.events.albumsChanged(added.albumId);
+        await this.deleteAll(objects.originals);
+      }
       await this.deleteAll(objects.incoming);
       return;
     }

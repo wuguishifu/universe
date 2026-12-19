@@ -30,6 +30,7 @@ import {
 } from '../common/album-types';
 import { LibraryTables } from '../tables';
 
+import { albumsOf } from './album-items';
 import { STUCK_AFTER_MS } from './backups.store';
 import { type Db, isUuid, type ItemRow } from './db';
 
@@ -56,6 +57,8 @@ export type Completion = {
   replaced: S3Location[];
   /** The item, or null if it's been deleted. */
   item: ItemRow | null;
+  /** The albums it's in, if the results were saved. */
+  albumIds: string[];
   /** Whether saving listed it. */
   listed: boolean;
 };
@@ -94,6 +97,7 @@ export class ProcessingStore {
           inUse: [],
           replaced: [],
           item: null,
+          albumIds: [],
           listed: false,
         };
       }
@@ -111,6 +115,7 @@ export class ProcessingStore {
           inUse: before.map(locationOf),
           replaced: [],
           item,
+          albumIds: [],
           listed: false,
         };
       }
@@ -160,6 +165,7 @@ export class ProcessingStore {
         inUse: [...after.values()],
         replaced,
         item,
+        albumIds: await albumsOf(this.t, tx, [itemId]),
         listed,
       };
     });
@@ -269,7 +275,7 @@ export class ProcessingStore {
     requested: DerivativeKind[] | undefined,
     after: string | null,
   ): Promise<{ toQueue: JobInput[]; next: string | null }> {
-    const { items, albums, columns } = this.t;
+    const { items, albums, albumItems, columns } = this.t;
     const where: (SQL | undefined)[] = [
       after ? gt(items.id, after) : undefined,
     ];
@@ -282,10 +288,11 @@ export class ProcessingStore {
       if (selector.album) {
         where.push(
           inArray(
-            items.albumId,
+            items.id,
             this.db
-              .select({ id: albums.id })
-              .from(albums)
+              .select({ itemId: albumItems.itemId })
+              .from(albumItems)
+              .innerJoin(albums, eq(albums.id, albumItems.albumId))
               .where(eq(albums.slug, selector.album)),
           ),
         );

@@ -21,10 +21,16 @@ tables, buckets and queues, and keeps its own controllers.
   [`@libs/photos-library-contracts`](../contracts/README.md)' routes.
 - **Access:** `forRootAsync`'s optional `access` (`AlbumAccess`) says which albums each signed-in
   user can see, as a condition on `albums`, and can give an album's maker access in the transaction
-  that makes it. Its `ownedBy` says who owns an album: they can delete or move any of its items, and
+  that makes it. Its `ownedBy` says who owns an album: they can take out any of its items, and
   anyone else only what they uploaded. Every user-facing method takes the viewer's ID; admin routes and
   jobs see everything. The default, `EVERY_ALBUM`, lets everyone see every album. Live events are
   the app's: check `AlbumsService.canSee` before subscribing someone to an album's topic.
+- **Items and albums:** an item belongs to whoever uploaded it, and can be in any number of albums
+  (`album_items`). Its files, processing and backup are its own, whichever albums it's in.
+- **Duplicates:** a file is told by its CRC64NVME and size. Uploading one the album already has does
+  nothing, and uploading one the uploader already has adds their item to the album; neither is sent
+  if it's small enough for a single PUT, whose checksum is known up front. Someone else's copy is an
+  item of its own.
 - **Uploads:** the client sends each file straight to the incoming bucket on presigned URLs, and
   promoting it moves it into the originals bucket, reads its metadata (with
   [`@libs/photos-library-media`](../media/README.md)) and makes it an item. A Live Photo's still
@@ -33,16 +39,22 @@ tables, buckets and queues, and keeps its own controllers.
   sound (`preview`) to play in the viewer.
 - **Analytics:** each item processed (or reprocessed) sends `album_item-processed`, with its
   original's size and how long the ffmpeg job waited, downloaded, ran each step and uploaded.
-- **Deleting items** (`AlbumsService.deleteItems`) removes their rows at once, and puts their files
+- **Taking items out** of an album (`AlbumsService.removeItems`) leaves them in any others, and
+  leaves them their uploader's.
+- **Deleting items** (`AlbumsService.deleteItems`) is for whoever uploaded them, and takes them out of
+  every album. It removes their rows at once, and puts their files
   in `pending_deletes` in the same transaction. `DeleteObjectProcessor` then deletes those from S3,
   a few a second so a big batch doesn't slow the store down, and upkeep queues any it missed. The
   copies in the backup store stay, and so do their `item_backups` rows. An original whose backup is
   still queued is kept until that's over. Backups only copy originals, so a Live Photo's video has
   no copy once it's deleted.
-- **Moving items** (`AlbumsService.moveItems`) to another album the viewer sees only changes whose
-  items they are: files, uploaders and backups stay as they are. An album holds each file once, so one
-  the other album already has stays where it is and is returned as a duplicate. An album whose chosen
-  cover moves goes back to its first item's.
+- **Moving items** (`AlbumsService.moveItems`) to another album the viewer sees is for whoever
+  uploaded them too, since it shows them to that album's members. An album holds each file once, so
+  one the other album already has stays where it is and is returned as a duplicate. An album whose
+  chosen cover leaves it goes back to its first item's.
+- **Locks:** anything that changes what's in an album locks the items first, then the albums, each in
+  order by ID ([`album-items.ts`](src/lib/store/album-items.ts)), so changes take turns and can't
+  deadlock.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

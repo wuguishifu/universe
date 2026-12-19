@@ -81,7 +81,7 @@ export type Move = {
 
 /**
  * What moving the selected items would do, to show while choosing where. Anyone can select any item,
- * but only the album's owner can move what someone else added, so a member's move leaves those.
+ * but only whoever added one can move it, so this leaves what someone else did.
  */
 export function describeMove(
   selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
@@ -94,7 +94,7 @@ export function describeMove(
     return {
       itemIds,
       title: kept === 1 ? "You can't move this" : "You can't move these",
-      body: "Only the album's owner can move what someone else added.",
+      body: 'Only whoever added something can move it.',
     };
   }
   const leaves = `${itemIds.length === 1 ? "It'll" : "They'll"} leave this album for everyone in it.`;
@@ -104,7 +104,7 @@ export function describeMove(
     body:
       kept === 0
         ? leaves
-        : `${leaves} The other ${kept === 1 ? 'one was' : `${kept} were`} added by someone else, so only the album's owner can move ${kept === 1 ? 'it' : 'them'}.`,
+        : `${leaves} The other ${kept === 1 ? 'one was' : `${kept} were`} added by someone else, so only they can move ${kept === 1 ? 'it' : 'them'}.`,
   };
 }
 
@@ -129,7 +129,7 @@ export function describeStayed(
 }
 
 const MESSAGES: Partial<Record<string, string>> = {
-  not_uploader: "Only the album's owner can move what someone else added.",
+  not_uploader: 'Only whoever added something can move it.',
   not_found: "One of the albums is gone, or isn't shared with you anymore.",
   unauthenticated: "You're signed out.",
 };

@@ -44,7 +44,7 @@ export function ItemViewer({
 }) {
   const router = useRouter();
   const { basePath, Mark } = usePhotosLibrary();
-  const { data: item, error } = useAlbumItem(itemId);
+  const { data: item, error } = useAlbumItem(itemId, slug);
   // As a page there's no grid watching the album (as a modal, this is the same album).
   useWatchAlbum(mode === 'page' ? item?.albumId : undefined);
 

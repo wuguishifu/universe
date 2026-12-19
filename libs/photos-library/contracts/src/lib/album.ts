@@ -81,7 +81,7 @@ export const albumItemSummarySchema = z.object({
   thumb: signedMediaSchema.nullable(),
   /** A short muted loop, for anything that moves. */
   hover: signedMediaSchema.nullable(),
-  /** Whether the caller may delete it, or move it out: they uploaded it, or own its album. */
+  /** Whether the caller may delete it, or move it to another album: they uploaded it. */
   canDelete: z.boolean(),
 });
 export type AlbumItemSummary = z.infer<typeof albumItemSummarySchema>;
@@ -119,7 +119,7 @@ export const albumItemSchema = albumItemSummarySchema.extend({
   preview: signedMediaSchema.nullable(),
   /** A download of the original file. */
   original: z.object({ url: z.string(), sizeBytes: z.number() }),
-  /** The items either side of it, in the album's order. */
+  /** The items either side of it, in the order of the album it was asked for in (`albumId`). */
   prev: neighborSchema.nullable(),
   next: neighborSchema.nullable(),
   /** The page of `ALBUM_PAGE_SIZE` it's on, from 1. */
@@ -169,8 +169,10 @@ const signedRequestSchema = z.object({
  * - `single`: PUT the file to `url` with `headers`.
  * - `multipart`: POST to `createUrl` with `createHeaders`; the response's `<UploadId>` goes to
  *   `signParts`. Every part is `partSize` bytes but the last.
- * - `duplicate`: the album already has a file with this checksum and size (`duplicateOf`), so
- *   there's nothing to send or `complete`. The upload is `duplicate` already.
+ * - `duplicate`: an item has this file already, by its checksum and size (`duplicateOf`), so there's
+ *   nothing to send or `complete`. If the album has it, the upload is `duplicate`. If only the caller
+ *   does, their item has been added to the album, and the upload is as far as that item is (`ready`,
+ *   say).
  *
  * An upload started with `motion` has it too: PUT the video there, before `complete`.
  */

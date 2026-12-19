@@ -2,7 +2,8 @@ const PG_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 /**
  * Generates the schema-scoped SQL function (`uuidv7()`) and triggers (`albums_touch`,
- * `items_touch_album`, `items_mirror_album`) that Drizzle cannot represent directly.
+ * `items_touch_albums`, `album_items_added`, `album_items_removed`, `items_mirror_album`) that
+ * Drizzle cannot represent directly.
  *
  * Include the returned SQL in a new photos library schema's initial migration:
  * - Place `uuidv7Sql` right after `CREATE SCHEMA "<schema>";` (before `CREATE TABLE`).
@@ -53,32 +54,60 @@ CREATE TRIGGER "albums_touch" BEFORE UPDATE ON "${schemaName}"."albums"
 FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."touch_album"();
 --> statement-breakpoint
 -- And whenever one of its items starts or stops being listed: becomes ready, or a ready one is
--- deleted, unlisted or moved to another album. Reprocessing a ready item doesn't count.
-CREATE FUNCTION "${schemaName}"."touch_album_of_item"() RETURNS trigger
+-- deleted. Before the delete, while album_items still has its albums. Reprocessing a ready item
+-- doesn't count. Albums are locked in order, so two of these can't deadlock.
+CREATE FUNCTION "${schemaName}"."touch_albums_of_item"() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  touched uuid[];
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    IF NEW.status = 'ready' THEN
-      UPDATE "${schemaName}"."albums" SET updated_at = now() WHERE id = NEW.album_id;
+  IF TG_OP = 'UPDATE' THEN
+    IF (OLD.status = 'ready') IS NOT DISTINCT FROM (NEW.status = 'ready') THEN
+      RETURN NEW;
     END IF;
-  ELSIF TG_OP = 'DELETE' THEN
-    IF OLD.status = 'ready' THEN
-      UPDATE "${schemaName}"."albums" SET updated_at = now() WHERE id = OLD.album_id;
-    END IF;
-  ELSIF (OLD.status = 'ready') IS DISTINCT FROM (NEW.status = 'ready')
-     OR (NEW.status = 'ready' AND NEW.album_id <> OLD.album_id) THEN
-    UPDATE "${schemaName}"."albums" SET updated_at = now() WHERE id IN (OLD.album_id, NEW.album_id);
+  ELSIF OLD.status <> 'ready' THEN
+    RETURN OLD;
   END IF;
+  SELECT array_agg(album_id) INTO touched
+  FROM "${schemaName}"."album_items" WHERE item_id = OLD.id;
+  PERFORM 1 FROM "${schemaName}"."albums" WHERE id = ANY (touched) ORDER BY id FOR NO KEY UPDATE;
+  UPDATE "${schemaName}"."albums" SET updated_at = now() WHERE id = ANY (touched);
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "items_touch_albums" BEFORE UPDATE OF status OR DELETE
+ON "${schemaName}"."items"
+FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."touch_albums_of_item"();
+--> statement-breakpoint
+-- And when ready items are added to it or taken out. An item that's being deleted is gone by the
+-- time its album_items rows go, so it isn't counted twice.
+CREATE FUNCTION "${schemaName}"."touch_albums_of_changed"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  touched uuid[];
+BEGIN
+  SELECT array_agg(DISTINCT c.album_id) INTO touched
+  FROM changed c JOIN "${schemaName}"."items" i ON i.id = c.item_id
+  WHERE i.status = 'ready';
+  PERFORM 1 FROM "${schemaName}"."albums" WHERE id = ANY (touched) ORDER BY id FOR NO KEY UPDATE;
+  UPDATE "${schemaName}"."albums" SET updated_at = now() WHERE id = ANY (touched);
   RETURN NULL;
 END
 $$;
 --> statement-breakpoint
-CREATE TRIGGER "items_touch_album" AFTER INSERT OR DELETE OR UPDATE OF status, album_id
-ON "${schemaName}"."items"
-FOR EACH ROW EXECUTE FUNCTION "${schemaName}"."touch_album_of_item"();
+CREATE TRIGGER "album_items_added" AFTER INSERT ON "${schemaName}"."album_items"
+REFERENCING NEW TABLE AS changed
+FOR EACH STATEMENT EXECUTE FUNCTION "${schemaName}"."touch_albums_of_changed"();
 --> statement-breakpoint
--- Keeps album_items matching items.album_id, which the stores write. A deleted item's row goes by
--- its foreign key.
+CREATE TRIGGER "album_items_removed" AFTER DELETE ON "${schemaName}"."album_items"
+REFERENCING OLD TABLE AS changed
+FOR EACH STATEMENT EXECUTE FUNCTION "${schemaName}"."touch_albums_of_changed"();
+--> statement-breakpoint
+-- Copies anything written to items.album_id into album_items. An item without one is left as it is.
 CREATE FUNCTION "${schemaName}"."mirror_album_of_item"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -89,9 +118,11 @@ BEGIN
     DELETE FROM "${schemaName}"."album_items"
     WHERE album_id = OLD.album_id AND item_id = OLD.id;
   END IF;
-  INSERT INTO "${schemaName}"."album_items" (album_id, item_id)
-  VALUES (NEW.album_id, NEW.id)
-  ON CONFLICT DO NOTHING;
+  IF NEW.album_id IS NOT NULL THEN
+    INSERT INTO "${schemaName}"."album_items" (album_id, item_id)
+    VALUES (NEW.album_id, NEW.id)
+    ON CONFLICT DO NOTHING;
+  END IF;
   RETURN NULL;
 END
 $$;

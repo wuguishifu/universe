@@ -60,7 +60,14 @@ export const extraColumns = (db: Db, query: number[]) =>
       distance: cosineDistance(extended.items.embedding, query),
     })
     .from(extended.items)
-    .innerJoin(extended.albums, eq(extended.albums.id, extended.items.albumId));
+    .innerJoin(
+      extended.albumItems,
+      eq(extended.albumItems.itemId, extended.items.id),
+    )
+    .innerJoin(
+      extended.albums,
+      eq(extended.albums.id, extended.albumItems.albumId),
+    );
 
 // A row of an extended table is a base row, so project code can hand its rows to shared code.
 export const extendedRowAsBase = (
@@ -73,15 +80,16 @@ export const sharedQueries = (db: Db, s: PhotosLibrarySchema) => ({
     const listed = sql`${s.items.status} = 'ready'`;
     const stats = db
       .select({
-        albumId: s.items.albumId,
+        albumId: s.albumItems.albumId,
         itemCount: sql<number>`count(*)::int`.as('item_count'),
         startAt: sql<Date | null>`min(${s.items.takenAt})`
           .mapWith(s.items.takenAt)
           .as('start_at'),
       })
       .from(s.items)
+      .innerJoin(s.albumItems, eq(s.albumItems.itemId, s.items.id))
       .where(listed)
-      .groupBy(s.items.albumId)
+      .groupBy(s.albumItems.albumId)
       .as('stats');
     return db
       .select({ id: s.albums.id, itemCount: stats.itemCount })

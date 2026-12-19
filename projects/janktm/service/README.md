@@ -17,8 +17,8 @@ service gives it its tables and buckets, and serves its routes.
   process, so the service runs as one instance.
 - **Uploads**: the browser sends files straight to the incoming bucket on presigned URLs. On
   `complete`, a `promote` job checks the file, copies it into the originals bucket and makes it an
-  item, unless its album already has the file (same CRC64NVME and size), in which case the upload is
-  a duplicate and both copies go.
+  item. If its album already has the file (same CRC64NVME and size), the upload is a duplicate and
+  both copies go. If only its uploader has it, in another album, that item is added to this one.
 - **Processing**: each item gets an ffmpeg-worker job (thumbnail, lightbox image, hover loop, web
   copy), whose result a `complete` job saves, and a backups-worker job that copies its original to
   the backup bucket. Both are BullMQ flows on the shared Redis.

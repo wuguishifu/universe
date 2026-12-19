@@ -17,9 +17,8 @@ import {
  * ID is a Convex user ID as text, with no foreign key. Enum values match the zod enums in
  * `@projects/janktm-contracts`.
  *
- * Triggers keep `albums.updated_at` current and `album_items` matching `items.album_id`, and
- * `janktm_album.uuidv7()` generates IDs. They're only in the migrations, because drizzle can't
- * describe them (see `photosLibraryBootstrapSql`).
+ * Triggers keep `albums.updated_at` current, and `janktm_album.uuidv7()` generates IDs. They're only
+ * in the migrations, because drizzle can't describe them (see `photosLibraryBootstrapSql`).
  */
 export const albumPgSchema = pgSchema('janktm_album');
 

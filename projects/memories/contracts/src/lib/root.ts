@@ -11,8 +11,9 @@ import { membersRoutes } from './routers/members.router';
 
 /**
  * The photos library's routes (`@libs/photos-library-contracts`), with memories' own: who an album
- * is shared with (`albums.members`, `albums.addMember`, `albums.removeMember`), and deleting
- * and moving its items (`albums.deleteItems`, `albums.moveItems`).
+ * is shared with (`albums.members`, `albums.addMember`, `albums.removeMember`), and deleting its
+ * items, taking them out and moving them (`albums.deleteItems`, `albums.removeItems`,
+ * `albums.moveItems`).
  *
  * `albums`, `uploads` and `items.get` are called on behalf of a signed-in user with a `memories`
  * grant, who only sees the albums they own or were added to. `backups` and the rest of `items` are

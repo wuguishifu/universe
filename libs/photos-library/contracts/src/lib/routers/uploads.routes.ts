@@ -17,7 +17,8 @@ import { c } from '../contract';
  * straight to the S3 store's incoming bucket on presigned URLs, which these routes sign:
  * 1. `start` a file: a single PUT's URL, or the URL that creates a multipart upload, whose parts
  *    `signParts` signs a few at a time. Every PUT is signed with the CRC64NVME of what it sends. A
- *    single PUT's file the album already has is a duplicate at once, with nothing to send.
+ *    single PUT's file that the album or the caller already has is done at once, with nothing to
+ *    send.
  * 2. `complete` it once every byte is up (or `abort` it).
  * 3. The service checks it, moves it into the album and processes it; `statuses` follows it.
  * Only the uploader can see or touch an upload. Unprefixed: an app mounts it (at `/uploads`).

@@ -103,15 +103,13 @@ export class AlbumsService {
   ): Promise<AlbumItemsPage> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
-    const [{ items, total }, isOwner] = await Promise.all([
-      this.items.page(album.id, { page, pageSize }),
-      this.albums.isOwner(album.id, viewer),
-    ]);
+    const { items, total } = await this.items.page(album.id, {
+      page,
+      pageSize,
+    });
     return {
       items: await Promise.all(
-        items.map((item) =>
-          this.toSummary(item, canDelete(item, viewer, isOwner)),
-        ),
+        items.map((item) => this.toSummary(item, album.id, viewer)),
       ),
       page,
       pageSize,
@@ -120,12 +118,16 @@ export class AlbumsService {
     };
   }
 
-  public async item(itemId: string, viewer: string): Promise<AlbumItem> {
-    const found = await this.items.get(itemId, viewer);
+  /** The item as it is in the album with the slug `inAlbum` (see `ItemsStore.get`). */
+  public async item(
+    itemId: string,
+    viewer: string,
+    inAlbum?: string,
+  ): Promise<AlbumItem> {
+    const found = await this.items.get(itemId, viewer, inAlbum);
     if (!found) throw notFound(`No item ${itemId}`);
-    const { item, prev, next, position } = found;
+    const { item, albumId, prev, next, position } = found;
     const { derivatives: d } = item;
-    const isOwner = await this.albums.isOwner(item.albumId, viewer);
     const neighbor = async (other: ItemRecord | null) =>
       other && {
         id: other.id,
@@ -133,7 +135,7 @@ export class AlbumsService {
       };
     const [summary, display, preview, originalUrl, prevItem, nextItem] =
       await Promise.all([
-        this.toSummary(item, canDelete(item, viewer, isOwner)),
+        this.toSummary(item, albumId, viewer),
         this.signer.media(d.display),
         this.signer.media(d.preview),
         this.signer.signDownload(
@@ -155,13 +157,12 @@ export class AlbumsService {
   }
 
   /**
-   * Deletes items from an album for good, for everyone who sees it. They're gone once this returns;
-   * their files go from S3 after, a few at a time. Copies in the backup store stay, and so do their
-   * records. IDs that aren't the album's items (deleted already, say) are skipped. Returns how many
-   * were deleted.
+   * Deletes items of an album for good, from every album they're in, for everyone who sees those.
+   * They're gone once this returns; their files go from S3 after, a few at a time. Copies in the
+   * backup store stay, and so do their records. IDs that aren't the album's items (deleted already,
+   * say) are skipped. Returns how many were deleted.
    *
-   * The album's owner can delete any of them, and anyone else only what they uploaded: if one isn't
-   * theirs, none are deleted.
+   * Only whoever uploaded an item can delete it: if one isn't theirs, none are deleted.
    */
   public async deleteItems(
     albumId: string,
@@ -173,16 +174,11 @@ export class AlbumsService {
     }
     const result = await this.items.delete(albumId, itemIds, viewer);
     if (!result) {
-      throw new AlbumApiError(
-        403,
-        'not_uploader',
-        "Only the album's owner can delete what someone else uploaded",
-      );
+      throw notUploader('Only whoever uploaded an item can delete it');
     }
-    const { deleted, toDelete } = result;
+    const { deleted, albumIds, toDelete } = result;
     if (deleted === 0) return { deleted };
-    this.events.albumChanged(albumId);
-    this.events.albumsChanged(albumId);
+    this.itemsChanged(albumIds);
     // Not awaited: the items are deleted either way, and upkeep queues what this doesn't.
     this.deletes.queue(toDelete).catch((error: unknown) => {
       this.logger.warn(
@@ -193,12 +189,38 @@ export class AlbumsService {
   }
 
   /**
-   * Moves items to another album, for everyone who sees either. IDs that aren't the album's items
-   * are skipped. Files the other album already has stay where they are: their items' IDs are
-   * returned as `duplicates`.
+   * Takes items out of an album, for everyone who sees it. They stay in any other albums they're in,
+   * and stay their uploader's. IDs that aren't the album's items are skipped. Returns how many were
+   * taken out.
    *
-   * Taking an item out of an album is allowed as deleting it is (see `deleteItems`): if one isn't
-   * theirs, none are moved. Putting it in the other takes only seeing it, as uploading does.
+   * The album's owner can take out any of them, and anyone else only what they uploaded: if one
+   * isn't theirs, none are.
+   */
+  public async removeItems(
+    albumId: string,
+    itemIds: string[],
+    viewer: string,
+  ): Promise<{ removed: number }> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    const result = await this.items.remove(albumId, itemIds, viewer);
+    if (!result) {
+      throw notUploader(
+        "Only the album's owner can take out what someone else uploaded",
+      );
+    }
+    if (result.removed > 0) this.itemsChanged([albumId]);
+    return result;
+  }
+
+  /**
+   * Moves items to another album, for everyone who sees either. Any others they're in keep them. IDs
+   * that aren't the album's items are skipped. Files the other album already has stay where they are:
+   * their items' IDs are returned as `duplicates`.
+   *
+   * Only whoever uploaded an item can move it, since that shows it to the other album's members: if
+   * one isn't theirs, none are moved. Putting it in the other takes only seeing it, as uploading does.
    */
   public async moveItems(
     albumId: string,
@@ -215,20 +237,17 @@ export class AlbumsService {
       throw new AlbumApiError(400, 'same_album', 'They are already there');
     }
     const result = await this.items.move(albumId, itemIds, toAlbumId, viewer);
-    if (!result) {
-      throw new AlbumApiError(
-        403,
-        'not_uploader',
-        "Only the album's owner can move what someone else uploaded",
-      );
-    }
-    if (result.moved > 0) {
-      for (const id of [albumId, toAlbumId]) {
-        this.events.albumChanged(id);
-        this.events.albumsChanged(id);
-      }
-    }
+    if (!result) throw notUploader('Only whoever uploaded an item can move it');
+    if (result.moved > 0) this.itemsChanged([albumId, toAlbumId]);
     return result;
+  }
+
+  /** Says that these albums' items changed, and so what the album list shows of them. */
+  private itemsChanged(albumIds: string[]): void {
+    for (const albumId of albumIds) {
+      this.events.albumChanged(albumId);
+      this.events.albumsChanged(albumId);
+    }
   }
 
   private async get(albumId: string, viewer: string): Promise<Album> {
@@ -254,7 +273,8 @@ export class AlbumsService {
 
   private async toSummary(
     item: ItemRecord,
-    canDelete: boolean,
+    albumId: string,
+    viewer: string,
   ): Promise<AlbumItemSummary> {
     const [thumb, hover] = await Promise.all([
       this.signer.media(item.derivatives.thumb),
@@ -262,7 +282,7 @@ export class AlbumsService {
     ]);
     return {
       id: item.id,
-      albumId: item.albumId,
+      albumId,
       kind: item.kind,
       isLivePhoto: item.motionKey !== null,
       name: item.fileName,
@@ -272,18 +292,14 @@ export class AlbumsService {
       durationMs: item.durationMs,
       thumb,
       hover,
-      canDelete,
+      // The rule `ItemsStore.delete` and `move` enforce, for the app to show.
+      canDelete: item.uploadedBy === viewer,
     };
   }
 }
 
-/** The rule `ItemsStore.delete` and `move` enforce, for the app to show. */
-function canDelete(
-  item: ItemRecord,
-  viewer: string,
-  isOwner: boolean,
-): boolean {
-  return isOwner || item.uploadedBy === viewer;
+function notUploader(message: string): AlbumApiError {
+  return new AlbumApiError(403, 'not_uploader', message);
 }
 
 function notFound(message: string): AlbumApiError {

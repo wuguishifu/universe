@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { albums, items } from '@projects/janktm-db-schema';
+import { albumItems, albums, items } from '@projects/janktm-db-schema';
 
 /**
  * Items from before the album moved off Convex, by their old IDs (janktm's `legacy_id` column, which
@@ -19,8 +19,12 @@ export class LegacyItemsStore {
     const [found] = await this.db
       .select({ itemId: items.id, albumId: albums.id, albumSlug: albums.slug })
       .from(items)
-      .innerJoin(albums, eq(albums.id, items.albumId))
-      .where(eq(items.legacyId, legacyId));
+      .innerJoin(albumItems, eq(albumItems.itemId, items.id))
+      .innerJoin(albums, eq(albums.id, albumItems.albumId))
+      .where(eq(items.legacyId, legacyId))
+      // The one it was in first, if it's in more since.
+      .orderBy(asc(albumItems.addedAt))
+      .limit(1);
     return found ?? null;
   }
 }
