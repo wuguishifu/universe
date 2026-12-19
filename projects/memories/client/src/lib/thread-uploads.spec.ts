@@ -133,6 +133,41 @@ describe('uploads into a thread', () => {
     assert.deepEqual(ids(nextToAdd(uploads)), ['item-a']);
   });
 
+  it('keeps the order when a newer batch clears finished ones', () => {
+    const keys = (uploads: readonly ThreadUpload[]) =>
+      uploads.map((u) => u.key);
+    let uploads = followEntries([], [entry('a'), sent('b'), entry('c')]);
+    uploads = followStatuses(uploads, [item('b')]);
+    uploads = followEntries(uploads, [entry('a'), entry('c'), entry('d')]);
+    assert.deepEqual(keys(uploads), ['a', 'b', 'c', 'd']);
+    assert.deepEqual(nextToAdd(uploads), []);
+
+    // The last of the batch before can be gone too, or all of it.
+    uploads = followStatuses(followEntries([], [entry('a'), sent('b')]), [
+      item('b'),
+    ]);
+    assert.deepEqual(
+      keys(followEntries(uploads, [entry('a'), entry('c'), entry('d')])),
+      ['a', 'b', 'c', 'd'],
+    );
+    uploads = followEntries([], [sent('a'), sent('b')]);
+    assert.deepEqual(keys(followEntries(uploads, [entry('c')])), [
+      'a',
+      'b',
+      'c',
+    ]);
+  });
+
+  it("puts a Live Photo's video sent on its own after its still", () => {
+    const uploads = followEntries([], [entry('a'), entry('b')]);
+    assert.deepEqual(
+      followEntries(uploads, [entry('a'), entry('a-video'), entry('b')]).map(
+        (u) => u.key,
+      ),
+      ['a', 'a-video', 'b'],
+    );
+  });
+
   it('follows a retry as a new upload', () => {
     let uploads = followEntries([], [entry('a', { phase: 'failed' })]);
     uploads = followEntries(uploads, [entry('a')]);

@@ -43,33 +43,43 @@ export type ThreadUpload = {
 };
 
 /**
- * The uploads with the queue's `entries` as they are now. An entry can leave the queue once it's sent
- * (the tray was dismissed, say), and its upload is still followed. The same array if nothing changed.
+ * The uploads with the queue's `entries` as they are now, in the order they were picked. An entry can
+ * leave the queue once it's sent (a newer batch clears finished ones, say), and its upload is still
+ * followed, in its place. The same array if nothing changed.
  */
 export function followEntries(
   uploads: readonly ThreadUpload[],
   entries: readonly UploadEntry<unknown>[],
 ): readonly ThreadUpload[] {
-  const known = new Map(uploads.map((upload) => [upload.key, upload]));
-  const listed = new Set(entries.map((entry) => entry.key));
-  const next = [
-    ...uploads.filter(
-      ({ key, state }) =>
-        !listed.has(key) && state !== 'sending' && state !== 'over',
-    ),
-    ...entries.flatMap((entry) => {
-      const [, role, threadId] = PURPOSE.exec(entry.purpose?.id ?? '') ?? [];
-      if (!role || !threadId) return [];
-      const upload: ThreadUpload = known.get(entry.key) ?? {
+  const listed = new Map(entries.map((entry) => [entry.key, entry]));
+  const next = uploads.flatMap((upload) => {
+    const entry = listed.get(upload.key);
+    if (entry) return [followEntry(upload, entry)];
+    return upload.state === 'sending' || upload.state === 'over'
+      ? []
+      : [upload];
+  });
+
+  const known = new Set(uploads.map((upload) => upload.key));
+  let previous: string | undefined;
+  for (const entry of entries) {
+    const [, role, threadId] = PURPOSE.exec(entry.purpose?.id ?? '') ?? [];
+    if (!role || !threadId) continue;
+    if (!known.has(entry.key)) {
+      // After the one before it in the queue, and any since that have left the queue.
+      let at = next.findIndex((upload) => upload.key === previous) + 1;
+      while (at < next.length && !listed.has(next[at]?.key ?? '')) at++;
+      const upload: ThreadUpload = {
         key: entry.key,
         threadId,
         role: role === 'context' ? 'context' : 'screenshot',
         threadTitle: entry.purpose?.title ?? '',
         state: 'sending',
       };
-      return [followEntry(upload, entry)];
-    }),
-  ];
+      next.splice(at, 0, followEntry(upload, entry));
+    }
+    previous = entry.key;
+  }
   return same(uploads, next) ? uploads : next;
 }
 
