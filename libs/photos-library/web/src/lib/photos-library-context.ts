@@ -20,6 +20,11 @@ export type PhotosLibraryConfig = {
   service: PhotosLibraryService;
   /** Where the album list is, e.g. `/album`: an album is `<basePath>/<slug>`. */
   basePath: string;
+  /**
+   * Where the app has other pages under the same provider, e.g. `/library`: going to them doesn't
+   * stop uploads either.
+   */
+  otherPaths?: readonly string[];
   /** The app's mark, for empty states and albums without a cover. Strokes with `currentColor`. */
   Mark: ComponentType<{ className?: string }>;
   /** More buttons for an album's header, before its date and Upload. */

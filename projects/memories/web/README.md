@@ -14,9 +14,16 @@ user's Convex token. Everything needs a `memories` grant.
   adds anyone with a `memories` grant (Convex's `memories.people.list`, since members are kept by
   user ID) and removes them; a member can leave. Its queries and rules are
   [`@projects/memories-client`](../client/README.md)'s, which the phone app shares.
-- **Selecting:** **Select** in an album's header lets items be selected, across pages (shift-click
-  for a range), and moved to another album, or deleted from every album they're in. Someone can only
-  do that to the items they uploaded.
+- **Library** is at `/library`: everything the signed-in user uploaded, newest first, by month, or
+  only what's in no album (`?unfiled=1`). Only they see it. Uploading there puts files in no album,
+  and an item opened there links to the albums it's in. It's memories' own page, made of the photos
+  library's grid, viewer and upload queue; both sections share a layout, so uploads keep going from
+  one to the other.
+- **Selecting:** **Select** in an album's header or the library's lets items be selected, across pages
+  (shift-click for a range), and added to an album (one of theirs, or a new one) or deleted from every
+  album they're in; in an album, also moved to another, or removed from it without being deleted.
+  Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's
+  from it.
 
 ## Environment
 

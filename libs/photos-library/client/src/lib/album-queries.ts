@@ -4,6 +4,7 @@ import {
   type InfiniteData,
   keepPreviousData,
   type QueryClient,
+  type QueryKey,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -33,6 +34,8 @@ export const albumKeys = {
     [...albumKeys.all, 'items', ...(albumId ? [albumId] : [])] as const,
   item: () => [...albumKeys.all, 'item'] as const,
   uploads: () => [...albumKeys.all, 'uploads'] as const,
+  /** For an app's queries of the user's own library, if it has one. */
+  library: () => [...albumKeys.all, 'library'] as const,
 };
 
 export function useAlbums() {
@@ -203,9 +206,27 @@ export function dropAlbumItems(
   albumId: string,
   itemIds: readonly string[],
 ): void {
+  dropListedItems(queryClient, albumKeys.items(albumId), itemIds);
+  for (const queryKey of [
+    albumKeys.items(albumId),
+    albumKeys.item(),
+    albumKeys.bySlug(),
+    albumKeys.albums(),
+    albumKeys.library(),
+  ]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+}
+
+/** Takes items out of the loaded pages under `queryKey`, without refetching anything. */
+export function dropListedItems(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  itemIds: readonly string[],
+): void {
   const gone = new Set(itemIds);
   queryClient.setQueriesData<AlbumItemsPage | InfiniteData<AlbumItemsPage>>(
-    { queryKey: albumKeys.items(albumId) },
+    { queryKey },
     (data) => {
       if (!data) return data;
       return 'pages' in data
@@ -213,14 +234,6 @@ export function dropAlbumItems(
         : without(data, gone);
     },
   );
-  for (const queryKey of [
-    albumKeys.items(albumId),
-    albumKeys.item(),
-    albumKeys.bySlug(),
-    albumKeys.albums(),
-  ]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
 }
 
 function without(

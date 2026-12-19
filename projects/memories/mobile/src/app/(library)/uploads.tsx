@@ -84,7 +84,7 @@ function Row({
           ]}
         >
           {failed && error ? error : formatBytes(entry.size)} ·{' '}
-          {displayTitle(entry.album.title)}
+          {entry.album ? displayTitle(entry.album.title) : 'Library'}
         </Text>
       </View>
       <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>

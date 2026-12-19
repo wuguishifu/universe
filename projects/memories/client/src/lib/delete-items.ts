@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
   albumKeys,
-  dropAlbumItems,
+  dropListedItems,
   expect,
   formatCount,
   ServiceRequestError,
@@ -14,15 +14,16 @@ import {
   MAX_DELETE_ITEMS,
 } from '@projects/memories-contracts';
 
+import { libraryKeys } from './library';
 import { useMemoriesService } from './memories-service';
 
 /**
- * Deletes items of the album for good, from every album they're in. They leave its loaded pages as
- * soon as they're gone, and other albums' are refetched. Many go
- * in batches: `onBatch` gets how many each deleted, so they're known if a later one fails.
+ * Deletes items for good, from every album they're in: the album's, or with null, the user's own from
+ * their library. They leave its loaded pages as soon as they're gone, and everything else that had
+ * them is refetched. Many go in batches: `onBatch` gets how many each deleted, so they're known if a later one fails.
  */
 export function useDeleteItems(
-  albumId: string,
+  albumId: string | null,
   onBatch?: (deleted: number) => void,
 ) {
   const { client } = useMemoriesService();
@@ -31,16 +32,29 @@ export function useDeleteItems(
     mutationFn: async (itemIds: string[]) => {
       for (let i = 0; i < itemIds.length; i += MAX_DELETE_ITEMS) {
         const batch = itemIds.slice(i, i + MAX_DELETE_ITEMS);
-        const { deleted } = expect(
-          await client.albums.deleteItems({
-            params: { albumId },
-            body: { itemIds: batch },
-          }),
-          200,
-        );
+        const body = { itemIds: batch };
+        const { deleted } =
+          albumId === null
+            ? expect(await client.library.deleteItems({ body }), 200)
+            : expect(
+                await client.albums.deleteItems({ params: { albumId }, body }),
+                200,
+              );
         // Each batch as it goes: a later one failing doesn't bring these back.
-        dropAlbumItems(queryClient, albumId, batch);
-        void queryClient.invalidateQueries({ queryKey: albumKeys.items() });
+        dropListedItems(
+          queryClient,
+          albumId === null ? libraryKeys.items() : albumKeys.items(albumId),
+          batch,
+        );
+        for (const queryKey of [
+          albumKeys.items(),
+          albumKeys.item(),
+          albumKeys.bySlug(),
+          albumKeys.albums(),
+          albumKeys.library(),
+        ]) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
         onBatch?.(deleted);
       }
     },

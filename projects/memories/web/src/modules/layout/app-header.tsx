@@ -2,8 +2,11 @@ import { ImagesIcon } from 'lucide-react';
 import Link from 'next/link';
 
 import { AccountMenu } from '../account/account-menu';
+import { LIBRARY_PATH } from '../library/paths';
 
-/** The signed-in pages' header: the name, back to the albums, and the account menu. */
+import { NavLink } from './nav-link';
+
+/** The signed-in pages' header: the name, back to the albums, the two sections, and the account menu. */
 export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
@@ -15,6 +18,10 @@ export function AppHeader() {
           <ImagesIcon className="size-5" />
           Memories
         </Link>
+        <nav className="flex items-center gap-1">
+          <NavLink href="/albums" label="Albums" />
+          <NavLink href={LIBRARY_PATH} label="Library" />
+        </nav>
         <div className="ml-auto">
           <AccountMenu />
         </div>

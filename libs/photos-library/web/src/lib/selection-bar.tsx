@@ -1,14 +1,29 @@
 'use client';
 
-import { XIcon } from 'lucide-react';
+import { CircleCheckIcon, ListChecksIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 
 import type { ItemSelection } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import { Button } from '@libs/web-ui';
 
+/** Starts and stops selecting. */
+export function SelectButton({ selection }: { selection: ItemSelection }) {
+  return (
+    <Button
+      variant={selection.active ? 'secondary' : 'outline'}
+      size="lg"
+      aria-pressed={selection.active}
+      onClick={() => (selection.active ? selection.end() : selection.start())}
+    >
+      <CircleCheckIcon data-icon="inline-start" />
+      <span className="max-sm:sr-only">Select</span>
+    </Button>
+  );
+}
+
 /**
- * What's selected in an album's grid and what to do with it, staying under the app's header
+ * What's selected in a grid and what to do with it, staying under the app's header
  * (`--album-sticky-top`) as the grid scrolls. Escape stops selecting.
  */
 export function SelectionBar({
@@ -47,9 +62,15 @@ export function SelectionBar({
         <XIcon />
       </Button>
       <p className="min-w-0 truncate font-medium tabular-nums" role="status">
-        {items.length === 0
-          ? 'Select items'
-          : `${items.length.toLocaleString()} selected`}
+        {items.length === 0 ? (
+          'Select items'
+        ) : (
+          <>
+            {items.length.toLocaleString()}
+            {/* Only the number on a phone, where the buttons need the room. */}
+            <span className="max-sm:sr-only"> selected</span>
+          </>
+        )}
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Button
@@ -57,7 +78,8 @@ export function SelectionBar({
           disabled={pageItems.every((item) => has(item.id))}
           onClick={() => add(pageItems)}
         >
-          Select page
+          <ListChecksIcon data-icon="inline-start" className="sm:hidden" />
+          <span className="max-sm:sr-only">Select page</span>
         </Button>
         {items.length > 0 && children}
       </div>
