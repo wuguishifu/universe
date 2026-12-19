@@ -19,8 +19,8 @@ export function AppHeader() {
           Memories
         </Link>
         <nav className="flex items-center gap-1">
-          <NavLink href="/albums" label="Albums" />
           <NavLink href={LIBRARY_PATH} label="Library" />
+          <NavLink href="/albums" label="Albums" />
         </nav>
         <div className="ml-auto">
           <AccountMenu />

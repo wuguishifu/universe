@@ -12,6 +12,8 @@ import {
 import {
   createdAt,
   createPhotosLibrarySchema,
+  updatedAt,
+  uuidv7Id,
 } from '@libs/photos-library-db-schema';
 
 /**
@@ -72,6 +74,62 @@ export const albumMembers = memoriesPgSchema.table(
     primaryKey({ columns: [table.albumId, table.userId] }),
     // A user's albums, for every read the library makes on their behalf.
     index('album_members_user_id_idx').on(table.userId, table.albumId),
+  ],
+);
+
+/**
+ * A chat worth keeping: screenshots of it in order, and photos or videos around it. Only its owner
+ * sees it, and it only has items they uploaded.
+ */
+export const threads = memoriesPgSchema.table(
+  'threads',
+  {
+    id: uuidv7Id(memoriesPgSchema),
+    /** A Convex user ID. */
+    ownerId: text('owner_id').notNull(),
+    title: text('title'),
+    note: text('note').notNull().default(''),
+    /** Who's in the chat, as the owner calls them. */
+    people: text('people').array().notNull().default([]),
+    /** When it happened, set by hand. Unset means when its first screenshot was taken. */
+    happenedAt: timestamp('happened_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('threads_owner_id_idx').on(table.ownerId)],
+);
+
+/**
+ * - `screenshot`: part of the chat itself, read in order.
+ * - `context`: a photo or video around it.
+ */
+export const MEMORIES_THREAD_ITEM_ROLES = ['screenshot', 'context'] as const;
+export type MemoriesThreadItemRole =
+  (typeof MEMORIES_THREAD_ITEM_ROLES)[number];
+export const threadItemRole = memoriesPgSchema.enum(
+  'thread_item_role',
+  MEMORIES_THREAD_ITEM_ROLES,
+);
+
+/** What's in each thread. An item can be in any number of them, and of albums. */
+export const threadItems = memoriesPgSchema.table(
+  'thread_items',
+  {
+    threadId: uuid('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => items.id, { onDelete: 'cascade' }),
+    role: threadItemRole('role').notNull(),
+    /** Its place among the thread's items with its role. Can have gaps. */
+    position: integer('position').notNull(),
+    addedAt: createdAt('added_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.threadId, table.itemId] }),
+    // An item's threads, and deleting an item, which looks its rows up by it.
+    index('thread_items_item_id_idx').on(table.itemId),
   ],
 );
 

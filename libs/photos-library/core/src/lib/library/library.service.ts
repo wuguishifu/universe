@@ -16,7 +16,7 @@ export class LibraryService {
     private readonly presenter: ItemPresenter,
   ) {}
 
-  /** Newest first. With `unfiled`, only what's in no album. */
+  /** Newest first. With `unfiled`, only what's in no album (or the app's `filedElsewhere`). */
   public async itemsPage(
     query: { page: number; pageSize: number; unfiled: boolean },
     viewer: string,

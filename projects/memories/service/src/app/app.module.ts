@@ -21,6 +21,8 @@ import { BackupsModule } from '../modules/backups/backups.module';
 import { EventsModule } from '../modules/events/events.module';
 import { LibraryModule } from '../modules/library/library.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
+import { inAThread } from '../modules/threads/in-a-thread';
+import { ThreadsModule } from '../modules/threads/threads.module';
 import { UploadsModule } from '../modules/uploads/uploads.module';
 import { QueueModule } from '../queues/queue.module';
 
@@ -80,6 +82,7 @@ import { AppController } from './app.controller';
         return {
           schema: memoriesSchema,
           access: memoriesAlbumAccess,
+          filedElsewhere: inAThread,
           config: {
             buckets: {
               incoming: environment.memoriesIncomingBucket,
@@ -101,6 +104,7 @@ import { AppController } from './app.controller';
     }),
     AlbumsModule,
     LibraryModule,
+    ThreadsModule,
     ProcessingModule,
     UploadsModule,
     BackupsModule,

@@ -5,13 +5,18 @@ import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { LibraryService } from '@libs/photos-library-core';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
+import { ThreadsService } from '../threads/threads.service';
+
 const router = memoriesRootRouter.library;
 
 /** What each signed-in user with a `memories` grant uploaded, for them alone. */
 @UseGuards(ConvexJwtGuard)
 @Controller()
 export class LibraryController {
-  constructor(private readonly libraryService: LibraryService) {}
+  constructor(
+    private readonly libraryService: LibraryService,
+    private readonly threads: ThreadsService,
+  ) {}
 
   @TsRestHandler(router.items)
   public items(@UserId() userId: string) {
@@ -23,13 +28,13 @@ export class LibraryController {
 
   @TsRestHandler(router.item)
   public item(@UserId() userId: string) {
-    return tsRestHandler(
-      router.item,
-      async ({ params: { itemId }, query }) => ({
-        status: 200,
-        body: await this.libraryService.item(itemId, query, userId),
-      }),
-    );
+    return tsRestHandler(router.item, async ({ params: { itemId }, query }) => {
+      const [item, threads] = await Promise.all([
+        this.libraryService.item(itemId, query, userId),
+        this.threads.ofItem(itemId, userId),
+      ]);
+      return { status: 200, body: { ...item, threads } };
+    });
   }
 
   @TsRestHandler(router.deleteItems)

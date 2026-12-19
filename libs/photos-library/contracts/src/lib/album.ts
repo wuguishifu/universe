@@ -114,13 +114,18 @@ const neighborSchema = z.object({
   display: signedMediaSchema.nullable(),
 });
 
-/** One listed item, with everything the lightbox shows. */
-export const albumItemSchema = albumItemSummarySchema.extend({
+/** An item with everything to show it full size. */
+export const itemMediaSchema = albumItemSummarySchema.extend({
   display: signedMediaSchema.nullable(),
   /** A web-playable copy of a video, or a Live Photo's motion at full size with its sound. */
   preview: signedMediaSchema.nullable(),
   /** A download of the original file. */
   original: z.object({ url: z.string(), sizeBytes: z.number() }),
+});
+export type ItemMedia = z.infer<typeof itemMediaSchema>;
+
+/** One listed item, with everything the lightbox shows. */
+export const albumItemSchema = itemMediaSchema.extend({
   /**
    * The items either side of it, in the order of the album `albumId`. That's the one it was asked for
    * in, unless the item isn't there (or the caller can't see it): then it's another that has it. In
@@ -246,6 +251,8 @@ export const uploadStatusSchema = z.discriminatedUnion('state', [
   z.object({
     uploadId: z.string(),
     state: z.enum(['uploading', 'processing', 'ready', 'aborted']),
+    /** Its item, once it's one: part way through `processing`. */
+    itemId: z.string().optional(),
   }),
   z.object({
     uploadId: z.string(),
