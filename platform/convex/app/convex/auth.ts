@@ -6,6 +6,7 @@ import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { ResetPasswordOtp, VerifyEmailOtp } from './access/emails';
 import { normalizeEmail } from './access/helpers';
+import { passwordCrypto } from './access/passwordHash';
 
 /**
  * Email + password, invite-only. Accounts are deployment-wide, so every app on this deployment that
@@ -27,6 +28,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
       profile: (params) => ({ email: normalizeEmail(params.email) }),
       verify: VerifyEmailOtp,
       reset: ResetPasswordOtp,
+      crypto: passwordCrypto,
     }),
     // A desktop app signing in with a code from the web app (access/desktopSignIn.ts).
     ConvexCredentials({

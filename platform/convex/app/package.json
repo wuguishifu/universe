@@ -10,6 +10,7 @@
     "@libs/phrase-matching": "workspace:^",
     "@platform/notifications-contracts": "workspace:^",
     "aws4fetch": "catalog:",
-    "convex": "catalog:"
+    "convex": "catalog:",
+    "hash-wasm": "catalog:"
   }
 }
