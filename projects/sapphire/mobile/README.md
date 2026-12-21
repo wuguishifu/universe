@@ -127,7 +127,7 @@ A build packs only what git tracks, so the proxy bindings and `@platform/convex-
 
 - `eas-build-pre-install` runs `../proxy/build.sh`. It must run before `pod install`, or the build
   fails with `no such module 'Sapphireproxy'`. `build.sh` downloads the Go version in `go.mod` when
-  the machine doesn't have Go.
+  it runs in a build (`EAS_BUILD` is set) on a machine without Go.
 - `eas-build-post-install` builds `convex-contracts`. Any other buildable lib the app imports needs
   adding there too. The release workflow also runs it before publishing an update, whose bundle is
   made from its own checkout.
