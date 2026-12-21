@@ -1,0 +1,11 @@
+{
+  "name": "@projects/insights-dev",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libs/stack": "workspace:*",
+    "@platform/stack-constructs": "workspace:*",
+    "@projects/janktm-dev": "workspace:*"
+  }
+}

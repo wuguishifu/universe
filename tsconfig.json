@@ -320,6 +320,12 @@
     },
     {
       "path": "./projects/finance/dev"
+    },
+    {
+      "path": "./projects/insights/dev"
+    },
+    {
+      "path": "./projects/jankbot/dev"
     }
   ],
   "compilerOptions": {
