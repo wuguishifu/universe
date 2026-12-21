@@ -6,7 +6,7 @@ import {
   type MutationCtx,
 } from '../_generated/server';
 
-import { type App, APPS, appValidator } from './apps';
+import { type App, appValidator } from './apps';
 import { findGrant, hasAnyGrant, normalizeEmail } from './helpers';
 
 /** Whether `userId` may get a session at all: they need a grant for at least one app (auth.ts). */
@@ -26,15 +26,6 @@ export const canSignIn = internalQuery({
 export const grant = internalMutation({
   args: { email: v.string(), app: appValidator },
   handler: async (ctx, { email, app }) => await grantApp(ctx, email, app),
-});
-
-/** Every app at once, for a fresh local deployment: `nx grant environment --email=you@example.com`. */
-export const grantAll = internalMutation({
-  args: { email: v.string() },
-  handler: async (ctx, { email }) => {
-    for (const app of APPS) await grantApp(ctx, email, app);
-    return APPS;
-  },
 });
 
 async function grantApp(ctx: MutationCtx, rawEmail: string, app: App) {

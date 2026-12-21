@@ -45,8 +45,8 @@ same way. It has no DOM or Next imports, so a React Native app under Convex Auth
 
 ## Convex environment
 
-These go on the Convex deployment (`nx convex convex-app -- env set …`). `nx up environment` sets
-them for the local backend.
+These go on the Convex deployment (`nx convex convex-app -- env set …`). A
+[stack](../../stack)'s own Convex gets them from the stack.
 
 - `JWT_PRIVATE_KEY` and `JWKS`: `node tools/scripts/convex-auth-keys.mjs` (add `--prod` for prod).
 - `SITE_URL`: required by Convex Auth before it emails a code. Any app's URL works, since emails carry only a code. Include the scheme. Without it, sending a code crashes with `object null is not iterable`.
