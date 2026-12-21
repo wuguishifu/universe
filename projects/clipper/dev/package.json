@@ -1,0 +1,13 @@
+{
+  "name": "@projects/clipper-dev",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/checksums": "catalog:",
+    "@libs/stack": "workspace:*",
+    "@platform/stack-constructs": "workspace:*",
+    "@projects/clipper-contracts": "workspace:*",
+    "@ts-rest/core": "catalog:"
+  }
+}

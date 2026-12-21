@@ -22,7 +22,8 @@ containers with their data.
 
 Each process gets the runner's own env (so `PATH` and anything exported in your shell), with its
 definition's env and `ENVIRONMENT=development` laid over it. The stack's values are made for each
-run (ports, tokens, Garage's key), so nothing is shared with a deployed environment. A key your
+run (ports, tokens, Garage's key), so nothing is shared with a deployed environment; only keys for
+outside services (see below) come from you. A key your
 shell exports and the definition leaves out does reach the process, and isn't checked.
 
 **Env files.** The `.env.local` files that `nx setup environment` writes point at a deployed
@@ -47,6 +48,13 @@ those inside `env` functions, which run once every port is picked.
   one as a client would, which is how seeds make accounts and sign in.
 - **CORS** for browser uploads: `s3.cors(bucket, () => [origin])`.
 - **Seeds** (`s.seed(name, fn)`) run in the runner once every service is ready.
+- **Outside services' keys** (`s.external('GEMINI_API_KEY', { for })`), which a stack can't make,
+  come from `STACK_<key>` in the root `.env` (or the shell), and reach the app as `<key>`. Without
+  one the stack still starts, passing a `placeholder` (or an empty value), and its summary lists
+  what's off; `required: true` refuses to start instead. They're prefixed so the root `.env`
+  doesn't give them to every nx task, and because nx drops a value equal to the root `.env`'s.
+- **Tools in `bin/`**: `s.workspaceRoot` is where the workspace is, for constructs that check
+  what's installed there.
 
 ```ts
 export default defineStack('example', (s) => {

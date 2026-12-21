@@ -1883,6 +1883,24 @@ importers:
         specifier: workspace:*
         version: link:../ui
 
+  projects/clipper/dev:
+    dependencies:
+      '@aws-sdk/checksums':
+        specifier: 'catalog:'
+        version: 3.1001.1
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
+      '@projects/clipper-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ts-rest/core':
+        specifier: 'catalog:'
+        version: 3.53.0-rc.1(@types/node@24.19.1)
+
   projects/clipper/service:
     dependencies:
       '@libs/nest-convex-auth':

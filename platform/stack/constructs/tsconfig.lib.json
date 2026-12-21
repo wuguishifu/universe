@@ -26,6 +26,9 @@
       "path": "../../embeddings/worker/tsconfig.app.json"
     },
     {
+      "path": "../../transcription/worker/tsconfig.app.json"
+    },
+    {
       "path": "../../../libs/stack/tsconfig.lib.json"
     }
   ]
