@@ -7,7 +7,7 @@ description: >-
 # What makes a project each type of app:
 #   web:    a vercel-config.json at its root (deployed to Vercel)
 #   server: an app-config.json and a Dockerfile at its root
-#   mobile: an eas.json and an .eas/workflows/build.yml at its root
+#   mobile: an eas.json and a local-build.json (wuguishifu/local-builds settings) at its root
 #   tauri:  a tauri-app-config.json and a src-tauri/tauri.conf.json at its root
 inputs:
   type:
@@ -158,8 +158,8 @@ runs:
           fi
 
           if wants mobile && [ -f "$ROOT/eas.json" ]; then
-            if [ ! -f "$ROOT/.eas/workflows/build.yml" ]; then
-              echo "::error file=$ROOT/eas.json::$ROOT has an eas.json but no .eas/workflows/build.yml"
+            if [ ! -f "$ROOT/local-build.json" ]; then
+              echo "::error file=$ROOT/eas.json::$ROOT has an eas.json but no local-build.json"
               exit 1
             fi
 

@@ -1,5 +1,5 @@
 // The fingerprint decides whether a merge ships as an OTA update or needs a new native build (see
-// .eas/workflows/build.yml), so it has to change exactly when the native layer does.
+// local-build.json), so it has to change exactly when the native layer does.
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
 

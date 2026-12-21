@@ -106,34 +106,36 @@ prebuild by `@bacons/apple-targets`, and links `SapphireVaultCore` through `pods
 extension share an App Group and a Keychain group; the refresh token sits in the app's own Keychain
 group, which the extension can't read.
 
-## Building with EAS
+## Building
 
-[`.eas/workflows/build.yml`](./.eas/workflows/build.yml) builds iOS (`production-internal`), or
-ships an OTA update when a build with the same native fingerprint exists.
-[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml) runs it on merges to main
-that affect the app. It reports the result to devices through sapphire-web's
-`POST /api/notifications`, which needs `SAPPHIRE_WEB_API_TOKEN` (sapphire-web's `API_TOKEN`) in the
-EAS environment.
+A merge to main that affects the app releases it from
+[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), on one of GitHub's macOS
+runners, with [wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings
+in [`local-build.json`](./local-build.json). It ships an OTA update when a `production-internal`
+build with the same native fingerprint exists, and otherwise builds iOS with `eas build --local` and
+uploads it to EAS for an install link. It reports each build, update and failure to devices through
+sapphire-web's `POST /api/notifications`, which needs sapphire-web's `API_TOKEN` as the
+`SAPPHIRE_WEB_API_TOKEN` secret in GitHub.
 
 ```sh
-eas workflow:run .eas/workflows/build.yml
-
 # a dev client (serve it with pnpm nx start sapphire-mobile)
 pnpm nx build sapphire-mobile -- --profile development --platform ios --local
 ```
 
-EAS only uploads what git tracks, so the proxy bindings and `@platform/convex-contracts` (whose
+A build packs only what git tracks, so the proxy bindings and `@platform/convex-contracts` (whose
 `dist/` is gitignored) are built by hooks in `package.json`:
 
 - `eas-build-pre-install` runs `../proxy/build.sh`. It must run before `pod install`, or the build
   fails with `no such module 'Sapphireproxy'`. `build.sh` downloads the Go version in `go.mod` when
-  run on EAS.
+  it runs in a build (`EAS_BUILD` is set) on a machine without Go.
 - `eas-build-post-install` builds `convex-contracts`. Any other buildable lib the app imports needs
-  adding there too.
+  adding there too. The release workflow also runs it before publishing an update, whose bundle is
+  made from its own checkout.
 
-`eas.json`'s `base` profile pins the image, Node and pnpm; pnpm must match the root
-`packageManager`. EAS builds don't read `.env.local`: each profile names an EAS environment, where
-the `EXPO_PUBLIC_*` variables are set.
+`eas.json`'s `base` profile pins the image, Node and pnpm for builds on EAS, such as the dev client;
+pnpm must match the root `packageManager`. Releases build with the runner's Node and pnpm, and the
+Xcode in `local-build.json`. Builds don't read `.env.local`: each profile names an EAS environment,
+where the `EXPO_PUBLIC_*` variables are set.
 
 ## Known gaps
 
