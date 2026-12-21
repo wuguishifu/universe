@@ -54,18 +54,22 @@ jobs:
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
 
-  # Each app's release runs as its EAS workflow (<root>/.eas/workflows/build.yml) on EAS's machines,
-  # which decides between a native build and an OTA update. This job only uploads the checkout and
-  # starts it: waiting would hold a runner through EAS's free-tier queue. So a failed EAS run doesn't
-  # fail this run, and the next merge won't release the app again unless it's affected. The EAS
-  # workflow sends a notification when it fails; rerun it by hand from the app's root with
-  # `eas workflow:run .eas/workflows/build.yml`.
+  # Releases each affected app on one of GitHub's macOS runners (free for public repositories) with
+  # wuguishifu/local-builds, which runs `eas build --local`. An app's settings are in its
+  # local-build.json. In auto mode it ships the merge as an OTA update when a build with the same
+  # native fingerprint already exists, and otherwise makes a new build and submits it to TestFlight
+  # or uploads it for an install link.
+  #
+  # The job waits for the release, so a failed one fails this run, and nx-set-shas then keeps the
+  # last successful run as the base: the next merge releases the app again.
   build:
     name: Build ${{ matrix.app.project }}
     needs: plan
     if: needs.plan.outputs.apps != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # macOS 26 with every Xcode 26 release. Each app's local-build.json picks one.
+    runs-on: macos-26
+    # A build took 7 to 14 minutes for local-photos-album, depending on the caches.
+    timeout-minutes: 90
     strategy:
       # Apps ship independently, so one failing shouldn't stop the others.
       fail-fast: false
@@ -81,12 +85,68 @@ jobs:
       - name: Install packages
         uses: ./.github/actions/setup-packages
 
-      - name: Setup EAS
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Run EAS workflow
+      # What an EAS build runs once packages are installed, here builds the libs whose dist/ is
+      # gitignored, such as convex-contracts. A build runs it again in its own copy of the
+      # repository; this is for an update, which bundles the JS from this checkout.
+      - name: Run post-install hook
         working-directory: ${{ matrix.app.root }}
-        run: eas workflow:run .eas/workflows/build.yml --non-interactive
+        run: pnpm run --if-present eas-build-post-install
+
+      - name: Release
+        id: release
+        uses: wuguishifu/local-builds@v1
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+          working-directory: ${{ matrix.app.root }}
+
+      # Through sapphire-web, with its API_TOKEN as the SAPPHIRE_WEB_API_TOKEN secret. Every app
+      # gets one when its release fails. An app whose builds are installed from a link rather than
+      # TestFlight (upload in its local-build.json) also gets one for each build and update, since
+      # nothing else tells its testers. A failed notification doesn't fail the release.
+      - name: Notify
+        if: ${{ !cancelled() }}
+        working-directory: ${{ matrix.app.root }}
+        env:
+          SAPPHIRE_WEB_API_TOKEN: ${{ secrets.SAPPHIRE_WEB_API_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
+          PROJECT: ${{ matrix.app.project }}
+          RESULT: ${{ steps.release.outputs.result }}
+          APP_VERSION: ${{ steps.release.outputs.app-version }}
+          BUILD_NUMBER: ${{ steps.release.outputs.build-number }}
+          BUILD_URL: ${{ steps.release.outputs.build-url }}
+          UPDATE_GROUP_ID: ${{ steps.release.outputs.update-group-id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          UPLOADS=$(jq -r '.upload // false' local-build.json)
+          NAME=$(pnpm exec expo config --type public --json 2>/dev/null | jq -r '.name // empty' || true)
+          NAME=${NAME:-$PROJECT}
+
+          if [ "$JOB_STATUS" != success ]; then
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg url "$RUN_URL" --arg key "$PROJECT-release-failed-$GITHUB_RUN_ID-$ATTEMPT" \
+              '{channel: "general", title: "\($name) release failed", body: "Tap to open the workflow run on GitHub.",
+                url: $url, ttlSeconds: 86400, idempotencyKey: $key}')
+          elif [ "$UPLOADS" != true ]; then
+            echo "Releases go out through TestFlight, so there's nothing to send."
+            exit 0
+          elif [ "$RESULT" = build ]; then
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg version "$APP_VERSION ($BUILD_NUMBER)" --arg url "$BUILD_URL" \
+              --arg collapse "$PROJECT-build" --arg key "$PROJECT-build-$GITHUB_RUN_ID-$ATTEMPT" \
+              '{channel: "general", title: "\($name) \($version) is ready to install", body: "Tap to open the build on EAS.",
+                url: $url, ttlSeconds: 86400, collapseId: $collapse, idempotencyKey: $key}')
+          else
+            # expo-updates checks on launch and applies what it downloads on the launch after.
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg collapse "$PROJECT-update" --arg key "$PROJECT-update-$UPDATE_GROUP_ID" \
+              '{channel: "general", title: "\($name) update published", body: "Open the app twice to install.",
+                ttlSeconds: 86400, collapseId: $collapse, idempotencyKey: $key}')
+          fi
+
+          if [ -z "$SAPPHIRE_WEB_API_TOKEN" ]; then
+            echo "::warning::SAPPHIRE_WEB_API_TOKEN isn't set, so this notification wasn't sent: $PAYLOAD"
+            exit 0
+          fi
+          echo "$PAYLOAD" | curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST https://wuguishifu.dev/api/notifications \
+            -H "Authorization: Bearer $SAPPHIRE_WEB_API_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d @- || echo "::warning::Couldn't send the notification"

@@ -48,11 +48,13 @@ same `memories` grant.
 
 ## Releases
 
-A merge to main that affects the app runs [`.eas/workflows/build.yml`](.eas/workflows/build.yml) on
-EAS: an over-the-air update when a store build with the same native fingerprint exists, and
-otherwise a new build (`eas.json`'s `production` profile), submitted to TestFlight. EAS builds and
-updates read the `EXPO_PUBLIC_*` variables below from the project's `production` environment on
-EAS.
+A merge to main that affects the app releases it from
+[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), on one of GitHub's macOS
+runners, with [wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings
+in [`local-build.json`](local-build.json): an over-the-air update when a build of `eas.json`'s
+`production` profile with the same native fingerprint exists, and otherwise a new build, built with
+`eas build --local` and submitted to TestFlight. Builds and updates read the `EXPO_PUBLIC_*`
+variables below from the project's `production` environment on EAS.
 
 ## Environment
 

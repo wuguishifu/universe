@@ -1,0 +1,6 @@
+{
+  "profile": "production",
+  "mode": "auto",
+  "submit": true,
+  "xcode-version": "26.4"
+}
