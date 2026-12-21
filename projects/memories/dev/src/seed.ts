@@ -1,10 +1,16 @@
-import { Crc64Nvme } from '@aws-sdk/checksums/crc';
 import { initClient } from '@ts-rest/core';
 
-import { readdir, readFile } from 'node:fs/promises';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-
+import {
+  createAlbum,
+  makeSampleMedia,
+  mixIn,
+  photosLibraryClient,
+  readFixtures,
+  requestError,
+  type SampleFile,
+  uploadToAlbum,
+  waitUntilProcessed,
+} from '@libs/photos-library-seed';
 import type { Convex, SeedContext, Service } from '@libs/stack';
 import {
   createAccount,
@@ -12,8 +18,6 @@ import {
   signIn,
 } from '@platform/stack-constructs';
 import { memoriesRootRouter } from '@projects/memories-contracts';
-
-import { makeSampleMedia, type SampleFile } from './sample-media';
 
 export const ALICE: SeedAccount = {
   email: 'alice@example.com',
@@ -29,9 +33,6 @@ export const BOB: SeedAccount = {
   apps: ['memories'],
 };
 
-const FIXTURES = fileURLToPath(new URL('../fixtures/', import.meta.url));
-const UPLOAD_TIMEOUT_MS = 300_000;
-const UPLOADS_AT_ONCE = 8;
 /** One in this many items is a video. */
 const VIDEO_EVERY = 8;
 
@@ -46,7 +47,7 @@ type AlbumSeed = {
   shared: boolean;
   /** When its first item was taken: the rest follow, three hours apart. */
   from: string;
-  /** Starts with the files in `fixtures`. */
+  /** Starts with the files in photos-library-seed's `fixtures`. */
   fixtures?: boolean;
 };
 
@@ -92,8 +93,13 @@ const ALBUMS: AlbumSeed[] = [
 
 const ITEM_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
-type Client = ReturnType<typeof createClient>;
-type SeededUser = { id: string; client: Client };
+type SeededUser = {
+  id: string;
+  /** For memories' own routes, such as sharing an album. */
+  client: ReturnType<typeof createClient>;
+  /** For the photos library's, which seeds upload through. */
+  library: ReturnType<typeof photosLibraryClient>;
+};
 
 /**
  * Alice and Bob, who can sign in to memories with their passwords, and their albums (`ALBUMS`).
@@ -104,7 +110,11 @@ export function seedMemories(convex: Convex, service: Service) {
     const addUser = async (account: SeedAccount): Promise<SeededUser> => {
       const id = await createAccount(convex, account);
       const token = await signIn(convex, account);
-      return { id, client: createClient(service.url, token) };
+      return {
+        id,
+        client: createClient(service.url, token),
+        library: photosLibraryClient(service.url, token),
+      };
     };
     const users: Record<SeedUser, SeededUser> = {
       alice: await addUser(ALICE),
@@ -117,7 +127,7 @@ export function seedMemories(convex: Convex, service: Service) {
     const videos = Math.floor(total / VIDEO_EVERY);
     const media = await makeSampleMedia({ photos: total - videos, videos });
     // No file is in two albums: an album refuses one it already has.
-    const samples = mixIn(media.photos, media.videos);
+    const samples = mixIn(media.photos, media.videos, VIDEO_EVERY);
 
     // One at a time, so they're listed in this order.
     for (const album of ALBUMS) {
@@ -143,13 +153,7 @@ async function seedAlbum(
   const owner = users[album.owner];
   const other = users[album.owner === 'alice' ? 'bob' : 'alice'];
 
-  const created = await owner.client.albums.create({
-    body: { title: album.title },
-  });
-  if (created.status !== 201) {
-    throw requestError(`create "${album.title}"`, created);
-  }
-  const albumId = created.body.id;
+  const albumId = await createAlbum(owner.library, album.title);
   if (album.shared) {
     const added = await owner.client.albums.addMember({
       params: { albumId, userId: other.id },
@@ -165,101 +169,14 @@ async function seedAlbum(
     takenAt: from + i * ITEM_INTERVAL_MS,
     uploader: album.shared && i % 3 === 2 ? other : owner,
   }));
-  const uploadIds = new Map<SeededUser, string[]>();
-  for (let i = 0; i < uploads.length; i += UPLOADS_AT_ONCE) {
-    await Promise.all(
-      uploads
-        .slice(i, i + UPLOADS_AT_ONCE)
-        .map(async ({ file, takenAt, uploader }) => {
-          const id = await upload(uploader.client, albumId, file, takenAt);
-          uploadIds.set(uploader, [...(uploadIds.get(uploader) ?? []), id]);
-        }),
-    );
-  }
-  // Only whoever uploaded a file can ask how it's going.
+  // Only whoever uploaded a file can ask how it's going, so each uploader waits for their own.
   await Promise.all(
-    [...uploadIds].map(([{ client }, ids]) => waitUntilReady(client, ids)),
-  );
-}
-
-/** Sends a file as the web app does, and returns its upload's ID. */
-async function upload(
-  client: Client,
-  albumId: string,
-  { fileName, bytes }: SampleFile,
-  takenAt: number,
-): Promise<string> {
-  const started = await client.uploads.start({
-    body: {
-      albumId,
-      fileName,
-      sizeBytes: bytes.length,
-      // None of the files say when they were taken, so this is what they're dated by.
-      lastModified: takenAt,
-      checksumCrc64nvme: await crc64nvme(bytes),
-    },
-  });
-  if (started.status !== 201) throw requestError(`start ${fileName}`, started);
-  const { uploadId, ...target } = started.body;
-  if (target.mode !== 'single') {
-    throw new Error(`${fileName} would need a ${target.mode} upload`);
-  }
-  const put = await fetch(target.url, {
-    method: 'PUT',
-    headers: target.headers,
-    body: new Uint8Array(bytes),
-  });
-  if (!put.ok) {
-    throw new Error(`PUT ${fileName}: ${put.status} ${await put.text()}`);
-  }
-  const completed = await client.uploads.complete({ params: { uploadId } });
-  if (completed.status !== 204) {
-    throw requestError(`complete ${fileName}`, completed);
-  }
-  return uploadId;
-}
-
-/** Waits for the processing, so the albums are complete once the stack says it's up. */
-async function waitUntilReady(
-  client: Client,
-  uploadIds: string[],
-): Promise<void> {
-  const deadline = Date.now() + UPLOAD_TIMEOUT_MS;
-  for (;;) {
-    const statuses = await client.uploads.statuses({ body: { uploadIds } });
-    if (statuses.status !== 200) throw requestError('get statuses', statuses);
-    const failed = statuses.body.flatMap((s) =>
-      s.state === 'failed' ? [s.error] : [],
-    );
-    if (failed.length > 0) {
-      throw new Error(`uploads failed: ${failed.join('; ')}`);
-    }
-    if (statuses.body.every((s) => s.state === 'ready')) return;
-    if (Date.now() > deadline) {
-      throw new Error("an album's uploads weren't processed in time");
-    }
-    await sleep(1000);
-  }
-}
-
-/** The photos, with a video as every `VIDEO_EVERY`th item. */
-function mixIn(photos: SampleFile[], videos: SampleFile[]): SampleFile[] {
-  const perVideo = VIDEO_EVERY - 1;
-  return [
-    ...videos.flatMap((video, i) => [
-      ...photos.slice(i * perVideo, (i + 1) * perVideo),
-      video,
-    ]),
-    ...photos.slice(videos.length * perVideo),
-  ];
-}
-
-async function readFixtures(): Promise<SampleFile[]> {
-  return await Promise.all(
-    (await readdir(FIXTURES)).sort().map(async (fileName) => ({
-      fileName,
-      bytes: await readFile(`${FIXTURES}${fileName}`),
-    })),
+    [owner, other].map(async (user) => {
+      const own = uploads.filter(({ uploader }) => uploader === user);
+      if (own.length === 0) return;
+      const ids = await uploadToAlbum(user.library, albumId, own);
+      await waitUntilProcessed(user.library, ids);
+    }),
   );
 }
 
@@ -268,20 +185,4 @@ function createClient(baseUrl: string, token: string) {
     baseUrl,
     baseHeaders: { authorization: `Bearer ${token}` },
   });
-}
-
-/** base64 of the CRC64NVME, as the upload routes take it. */
-async function crc64nvme(bytes: Uint8Array): Promise<string> {
-  const checksum = new Crc64Nvme();
-  checksum.update(bytes);
-  return Buffer.from(await checksum.digest()).toString('base64');
-}
-
-function requestError(
-  action: string,
-  response: { status: number; body: unknown },
-): Error {
-  return new Error(
-    `couldn't ${action}: ${response.status} ${JSON.stringify(response.body)}`,
-  );
 }

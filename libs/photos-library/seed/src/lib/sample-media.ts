@@ -28,7 +28,7 @@ export async function makeSampleMedia(counts: {
   photos: number;
   videos: number;
 }): Promise<{ photos: SampleFile[]; videos: SampleFile[] }> {
-  const dir = await mkdtemp(join(tmpdir(), 'memories-seed-'));
+  const dir = await mkdtemp(join(tmpdir(), 'photos-library-seed-'));
   try {
     await Promise.all([
       ...PHOTO_SIZES.map((size, i) =>

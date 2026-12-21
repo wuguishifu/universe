@@ -1,0 +1,23 @@
+{
+  "name": "admin-dev",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/admin/dev/src",
+  "projectType": "application",
+  "tags": ["scope:private"],
+  "targets": {
+    "up": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --import @swc-node/register/esm-register libs/stack/src/cli.ts up projects/admin/dev/src/stack.ts"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --import @swc-node/register/esm-register libs/stack/src/cli.ts down projects/admin/dev/src/stack.ts"
+      }
+    }
+  }
+}

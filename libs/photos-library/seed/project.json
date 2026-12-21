@@ -1,0 +1,8 @@
+{
+  "name": "photos-library-seed",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/photos-library/seed/src",
+  "projectType": "library",
+  "tags": ["scope:private"],
+  "targets": {}
+}

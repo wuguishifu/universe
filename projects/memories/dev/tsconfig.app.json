@@ -24,6 +24,9 @@
     },
     {
       "path": "../../../libs/stack/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/photos-library/seed/tsconfig.lib.json"
     }
   ]
 }

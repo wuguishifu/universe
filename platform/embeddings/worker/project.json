@@ -72,6 +72,10 @@
         },
         "production": {
           "buildTarget": "embeddings-worker:build:production"
+        },
+        "image": {
+          "buildTarget": "embeddings-worker:build:development",
+          "watch": false
         }
       }
     }

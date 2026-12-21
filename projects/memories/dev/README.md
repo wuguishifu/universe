@@ -11,9 +11,8 @@ Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and delet
   its code in the `convex-logs` output.
 - **Data:** five albums of 10, 20, 40, 75 and 100 items (`ALBUMS` in [`seed.ts`](src/seed.ts)), so
   some fit on a page of the grid and some take two. Each has photos and videos, all but one are
-  shared, and Alice and Bob each own some. The files are the ones in [`fixtures`](fixtures) and
-  numbered test patterns made with ffmpeg ([`sample-media.ts`](src/sample-media.ts)), none of them
-  in two albums. The seed uploads them through memories-service as the web app does, so they go through the real
+  shared, and Alice and Bob each own some. The files are [photos-library-seed](../../../libs/photos-library/seed)'s fixtures
+  and numbered test patterns made with ffmpeg, none of them in two albums. The seed uploads them through memories-service as the web app does, so they go through the real
   processing, and the stack is up once they're ready.
 - **memories-web:** `next dev`, at the address the summary prints.
 - **memories-mobile:** Metro, for a dev build already on the simulator (`nx run-ios

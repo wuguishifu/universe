@@ -23,6 +23,9 @@
       "path": "../../analytics/service/tsconfig.app.json"
     },
     {
+      "path": "../../embeddings/worker/tsconfig.app.json"
+    },
+    {
       "path": "../../../libs/stack/tsconfig.lib.json"
     }
   ]

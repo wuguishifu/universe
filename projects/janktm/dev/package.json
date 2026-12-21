@@ -1,0 +1,11 @@
+{
+  "name": "@projects/janktm-dev",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libs/photos-library-seed": "workspace:*",
+    "@libs/stack": "workspace:*",
+    "@platform/stack-constructs": "workspace:*"
+  }
+}
