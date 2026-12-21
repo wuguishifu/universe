@@ -187,12 +187,11 @@ jobs:
 
       # Tauri takes the app's version from its crate when tauri.conf.json doesn't set one, and the
       # app reads it at compile time (CARGO_PKG_VERSION), so the crate's version is what's set.
-      - name: Set app version
+      - name: Find Cargo workspace
         if: matrix.target.built
         id: crate
         env:
           ROOT: ${{ matrix.target.root }}
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           if jq -e 'has("version")' "$ROOT/src-tauri/tauri.conf.json" > /dev/null; then
             echo "::error file=$ROOT/src-tauri/tauri.conf.json::remove \"version\" so the app takes its crate's version, which this workflow sets"
@@ -212,25 +211,13 @@ jobs:
           echo "Cargo workspace: $WORKSPACE"
           echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
 
-          # The crate's own [package] version, or the workspace's if it inherits one.
-          MANIFEST="$ROOT/src-tauri/Cargo.toml"
-          SECTION='[package]'
-          if grep -Eq '^version(\.workspace[[:space:]]*=[[:space:]]*true|[[:space:]]*=[[:space:]]*\{[[:space:]]*workspace)' "$MANIFEST"; then
-            MANIFEST="$WORKSPACE/Cargo.toml"
-            SECTION='[workspace.package]'
-          fi
-
-          awk -v section="$SECTION" -v version="$VERSION" '
-            /^\[/ { in_section = ($0 == section) }
-            in_section && /^version[[:space:]]*=/ { print "version = \"" version "\""; set = 1; next }
-            { print }
-            END { if (!set) exit 1 }
-          ' "$MANIFEST" > "$MANIFEST.new" || {
-            echo "::error file=$MANIFEST::no version in $SECTION to set"
-            exit 1
-          }
-          mv "$MANIFEST.new" "$MANIFEST"
-          echo "Set $SECTION version in $MANIFEST to $VERSION"
+      # The crate's own [package] version, or the workspace's if it inherits one.
+      - name: Set app version
+        if: matrix.target.built
+        uses: wuguishifu/version-bump-workflow/set-cargo-version@v1
+        with:
+          version: ${{ steps.version.outputs.version }}
+          path: ${{ matrix.target.root }}/src-tauri/Cargo.toml
 
       - name: Set build variables
         if: matrix.target.built
@@ -430,11 +417,11 @@ jobs:
       matrix:
         app: ${{ fromJson(needs.plan.outputs.releases) }}
     steps:
+      # Writing a stable release's notes fetches the history they need.
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # A stable release's notes need the history back to the app's last stable release.
-          fetch-depth: ${{ needs.plan.outputs.stable == 'true' && '0' || '1' }}
+          fetch-depth: 1
 
       # The same version every build of this app computed.
       - name: Bump version
@@ -463,64 +450,15 @@ jobs:
           merge-multiple: true
 
       # A stable release lists the PRs merged since the app's last stable release that carry its
-      # app-labeler.yml label. Its first stable release has nothing to compare against.
+      # app-labeler.yml label, or every one of them for its first. Every app releases in this repo,
+      # so only this app's releases (its tag prefix) count.
       - name: Write release notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          STABLE: ${{ needs.plan.outputs.stable }}
-          TAG_PREFIX: ${{ matrix.app.releaseName }}-v
-          LABEL: desktop:${{ matrix.app.project }}
-        run: |
-          NOTES="$RUNNER_TEMP/release-notes.md"
-          if [ "$STABLE" != "true" ]; then
-            echo "Built from $GITHUB_SHA." > "$NOTES"
-            exit 0
-          fi
-
-          # Every app releases in this repo, so all its releases are read and this app's picked out:
-          # exact <prefix>X.Y.Z tags only, as the version bump counts them.
-          PREVIOUS=$(
-            gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-              --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' |
-              while read -r TAG; do
-                if [[ "$TAG" == "$TAG_PREFIX"* && "${TAG#"$TAG_PREFIX"}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                  echo "${TAG#"$TAG_PREFIX"}"
-                fi
-              done |
-              sort -t. -k1,1nr -k2,2nr -k3,3nr |
-              head -1
-          )
-
-          if [ -z "$PREVIOUS" ]; then
-            echo "Previous stable release: none"
-            printf 'First stable release.\n\nBuilt from %s.\n' "$GITHUB_SHA" > "$NOTES"
-            exit 0
-          fi
-          PREVIOUS_TAG="$TAG_PREFIX$PREVIOUS"
-          echo "Previous stable release: $PREVIOUS_TAG"
-
-          # A PR is in this release when the commit it merged as is. PRs are listed by label rather
-          # than by commit, which would take a request per commit.
-          COMMITS="$RUNNER_TEMP/commits"
-          git rev-list "$PREVIOUS_TAG..$GITHUB_SHA" > "$COMMITS"
-          CHANGES=$(
-            gh pr list --state merged --base main --label "$LABEL" --limit 1000 \
-              --json number,title,mergeCommit |
-              jq -r --rawfile commits "$COMMITS" '
-                ($commits | split("\n") | map(select(. != "") | {(.): true}) | add // {}) as $in
-                | map(select($in[.mergeCommit.oid // ""])) | sort_by(.number)
-                | .[] | "- \(.title) (#\(.number))"'
-          )
-
-          {
-            echo "## Changes since $PREVIOUS_TAG"
-            echo
-            echo "${CHANGES:-No PRs labeled $LABEL were merged.}"
-            echo
-            echo "Built from $GITHUB_SHA."
-          } > "$NOTES"
-          cat "$NOTES"
+        id: notes
+        uses: wuguishifu/version-bump-workflow/release-notes@v1
+        with:
+          stable: ${{ needs.plan.outputs.stable }}
+          tag-prefix: ${{ matrix.app.releaseName }}-v
+          label: desktop:${{ matrix.app.project }}
 
       # tauri-plugin-updater's manifest, uploaded with the installers as <identifier>.update.json
       # (the identifier from tauri.conf.json), which is how apps-directory-web's update endpoint
@@ -532,6 +470,7 @@ jobs:
           ROOT: ${{ matrix.app.root }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
+          NOTES: ${{ steps.notes.outputs.path }}
         run: |
           IDENTIFIER=$(jq -r '.identifier // empty' "$ROOT/src-tauri/tauri.conf.json")
           if [ -z "$IDENTIFIER" ]; then
@@ -550,35 +489,24 @@ jobs:
           jq -s \
             --arg version "$VERSION" \
             --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --rawfile notes "$RUNNER_TEMP/release-notes.md" \
+            --rawfile notes "$NOTES" \
             --arg base "https://github.com/$GH_REPO/releases/download/$TAG" \
             '{version: $version, notes: ($notes | rtrimstr("\n")), pub_date: $pub_date,
               platforms: (add | map_values({signature, url: "\($base)/\(.asset | @uri)"}))}' \
             updater/*.json > "$MANIFEST"
           cat "$MANIFEST"
 
+      # Merges release prereleases, which consumers like clipper-web's downloads page can hide.
+      # latest is false: releases from different apps share this repo, so "latest" would be
+      # meaningless. Consumers look up releases by tag.
       - name: Create release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.version.outputs.tag }}
-          STABLE: ${{ needs.plan.outputs.stable }}
-        run: |
-          ls -l out
-          # Merges release prereleases, which consumers like clipper-web's downloads page can hide.
-          FLAGS=()
-          if [ "$STABLE" != "true" ]; then
-            FLAGS+=(--prerelease)
-          fi
-
-          # --latest=false: releases from different apps share this repo, so "latest" would be
-          # meaningless. Consumers look up releases by tag.
-          gh release create "$TAG" out/* \
-            --target "$GITHUB_SHA" \
-            --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" \
-            --latest=false \
-            "${FLAGS[@]}"
+        uses: wuguishifu/version-bump-workflow/create-release@v1
+        with:
+          tag: ${{ steps.version.outputs.tag }}
+          stable: ${{ needs.plan.outputs.stable }}
+          files: out/*
+          notes-file: ${{ steps.notes.outputs.path }}
+          latest: false
 
       # An app runs whatever else follows its release (e.g. telling a downloads page) as its
       # postrelease nx target. It runs after the release is published, so it only warns when it
@@ -642,14 +570,8 @@ jobs:
       actions: write
     steps:
       - name: Delete build artifacts
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '.artifacts[] | select(.name | startswith("tauri-app-") or startswith("tauri-update-signatures-"))
-              | "\(.id) \(.name)"' \
-            | while read -r ID NAME; do
-              echo "Deleting $NAME"
-              gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ID"
-            done
+        uses: wuguishifu/version-bump-workflow/delete-artifacts@v1
+        with:
+          prefix: |
+            tauri-app-
+            tauri-update-signatures-

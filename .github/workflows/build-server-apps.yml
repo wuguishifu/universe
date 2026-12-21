@@ -228,13 +228,6 @@ jobs:
       actions: write
     steps:
       - name: Delete build artifacts
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '.artifacts[] | select(.name | startswith("server-app-")) | "\(.id) \(.name)"' \
-            | while read -r ID NAME; do
-              echo "Deleting $NAME"
-              gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ID"
-            done
+        uses: wuguishifu/version-bump-workflow/delete-artifacts@v1
+        with:
+          prefix: server-app-
