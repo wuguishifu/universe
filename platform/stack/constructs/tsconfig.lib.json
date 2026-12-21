@@ -29,6 +29,9 @@
       "path": "../../transcription/worker/tsconfig.app.json"
     },
     {
+      "path": "../../webhooks-gateway/service/tsconfig.app.json"
+    },
+    {
       "path": "../../../libs/stack/tsconfig.lib.json"
     }
   ]

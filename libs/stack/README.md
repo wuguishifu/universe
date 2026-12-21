@@ -16,7 +16,8 @@ containers with their data.
    variables and auth keys.
 4. Builds the services' projects once (unless a service opts out with `build: false`), then runs
    the tasks (such as migrations) in order.
-5. Starts the services, each once those it runs `after` are ready.
+5. Starts the services, each once those it runs `after` are ready. One that crashes before it's
+   ready stops the stack.
 6. Runs the seeds, functions that make data through the services' own APIs, then prints where
    everything is.
 
@@ -47,7 +48,8 @@ those inside `env` functions, which run once every port is picked.
   signing keys. `convex.run()` calls any function as an admin and `convex.call()` calls a public
   one as a client would, which is how seeds make accounts and sign in.
 - **CORS** for browser uploads: `s3.cors(bucket, () => [origin])`.
-- **Seeds** (`s.seed(name, fn)`) run in the runner once every service is ready.
+- **Seeds** (`s.seed(name, fn)`) run in the runner once every service is ready. A seed can run
+  an nx target, such as a project's own seed script, with `run(project, target, { env })`.
 - **Outside services' keys** (`s.external('GEMINI_API_KEY', { for })`), which a stack can't make,
   come from `STACK_<key>` in the root `.env` (or the shell), and reach the app as `<key>`. Without
   one the stack still starts, passing a `placeholder` (or an empty value), and its summary lists
