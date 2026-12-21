@@ -66,7 +66,12 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
         className="h-svh"
       >
         <AppSidebar />
-        <div className="min-w-0 flex-1 overflow-y-auto">{children}</div>
+        {/* Relative so it's the containing block of absolutely placed elements inside, like the
+            pagination's sr-only label: otherwise they're placed against the page, past the
+            bottom of the window, and the page scrolls too. */}
+        <div className="relative min-w-0 flex-1 overflow-y-auto">
+          {children}
+        </div>
       </SidebarProvider>
     </TooltipProvider>
   );
