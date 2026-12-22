@@ -168,7 +168,7 @@ async function seedUser(
   // One at a time, as a recorder sends them, so they're listed in this order.
   const clipIds: string[] = [];
   for (const [i, recording] of recordings.entries()) {
-    clipIds.push(await upload(client, recording, i));
+    clipIds.push(await upload(client, recording, recordings.length - 1 - i));
   }
   await Promise.all(
     clipIds.map(async (clipId, i) => {
@@ -184,7 +184,8 @@ async function seedUser(
 async function upload(
   client: Client,
   recording: Recording,
-  index: number,
+  /** How many recordings came after it: they're an hour apart, the latest just now. */
+  hoursAgo: number,
 ): Promise<string> {
   const { fileName, bytes, durationSec, game } = recording;
   const created = await client.clips.create({
@@ -194,8 +195,7 @@ async function upload(
       durationSec,
       originalPath: `C:\\Recordings\\${fileName}`,
       game,
-      // an hour apart, the latest just now
-      recordedAt: localDateTime(Date.now() - (10 - index) * 60 * 60 * 1000),
+      recordedAt: localDateTime(Date.now() - hoursAgo * 60 * 60 * 1000),
     },
   });
   if (created.status !== 200) throw requestError(`create ${fileName}`, created);
