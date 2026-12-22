@@ -118,6 +118,20 @@ class Run {
     const { stack, output } = this;
     this.saveState();
 
+    const missing = stack.externals.filter(
+      (external) => external.options.required && !external.provided,
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        [
+          `${stack.name} needs keys for outside services. Set them in the root .env (or export them):`,
+          ...missing.map(
+            (external) => `  ${external.name}: ${external.options.for}`,
+          ),
+        ].join('\n'),
+      );
+    }
+
     output.info('Picking ports');
     await assignPorts(stack.ports);
     await this.step(Promise.all(stack.resources.map((r) => r.beforeStart())));
@@ -405,12 +419,29 @@ function summary(stack: Stack): string {
     for (const [key, value] of info) rows.push(['', `${key}: ${value}`]);
   }
   const width = Math.max(...rows.map(([name]) => name.length));
+  // the same key can be passed to several apps
+  const off = [
+    ...new Map(
+      stack.externals
+        .filter((external) => !external.provided)
+        .map((external) => [external.name, external]),
+    ).values(),
+  ];
   return [
     `✔ ${stack.name} is up. Ctrl-C stops it and deletes its data.`,
     '',
     ...rows.map(([name, value]) =>
       `  ${name.padEnd(width)}  ${value}`.trimEnd(),
     ),
+    ...(off.length > 0
+      ? [
+          '',
+          '  Off until their keys are set in the root .env:',
+          ...off.map(
+            (external) => `    ${external.name}: ${external.options.for}`,
+          ),
+        ]
+      : []),
   ].join('\n');
 }
 

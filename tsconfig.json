@@ -314,6 +314,9 @@
     },
     {
       "path": "./projects/admin/dev"
+    },
+    {
+      "path": "./projects/clipper/dev"
     }
   ],
   "compilerOptions": {

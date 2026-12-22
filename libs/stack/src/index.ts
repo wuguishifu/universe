@@ -1,3 +1,4 @@
+export * from './lib/external';
 export * from './lib/resources/container';
 export * from './lib/resources/convex';
 export * from './lib/resources/garage';

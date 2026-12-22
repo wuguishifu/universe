@@ -1,3 +1,4 @@
+import { External, type ExternalOptions } from './external';
 import type { ContainerResource } from './resources/container';
 import { Convex, type ConvexOptions } from './resources/convex';
 import { Garage, type GarageOptions } from './resources/garage';
@@ -23,6 +24,7 @@ export class Stack {
   readonly tasks: Task[] = [];
   readonly services: Service[] = [];
   readonly seeds: Seed[] = [];
+  readonly externals: External[] = [];
 
   constructor(
     readonly name: string,
@@ -40,6 +42,20 @@ export class Stack {
   /** A random token, new on every run, e.g. an API token both ends read. */
   secret(bytes?: number): string {
     return randomToken(bytes);
+  }
+
+  /**
+   * A key for an outside service that the stack can't make, such as an API key, read from
+   * `STACK_<key>` in the root `.env` or the shell (see `External`). Pass it to an app with
+   * `external.env()`.
+   */
+  external<Key extends string>(
+    key: Key,
+    options: ExternalOptions,
+  ): External<Key> {
+    const external = new External(key, options);
+    this.externals.push(external);
+    return external;
   }
 
   postgres(options?: PostgresOptions & { name?: string }): Postgres {
