@@ -2,7 +2,7 @@
   "name": "janktm-dev",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "projects/janktm/dev/src",
-  "projectType": "application",
+  "projectType": "library",
   "tags": ["scope:private"],
   "targets": {
     "up": {

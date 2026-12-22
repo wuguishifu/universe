@@ -13,7 +13,8 @@ a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything a
   them. The files are [photos-library-seed](../../../libs/photos-library/seed)'s fixtures and
   numbered test patterns made with ffmpeg. The seed uploads them through janktm-service as the web
   app does, so they go through the real processing, and the stack is up once they're ready.
-- **Search** works, but has nothing to find: its messages come from insights-discord-bot.
+- **Search** works, but has nothing to find: its messages come from insights-discord-bot, which
+  [insights-dev](../../insights/dev) runs alongside janktm.
 - **janktm-web:** `next dev`, at the address the summary prints.
 - **janktm-service** gets a new `API_TOKEN` on every run, also printed, for its admin routes.
 

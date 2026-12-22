@@ -2050,6 +2050,18 @@ importers:
 
   projects/insights/db-schema: {}
 
+  projects/insights/dev:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
+      '@projects/janktm-dev':
+        specifier: workspace:*
+        version: link:../../janktm/dev
+
   projects/insights/discord-bot:
     dependencies:
       '@libs/nest-core':
@@ -2156,6 +2168,15 @@ importers:
         version: 2.8.1
 
   projects/jankbot/db-schema: {}
+
+  projects/jankbot/dev:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
 
   projects/jankbot/gateway:
     dependencies:
