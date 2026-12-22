@@ -264,6 +264,13 @@ const readConvexUrls = () => {
 
   const convexEnv = readConvexEnv();
   if (!convexEnv) fail('convex .env.local missing');
+  // a self-hosted backend is only on this machine, and every app would get its loopback URLs
+  if (convexEnv.CONVEX_SELF_HOSTED_URL) {
+    fail(
+      `${CONVEX_ENV_FILE} points at a self-hosted convex backend\n` +
+        '       run `nx convex convex-app -- dev --configure` to pick a cloud deployment',
+    );
+  }
   if (!convexEnv.CONVEX_URL || !convexEnv.CONVEX_SITE_URL)
     fail('CONVEX_URL or CONVEX_SITE_URL missing');
   return convexEnv;
