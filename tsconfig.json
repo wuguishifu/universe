@@ -317,6 +317,9 @@
     },
     {
       "path": "./projects/clipper/dev"
+    },
+    {
+      "path": "./projects/finance/dev"
     }
   ],
   "compilerOptions": {

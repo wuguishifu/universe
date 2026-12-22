@@ -96,6 +96,11 @@ export class Task {
 
 export interface SeedContext {
   log(message: string): void;
+  /**
+   * Runs an nx target to completion, e.g. a project's own seed script, with its env checked for
+   * leaks as a task's is. Its output is shown under the seed's name.
+   */
+  run(project: string, target: string, options?: TaskOptions): Promise<void>;
 }
 
 /** A function the runner calls once every service is ready (`Stack.seed`). */

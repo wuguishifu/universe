@@ -5,17 +5,20 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { Stack, type StackDefinition } from '../stack';
-import type { Readiness, Service, Task } from '../units';
+import { type Readiness, type Service, Task } from '../units';
 import { type EnvRecord, toProcessEnv } from '../values';
 
 import { Compose } from './compose';
 import { exec } from './exec';
 import { describeLeaks, findLeaks } from './guard';
-import { configurationFor, nxBin, showProject } from './nx';
+import { configurationFor, nxBin, type NxProject, showProject } from './nx';
 import { Output } from './output';
 import { accepts, assignPorts } from './ports';
 import { commandOf, groupAlive, processAlive, stopGroups } from './processes';
 import { StateFile } from './state';
+
+/** What `@nx/js:node` prints when the process it watches exits with an error. */
+const WATCHED_CRASH = /Process exited with code [1-9]\d*, waiting for changes/;
 
 /** How long processes get to stop on their own before they're killed. */
 const STOP_GRACE_MS = 10_000;
@@ -194,7 +197,14 @@ class Run {
     for (const seed of stack.seeds) {
       output.info(`Seeding ${seed.name}`);
       await this.step(
-        seed.run({ log: (message) => output.write(seed.name, `${message}\n`) }),
+        seed.run({
+          log: (message) => output.write(seed.name, `${message}\n`),
+          run: (project, target, options) =>
+            this.runFromSeed(
+              seed.name,
+              new Task(project, target, options ?? {}),
+            ),
+        }),
       );
     }
 
@@ -239,34 +249,56 @@ class Run {
     for (const unit of units) {
       const project = projects.get(unit.project);
       if (!project) throw new Error(`No nx project ${unit.project}`);
-      const configuration = configurationFor(
-        project,
-        unit.target,
-        unit.options.configuration,
-      );
-      const env = toProcessEnv({
-        ENVIRONMENT: 'development',
-        ...(unit.options.env?.() ?? ({} satisfies EnvRecord)),
-      });
-      const leaks = findLeaks({
-        workspaceRoot: this.workspaceRoot,
-        projectRoot: project.root,
-        target: unit.target,
-        configuration,
-        env,
-      });
-      if (leaks.length > 0) problems.push(describeLeaks(unit.name, leaks));
-      launches.set(unit.name, {
+      const { launch, leaks } = this.resolveLaunch(unit, project);
+      if (leaks) problems.push(leaks);
+      launches.set(unit.name, launch);
+    }
+    if (problems.length > 0) throw new Error(problems.join('\n\n'));
+    return launches;
+  }
+
+  /** One unit's launch, and what its env files would leak into it, if anything. */
+  private resolveLaunch(
+    unit: Task | Service,
+    project: NxProject,
+  ): { launch: Launch; leaks: string | undefined } {
+    const configuration = configurationFor(
+      project,
+      unit.target,
+      unit.options.configuration,
+    );
+    const env = toProcessEnv({
+      ENVIRONMENT: 'development',
+      ...(unit.options.env?.() ?? ({} satisfies EnvRecord)),
+    });
+    const leaks = findLeaks({
+      workspaceRoot: this.workspaceRoot,
+      projectRoot: project.root,
+      target: unit.target,
+      configuration,
+      env,
+    });
+    return {
+      launch: {
         name: unit.name,
         project: unit.project,
         target: unit.target,
         configuration,
         args: unit.options.args?.() ?? [],
         env,
-      });
-    }
-    if (problems.length > 0) throw new Error(problems.join('\n\n'));
-    return launches;
+      },
+      leaks: leaks.length > 0 ? describeLeaks(unit.name, leaks) : undefined,
+    };
+  }
+
+  /** A seed's nx target, run to completion as a task is, with its output under the seed's name. */
+  private async runFromSeed(seed: string, task: Task): Promise<void> {
+    const project = await this.step(
+      showProject(this.workspaceRoot, task.project),
+    );
+    const { launch, leaks } = this.resolveLaunch(task, project);
+    if (leaks) throw new Error(leaks);
+    await this.step(this.nx(seed, nxRunArgs(launch), launch.env));
   }
 
   private async startService(
@@ -297,11 +329,25 @@ class Run {
       }
     });
 
+    // A watching executor (`@nx/js:node`) keeps nx running after its process crashes, until a file
+    // changes, so the crash only shows in its output.
+    let crashed: ((error: Error) => void) | undefined;
+    const crashedAtStart = new Promise<never>((_, reject) => {
+      crashed = reject;
+    });
+    crashedAtStart.catch(() => undefined);
+    const onChunk = (chunk: string) => {
+      matchLog?.(chunk);
+      if (!isReady && WATCHED_CRASH.test(chunk)) {
+        crashed?.(new Error(`${service.name} crashed while starting`));
+      }
+    };
+
     const exited = this.nx(
       service.name,
       nxRunArgs(launch),
       launch.env,
-      (chunk) => matchLog?.(chunk),
+      onChunk,
     ).then(
       () => {
         throw new Error(`${service.name} exited`);
@@ -319,6 +365,7 @@ class Run {
 
     await Promise.race([
       exited,
+      crashedAtStart,
       waitUntilReady(service.ready, logReady, () => this.stopping),
     ]);
     isReady = true;

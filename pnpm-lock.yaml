@@ -1992,6 +1992,15 @@ importers:
 
   projects/finance/db-schema: {}
 
+  projects/finance/dev:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
+
   projects/finance/sandbox: {}
 
   projects/finance/service:
