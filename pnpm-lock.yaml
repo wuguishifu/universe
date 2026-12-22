@@ -1405,6 +1405,18 @@ importers:
         specifier: 'catalog:'
         version: 7.1.3
 
+  libs/photos-library/seed:
+    dependencies:
+      '@aws-sdk/checksums':
+        specifier: 'catalog:'
+        version: 3.1001.1
+      '@libs/photos-library-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ts-rest/core':
+        specifier: 'catalog:'
+        version: 3.53.0-rc.1(@types/node@24.19.1)
+
   libs/photos-library/web:
     dependencies:
       '@libs/live-events-web':
@@ -1825,6 +1837,15 @@ importers:
         specifier: 'catalog:'
         version: 2.8.1
 
+  projects/admin/dev:
+    dependencies:
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
+
   projects/admin/web:
     dependencies:
       '@libs/web-auth':
@@ -2175,6 +2196,18 @@ importers:
         specifier: workspace:*
         version: link:../../../libs/photos-library/db-schema
 
+  projects/janktm/dev:
+    dependencies:
+      '@libs/photos-library-seed':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/seed
+      '@libs/stack':
+        specifier: workspace:*
+        version: link:../../../libs/stack
+      '@platform/stack-constructs':
+        specifier: workspace:*
+        version: link:../../../platform/stack/constructs
+
   projects/janktm/service:
     dependencies:
       '@libs/live-events-nest':
@@ -2332,9 +2365,9 @@ importers:
 
   projects/memories/dev:
     dependencies:
-      '@aws-sdk/checksums':
-        specifier: 'catalog:'
-        version: 3.1001.1
+      '@libs/photos-library-seed':
+        specifier: workspace:*
+        version: link:../../../libs/photos-library/seed
       '@libs/stack':
         specifier: workspace:*
         version: link:../../../libs/stack

@@ -24,7 +24,11 @@ export class Stack {
   readonly services: Service[] = [];
   readonly seeds: Seed[] = [];
 
-  constructor(readonly name: string) {}
+  constructor(
+    readonly name: string,
+    /** Where the nx workspace is, e.g. to find tools installed into its `bin/`. */
+    readonly workspaceRoot: string,
+  ) {}
 
   /** A host port, picked when the stack starts: `preferred` if it's free, otherwise any. */
   port(preferred?: number): Port {

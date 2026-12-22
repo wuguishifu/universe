@@ -71,7 +71,7 @@ class Run {
     definition: StackDefinition,
   ) {
     this.stoppedError.catch(() => undefined);
-    this.stack = new Stack(definition.name);
+    this.stack = new Stack(definition.name, workspaceRoot);
     definition.build(this.stack);
     this.output = new Output([
       ...this.stack.resources.map((r) => r.name),

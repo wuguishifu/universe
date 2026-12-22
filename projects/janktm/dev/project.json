@@ -1,0 +1,23 @@
+{
+  "name": "janktm-dev",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/janktm/dev/src",
+  "projectType": "application",
+  "tags": ["scope:private"],
+  "targets": {
+    "up": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --import @swc-node/register/esm-register libs/stack/src/cli.ts up projects/janktm/dev/src/stack.ts"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --import @swc-node/register/esm-register libs/stack/src/cli.ts down projects/janktm/dev/src/stack.ts"
+      }
+    }
+  }
+}

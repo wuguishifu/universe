@@ -305,6 +305,15 @@
     },
     {
       "path": "./libs/stack"
+    },
+    {
+      "path": "./libs/photos-library/seed"
+    },
+    {
+      "path": "./projects/janktm/dev"
+    },
+    {
+      "path": "./projects/admin/dev"
     }
   ],
   "compilerOptions": {
