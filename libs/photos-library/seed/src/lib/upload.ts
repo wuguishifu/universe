@@ -117,6 +117,14 @@ export async function waitUntilProcessed(
   for (;;) {
     const statuses = await client.uploads.statuses({ body: { uploadIds } });
     if (statuses.status !== 200) throw requestError('get statuses', statuses);
+    // the route leaves out uploads that aren't the caller's, which would pass for ready below
+    const found = new Set(statuses.body.map((s) => s.uploadId));
+    const missing = uploadIds.filter((id) => !found.has(id));
+    if (missing.length > 0) {
+      throw new Error(
+        `${missing.length} uploads aren't the caller's, so their processing can't be followed`,
+      );
+    }
     const failed = statuses.body.flatMap((s) =>
       s.state === 'failed' ? [s.error] : [],
     );
