@@ -25,6 +25,13 @@ describe('External', () => {
 
     const empty = new External('GITHUB_TOKEN', { for: 'downloads' }, {});
     assert.deepEqual(empty.env(), { GITHUB_TOKEN: '' });
+
+    const spaces = new External(
+      'GITHUB_TOKEN',
+      { for: 'downloads' },
+      { STACK_GITHUB_TOKEN: '  ' },
+    );
+    assert.equal(spaces.provided, false);
   });
 
   it('reads another variable when told to', () => {

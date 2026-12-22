@@ -34,7 +34,8 @@ export class External<Key extends string = string> {
     env: NodeJS.ProcessEnv = process.env,
   ) {
     this.name = options.from ?? `STACK_${key}`;
-    this.value = env[this.name] || undefined;
+    // blank, or only spaces (as a quoted value can be), is unset
+    this.value = env[this.name]?.trim() || undefined;
   }
 
   get provided(): boolean {

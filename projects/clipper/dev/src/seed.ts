@@ -36,7 +36,10 @@ export const BOB: SeedAccount = {
 };
 
 const WAIT_TIMEOUT_MS = 600_000;
-const FINAL_STAGES = ['ready', 'nothing_found', 'failed', 'cancelled'];
+/** Where a clip's pipeline ends well: finding nothing in a test pattern is fine. */
+const DONE_STAGES = ['ready', 'nothing_found'];
+/** Where it ends because something broke, such as a bad Gemini key. */
+const FAILED_STAGES = ['failed', 'cancelled'];
 
 interface RecordingSeed extends RecordingSpec {
   /** Cut by hand around its line; left out, it stays in the originals to cut. */
@@ -141,8 +144,13 @@ export function seedClipper(
       `bob: ${bobRecordings.length} recordings, ${describeCuts(RECORDINGS.bob)}`,
     );
 
-    await Promise.all([waitUntilIndexed(alice), waitUntilIndexed(bob)]);
-    log('every cut is transcribed and embedded');
+    const indexed = await Promise.all([
+      waitUntilIndexed(alice),
+      waitUntilIndexed(bob),
+    ]);
+    log(
+      `${indexed.reduce((sum, count) => sum + count, 0)} cuts transcribed and embedded`,
+    );
   };
 }
 
@@ -267,12 +275,22 @@ async function waitForPipeline(client: Client, clipId: string): Promise<void> {
   await waitFor(`clip ${clipId} to go through the pipeline`, async () => {
     const clip = await client.clips.get({ params: { clipId } });
     if (clip.status !== 200) throw requestError(`get ${clipId}`, clip);
-    return FINAL_STAGES.includes(clip.body.pipeline?.stage ?? '');
+    const { stage = '', error } = clip.body.pipeline ?? {};
+    if (FAILED_STAGES.includes(stage)) {
+      throw new Error(
+        `clip ${clipId}'s pipeline ended ${stage}: ${error ?? ''}`,
+      );
+    }
+    return DONE_STAGES.includes(stage);
   });
 }
 
-/** Waits until every cut in the library is transcribed and embedded, so search finds them. */
-async function waitUntilIndexed(client: Client): Promise<void> {
+/**
+ * Waits until every cut in the library is transcribed and embedded, so search finds them, and
+ * returns how many there are: none, when the pipeline found nothing to cut.
+ */
+async function waitUntilIndexed(client: Client): Promise<number> {
+  let count = 0;
   await waitFor('the cuts to be indexed', async () => {
     const library = await client.library.page({ query: {} });
     if (library.status !== 200) throw requestError('list cuts', library);
@@ -282,8 +300,10 @@ async function waitUntilIndexed(client: Client): Promise<void> {
         `indexing failed for ${failed.map((cut) => cut.title).join(', ')}`,
       );
     }
+    count = library.body.cuts.length;
     return library.body.cuts.every((cut) => cut.index === 'ready');
   });
+  return count;
 }
 
 async function updateSettings(
