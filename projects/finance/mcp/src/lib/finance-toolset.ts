@@ -108,7 +108,8 @@ export function createFinanceToolset({
             'cash withdrawals and checks are often in there as TRANSFER_OUT_..., so mention a large ' +
             'amount that could be spending.\n' +
             "- `coverage` is how far each bank's data goes. Say so if the period asked about starts " +
-            'before `earliestTransaction`, or if a bank is out of date (an old `lastSyncedAt`, or ' +
+            'before `earliestTransaction`, or if a bank is out of date (an old or null ' +
+            '`transactionsSyncedAt`, or ' +
             'a `status` other than ok).\n' +
             '- `omittedGroups` is how many groups were over `limit`. `totals` still has them.\n' +
             CATEGORIES,
@@ -125,7 +126,9 @@ export function createFinanceToolset({
               .min(1)
               .max(500)
               .default(50)
-              .describe('The most groups to return, largest first.'),
+              .describe(
+                'The most groups to return: the largest, or by month the latest.',
+              ),
           }),
           annotations: { readOnlyHint: true },
         },

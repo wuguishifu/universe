@@ -601,6 +601,7 @@ async function main() {
           encryptedAccessToken: FAKE_TOKEN,
           linkedAt: new Date(start),
           lastSyncedAt: now,
+          transactionsSyncedAt: item.kind === 'bank' ? now : null,
         })),
       );
       await tx.insert(financeAccounts).values(

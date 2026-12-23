@@ -1,0 +1,1 @@
+ALTER TABLE "finance"."items" ADD COLUMN "transactions_synced_at" timestamp with time zone;

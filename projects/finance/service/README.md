@@ -63,7 +63,8 @@ call, so it isn't used. A Plaid error on sync sets the item's status (`login_req
 transactions with the new cursor, in one database transaction with the balances. The first sync
 gets up to 730 days (requested at link time). Plaid takes a few minutes to pull them after linking;
 until then the cursor stays put, and a webhook says when they're ready. A failure there only skips
-this round's transactions, unless the login broke.
+this round's transactions, unless the login broke, and leaves the item's `transactions_synced_at`
+behind, which the spending route's `coverage` reports.
 
 **Webhooks:** items are linked with `PLAID_WEBHOOK_URL`, and at startup any item with a different
 webhook is moved to it (`item.webhook.update`, retried with backoff while Plaid or the database

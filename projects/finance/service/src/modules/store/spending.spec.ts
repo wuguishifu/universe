@@ -135,7 +135,7 @@ describe('summarizeSpending', () => {
     );
   });
 
-  it('groups by month in order, and by merchant largest first up to the limit', () => {
+  it('limits months to the latest, in order, and merchants to the largest', () => {
     const transactions = [
       transaction(1, 'TRAVEL', { date: '2026-02-01', name: 'BUS' }),
       transaction(9, 'TRAVEL', { date: '2026-01-31', merchantName: 'Rail' }),
@@ -152,6 +152,16 @@ describe('summarizeSpending', () => {
         ['2026-03', 20],
       ],
     );
+
+    const latestMonths = summarizeSpending(transactions, {
+      groupBy: 'month',
+      limit: 2,
+    });
+    assert.deepEqual(
+      latestMonths.groups.map(({ key }) => key),
+      ['2026-02', '2026-03'],
+    );
+    assert.equal(latestMonths.omittedGroups, 1);
 
     const byMerchant = summarizeSpending(transactions, {
       groupBy: 'merchant',

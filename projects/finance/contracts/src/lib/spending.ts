@@ -45,7 +45,7 @@ export const spendingSchema = z.object({
   /** One per currency. Empty when nothing matched. */
   totals: amountSchema.array(),
   /**
-   * With `groupBy`: largest first, or oldest first by month. `key` is null for transactions
+   * With `groupBy`: the largest, largest first; or by month, the latest, oldest first. `key` is null for transactions
    * without a category.
    */
   groups: amountSchema
@@ -68,8 +68,11 @@ export const spendingSchema = z.object({
       status: itemStatusSchema,
       /** YYYY-MM-DD. Null without transactions. Spending before it isn't known. */
       earliestTransaction: z.string().nullable(),
-      /** ISO timestamp. Later spending may be missing. */
-      lastSyncedAt: z.string().nullable(),
+      /**
+       * ISO timestamp of the last sync that got its transactions. Later spending may be missing.
+       * Null if that isn't known, until the next one.
+       */
+      transactionsSyncedAt: z.string().nullable(),
     })
     .array(),
 });

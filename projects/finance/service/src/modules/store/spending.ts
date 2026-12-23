@@ -109,9 +109,11 @@ export function summarizeSpending(
     (transaction) => !isSpending(transaction),
   );
 
-  const groups = groupBy ? sumBy(spending, groupKey[groupBy]) : [];
+  const all = groupBy ? sumBy(spending, groupKey[groupBy]) : [];
+  let groups = all.slice(0, limit);
   if (groupBy === 'month') {
-    groups.sort((a, b) => (a.key ?? '').localeCompare(b.key ?? ''));
+    all.sort((a, b) => (a.key ?? '').localeCompare(b.key ?? ''));
+    groups = all.slice(-limit);
   }
 
   return {
@@ -122,16 +124,14 @@ export function summarizeSpending(
         transactions,
       }),
     ),
-    groups: groups
-      .slice(0, limit)
-      .map(({ key, currency, amount, transactions, first }) => ({
-        key,
-        label: groupBy === 'account' ? first.accountName : null,
-        currency,
-        amount,
-        transactions,
-      })),
-    omittedGroups: Math.max(0, groups.length - limit),
+    groups: groups.map(({ key, currency, amount, transactions, first }) => ({
+      key,
+      label: groupBy === 'account' ? first.accountName : null,
+      currency,
+      amount,
+      transactions,
+    })),
+    omittedGroups: Math.max(0, all.length - limit),
     notCounted: sumBy(
       notCounted,
       ({ categoryDetailed, categoryPrimary }) =>

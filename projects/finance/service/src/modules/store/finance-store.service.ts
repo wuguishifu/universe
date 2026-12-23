@@ -271,7 +271,10 @@ export class FinanceStoreService {
           lastSyncedAt: syncedAt,
           status: 'ok',
           errorCode: null,
-          ...(transactions && { transactionsCursor: transactions.cursor }),
+          ...(transactions && {
+            transactionsCursor: transactions.cursor,
+            transactionsSyncedAt: syncedAt,
+          }),
         })
         .where(ownedItem(userId, itemId));
 
@@ -506,7 +509,7 @@ export class FinanceStoreService {
         .select({
           institutionName: financeItems.institutionName,
           status: financeItems.status,
-          lastSyncedAt: financeItems.lastSyncedAt,
+          transactionsSyncedAt: financeItems.transactionsSyncedAt,
           earliestTransaction: min(t.date),
         })
         .from(financeItems)
@@ -524,7 +527,7 @@ export class FinanceStoreService {
       ...summarizeSpending(transactions, { groupBy, limit }),
       coverage: items.map((item) => ({
         ...item,
-        lastSyncedAt: item.lastSyncedAt?.toISOString() ?? null,
+        transactionsSyncedAt: item.transactionsSyncedAt?.toISOString() ?? null,
       })),
     };
   }

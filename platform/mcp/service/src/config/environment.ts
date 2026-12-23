@@ -19,6 +19,10 @@ const usersBySubject = commaSeparated.transform((pairs, ctx) => {
       });
       return z.NEVER;
     }
+    if (users.has(subject)) {
+      ctx.addIssue({ code: 'custom', message: `${subject} is in it twice` });
+      return z.NEVER;
+    }
     users.set(subject, userId);
   }
   return users;
