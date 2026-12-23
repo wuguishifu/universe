@@ -34,10 +34,18 @@ Accounts are deployment-wide: one account works in every app. What someone can u
 
 ## Requests for access
 
-Someone can ask for an app in `requestableAppValidator` (`convex/access/apps.ts`) with
-`access.requests.create`, which takes an email and an optional note. Admins get an email, at most
-one an hour while requests are waiting, and approve or decline it in admin-web. Approving makes the
-grant and emails the person. Declining tells them nothing, and asking again does nothing.
+Someone can ask for an app, giving their email and optionally who they are. To turn it on for an app:
+
+1. Add it to `requestableAppValidator` (`convex/access/apps.ts`), and its address to `WEB_URL_ENV` (`convex/access/requestEmails.ts`).
+2. Pass `requestApp="myapp"` to `<SignInForm />`, which then links to the form and offers it when an email that isn't invited tries to sign up, and to `<NoAccess />`, where someone signed in asks with one click and gets in as soon as they're approved.
+
+Admins get an email, at most one an hour while requests are waiting, and approve or decline it in
+admin-web. Approving makes the grant and emails the person. Declining tells them nothing, and
+asking again does nothing.
+
+The form is behind [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), so it takes
+a person to send it. Someone signed in doesn't need it. The app's domain has to be one of the
+Turnstile widget's.
 
 ## When the proxy asks to sign in again
 
@@ -60,6 +68,7 @@ These go on the Convex deployment (`nx convex convex-app -- env set …`). A
 - `RESEND_API_KEY`: used by the Resend component.
 - `AUTH_EMAIL_FROM`: e.g. `Universe <auth@example.com>`, on a domain verified in Resend.
 - `ADMIN_WEB_URL`, and `CLIPPER_WEB_URL` (one for each app that takes requests): where the web apps are, with the scheme, for links in the emails about requests for access.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: the Turnstile widget's. Without them nobody can ask for access unless they're signed in. For development, use Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
 
 To grant the first admin:
 

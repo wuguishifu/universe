@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import type { FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import {
   Button,
@@ -16,26 +16,48 @@ import {
   Spinner,
 } from '@libs/web-ui';
 
-import { DEFAULT_HOME_PATH } from './paths';
+import { DEFAULT_HOME_PATH, type RequestableApp } from './paths';
+import { RequestAccessForm } from './request-access-form';
 import { MIN_PASSWORD_LENGTH, useSignInFlow } from './sign-in-flow';
 
 /**
  * Email + password with Convex Auth (platform/convex/app/convex/auth.ts): sign in, sign up for an
  * invited email, verify the email with a code on the first sign-in, and reset a forgotten password.
- * Goes to `redirectTo` once signed in, where the proxy takes over.
+ * Goes to `redirectTo` once signed in, where the proxy takes over. With `requestApp`, someone who
+ * isn't invited can ask to be.
  */
 export function SignInForm({
   appName,
   redirectTo = DEFAULT_HOME_PATH,
+  requestApp,
 }: {
   appName?: string;
   /** A path on this site. Pass the page's `redirectTo` search param through safeRedirectPath. */
   redirectTo?: string;
+  /** This app, if people can ask for access to it. */
+  requestApp?: RequestableApp;
 }) {
   const router = useRouter();
-  const { step, copy, sentTo, pending, error, goTo, submit } = useSignInFlow({
-    onSignedIn: () => router.replace(redirectTo),
-  });
+  const { step, copy, sentTo, pending, error, uninvitedEmail, goTo, submit } =
+    useSignInFlow({
+      onSignedIn: () => router.replace(redirectTo),
+    });
+  /** Set while asking for access, to the email to start with. */
+  const [requesting, setRequesting] = useState<{ email: string } | null>(null);
+
+  if (requestApp && requesting) {
+    return (
+      <RequestAccessForm
+        app={requestApp}
+        appName={appName ?? 'this app'}
+        defaultEmail={requesting.email}
+        onBack={() => {
+          setRequesting(null);
+          goTo({ kind: 'signIn' });
+        }}
+      />
+    );
+  }
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -119,6 +141,16 @@ export function SignInForm({
               {error}
             </p>
           )}
+          {requestApp && uninvitedEmail !== null && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => setRequesting({ email: uninvitedEmail })}
+            >
+              Request access
+            </Button>
+          )}
         </CardContent>
         <CardFooter className="mt-6 flex flex-col gap-2">
           <Button type="submit" className="w-full" disabled={pending}>
@@ -133,6 +165,11 @@ export function SignInForm({
               <LinkButton onClick={() => goTo({ kind: 'forgot' })}>
                 Forgot your password?
               </LinkButton>
+              {requestApp && (
+                <LinkButton onClick={() => setRequesting({ email: '' })}>
+                  Not invited yet? Request access
+                </LinkButton>
+              )}
             </>
           )}
           {step.kind !== 'signIn' && (
