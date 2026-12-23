@@ -1,8 +1,10 @@
 // Run with `nx test backups-worker` (Node's built-in test runner; Node strips the types).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
-import { mapConcurrent, partSizeFor, readParts } from './parts.ts';
+import { mapConcurrent, partSizeFor, readAhead, readParts } from './parts.ts';
 
 const MIB = 1024 * 1024;
 
@@ -60,6 +62,47 @@ describe('partSizeFor', () => {
   it('grows to whole MiB when they would not be', () => {
     // 200 GiB / 10,000 = 20.48 MiB, so 21 MiB.
     assert.equal(partSizeFor(200 * 1024 * MIB, 16 * MIB), 21 * MIB);
+  });
+});
+
+describe('readAhead', () => {
+  async function* numbers(count: number): AsyncGenerator<number> {
+    for (let i = 0; i < count; i++) yield i;
+  }
+
+  it('gives back what it read ahead, then the rest, in order', async () => {
+    const { ahead, all } = await readAhead(numbers(5), 2);
+    assert.deepEqual(ahead, [0, 1]);
+    assert.deepEqual(await collect(all), [0, 1, 2, 3, 4]);
+  });
+
+  it('reads fewer if there are fewer', async () => {
+    const { ahead, all } = await readAhead(numbers(1), 2);
+    assert.deepEqual(ahead, [0]);
+    assert.deepEqual(await collect(all), [0]);
+  });
+
+  it('lets go of each item once it has been used', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc: () => void = runInNewContext('gc');
+    const refs: WeakRef<object>[] = [];
+    async function* objects(): AsyncGenerator<object> {
+      for (let i = 0; i < 5; i++) {
+        const item = { i };
+        refs.push(new WeakRef(item));
+        yield item;
+      }
+    }
+
+    const { all } = await readAhead(objects(), 2);
+    for (let i = 0; i < 4; i++) await all.next();
+    // A WeakRef keeps its target until the current job ends.
+    await new Promise((resolve) => setImmediate(resolve));
+    gc();
+    assert.deepEqual(
+      refs.slice(0, 2).map((ref) => ref.deref()),
+      [undefined, undefined],
+    );
   });
 });
 
