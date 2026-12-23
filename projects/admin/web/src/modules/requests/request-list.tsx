@@ -67,9 +67,8 @@ export function RequestList() {
     return () => clearTimeout(timer);
   }, [typed, search, searchHref, router]);
 
-  const data = useLatest(
-    useQuery(api.access.admin.requests, { status, search, page }),
-  );
+  const loaded = useQuery(api.access.admin.requests, { status, search, page });
+  const data = useLatest(loaded);
 
   return (
     <div className="space-y-6">
@@ -133,6 +132,8 @@ export function RequestList() {
             <Pages
               page={data.page}
               pages={data.pages}
+              // Until then, these are the last view's pages, not this one's.
+              disabled={loaded === undefined}
               hrefTo={(to) => hrefTo({ page: to })}
             />
           )}
@@ -145,15 +146,17 @@ export function RequestList() {
 function Pages({
   page,
   pages,
+  disabled,
   hrefTo,
 }: {
   page: number;
   pages: number;
+  disabled: boolean;
   hrefTo: (page: number) => string;
 }) {
   const router = useRouter();
   const linkTo = (to: number) => {
-    if (to < 1 || to > pages) {
+    if (disabled || to < 1 || to > pages) {
       return {
         'aria-disabled': true,
         className: 'pointer-events-none opacity-50',
