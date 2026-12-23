@@ -8,6 +8,8 @@ import { APP_LABELS, APPS, appValidator } from './apps';
 import { appMutation, appQuery } from './functions';
 import { grantApp } from './grants';
 import { normalizeEmail, validEmail, type Viewer } from './helpers';
+import { matchesSearch, pageOf } from './requestSearch';
+import { requestStatusValidator } from './tables';
 
 /** admin-web's functions. Everything here needs a grant for `admin`. */
 const adminQuery = appQuery('admin');
@@ -83,34 +85,74 @@ export const setAccess = adminMutation({
   },
 });
 
+const REQUESTS_PER_PAGE = 20;
+
 /**
- * Requests for access (./requests.ts): the pending ones, longest waiting first, and the declined
- * ones, newest first.
+ * The most requests with one status to search through. Pending ones are capped well below this
+ * (./requests.ts), and it takes this many declines before the oldest stop showing up.
+ */
+const MAX_REQUESTS = 2000;
+
+/**
+ * A page of the requests for access (./requests.ts) that match `search`: the pending ones, longest
+ * waiting first, or the declined ones, newest first. `totals` has how many match with each status.
  */
 export const requests = adminQuery({
+  args: {
+    status: requestStatusValidator,
+    search: v.string(),
+    page: v.number(),
+  },
+  handler: async (ctx, { status, search, page }) => {
+    const matching = async (
+      wanted: Doc<'accessRequests'>['status'],
+      order: 'asc' | 'desc',
+    ) => {
+      const all = await ctx.db
+        .query('accessRequests')
+        .withIndex('by_status_requestedAt', (q) => q.eq('status', wanted))
+        .order(order)
+        .take(MAX_REQUESTS);
+      return all.filter((request) => matchesSearch(request, search));
+    };
+    const [pending, declined] = await Promise.all([
+      matching('pending', 'asc'),
+      matching('declined', 'desc'),
+    ]);
+    const current = pageOf(
+      status === 'pending' ? pending : declined,
+      page,
+      REQUESTS_PER_PAGE,
+    );
+    return {
+      status,
+      page: current.page,
+      pages: current.pages,
+      totals: { pending: pending.length, declined: declined.length },
+      requests: await Promise.all(
+        current.items.map(async (request) => ({
+          id: request._id,
+          email: request.email,
+          appLabel: APP_LABELS[request.app],
+          note: request.note ?? null,
+          requestedAt: request.requestedAt,
+          /** Whether they already use another app, or did. */
+          hasAccount: (await accountFor(ctx, request.email)) !== null,
+        })),
+      ),
+    };
+  },
+});
+
+/** How many requests are waiting for an answer. */
+export const pendingRequestCount = adminQuery({
   args: {},
   handler: async (ctx) => {
-    const withStatus = (status: Doc<'accessRequests'>['status']) =>
-      ctx.db
-        .query('accessRequests')
-        .withIndex('by_status_requestedAt', (q) => q.eq('status', status));
-    const [pending, declined] = await Promise.all([
-      withStatus('pending').order('asc').collect(),
-      withStatus('declined').order('desc').collect(),
-    ]);
-    const describe = async (request: Doc<'accessRequests'>) => ({
-      id: request._id,
-      email: request.email,
-      appLabel: APP_LABELS[request.app],
-      note: request.note ?? null,
-      requestedAt: request.requestedAt,
-      /** Whether they already use another app, or did. */
-      hasAccount: (await accountFor(ctx, request.email)) !== null,
-    });
-    return {
-      pending: await Promise.all(pending.map(describe)),
-      declined: await Promise.all(declined.map(describe)),
-    };
+    const pending = await ctx.db
+      .query('accessRequests')
+      .withIndex('by_status_requestedAt', (q) => q.eq('status', 'pending'))
+      .take(MAX_REQUESTS);
+    return pending.length;
   },
 });
 

@@ -18,6 +18,7 @@ import type * as access_helpers from "../access/helpers.js";
 import type * as access_internal from "../access/internal.js";
 import type * as access_passwordHash from "../access/passwordHash.js";
 import type * as access_requestEmails from "../access/requestEmails.js";
+import type * as access_requestSearch from "../access/requestSearch.js";
 import type * as access_requests from "../access/requests.js";
 import type * as access_seed from "../access/seed.js";
 import type * as access_tables from "../access/tables.js";
@@ -84,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   "access/internal": typeof access_internal;
   "access/passwordHash": typeof access_passwordHash;
   "access/requestEmails": typeof access_requestEmails;
+  "access/requestSearch": typeof access_requestSearch;
   "access/requests": typeof access_requests;
   "access/seed": typeof access_seed;
   "access/tables": typeof access_tables;

@@ -7,7 +7,7 @@ deletes its data.
 
 - **Accounts:** an admin, who signs in with the password printed once the stack is up, and Alice,
   Bob and Charlie, each with different apps. Dana and Erin are invited but have no account yet.
-  Frank and Alice are asking for Clipper, and Grace was declined.
+  Frank and Alice are asking for Clipper, and Grace and two dozen strangers were declined.
   See [`stack.ts`](src/stack.ts).
 - **admin-web:** `next dev`, at the address the summary prints.
 

@@ -42,7 +42,7 @@ export const notifyAdmins = internalMutation({
     const text = [
       `${request.email} asked for access to ${label}.`,
       ...(request.note ? [`They said: ${request.note}`] : []),
-      `Approve or decline it: ${webUrl('admin')}`,
+      `Approve or decline it: ${webUrl('admin')}/requests`,
     ].join('\n\n');
     const admins = await ctx.db
       .query('accessGrants')
