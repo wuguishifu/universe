@@ -56,14 +56,25 @@ export function RequestList() {
   };
 
   const [text, setText] = useState(search);
+  /** The last search the box put in the URL, and the last one seen there. */
+  const [sent, setSent] = useState(search);
+  const [seen, setSeen] = useState(search);
+  if (search !== seen) {
+    setSeen(search);
+    // It came from a link or going back, not from typing, so the box follows it.
+    if (search !== sent) {
+      setSent(search);
+      setText(search);
+    }
+  }
   const typed = text.trim();
   const searchHref = hrefTo({ search: typed });
   useEffect(() => {
     if (typed === search) return;
-    const timer = setTimeout(
-      () => router.replace(searchHref, { scroll: false }),
-      SEARCH_DELAY_MS,
-    );
+    const timer = setTimeout(() => {
+      setSent(typed);
+      router.replace(searchHref, { scroll: false });
+    }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [typed, search, searchHref, router]);
 
