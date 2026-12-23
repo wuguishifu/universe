@@ -43,6 +43,10 @@ Admins get an email, at most one an hour while requests are waiting, and approve
 admin-web. Approving makes the grant and emails the person. Declining tells them nothing, and
 asking again does nothing.
 
+The form is behind [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), so it takes
+a person to send it. Someone signed in doesn't need it. The app's domain has to be one of the
+Turnstile widget's.
+
 ## When the proxy asks to sign in again
 
 A token Convex rejects (another deployment's, signed with other keys, or malformed) counts as signed out: the proxy clears the auth cookies and shows the sign-in page. Local development runs into this, since every app on `localhost` shares its cookies. Any other failure of the check, such as Convex being unreachable, is still an error and leaves the cookies alone, though Convex Auth itself clears them whenever it can't refresh an expired token. [`rejected-token.ts`](src/lib/rejected-token.ts) tells the two apart.
@@ -64,6 +68,7 @@ These go on the Convex deployment (`nx convex convex-app -- env set …`). A
 - `RESEND_API_KEY`: used by the Resend component.
 - `AUTH_EMAIL_FROM`: e.g. `Universe <auth@example.com>`, on a domain verified in Resend.
 - `ADMIN_WEB_URL`, and `CLIPPER_WEB_URL` (one for each app that takes requests): where the web apps are, with the scheme, for links in the emails about requests for access.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: the Turnstile widget's. Without them nobody can ask for access unless they're signed in. For development, use Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
 
 To grant the first admin:
 

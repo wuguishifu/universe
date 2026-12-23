@@ -47,7 +47,7 @@ export function NoAccess({
   const requestArgs = requestApp ? { app: requestApp } : 'skip';
   const requested = useQuery(api.access.requests.hasRequested, requestArgs);
   const access = useQuery(api.access.viewer.status, requestArgs);
-  const create = useMutation(api.access.requests.create);
+  const create = useMutation(api.access.requests.createForViewer);
   const [pending, setPending] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,11 +66,11 @@ export function NoAccess({
     }
   };
 
-  const onRequest = async (app: RequestableApp, email: string) => {
+  const onRequest = async (app: RequestableApp) => {
     setRequesting(true);
     setError(null);
     try {
-      await create({ app, email });
+      await create({ app });
     } catch (caught) {
       setError(requestErrorMessage(caught));
     } finally {
@@ -78,7 +78,6 @@ export function NoAccess({
     }
   };
 
-  const email = viewer?.email;
   // Approving deletes the request, so `requested` is false again on the way into the app.
   const waiting = requested === true || approved;
 
@@ -115,8 +114,8 @@ export function NoAccess({
         {requestApp && !waiting && (
           <Button
             className="w-full"
-            onClick={() => email && void onRequest(requestApp, email)}
-            disabled={!email || requested === undefined || requesting}
+            onClick={() => void onRequest(requestApp)}
+            disabled={requested === undefined || requesting}
           >
             {requesting && <Spinner />}
             Request access

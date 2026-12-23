@@ -21,6 +21,7 @@ import type * as access_requestEmails from "../access/requestEmails.js";
 import type * as access_requests from "../access/requests.js";
 import type * as access_seed from "../access/seed.js";
 import type * as access_tables from "../access/tables.js";
+import type * as access_turnstile from "../access/turnstile.js";
 import type * as access_viewer from "../access/viewer.js";
 import type * as auth from "../auth.js";
 import type * as clipper_auth from "../clipper/auth.js";
@@ -86,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   "access/requests": typeof access_requests;
   "access/seed": typeof access_seed;
   "access/tables": typeof access_tables;
+  "access/turnstile": typeof access_turnstile;
   "access/viewer": typeof access_viewer;
   auth: typeof auth;
   "clipper/auth": typeof clipper_auth;

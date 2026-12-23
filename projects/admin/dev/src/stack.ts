@@ -88,7 +88,7 @@ export default defineStack('admin', (s) => {
 
     // The one to decline goes first, while it's the only one there.
     const request = (args: { email: string; note?: string }) =>
-      convex.call('mutation', 'access/requests:create', {
+      convex.run('access/requests:record', {
         app: 'clipper',
         ...args,
       });

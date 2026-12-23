@@ -61,6 +61,9 @@ export function convexDeploymentEnv(): Record<string, string> {
     // only for links in emails, which are logged too; the apps' usual ports, not looked up
     ADMIN_WEB_URL: 'http://localhost:4205',
     CLIPPER_WEB_URL: 'http://localhost:4206',
+    // Turnstile's published test keys, which pass everyone on any domain
+    TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+    TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
     // lets seeds make accounts (createAccount)
     SEED_ACCOUNTS: 'true',
   };
