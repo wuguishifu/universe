@@ -1,93 +1,20 @@
 'use client';
 
-import { useMutation, useQuery } from 'convex/react';
+import { useMutation } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { ChevronDownIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Spinner,
-} from '@libs/web-ui';
+import { Badge, Button, Spinner } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
 
 import { errorMessage, formatDate } from '../format';
 
 type AccessRequest = FunctionReturnType<
   typeof api.access.admin.requests
->['pending'][number];
+>['requests'][number];
 
-/** People asking for an app. Takes up no room when nobody has. */
-export function AccessRequests() {
-  const requests = useQuery(api.access.admin.requests);
-  if (!requests) return null;
-  const { pending, declined } = requests;
-  if (pending.length === 0 && declined.length === 0) return null;
-
-  return (
-    <section className="space-y-4" aria-labelledby="access-requests">
-      <div>
-        <h2 id="access-requests" className="text-xl font-semibold">
-          Requests
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Approving gives them the app and emails them. Declining tells them
-          nothing, and they can&apos;t ask again.
-        </p>
-      </div>
-      {pending.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No one is waiting.</p>
-      ) : (
-        <RequestCard requests={pending} />
-      )}
-      {declined.length > 0 && (
-        <Collapsible className="space-y-2">
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="sm" className="group">
-              Declined ({declined.length})
-              <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <RequestCard requests={declined} declined />
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-    </section>
-  );
-}
-
-function RequestCard({
-  requests,
-  declined = false,
-}: {
-  requests: AccessRequest[];
-  declined?: boolean;
-}) {
-  return (
-    <Card className="py-0">
-      <CardContent className="px-0">
-        <ul className="divide-y">
-          {requests.map((request) => (
-            <RequestRow
-              key={request.id}
-              request={request}
-              declined={declined}
-            />
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
-  );
-}
-
-function RequestRow({
+/** Someone asking for an app, with buttons to answer. A declined request can still be approved. */
+export function RequestRow({
   request,
   declined,
 }: {

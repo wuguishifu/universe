@@ -11,7 +11,7 @@ import {
 } from '@platform/stack-constructs';
 
 const requestsSchema = z.object({
-  pending: z.array(z.object({ id: z.string() })),
+  requests: z.array(z.object({ id: z.string() })),
 });
 
 const ADMIN: SeedAccount = {
@@ -47,12 +47,19 @@ const INVITES = [
   { email: 'erin@example.com', app: 'janktm' },
 ] as const;
 
-/** People asking for an app: a stranger, someone who already uses other apps, and one to decline. */
+/** People asking for an app: a stranger, and someone who already uses other apps. */
 const REQUESTS = [
   { email: 'frank@example.com', note: 'We play ARC Raiders together' },
   { email: 'alice@example.com' },
 ];
-const DECLINED_REQUEST = { email: 'grace@example.com', note: 'let me in' };
+/** People to decline: Grace, and enough others for a second page. */
+const DECLINED_REQUESTS = [
+  { email: 'grace@example.com', note: 'let me in' },
+  ...Array.from({ length: 24 }, (_, i) => ({
+    email: `stranger${i + 1}@example.com`,
+    note: i % 2 === 0 ? 'I found this on the internet' : undefined,
+  })),
+];
 
 /**
  * admin-web on a fresh Convex, seeded with an admin, a few accounts with different grants,
@@ -86,24 +93,33 @@ export default defineStack('admin', (s) => {
     }
     log(`invited: ${INVITES.map((i) => i.email).join(', ')}`);
 
-    // The one to decline goes first, while it's the only one there.
+    // The ones to decline go first, while they're the only ones there.
     const request = (args: { email: string; note?: string }) =>
       convex.run('access/requests:record', {
         app: 'clipper',
         ...args,
       });
     const token = await signIn(convex, ADMIN);
-    await request(DECLINED_REQUEST);
-    const { pending } = requestsSchema.parse(
-      await convex.call('query', 'access/admin:requests', {}, token),
-    );
-    for (const { id: requestId } of pending) {
-      await convex.call(
-        'mutation',
-        'access/admin:declineRequest',
-        { requestId },
-        token,
+    for (const args of DECLINED_REQUESTS) await request(args);
+    // A page at a time: the next one moves up once these are declined.
+    for (;;) {
+      const { requests } = requestsSchema.parse(
+        await convex.call(
+          'query',
+          'access/admin:requests',
+          { status: 'pending', search: '', page: 1 },
+          token,
+        ),
       );
+      if (requests.length === 0) break;
+      for (const { id: requestId } of requests) {
+        await convex.call(
+          'mutation',
+          'access/admin:declineRequest',
+          { requestId },
+          token,
+        );
+      }
     }
     for (const args of REQUESTS) await request(args);
     log(`asked for clipper: ${REQUESTS.map((r) => r.email).join(', ')}`);

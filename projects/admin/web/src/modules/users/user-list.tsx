@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery } from 'convex/react';
-import { SearchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -12,13 +11,11 @@ import {
   Dialog,
   DialogContent,
   DialogTrigger,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
   Skeleton,
 } from '@libs/web-ui';
 import { api } from '@platform/convex-contracts';
+
+import { SearchInput } from '../search-input';
 
 import { describeAccount } from './describe-account';
 import type { AppOption, User } from './types';
@@ -48,7 +45,12 @@ export function UserList() {
         </div>
         {data && <AddUserButton apps={data.apps} users={data.users} />}
       </div>
-      <UserSearch value={search} onChange={setSearch} />
+      <SearchInput
+        value={search}
+        onChange={setSearch}
+        placeholder="Search by email"
+        label="Search users by email"
+      />
       <Card className="py-0">
         <CardContent className="px-0">
           {data === undefined ? (
@@ -76,46 +78,6 @@ export function UserList() {
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function UserSearch({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <InputGroup>
-      <InputGroupAddon>
-        <SearchIcon />
-      </InputGroupAddon>
-      <InputGroupInput
-        type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Search by email"
-        aria-label="Search users by email"
-        // Someone else's email: password managers shouldn't fill or save it.
-        autoComplete="off"
-        data-1p-ignore
-        data-bwignore="true"
-        // The clear button below replaces the browser's own.
-        className="[&::-webkit-search-cancel-button]:hidden"
-      />
-      {value !== '' && (
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-xs"
-            aria-label="Clear search"
-            onClick={() => onChange('')}
-          >
-            <XIcon />
-          </InputGroupButton>
-        </InputGroupAddon>
-      )}
-    </InputGroup>
   );
 }
 

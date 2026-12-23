@@ -3,6 +3,11 @@ import { v } from 'convex/values';
 
 import { appValidator, requestableAppValidator } from './apps';
 
+export const requestStatusValidator = v.union(
+  v.literal('pending'),
+  v.literal('declined'),
+);
+
 export const accessTables = {
   /**
    * Who may use which app. Keyed by email rather than user so someone can be invited before they
@@ -30,7 +35,7 @@ export const accessTables = {
     app: requestableAppValidator,
     /** Who they say they are. */
     note: v.optional(v.string()),
-    status: v.union(v.literal('pending'), v.literal('declined')),
+    status: requestStatusValidator,
     requestedAt: v.number(),
     /** When admins were emailed about it. Unset if they weren't (./requestEmails.ts). */
     notifiedAt: v.optional(v.number()),
