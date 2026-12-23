@@ -12,7 +12,11 @@ export default async function SignInPage({
   const redirectTo = safeRedirectPath((await searchParams)[REDIRECT_PARAM]);
   return (
     <main className="flex min-h-svh items-center justify-center p-6">
-      <SignInForm appName="Clips" redirectTo={redirectTo} />
+      <SignInForm
+        appName="Clips"
+        redirectTo={redirectTo}
+        requestApp="clipper"
+      />
     </main>
   );
 }

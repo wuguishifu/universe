@@ -34,10 +34,14 @@ Accounts are deployment-wide: one account works in every app. What someone can u
 
 ## Requests for access
 
-Someone can ask for an app in `requestableAppValidator` (`convex/access/apps.ts`) with
-`access.requests.create`, which takes an email and an optional note. Admins get an email, at most
-one an hour while requests are waiting, and approve or decline it in admin-web. Approving makes the
-grant and emails the person. Declining tells them nothing, and asking again does nothing.
+Someone can ask for an app, giving their email and optionally who they are. To turn it on for an app:
+
+1. Add it to `requestableAppValidator` (`convex/access/apps.ts`), and its address to `WEB_URL_ENV` (`convex/access/requestEmails.ts`).
+2. Pass `requestApp="myapp"` to `<SignInForm />`, which then links to the form and offers it when an email that isn't invited tries to sign up, and to `<NoAccess />`, where someone signed in asks with one click and gets in as soon as they're approved.
+
+Admins get an email, at most one an hour while requests are waiting, and approve or decline it in
+admin-web. Approving makes the grant and emails the person. Declining tells them nothing, and
+asking again does nothing.
 
 ## When the proxy asks to sign in again
 

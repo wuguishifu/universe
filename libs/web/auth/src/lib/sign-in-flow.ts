@@ -71,16 +71,19 @@ export function useSignInFlow({ onSignedIn }: { onSignedIn: () => void }) {
   const [step, setStep] = useState<SignInStep>({ kind: 'signIn' });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uninvitedEmail, setUninvitedEmail] = useState<string | null>(null);
 
   const goTo = (next: SignInStep) => {
     setStep(next);
     setError(null);
+    setUninvitedEmail(null);
   };
 
   const submit = async (fields: SignInFields): Promise<void> => {
     const email = fields.email ?? '';
     setPending(true);
     setError(null);
+    setUninvitedEmail(null);
     try {
       switch (step.kind) {
         case 'signIn':
@@ -91,6 +94,7 @@ export function useSignInFlow({ onSignedIn }: { onSignedIn: () => void }) {
             });
             if (status !== 'invited') {
               setError(SIGN_UP_BLOCKED[status]);
+              if (status === 'notInvited') setUninvitedEmail(email);
               setPending(false);
               return;
             }
@@ -143,6 +147,8 @@ export function useSignInFlow({ onSignedIn }: { onSignedIn: () => void }) {
     sentTo: 'email' in step ? step.email : null,
     pending,
     error,
+    /** The address that just couldn't sign up because it isn't invited, to offer asking for it. */
+    uninvitedEmail,
     goTo,
     submit,
   };

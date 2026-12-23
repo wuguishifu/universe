@@ -5,6 +5,11 @@ import type { api } from '@platform/convex-contracts';
 /** An app on the Convex deployment, as granted in admin-web (convex/access/apps.ts). */
 export type AccessApp = FunctionArgs<typeof api.access.viewer.status>['app'];
 
+/** An app people can ask for access to (`requestableAppValidator` in convex/access/apps.ts). */
+export type RequestableApp = FunctionArgs<
+  typeof api.access.requests.create
+>['app'];
+
 export const DEFAULT_SIGN_IN_PATH = '/sign-in';
 export const DEFAULT_NO_ACCESS_PATH = '/no-access';
 export const DEFAULT_HOME_PATH = '/';

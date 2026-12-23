@@ -33,6 +33,8 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   `clipper://sign-in?code=…`, which signs Clipper in
   ([desktopSignIn.ts](../../../platform/convex/app/convex/access/desktopSignIn.ts)). Needs a
   `clipper` grant.
+- **Requesting access** (`/sign-in` and `/no-access`): someone without a `clipper` grant can ask
+  for one, which an admin approves in admin-web.
 - **Share page** (`/clips/<cutId>`): public. A public cut shows to anyone with the link; a private
   one only to its owner, and to everyone else it looks like a cut that doesn't exist ("This clip is
   private"). The owner can rename it, make it public or private, and copy its link. Copying never
