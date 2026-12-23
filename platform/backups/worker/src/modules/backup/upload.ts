@@ -11,7 +11,7 @@ import {
 import { Logger } from '@nestjs/common';
 
 import { ChecksumMismatchError } from './errors';
-import { mapConcurrent, readParts } from './parts';
+import { mapConcurrent, readAhead, readParts } from './parts';
 
 const logger = new Logger('Upload');
 
@@ -97,27 +97,25 @@ async function upload(
   check: (checksum: string) => void,
 ): Promise<Uploaded> {
   const crc = new Crc64Nvme();
-  const first = await parts.next();
-  // `readParts` always yields at least one part.
-  const firstPart = first.done ? Buffer.alloc(0) : first.value;
-  const second = await parts.next();
-  crc.update(firstPart);
+  // A second part means a multipart upload. Parts are only held in `ahead`, which `all` empties: a
+  // variable here would keep its part in memory until the whole upload is done.
+  const { ahead, all } = await readAhead(parts, 2);
 
-  if (second.done) {
+  if (ahead.length < 2) {
+    // `readParts` always yields at least one part.
+    const onlyPart = ahead[0] ?? Buffer.alloc(0);
+    crc.update(onlyPart);
     const checksum = await digest(crc);
     check(checksum);
-    return await putSingle(client, firstPart, target, checksum);
+    return await putSingle(client, onlyPart, target, checksum);
   }
 
   // Parts are checksummed in order as they're read, before they're queued, so the total is over the
   // object's bytes in order however the uploads interleave.
   async function* allParts(): AsyncGenerator<Buffer> {
-    yield firstPart;
-    let next = second;
-    while (!next.done) {
-      crc.update(next.value);
-      yield next.value;
-      next = await parts.next();
+    for await (const part of all) {
+      crc.update(part);
+      yield part;
     }
   }
 

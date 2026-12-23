@@ -46,6 +46,30 @@ export async function* readParts(
 }
 
 /**
+ * Reads up to `count` items ahead, for a caller that has to know what's coming, and gives every
+ * item back through `all`: the ones in `ahead`, then the rest.
+ *
+ * `all` takes items out of `ahead` as it yields them, so nothing here keeps one in memory after
+ * it's been used. Don't keep a reference to one either.
+ */
+export async function readAhead<T>(
+  items: AsyncGenerator<T>,
+  count: number,
+): Promise<{ ahead: T[]; all: AsyncGenerator<T> }> {
+  const ahead: T[] = [];
+  while (ahead.length < count) {
+    const next = await items.next();
+    if (next.done) break;
+    ahead.push(next.value);
+  }
+  async function* all(): AsyncGenerator<T> {
+    while (ahead.length > 0) yield* ahead.splice(0, 1);
+    yield* items;
+  }
+  return { ahead, all: all() };
+}
+
+/**
  * Runs `task` on each item as it comes, at most `concurrency` at once, and only pulls the next
  * item when there's room (so a stream source is read no faster than tasks finish). Stops pulling
  * at the first failure (a task's or the items'), waits for the tasks already running, then throws

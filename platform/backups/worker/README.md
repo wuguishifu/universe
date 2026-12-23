@@ -33,17 +33,17 @@ error. No delete permission is needed.
 
 ## Environment
 
-| Variable                                                                     | What                                                                     |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `REDIS_URL`                                                                  | Must be the same Redis as the apps queueing backups (flows need one).    |
-| `UNIVERSE_DB_CONNECTION_STRING`                                              | For dead letters.                                                        |
-| `S3_*`                                                                       | The source store.                                                        |
-| `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | The backup store.                                                        |
-| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_FORCE_PATH_STYLE`                           | Unset for AWS; set for other S3-compatible stores.                       |
-| `BACKUP_BUCKETS`                                                             | Comma-separated allowlist of destination buckets.                        |
-| `BACKUP_STORAGE_CLASS`                                                       | Default `DEEP_ARCHIVE`.                                                  |
-| `BACKUP_CONCURRENCY`                                                         | Jobs at once, default 2.                                                 |
-| `BACKUP_PART_SIZE_MIB`, `BACKUP_PART_CONCURRENCY`                            | Default 16 and 4. Memory is about `(concurrency + 1) × part size` a job. |
+| Variable                                                                     | What                                                                                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `REDIS_URL`                                                                  | Must be the same Redis as the apps queueing backups (flows need one).                                                                |
+| `UNIVERSE_DB_CONNECTION_STRING`                                              | For dead letters.                                                                                                                    |
+| `S3_*`                                                                       | The source store.                                                                                                                    |
+| `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | The backup store.                                                                                                                    |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_FORCE_PATH_STYLE`                           | Unset for AWS; set for other S3-compatible stores.                                                                                   |
+| `BACKUP_BUCKETS`                                                             | Comma-separated allowlist of destination buckets.                                                                                    |
+| `BACKUP_STORAGE_CLASS`                                                       | Default `DEEP_ARCHIVE`.                                                                                                              |
+| `BACKUP_CONCURRENCY`                                                         | Jobs at once, default 2.                                                                                                             |
+| `BACKUP_PART_SIZE_MIB`, `BACKUP_PART_CONCURRENCY`                            | Default 16 and 4. Part buffers are about `(concurrency + 1) × part size` a job, and sending them over TLS takes about as much again. |
 
 ## Development
 
