@@ -32,10 +32,13 @@ export const accessTables = {
     note: v.optional(v.string()),
     status: v.union(v.literal('pending'), v.literal('declined')),
     requestedAt: v.number(),
+    /** When admins were emailed about it. Unset if they weren't (./requestEmails.ts). */
+    notifiedAt: v.optional(v.number()),
   })
     .index('by_email_app', ['email', 'app'])
     .index('by_app_status', ['app', 'status'])
-    .index('by_status_requestedAt', ['status', 'requestedAt']),
+    .index('by_status_requestedAt', ['status', 'requestedAt'])
+    .index('by_status_notifiedAt', ['status', 'notifiedAt']),
 
   /** Codes that sign a desktop app in from the browser, until they're used (./desktopSignIn.ts). */
   desktopSignIns: defineTable({

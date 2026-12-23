@@ -17,12 +17,27 @@ const WEB_URL_ENV: Record<RequestableApp | 'admin', string> = {
   clipper: 'CLIPPER_WEB_URL',
 };
 
-/** Tells everyone with an `admin` grant about a request, unless it's been dealt with already. */
+/** Admins aren't emailed again this soon while a request they were emailed about is waiting. */
+const NOTIFY_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Tells everyone with an `admin` grant about a request, unless it's been dealt with already or
+ * they were emailed about another one recently. `notifiedAt` is set along with the emails, so if
+ * they fail, the next request tries again.
+ */
 export const notifyAdmins = internalMutation({
   args: { requestId: v.id('accessRequests') },
   handler: async (ctx, { requestId }) => {
     const request = await ctx.db.get('accessRequests', requestId);
     if (request?.status !== 'pending') return;
+    const now = Date.now();
+    const recent = await ctx.db
+      .query('accessRequests')
+      .withIndex('by_status_notifiedAt', (q) =>
+        q.eq('status', 'pending').gt('notifiedAt', now - NOTIFY_INTERVAL_MS),
+      )
+      .first();
+    if (recent) return;
     const label = APP_LABELS[request.app];
     const text = [
       `${request.email} asked for access to ${label}.`,
@@ -40,6 +55,7 @@ export const notifyAdmins = internalMutation({
         text,
       });
     }
+    await ctx.db.patch('accessRequests', requestId, { notifiedAt: now });
   },
 });
 

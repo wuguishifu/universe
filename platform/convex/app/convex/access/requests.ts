@@ -14,9 +14,6 @@ const MAX_NOTE_LENGTH = 280;
 /** Anyone can ask, so this bounds what a flood of made-up requests leaves to clear. */
 const MAX_PENDING_PER_APP = 100;
 
-/** Admins are emailed about a request only if none that's still waiting came in this recently. */
-const NOTIFY_INTERVAL_MS = 60 * 60 * 1000;
-
 /**
  * Asks for `app` for `email`. The address isn't verified: approving a request only invites it, and
  * signing up emails it a code.
@@ -54,28 +51,19 @@ export const create = mutation({
       .unique();
     if (asked) return;
 
-    const now = Date.now();
-    const recent = await ctx.db
-      .query('accessRequests')
-      .withIndex('by_status_requestedAt', (q) =>
-        q.eq('status', 'pending').gt('requestedAt', now - NOTIFY_INTERVAL_MS),
-      )
-      .first();
     const requestId = await ctx.db.insert('accessRequests', {
       email,
       app,
       note,
       status: 'pending',
-      requestedAt: now,
+      requestedAt: Date.now(),
     });
-    if (!recent) {
-      // Scheduled, so failing to send it doesn't lose the request.
-      await ctx.scheduler.runAfter(
-        0,
-        internal.access.requestEmails.notifyAdmins,
-        { requestId },
-      );
-    }
+    // Scheduled, so failing to send it doesn't lose the request.
+    await ctx.scheduler.runAfter(
+      0,
+      internal.access.requestEmails.notifyAdmins,
+      { requestId },
+    );
   },
 });
 
