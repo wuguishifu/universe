@@ -19,6 +19,21 @@ export function normalizeEmail(value: unknown): string {
   return email;
 }
 
+/** The longest address SMTP can deliver to. */
+const MAX_EMAIL_LENGTH = 254;
+
+/** `value` normalized, if it looks like an email address. */
+export function validEmail(value: string): string {
+  const email = normalizeEmail(value);
+  if (
+    email.length > MAX_EMAIL_LENGTH ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  ) {
+    throw new ConvexError({ code: 'invalid_email' as const });
+  }
+  return email;
+}
+
 /** The signed-in user, or null when signed out (or their account was deleted). */
 export async function getViewer(ctx: ReadCtx): Promise<Viewer | null> {
   const userId = await getAuthUserId(ctx);

@@ -16,6 +16,14 @@ export const appValidator = v.union(
 
 export type App = Infer<typeof appValidator>;
 
+/**
+ * The apps anyone can ask for access to (./requests.ts). To add one: add it here, and its address
+ * to WEB_URL_ENV in ./requestEmails.ts.
+ */
+export const requestableAppValidator = v.union(v.literal('clipper'));
+
+export type RequestableApp = Infer<typeof requestableAppValidator>;
+
 export const APP_LABELS: Record<App, string> = {
   admin: 'Admin',
   clipper: 'Clipper',

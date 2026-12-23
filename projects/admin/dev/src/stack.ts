@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { defineStack, type SeedContext } from '@libs/stack';
 import {
   convexDeploymentEnv,
@@ -5,7 +7,12 @@ import {
   convexLogs,
   createAccount,
   type SeedAccount,
+  signIn,
 } from '@platform/stack-constructs';
+
+const requestsSchema = z.object({
+  pending: z.array(z.object({ id: z.string() })),
+});
 
 const ADMIN: SeedAccount = {
   email: 'admin@example.com',
@@ -40,9 +47,16 @@ const INVITES = [
   { email: 'erin@example.com', app: 'janktm' },
 ] as const;
 
+/** People asking for an app: a stranger, someone who already uses other apps, and one to decline. */
+const REQUESTS = [
+  { email: 'frank@example.com', note: 'We play ARC Raiders together' },
+  { email: 'alice@example.com' },
+];
+const DECLINED_REQUEST = { email: 'grace@example.com', note: 'let me in' };
+
 /**
- * admin-web on a fresh Convex, seeded with an admin, a few accounts with different grants, and
- * invites without an account.
+ * admin-web on a fresh Convex, seeded with an admin, a few accounts with different grants,
+ * invites without an account, and requests for access.
  */
 export default defineStack('admin', (s) => {
   const convex = s.convex({ env: convexDeploymentEnv });
@@ -71,5 +85,27 @@ export default defineStack('admin', (s) => {
       await convex.run('access/internal:grant', { ...invite });
     }
     log(`invited: ${INVITES.map((i) => i.email).join(', ')}`);
+
+    // The one to decline goes first, while it's the only one there.
+    const request = (args: { email: string; note?: string }) =>
+      convex.call('mutation', 'access/requests:create', {
+        app: 'clipper',
+        ...args,
+      });
+    const token = await signIn(convex, ADMIN);
+    await request(DECLINED_REQUEST);
+    const { pending } = requestsSchema.parse(
+      await convex.call('query', 'access/admin:requests', {}, token),
+    );
+    for (const { id: requestId } of pending) {
+      await convex.call(
+        'mutation',
+        'access/admin:declineRequest',
+        { requestId },
+        token,
+      );
+    }
+    for (const args of REQUESTS) await request(args);
+    log(`asked for clipper: ${REQUESTS.map((r) => r.email).join(', ')}`);
   });
 });

@@ -1,7 +1,7 @@
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
-import { appValidator } from './apps';
+import { appValidator, requestableAppValidator } from './apps';
 
 export const accessTables = {
   /**
@@ -19,6 +19,23 @@ export const accessTables = {
   })
     .index('by_email_app', ['email', 'app'])
     .index('by_app', ['app']),
+
+  /**
+   * People asking for a grant (./requests.ts), until an admin approves them in admin-web, which
+   * replaces the request with the grant. A declined one stays, so asking again does nothing.
+   */
+  accessRequests: defineTable({
+    /** Normalized, as in `accessGrants`. Not verified: signing up does that. */
+    email: v.string(),
+    app: requestableAppValidator,
+    /** Who they say they are. */
+    note: v.optional(v.string()),
+    status: v.union(v.literal('pending'), v.literal('declined')),
+    requestedAt: v.number(),
+  })
+    .index('by_email_app', ['email', 'app'])
+    .index('by_app_status', ['app', 'status'])
+    .index('by_status_requestedAt', ['status', 'requestedAt']),
 
   /** Codes that sign a desktop app in from the browser, until they're used (./desktopSignIn.ts). */
   desktopSignIns: defineTable({
