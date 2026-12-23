@@ -1,13 +1,10 @@
 import { v } from 'convex/values';
 
-import {
-  internalMutation,
-  internalQuery,
-  type MutationCtx,
-} from '../_generated/server';
+import { internalMutation, internalQuery } from '../_generated/server';
 
-import { type App, appValidator } from './apps';
-import { findGrant, hasAnyGrant, normalizeEmail } from './helpers';
+import { appValidator } from './apps';
+import { grantApp } from './grants';
+import { hasAnyGrant, normalizeEmail } from './helpers';
 
 /** Whether `userId` may get a session at all: they need a grant for at least one app (auth.ts). */
 export const canSignIn = internalQuery({
@@ -25,16 +22,6 @@ export const canSignIn = internalQuery({
  */
 export const grant = internalMutation({
   args: { email: v.string(), app: appValidator },
-  handler: async (ctx, { email, app }) => await grantApp(ctx, email, app),
+  handler: async (ctx, { email, app }) =>
+    await grantApp(ctx, { email: normalizeEmail(email), app }),
 });
-
-async function grantApp(ctx: MutationCtx, rawEmail: string, app: App) {
-  const email = normalizeEmail(rawEmail);
-  const existing = await findGrant(ctx, email, app);
-  if (existing) return existing._id;
-  return await ctx.db.insert('accessGrants', {
-    email,
-    app,
-    grantedAt: Date.now(),
-  });
-}

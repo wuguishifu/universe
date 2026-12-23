@@ -55,9 +55,12 @@ export function convexDeploymentEnv(): Record<string, string> {
   return {
     // Convex Auth requires it, for redirects, which password sign-in doesn't use
     SITE_URL: 'http://localhost',
-    // sign-in codes (signing up, resetting a password) go to the functions' logs
+    // emails, such as sign-in codes, go to the functions' logs instead
     AUTH_LOG_CODES: 'true',
     AUTH_EMAIL_FROM: 'Universe <auth@localhost>',
+    // only for links in emails, which are logged too; the apps' usual ports, not looked up
+    ADMIN_WEB_URL: 'http://localhost:4205',
+    CLIPPER_WEB_URL: 'http://localhost:4206',
     // lets seeds make accounts (createAccount)
     SEED_ACCOUNTS: 'true',
   };

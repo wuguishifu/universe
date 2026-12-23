@@ -1,11 +1,13 @@
 import { ConvexError, v } from 'convex/values';
 
+import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 
 import { APP_LABELS, APPS, appValidator } from './apps';
 import { appMutation, appQuery } from './functions';
-import { normalizeEmail, type Viewer } from './helpers';
+import { grantApp } from './grants';
+import { normalizeEmail, validEmail, type Viewer } from './helpers';
 
 /** admin-web's functions. Everything here needs a grant for `admin`. */
 const adminQuery = appQuery('admin');
@@ -75,22 +77,76 @@ export const setAccess = adminMutation({
       if (!wanted.has(grant.app))
         await ctx.db.delete('accessGrants', grant._id);
     }
-    const granted = new Set(existing.map((grant) => grant.app));
     for (const app of wanted) {
-      if (granted.has(app)) continue;
-      await ctx.db.insert('accessGrants', {
-        email,
-        app,
-        grantedAt: Date.now(),
-        grantedBy: ctx.viewer.userId,
-      });
+      await grantApp(ctx, { email, app, grantedBy: ctx.viewer.userId });
     }
   },
 });
 
 /**
- * Takes someone out entirely: revokes every grant for `email` and deletes its account (and
- * `userId`, for an account without an email). The email can be invited again afterwards.
+ * Requests for access (./requests.ts): the pending ones, longest waiting first, and the declined
+ * ones, newest first.
+ */
+export const requests = adminQuery({
+  args: {},
+  handler: async (ctx) => {
+    const withStatus = (status: Doc<'accessRequests'>['status']) =>
+      ctx.db
+        .query('accessRequests')
+        .withIndex('by_status_requestedAt', (q) => q.eq('status', status));
+    const [pending, declined] = await Promise.all([
+      withStatus('pending').order('asc').collect(),
+      withStatus('declined').order('desc').collect(),
+    ]);
+    const describe = async (request: Doc<'accessRequests'>) => ({
+      id: request._id,
+      email: request.email,
+      appLabel: APP_LABELS[request.app],
+      note: request.note ?? null,
+      requestedAt: request.requestedAt,
+      /** Whether they already use another app, or did. */
+      hasAccount: (await accountFor(ctx, request.email)) !== null,
+    });
+    return {
+      pending: await Promise.all(pending.map(describe)),
+      declined: await Promise.all(declined.map(describe)),
+    };
+  },
+});
+
+/**
+ * Gives someone the app they asked for, on top of any they have, and emails them. Works on a
+ * declined request too. Does nothing if the request is gone: another admin got to it.
+ */
+export const approveRequest = adminMutation({
+  args: { requestId: v.id('accessRequests') },
+  handler: async (ctx, { requestId }) => {
+    const request = await ctx.db.get('accessRequests', requestId);
+    if (!request) return;
+    const { email, app } = request;
+    await grantApp(ctx, { email, app, grantedBy: ctx.viewer.userId });
+    // Scheduled, so failing to send it doesn't undo the grant.
+    await ctx.scheduler.runAfter(0, internal.access.requestEmails.approved, {
+      email,
+      app,
+      hasAccount: (await accountFor(ctx, email)) !== null,
+    });
+  },
+});
+
+/** Turns a request down. They aren't told, and asking again does nothing. */
+export const declineRequest = adminMutation({
+  args: { requestId: v.id('accessRequests') },
+  handler: async (ctx, { requestId }) => {
+    if (!(await ctx.db.get('accessRequests', requestId))) return;
+    await ctx.db.patch('accessRequests', requestId, { status: 'declined' });
+  },
+});
+
+/**
+ * Takes someone out entirely: revokes every grant for `email` and deletes its requests and its
+ * account (and `userId`, for an account without an email). The email can be invited, or ask for
+ * access, again afterwards.
  */
 export const removeUser = adminMutation({
   args: {
@@ -106,6 +162,13 @@ export const removeUser = adminMutation({
     if (email) {
       for (const grant of await grantsFor(ctx, email)) {
         await ctx.db.delete('accessGrants', grant._id);
+      }
+      const asked = await ctx.db
+        .query('accessRequests')
+        .withIndex('by_email_app', (q) => q.eq('email', email))
+        .collect();
+      for (const request of asked) {
+        await ctx.db.delete('accessRequests', request._id);
       }
       const accounts = await ctx.db
         .query('users')
@@ -189,12 +252,14 @@ function person(
   };
 }
 
-function validEmail(value: string): string {
-  const email = normalizeEmail(value);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new ConvexError({ code: 'invalid_email' as const });
-  }
-  return email;
+async function accountFor(
+  ctx: QueryCtx,
+  email: string,
+): Promise<Doc<'users'> | null> {
+  return await ctx.db
+    .query('users')
+    .withIndex('email', (q) => q.eq('email', email))
+    .first();
 }
 
 async function grantsFor(
