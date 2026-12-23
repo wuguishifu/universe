@@ -28,7 +28,8 @@ finance-web renders what the service returns, in server components.
 | route                            |                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET /api/overview`              | the user's items (never their tokens) and accounts                                    |
-| `GET /api/transactions`          | transactions, newest first, 50-500 a page (`cursor`, optional `accountId`)            |
+| `GET /api/transactions`          | transactions, newest first, up to 500 a page (`cursor`), with optional filters        |
+| `GET /api/spending`              | what was spent in the matching transactions, optionally grouped                       |
 | `GET /api/history`               | net worth and each item's value per day, from the balance snapshots                   |
 | `POST /api/link-token`           | a Link token for `bank` or `investments` (see `link-products.ts`)                     |
 | `POST /api/items`                | exchanges Link's public token and saves the item; removes it at Plaid if saving fails |
@@ -37,6 +38,17 @@ finance-web renders what the service returns, in server components.
 | `DELETE /api/items/:id`          | `item.remove` at Plaid (stops billing), then deletes the item and its data            |
 | `POST /api/sync`                 | refreshes the user's accounts, balances and transactions                              |
 | `POST /api/webhooks/plaid`       | Plaid's webhooks (no Convex token; signature checked instead), see below              |
+
+**API_TOKEN:** the overview, transactions and spending routes also take `Authorization: Bearer
+<API_TOKEN>` with the user's id in `x-acting-user-id`, which is how
+[mcp-service](../../../platform/mcp/service/README.md) reads them for the
+[finance tools](../mcp/src/lib/finance-toolset.ts). The token can read any user's data, and Convex
+isn't asked about grants, so revoking someone's `finance` grant doesn't stop it: remove them from
+mcp-service's `FINANCE_USERS` too. It can't link, sync or remove anything. Unset, it's off.
+
+**Spending:** money out less refunds, leaving out what only moved between accounts: transfers, credit
+card payments (the card's purchases count instead) and income. What was left out comes back as
+`notCounted`. The rules are in [spending.ts](src/modules/store/spending.ts).
 
 **Balances:** `SyncService` copies `accounts.get` into `finance.accounts`, plus one
 `finance.balance_snapshots` row per account per UTC day, since Plaid keeps no balance history. It
@@ -51,7 +63,8 @@ call, so it isn't used. A Plaid error on sync sets the item's status (`login_req
 transactions with the new cursor, in one database transaction with the balances. The first sync
 gets up to 730 days (requested at link time). Plaid takes a few minutes to pull them after linking;
 until then the cursor stays put, and a webhook says when they're ready. A failure there only skips
-this round's transactions, unless the login broke.
+this round's transactions, unless the login broke, and leaves the item's `transactions_synced_at`
+behind, which the spending route's `coverage` reports.
 
 **Webhooks:** items are linked with `PLAID_WEBHOOK_URL`, and at startup any item with a different
 webhook is moved to it (`item.webhook.update`, retried with backoff while Plaid or the database

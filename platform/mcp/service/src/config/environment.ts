@@ -7,6 +7,27 @@ import {
   LocalEnvironmentModule,
 } from '@libs/nest-core';
 
+/** `<sub>:<user id>` pairs, comma-separated, as a map. */
+const usersBySubject = commaSeparated.transform((pairs, ctx) => {
+  const users = new Map<string, string>();
+  for (const pair of pairs) {
+    const [subject, userId, ...rest] = pair.split(':');
+    if (!subject || !userId || rest.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Must be comma-separated <sub>:<user id> pairs',
+      });
+      return z.NEVER;
+    }
+    if (users.has(subject)) {
+      ctx.addIssue({ code: 'custom', message: `${subject} is in it twice` });
+      return z.NEVER;
+    }
+    users.set(subject, userId);
+  }
+  return users;
+});
+
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema.extend({
   /**
@@ -44,6 +65,14 @@ export const environmentSchema = baseEnvironmentSchema.extend({
   thermoAutomationServiceUrl: z.url(),
   /** mega-client-service has no login of its own, so this service is its only gate. */
   megaClientServiceUrl: z.url(),
+  financeServiceUrl: z.url(),
+  /** finance-service's API_TOKEN. */
+  financeServiceApiToken: z.string().min(1),
+  /**
+   * Who gets the finance tools, and whose finances they see: `<sub>:<Convex users id>` pairs. The
+   * two sign-ins share no accounts, so nothing else says they're the same person.
+   */
+  financeUsers: z.string().default('').pipe(usersBySubject),
 });
 
 export class EnvironmentService extends createEnvironmentService(

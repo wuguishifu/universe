@@ -1,6 +1,8 @@
+import type { Logger } from '@nestjs/common';
+
 import type { ErrorBody } from '@projects/finance-contracts';
 
-import { plaidErrorBody } from '../plaid/plaid.service';
+import { formatPlaidError, plaidErrorBody } from '../plaid/plaid.service';
 
 export type ErrorStatus = 400 | 401 | 404 | 409 | 502;
 
@@ -32,4 +34,19 @@ export function toItemsError(error: unknown): ItemsError {
   if (plaid) return new ItemsError(502, plaid.error_code, plaid.error_message);
 
   throw error;
+}
+
+/** Runs a route's `handler`, turning expected store and Plaid errors into responses. */
+export async function respond<T>(
+  logger: Logger,
+  route: string,
+  handler: () => Promise<T>,
+) {
+  try {
+    return await handler();
+  } catch (error) {
+    // Never the error itself: a Plaid error carries the request's headers, secret included.
+    logger.error(`${route} failed: ${formatPlaidError(error)}`);
+    return toItemsError(error).toResponse();
+  }
 }

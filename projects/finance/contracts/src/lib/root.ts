@@ -11,11 +11,15 @@ import {
   transactionsPageSchema,
   transactionsQuerySchema,
 } from './items';
+import { spendingQuerySchema, spendingSchema } from './spending';
 
 /**
  * Every route needs `Authorization: Bearer <convex auth JWT>`; the user is whoever the token is for,
  * and gets a 403 without a `finance` grant. Behind Cloudflare Access, requests also need the
  * Access service token headers.
+ *
+ * getOverview, getTransactions and getSpending also take the service's API_TOKEN, with the user it's
+ * for in ACTING_USER_HEADER.
  */
 const errorResponses = {
   400: errorBodySchema,
@@ -45,6 +49,16 @@ export const financeRootRouter = c.router(
       query: transactionsQuerySchema,
       responses: {
         200: transactionsPageSchema,
+      },
+    },
+    getSpending: {
+      method: 'GET',
+      path: '/spending',
+      description:
+        'What the user spent, in total and optionally grouped, without transfers, card payments and income. Bank and credit items only.',
+      query: spendingQuerySchema,
+      responses: {
+        200: spendingSchema,
       },
     },
     getHistory: {

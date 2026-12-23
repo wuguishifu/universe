@@ -1,11 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  arrayContains,
   asc,
   desc,
   eq,
+  gte,
+  ilike,
   inArray,
+  lte,
+  min,
   notInArray,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -18,6 +24,9 @@ import type {
   LinkedItem,
   LinkKind,
   Overview,
+  Spending,
+  SpendingGroup,
+  TransactionFilters,
   TransactionsPage,
 } from '@projects/finance-contracts';
 import {
@@ -30,6 +39,7 @@ import {
 import { ItemsError } from '../items/items.errors';
 
 import { buildHistory } from './history';
+import { summarizeSpending } from './spending';
 
 type ItemRow = typeof financeItems.$inferSelect;
 
@@ -261,7 +271,10 @@ export class FinanceStoreService {
           lastSyncedAt: syncedAt,
           status: 'ok',
           errorCode: null,
-          ...(transactions && { transactionsCursor: transactions.cursor }),
+          ...(transactions && {
+            transactionsCursor: transactions.cursor,
+            transactionsSyncedAt: syncedAt,
+          }),
         })
         .where(ownedItem(userId, itemId));
 
@@ -400,14 +413,14 @@ export class FinanceStoreService {
     }
   }
 
-  /** The user's transactions, newest first, from after `cursor`. */
+  /** The user's transactions that match the filters, newest first, from after `cursor`. */
   async listTransactions(
     userId: string,
     {
       limit,
       cursor,
-      accountId,
-    }: { limit: number; cursor?: string; accountId?: string },
+      ...filters
+    }: { limit: number; cursor?: string } & TransactionFilters,
   ): Promise<TransactionsPage> {
     const after = cursor ? parseTransactionsCursor(cursor) : undefined;
     const t = financeTransactions;
@@ -424,7 +437,7 @@ export class FinanceStoreService {
       .where(
         and(
           eq(financeItems.userId, userId),
-          accountId ? eq(t.accountId, accountId) : undefined,
+          matchesFilters(filters),
           after
             ? sql`(${t.date}, ${t.transactionId}) < (${after.date}, ${after.transactionId})`
             : undefined,
@@ -460,6 +473,62 @@ export class FinanceStoreService {
         rows.length > limit && last
           ? formatTransactionsCursor(last.transaction)
           : null,
+    };
+  }
+
+  /** What the user spent in the transactions that match the filters (see summarizeSpending). */
+  async getSpending(
+    userId: string,
+    {
+      groupBy,
+      limit,
+      ...filters
+    }: { groupBy?: SpendingGroup; limit: number } & TransactionFilters,
+  ): Promise<Spending> {
+    const t = financeTransactions;
+    const [transactions, items] = await Promise.all([
+      this.db
+        .select({
+          accountId: t.accountId,
+          accountName: financeAccounts.name,
+          amount: t.amount,
+          currency: sql<
+            string | null
+          >`coalesce(${t.isoCurrencyCode}, ${t.unofficialCurrencyCode})`,
+          date: t.date,
+          name: t.name,
+          merchantName: t.merchantName,
+          categoryPrimary: t.categoryPrimary,
+          categoryDetailed: t.categoryDetailed,
+        })
+        .from(t)
+        .innerJoin(financeItems, eq(t.itemId, financeItems.itemId))
+        .leftJoin(financeAccounts, eq(t.accountId, financeAccounts.accountId))
+        .where(and(eq(financeItems.userId, userId), matchesFilters(filters))),
+      this.db
+        .select({
+          institutionName: financeItems.institutionName,
+          status: financeItems.status,
+          transactionsSyncedAt: financeItems.transactionsSyncedAt,
+          earliestTransaction: min(t.date),
+        })
+        .from(financeItems)
+        .leftJoin(t, eq(t.itemId, financeItems.itemId))
+        .where(
+          and(
+            eq(financeItems.userId, userId),
+            arrayContains(financeItems.products, ['transactions']),
+          ),
+        )
+        .groupBy(financeItems.itemId)
+        .orderBy(asc(financeItems.linkedAt)),
+    ]);
+    return {
+      ...summarizeSpending(transactions, { groupBy, limit }),
+      coverage: items.map((item) => ({
+        ...item,
+        transactionsSyncedAt: item.transactionsSyncedAt?.toISOString() ?? null,
+      })),
     };
   }
 
@@ -564,6 +633,29 @@ export class FinanceStoreService {
 
 const ownedItem = (userId: string, itemId: string): SQL | undefined =>
   and(eq(financeItems.itemId, itemId), eq(financeItems.userId, userId));
+
+const matchesFilters = ({
+  accountId,
+  from,
+  to,
+  category,
+  search,
+}: TransactionFilters): SQL | undefined => {
+  const t = financeTransactions;
+  // so a % or _ in the search is itself, not a wildcard
+  const pattern = search && `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+  return and(
+    accountId ? eq(t.accountId, accountId) : undefined,
+    from ? gte(t.date, from) : undefined,
+    to ? lte(t.date, to) : undefined,
+    category
+      ? or(eq(t.categoryPrimary, category), eq(t.categoryDetailed, category))
+      : undefined,
+    pattern
+      ? or(ilike(t.merchantName, pattern), ilike(t.name, pattern))
+      : undefined,
+  );
+};
 
 /** Opaque to the web app: the last row's date and id, which order the list. */
 const formatTransactionsCursor = ({

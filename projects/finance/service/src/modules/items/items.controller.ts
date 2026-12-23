@@ -5,11 +5,10 @@ import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import type { Id } from '@platform/convex-contracts';
 import { financeRootRouter } from '@projects/finance-contracts';
 
-import { formatPlaidError } from '../plaid/plaid.service';
 import { FinanceStoreService } from '../store/finance-store.service';
 import { SyncService } from '../sync/sync.service';
 
-import { toItemsError } from './items.errors';
+import { respond } from './items.errors';
 import { ItemsService } from './items.service';
 
 @UseGuards(ConvexJwtGuard)
@@ -23,30 +22,10 @@ export class ItemsController {
     private readonly store: FinanceStoreService,
   ) {}
 
-  @TsRestHandler(financeRootRouter.getOverview)
-  public getOverview(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getOverview, () =>
-      this.respond('getOverview', async () => ({
-        status: 200,
-        body: await this.store.getOverview(userId),
-      })),
-    );
-  }
-
-  @TsRestHandler(financeRootRouter.getTransactions)
-  public getTransactions(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getTransactions, ({ query }) =>
-      this.respond('getTransactions', async () => ({
-        status: 200,
-        body: await this.store.listTransactions(userId, query),
-      })),
-    );
-  }
-
   @TsRestHandler(financeRootRouter.getHistory)
   public getHistory(@UserId() userId: Id<'users'>) {
     return tsRestHandler(financeRootRouter.getHistory, () =>
-      this.respond('getHistory', async () => ({
+      respond(this.logger, 'getHistory', async () => ({
         status: 200,
         body: await this.store.getHistory(userId),
       })),
@@ -56,7 +35,7 @@ export class ItemsController {
   @TsRestHandler(financeRootRouter.createLinkToken)
   public createLinkToken(@UserId() userId: Id<'users'>) {
     return tsRestHandler(financeRootRouter.createLinkToken, ({ body }) =>
-      this.respond('createLinkToken', async () => ({
+      respond(this.logger, 'createLinkToken', async () => ({
         status: 200,
         body: await this.itemsService.createLinkToken(userId, body.kind),
       })),
@@ -66,7 +45,7 @@ export class ItemsController {
   @TsRestHandler(financeRootRouter.exchangePublicToken)
   public exchangePublicToken(@UserId() userId: Id<'users'>) {
     return tsRestHandler(financeRootRouter.exchangePublicToken, ({ body }) =>
-      this.respond('exchangePublicToken', async () => ({
+      respond(this.logger, 'exchangePublicToken', async () => ({
         status: 201,
         body: await this.itemsService.exchangePublicToken(
           userId,
@@ -82,7 +61,7 @@ export class ItemsController {
     return tsRestHandler(
       financeRootRouter.createUpdateLinkToken,
       ({ params: { itemId }, body }) =>
-        this.respond('createUpdateLinkToken', async () => ({
+        respond(this.logger, 'createUpdateLinkToken', async () => ({
           status: 200,
           body: await this.itemsService.createUpdateLinkToken(
             userId,
@@ -98,7 +77,7 @@ export class ItemsController {
     return tsRestHandler(
       financeRootRouter.completeUpdate,
       ({ params: { itemId } }) =>
-        this.respond('completeUpdate', async () => ({
+        respond(this.logger, 'completeUpdate', async () => ({
           status: 200,
           body: await this.itemsService.reloadItem(userId, itemId),
         })),
@@ -110,7 +89,7 @@ export class ItemsController {
     return tsRestHandler(
       financeRootRouter.removeItem,
       ({ params: { itemId } }) =>
-        this.respond('removeItem', async () => {
+        respond(this.logger, 'removeItem', async () => {
           await this.itemsService.removeItem(userId, itemId);
           return { status: 200, body: { itemId } };
         }),
@@ -120,21 +99,10 @@ export class ItemsController {
   @TsRestHandler(financeRootRouter.syncItems)
   public syncItems(@UserId() userId: Id<'users'>) {
     return tsRestHandler(financeRootRouter.syncItems, () =>
-      this.respond('syncItems', async () => ({
+      respond(this.logger, 'syncItems', async () => ({
         status: 200,
         body: { items: await this.syncService.syncUser(userId) },
       })),
     );
-  }
-
-  /** Runs `handler`, turning expected store and Plaid errors into responses. */
-  private async respond<T>(route: string, handler: () => Promise<T>) {
-    try {
-      return await handler();
-    } catch (error) {
-      // Never the error itself: a Plaid error carries the request's headers, secret included.
-      this.logger.error(`${route} failed: ${formatPlaidError(error)}`);
-      return toItemsError(error).toResponse();
-    }
   }
 }

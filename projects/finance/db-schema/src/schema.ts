@@ -80,6 +80,13 @@ export const financeItems = financePgSchema.table(
       .notNull()
       .defaultNow(),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    /**
+     * The last sync that also got the item's transactions. Older than last_synced_at when getting
+     * them failed, which doesn't fail the rest of the sync.
+     */
+    transactionsSyncedAt: timestamp('transactions_synced_at', {
+      withTimezone: true,
+    }),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()

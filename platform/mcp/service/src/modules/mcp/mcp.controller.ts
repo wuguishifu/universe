@@ -28,9 +28,18 @@ import { toWebRequest } from './web-request';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+/** The signed-in user, which OAuthService.verifyAccessToken puts on every request. */
+function subjectOf(authInfo: AuthInfo | undefined): string {
+  const subject = authInfo?.extra?.subject;
+  if (typeof subject !== 'string' || !subject) {
+    throw new Error("The request doesn't say who it's from");
+  }
+  return subject;
+}
+
 /**
- * The MCP endpoint (Streamable HTTP). Stateless: every request gets a fresh server with every
- * toolset registered, so nothing is kept between requests but the access token.
+ * The MCP endpoint (Streamable HTTP). Stateless: every request gets a fresh server with the tools
+ * its caller can use, so nothing is kept between requests but the access token.
  */
 @Controller('mcp')
 export class McpController implements OnModuleDestroy {
@@ -58,9 +67,10 @@ export class McpController implements OnModuleDestroy {
       resourceMetadataUrl: oauthService.resourceMetadataUrl,
     });
     this.handler = createMcpHandler(
-      () => {
+      ({ authInfo }) => {
+        const caller = { subject: subjectOf(authInfo) };
         const server = new McpServer({ name: 'universe', version });
-        for (const toolset of toolsets) toolset.register(server);
+        for (const toolset of toolsets) toolset.register(server, caller);
         return server;
       },
       { onerror: (error) => this.logger.warn(error.message) },
@@ -93,14 +103,17 @@ export class McpController implements OnModuleDestroy {
   }
 
   /** Who called what, since tools can change things in the house. */
-  private logToolCalls(body: unknown, { clientId }: AuthInfo) {
+  private logToolCalls(body: unknown, authInfo: AuthInfo) {
+    const subject = subjectOf(authInfo);
     for (const message of Array.isArray(body) ? body : [body]) {
       if (
         isRecord(message) &&
         message.method === 'tools/call' &&
         isRecord(message.params)
       ) {
-        this.logger.log(`${clientId} called ${String(message.params.name)}`);
+        this.logger.log(
+          `${subject} called ${String(message.params.name)} from ${authInfo.clientId}`,
+        );
       }
     }
   }

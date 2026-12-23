@@ -37,6 +37,16 @@ export const environmentSchema = baseEnvironmentSchema.extend({
       return key;
     }),
 
+  /**
+   * Lets another service read a user's data without their session (see TokenOrUserGuard). Unset,
+   * only users can.
+   */
+  apiToken: z
+    .string()
+    .optional()
+    .transform((value) => value || undefined)
+    .pipe(z.string().min(32).optional()),
+
   /** Finance's tables are in the `finance` schema. */
   universeDbConnectionString: z.string().min(1),
 
