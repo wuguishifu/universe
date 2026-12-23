@@ -1653,6 +1653,9 @@ importers:
       '@platform/mcp-toolkit':
         specifier: workspace:*
         version: link:../toolkit
+      '@projects/finance-mcp':
+        specifier: workspace:*
+        version: link:../../../projects/finance/mcp
       '@projects/mega-client-mcp':
         specifier: workspace:*
         version: link:../../../projects/mega-client/mcp
@@ -2000,6 +2003,15 @@ importers:
       '@platform/stack-constructs':
         specifier: workspace:*
         version: link:../../../platform/stack/constructs
+
+  projects/finance/mcp:
+    dependencies:
+      '@platform/mcp-toolkit':
+        specifier: workspace:*
+        version: link:../../../platform/mcp/toolkit
+      '@projects/finance-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   projects/finance/sandbox: {}
 

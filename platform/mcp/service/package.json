@@ -7,6 +7,7 @@
     "@libs/nest-redis-cache": "workspace:*",
     "@libs/redis-cache": "workspace:*",
     "@platform/mcp-toolkit": "workspace:*",
+    "@projects/finance-mcp": "workspace:*",
     "@projects/mega-client-mcp": "workspace:*",
     "@projects/thermo-automation-mcp": "workspace:*",
     "tslib": "catalog:"

@@ -59,6 +59,8 @@ export function financeService(
     PLAID_WEBHOOK_URL: '',
     CONVEX_URL: convex.url,
     CONVEX_SITE_URL: convex.siteUrl,
+    // nothing in the stack reads it for someone else
+    ...unset('API_TOKEN'),
     // a deployed environment's env file can still have it, though nothing reads it
     ...unset('FINANCE_CONVEX_SECRET'),
   });

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { inOrder, transactionFilterFields } from './transaction-filters';
+
 /** Which Plaid products to link with: `bank` for checking, savings and credit cards; `investments` for brokerages and 401(k)s. */
 export const linkKindSchema = z.enum(['bank', 'investments']);
 export type LinkKind = z.infer<typeof linkKindSchema>;
@@ -120,12 +122,14 @@ export const transactionSchema = z.object({
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 
-export const transactionsQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-  /** `nextCursor` from the previous page. */
-  cursor: z.string().min(1).optional(),
-  accountId: z.string().min(1).optional(),
-});
+export const transactionsQuerySchema = z
+  .object({
+    ...transactionFilterFields,
+    limit: z.coerce.number().int().min(1).max(500).default(100),
+    /** `nextCursor` from the previous page, with the same filters. */
+    cursor: z.string().min(1).optional(),
+  })
+  .refine(...inOrder);
 export type TransactionsQuery = z.input<typeof transactionsQuerySchema>;
 
 /** Newest first. */

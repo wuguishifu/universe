@@ -21,6 +21,9 @@
   "exclude": ["eslint.config.js", "eslint.config.cjs", "eslint.config.mjs"],
   "references": [
     {
+      "path": "../../../projects/finance/mcp/tsconfig.lib.json"
+    },
+    {
       "path": "../../../projects/thermo-automation/mcp/tsconfig.lib.json"
     },
     {
