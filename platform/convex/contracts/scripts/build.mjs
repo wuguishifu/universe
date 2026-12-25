@@ -2,7 +2,6 @@ import {
   copyFile,
   cp,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -23,8 +22,9 @@ const convexAppRoot = path.join(workspaceRoot, 'platform/convex/app');
 const convexAppDist = path.join(convexAppRoot, 'dist');
 const outputRoot = path.join(packageRoot, 'dist');
 // Gitignored, and on the same filesystem as `dist` so files can be renamed over.
-const stagingParent = path.join(packageRoot, 'tmp');
-const lockPath = path.join(stagingParent, 'build.lock');
+const tmpRoot = path.join(packageRoot, 'tmp');
+const stagingRoot = path.join(tmpRoot, 'staging');
+const lockPath = path.join(tmpRoot, 'build.lock');
 const lockTimeoutMs = 60_000;
 
 const buildIndexJs = `export { api, internal, components } from './convex/_generated/api.js';
@@ -82,7 +82,7 @@ const replaceFile = async (source, target, retries = 10) => {
   }
 };
 
-const stageOutput = async (stagingRoot) => {
+const stageOutput = async () => {
   const generatedRoot = path.join(stagingRoot, 'convex/_generated');
 
   await cp(
@@ -106,16 +106,25 @@ const stageOutput = async (stagingRoot) => {
   await writeFile(path.join(generatedRoot, 'dataModel.js'), buildDataModelJs);
 };
 
-const syncOutput = async (stagingRoot) => {
+const syncOutput = async () => {
   const stagedEntries = await listEntries(stagingRoot);
   const staged = new Map(
     stagedEntries.map(({ name, isDirectory }) => [name, isDirectory]),
   );
+  const stagedLowerCase = new Set(
+    stagedEntries.map(({ name }) => name.toLowerCase()),
+  );
 
   await mkdir(outputRoot, { recursive: true });
-  // A file can't be renamed over a directory, or a directory created over a file.
+  // Remove what can't be updated in place: a file where a directory should be (or
+  // the reverse), and a name that differs only in case. On a case-insensitive
+  // filesystem the old name is the same file as the new one, so removing it as
+  // stale afterwards would delete the new output.
   for (const { name, isDirectory } of await listEntries(outputRoot)) {
-    if (staged.has(name) && staged.get(name) !== isDirectory) {
+    const clashes = staged.has(name)
+      ? staged.get(name) !== isDirectory
+      : stagedLowerCase.has(name.toLowerCase());
+    if (clashes) {
       await rm(path.join(outputRoot, name), { recursive: true, force: true });
     }
   }
@@ -146,16 +155,14 @@ const syncOutput = async (stagingRoot) => {
 // Several builds can run at once. The lock covers staging as well as syncing:
 // otherwise a build that staged older sources could overwrite or delete files that
 // a newer build has already put in `dist`.
-await mkdir(stagingParent, { recursive: true });
+await mkdir(tmpRoot, { recursive: true });
 const lock = acquireLock();
 try {
-  const stagingRoot = await mkdtemp(path.join(stagingParent, 'build-'));
-  try {
-    await stageOutput(stagingRoot);
-    await syncOutput(stagingRoot);
-  } finally {
-    await rm(stagingRoot, { recursive: true, force: true });
-  }
+  // A build that was killed may have left its staged files behind.
+  await rm(stagingRoot, { recursive: true, force: true });
+  await stageOutput();
+  await syncOutput();
 } finally {
+  await rm(stagingRoot, { recursive: true, force: true });
   lock.close();
 }
