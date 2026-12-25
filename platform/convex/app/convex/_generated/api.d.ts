@@ -40,6 +40,7 @@ import type * as clipper_runs from "../clipper/runs.js";
 import type * as clipper_share from "../clipper/share.js";
 import type * as clipper_tables from "../clipper/tables.js";
 import type * as clipper_validators from "../clipper/validators.js";
+import type * as common_displayName from "../common/displayName.js";
 import type * as common_functions_customFunctions from "../common/functions/customFunctions.js";
 import type * as common_signing from "../common/signing.js";
 import type * as crons from "../crons.js";
@@ -107,6 +108,7 @@ declare const fullApi: ApiFromModules<{
   "clipper/share": typeof clipper_share;
   "clipper/tables": typeof clipper_tables;
   "clipper/validators": typeof clipper_validators;
+  "common/displayName": typeof common_displayName;
   "common/functions/customFunctions": typeof common_functions_customFunctions;
   "common/signing": typeof common_signing;
   crons: typeof crons;
