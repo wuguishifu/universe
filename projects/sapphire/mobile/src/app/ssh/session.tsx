@@ -49,7 +49,7 @@ const DIM = (text: string) => `\x1b[2m${text}\x1b[0m`;
 export default function SshSessionScreen() {
   const params = useLocalSearchParams<SessionParams>();
   const insets = useSafeAreaInsets();
-  const web = useRef<WebView>(null);
+  const web = useRef<WebView<object>>(null);
 
   // Reconnecting swaps in a new session; events and writes always go to the current one.
   const sessionId = useRef(params.sessionId);
@@ -225,7 +225,7 @@ export default function SshSessionScreen() {
       </View>
 
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <WebView
+        <WebView<object>
           ref={web}
           source={{ html: TERMINAL_HTML }}
           originWhitelist={['*']}

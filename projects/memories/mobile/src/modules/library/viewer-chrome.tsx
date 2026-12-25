@@ -1,7 +1,13 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,7 +33,7 @@ export function ViewerChrome({
   /** Hidden, it's faded out (`style`) and lets touches through. */
   shown: boolean;
   onBack: () => void;
-  style: AnimatedStyle;
+  style: AnimatedStyle<ViewStyle>;
 }) {
   const insets = useSafeAreaInsets();
   return (

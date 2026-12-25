@@ -38,6 +38,9 @@ function isPaintedMessage(event: WebViewMessageEvent) {
  * actually painted. `startInLoadingState` drops its cover on the native load
  * event, which can land before WebKit commits the first frame, so the
  * WebView's own white canvas flashes through in dark mode.
+ *
+ * `WebView<object>` because the library's default type parameter, `undefined`,
+ * makes every prop `never`.
  */
 export function LoadingWebView({
   ref,
@@ -46,7 +49,7 @@ export function LoadingWebView({
   onError,
   style,
   ...props
-}: WebViewProps & { ref?: Ref<WebView> }) {
+}: WebViewProps & { ref?: Ref<WebView<object>> }) {
   const colors = useColors();
   const [painted, setPainted] = useState(false);
   const fallback = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -55,7 +58,7 @@ export function LoadingWebView({
 
   return (
     <View style={[{ flex: 1 }, style]}>
-      <WebView
+      <WebView<object>
         ref={ref}
         {...props}
         injectedJavaScript={FIRST_PAINT_SCRIPT}
