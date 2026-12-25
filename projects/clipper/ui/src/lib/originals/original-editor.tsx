@@ -23,16 +23,20 @@ import {
   Skeleton,
   Spinner,
 } from '@libs/web-ui';
+import {
+  clipperKeys,
+  useEditOriginal,
+  useOriginal,
+  useOriginalUrl,
+} from '@projects/clipper-client';
 import type { OriginalDetail } from '@projects/clipper-contracts';
 
 import { DownloadButton } from '../download/download-button';
 import { useClipperUi } from '../providers/clipper-ui-provider';
-import { clipperKeys } from '../service/keys';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { Editor } from './editor';
 import { useSaveOriginal } from './original-actions';
-import { useEditOriginal, useOriginal, useOriginalUrl } from './queries';
 
 /**
  * An original's editor, or where its cut by hand is: being made (which carries on if the page is

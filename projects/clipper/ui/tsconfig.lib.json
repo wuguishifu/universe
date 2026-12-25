@@ -17,6 +17,9 @@
   "exclude": ["src/**/*.spec.ts"],
   "references": [
     {
+      "path": "../client/tsconfig.lib.json"
+    },
+    {
       "path": "../contracts/tsconfig.lib.json"
     },
     {

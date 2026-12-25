@@ -1,6 +1,8 @@
 import {
   CLIP_CATEGORIES,
   type ClipCategory,
+  type LibraryCut,
+  type LibraryPage,
   MAX_LIBRARY_SEARCH_LENGTH,
 } from '@projects/clipper-contracts';
 
@@ -28,6 +30,24 @@ export type LibraryView = {
 export type ValidLibraryView = Omit<LibraryView, 'category'> & {
   category?: ClipCategory;
 };
+
+/** What a list that loads more as it scrolls shows: a view without a page. */
+export type LibraryListView = Omit<ValidLibraryView, 'page'>;
+
+/**
+ * The cuts of a list's pages, in order. Pages are counted from the start of the library, so a cut
+ * made between loading two of them moves the last one of the first onto the second: it's listed
+ * once.
+ */
+export function cutsOfPages(pages: readonly LibraryPage[]): LibraryCut[] {
+  const cuts = new Map<string, LibraryCut>();
+  for (const page of pages) {
+    for (const cut of page.cuts) {
+      if (!cuts.has(cut.cutId)) cuts.set(cut.cutId, cut);
+    }
+  }
+  return [...cuts.values()];
+}
 
 /** Whether `?category=` names a category; the service refuses any other. */
 export function isCategory(value: string): value is ClipCategory {

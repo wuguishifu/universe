@@ -16,14 +16,16 @@ import {
   Switch,
 } from '@libs/web-ui';
 import {
+  useClipperSettings,
+  useUpdateClipperSettings,
+} from '@projects/clipper-client';
+import {
   CUT_VISIBILITIES,
   type CutVisibility,
   cutVisibilitySchema,
 } from '@projects/clipper-contracts';
 
 import { ServiceErrorState } from '../service/service-error-state';
-
-import { useClipperSettings, useUpdateClipperSettings } from './queries';
 
 /**
  * The signed-in user's clipper settings, saved on clipper-service: whether clipper-desktop uploads

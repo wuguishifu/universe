@@ -11,11 +11,13 @@ import {
   AlertDialogTitle,
   Spinner,
 } from '@libs/web-ui';
+import {
+  useDeleteCut,
+  formatCutRange,
+  type TimelineCut,
+} from '@projects/clipper-client';
 
 import { useDeleteLocalCut } from '../local/queries';
-import { useDeleteCut } from '../share/queries';
-
-import { formatCutRange, type TimelineCut } from './view';
 
 /**
  * Asks before deleting a cut from its original's timeline, saying which one and where it is, then

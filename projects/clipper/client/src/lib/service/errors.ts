@@ -61,7 +61,8 @@ export async function reach<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    // By name: React Native's fetch has its own DOMException, and may not have a global one.
+    if (error instanceof Error && error.name === 'AbortError') {
       throw error;
     }
     throw new ClipperServiceError(

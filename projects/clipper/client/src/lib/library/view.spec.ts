@@ -1,8 +1,11 @@
-// Run with `nx test clipper-ui` (Node's built-in test runner).
+// Run with `nx test clipper-client` (Node's built-in test runner).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import type { LibraryCut } from '@projects/clipper-contracts';
+
 import {
+  cutsOfPages,
   libraryHref,
   normalizeView,
   pageLinks,
@@ -192,5 +195,34 @@ describe('normalizeView', () => {
   it("leaves the page alone while there's nothing to count", () => {
     assert.equal(normalizeView({ page: 9, order: 'desc' }, 0).page, 9);
     assert.equal(normalizeView({ page: 9, order: 'desc' }).page, 9);
+  });
+});
+
+describe('cutsOfPages', () => {
+  const cut = (cutId: string): LibraryCut => ({
+    cutId,
+    title: cutId,
+    category: 'funny',
+    game: null,
+    recordedAt: null,
+    durationSec: null,
+    visibility: 'private',
+    visibilityVersion: 0,
+    thumbnailUrl: '',
+    index: 'ready',
+    match: null,
+  });
+  const page = (...ids: string[]) => ({
+    total: 4,
+    pageCount: 2,
+    cuts: ids.map(cut),
+  });
+
+  it('lists a cut that moved onto the next page once', () => {
+    const cuts = cutsOfPages([page('a', 'b'), page('b', 'c')]);
+    assert.deepEqual(
+      cuts.map(({ cutId }) => cutId),
+      ['a', 'b', 'c'],
+    );
   });
 });

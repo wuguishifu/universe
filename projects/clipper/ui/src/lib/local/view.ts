@@ -1,7 +1,9 @@
+import {
+  type ValidLibraryView,
+  type TimelineCut,
+} from '@projects/clipper-client';
 import type { LibraryFilters } from '@projects/clipper-contracts';
 
-import type { ValidLibraryView } from '../library/view';
-import type { TimelineCut } from '../originals/view';
 import type { LocalCut } from '../providers/clipper-local-provider';
 
 /**

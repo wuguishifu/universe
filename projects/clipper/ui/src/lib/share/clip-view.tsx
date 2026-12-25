@@ -3,9 +3,9 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { Badge } from '@libs/web-ui';
+import { formatDuration, formatRecordedDate } from '@projects/clipper-client';
 import type { Share } from '@projects/clipper-contracts';
 
-import { formatDuration, formatRecordedDate } from '../../format';
 import { persistVolume } from '../player/use-volume';
 
 import { DownloadCutButton } from './cut-actions';

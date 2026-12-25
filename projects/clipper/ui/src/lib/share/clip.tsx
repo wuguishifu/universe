@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react';
 
 import { Skeleton } from '@libs/web-ui';
+import { useShare } from '@projects/clipper-client';
 
 import { useClipperUi } from '../providers/clipper-ui-provider';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { ClipView } from './clip-view';
-import { useShare } from './queries';
 
 /**
  * A cut's page, loaded as whoever's looking: `notFound` when they can't see it (it's private and

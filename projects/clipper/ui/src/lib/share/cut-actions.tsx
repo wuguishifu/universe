@@ -1,9 +1,9 @@
 'use client';
 
+import { useDownloadCut } from '@projects/clipper-client';
+
 import { DownloadButton } from '../download/download-button';
 import { useOpenExternal } from '../providers/clipper-ui-provider';
-
-import { useDownloadCut } from './queries';
 
 /** Saves the cut, through the app's `openExternal` (or by going to its URL). */
 export function useSaveCut(cutId: string) {

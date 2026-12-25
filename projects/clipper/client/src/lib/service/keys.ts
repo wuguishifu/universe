@@ -16,6 +16,8 @@ export const clipperKeys = createQueryKeys('clipper', {
     queryKey: null,
     contextQueries: {
       page: (query: LibraryQuery) => [query],
+      /** Every page loaded so far, for a list that loads more as it scrolls. */
+      infinite: (query: LibraryQuery) => [query],
       filters: (query: LibraryFilter) => [query],
     },
   },

@@ -31,10 +31,22 @@ import {
   Skeleton,
   Spinner,
 } from '@libs/web-ui';
+import {
+  formatDuration,
+  useGameIcons,
+  useDetectOriginal,
+  useOriginalGames,
+  useOriginalsPage,
+  canAutoDetect,
+  formatRecordedAt,
+  formatSize,
+  type OriginalsView,
+  originalsHref,
+  parseOriginalsView,
+} from '@projects/clipper-client';
 import type { Original } from '@projects/clipper-contracts';
 
-import { formatDuration } from '../../format';
-import { GameIcon, useGameIcons } from '../games/game-icon';
+import { GameIcon } from '../games/game-icon';
 import { Grid, LibraryPagination } from '../library/clip-grid';
 import { Thumbnail } from '../library/thumbnail';
 import { LocalOriginalCard, LocationBadge } from '../local/local-original-card';
@@ -45,19 +57,6 @@ import { CloudUnavailable } from '../service/cloud-unavailable';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { DeleteOriginalDialog, useSaveOriginal } from './original-actions';
-import {
-  useDetectOriginal,
-  useOriginalGames,
-  useOriginalsPage,
-} from './queries';
-import {
-  canAutoDetect,
-  formatRecordedAt,
-  formatSize,
-  type OriginalsView,
-  originalsHref,
-  parseOriginalsView,
-} from './view';
 
 /** Radix's Select can't hold an empty value, so "all" is this instead. */
 const ALL = '__all__';

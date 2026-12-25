@@ -35,8 +35,8 @@ An app wraps the views in three providers (and an app that records, a fourth):
   to sign in, `shareOrigin`, the clipper-web origin share links point at (leave it out on
   clipper-web; null hides Copy link), and `openExternal`, which opens a download of an original
   (left out, the page goes to it).
-- [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): a ts-rest client for
-  `clipperRootRouter`, as the signed-in user.
+- [`ClipperServiceProvider`](../client/src/lib/service/clipper-service-provider.tsx): a ts-rest
+  client for `clipperRootRouter`, as the signed-in user.
 - [`ClipperLocalProvider`](src/lib/providers/clipper-local-provider.tsx) (optional): the
   recordings an app keeps on the user's device. With it, Originals lists them first, each marked as
   on this device (and the uploaded ones as uploaded), with Upload and Delete, and still lists them
@@ -45,12 +45,10 @@ An app wraps the views in three providers (and an app that records, a fourth):
   device. The library lists the cuts on the device the same way, and `LocalClip` is one's page
   (no share link: Share is greyed out, with Show in folder and Delete). clipper-web leaves it out,
   and shows only what's uploaded.
-- The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take
-  that client, so a server can prefetch with its own and hydrate. `clipperKeys` names their keys,
-  for an app to invalidate when it learns something changed.
 
-`@projects/clipper-ui/format` has the pure helpers (`sharePath`, `formatDuration`, …) on their own,
-for code that can't load React.
+The query hooks, their keys and the pure helpers are [clipper-client](../client/README.md)'s, which
+this lib exports again. Their `queryOptions` factories take the client, so a server can prefetch
+with its own and hydrate.
 
 An app's CSS needs `@source` for this lib's `src/`, so Tailwind sees its classes.
 

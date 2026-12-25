@@ -9,9 +9,8 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@libs/web-ui';
+import { parseSearch } from '@projects/clipper-client';
 import { MAX_LIBRARY_SEARCH_LENGTH } from '@projects/clipper-contracts';
-
-import { parseSearch } from './view';
 
 /** How long typing has to pause before the library searches. */
 const SEARCH_DELAY_MS = 250;

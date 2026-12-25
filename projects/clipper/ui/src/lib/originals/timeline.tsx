@@ -12,8 +12,6 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@libs/web-ui';
-import type { Suggestion } from '@projects/clipper-contracts';
-
 import {
   type CutRange,
   formatCutRange,
@@ -21,7 +19,8 @@ import {
   type Handle,
   suggestionRange,
   type TimelineCut,
-} from './view';
+} from '@projects/clipper-client';
+import type { Suggestion } from '@projects/clipper-contracts';
 
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by

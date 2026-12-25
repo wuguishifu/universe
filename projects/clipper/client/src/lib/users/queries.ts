@@ -15,7 +15,7 @@ import type { ValidLibraryView } from '../library/view';
 import {
   type ClipperClient,
   useClipperClient,
-} from '../providers/clipper-service-provider';
+} from '../service/clipper-service-provider';
 import { reach, responseError } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 

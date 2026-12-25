@@ -17,7 +17,7 @@ import type {
 import {
   type ClipperClient,
   useClipperClient,
-} from '../providers/clipper-service-provider';
+} from '../service/clipper-service-provider';
 import { ClipperServiceError, reach, responseError } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 

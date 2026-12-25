@@ -28,6 +28,14 @@ import {
   Toggle,
 } from '@libs/web-ui';
 import {
+  formatDuration,
+  formatRecordedDate,
+  useGameIcons,
+  type LibraryView,
+  libraryHref,
+  pageLinks,
+} from '@projects/clipper-client';
+import {
   type LibraryCut,
   type LibraryFilters,
   type LibraryPage,
@@ -35,8 +43,7 @@ import {
   type UserProfile,
 } from '@projects/clipper-contracts';
 
-import { formatDuration, formatRecordedDate } from '../../format';
-import { GameIcon, useGameIcons } from '../games/game-icon';
+import { GameIcon } from '../games/game-icon';
 import { LocalCutCard } from '../local/local-cut';
 import { LocationBadge } from '../local/local-original-card';
 import type { LocalCut } from '../providers/clipper-local-provider';
@@ -49,7 +56,6 @@ import {
 import { IndexBadge } from './index-status';
 import { SearchBox } from './search-box';
 import { Thumbnail } from './thumbnail';
-import { type LibraryView, libraryHref, pageLinks } from './view';
 
 /**
  * A page of the signed-in user's clips, or with `user`, another user's public clips, with pickers

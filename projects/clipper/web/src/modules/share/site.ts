@@ -1,4 +1,4 @@
-import { formatRecordedDate } from '@projects/clipper-ui/format';
+import { formatRecordedDate } from '@projects/clipper-client/format';
 
 /** What link previews name the site. */
 export const SITE_NAME = 'clips.wuguishifu.dev';

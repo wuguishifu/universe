@@ -3,9 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect } from 'react';
 
+import { clipperKeys } from '@projects/clipper-client';
 import type { ClipCategory } from '@projects/clipper-contracts';
-
-import { clipperKeys } from '../service/keys';
 
 /**
  * A recording kept on the user's device rather than uploaded. Only an app that records (clipper-

@@ -5,7 +5,7 @@ import type {
   UpdateClipperSettings,
 } from '@projects/clipper-contracts';
 
-import { useClipperClient } from '../providers/clipper-service-provider';
+import { useClipperClient } from '../service/clipper-service-provider';
 import { reach, responseError } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 

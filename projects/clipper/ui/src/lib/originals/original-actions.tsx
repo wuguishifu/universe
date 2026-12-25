@@ -11,10 +11,12 @@ import {
   AlertDialogTitle,
   Spinner,
 } from '@libs/web-ui';
+import {
+  useDeleteOriginal,
+  useDownloadOriginal,
+} from '@projects/clipper-client';
 
 import { useOpenExternal } from '../providers/clipper-ui-provider';
-
-import { useDeleteOriginal, useDownloadOriginal } from './queries';
 
 /** Saves the original, through the app's `openExternal` (or by going to its URL). */
 export function useSaveOriginal(clipId: string) {

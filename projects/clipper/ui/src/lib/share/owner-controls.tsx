@@ -19,12 +19,14 @@ import {
   Spinner,
   Switch,
 } from '@libs/web-ui';
+import {
+  sharePath,
+  useDeleteCut,
+  useUpdateCut,
+} from '@projects/clipper-client';
 import { SEGMENT_LIMITS, type Share } from '@projects/clipper-contracts';
 
-import { sharePath } from '../../format';
 import { useClipperUi } from '../providers/clipper-ui-provider';
-
-import { useDeleteCut, useUpdateCut } from './queries';
 
 const MAX_TITLE_LENGTH = SEGMENT_LIMITS.maxTitleLength;
 

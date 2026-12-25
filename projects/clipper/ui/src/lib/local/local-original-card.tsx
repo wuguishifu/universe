@@ -28,10 +28,13 @@ import {
   DropdownMenuTrigger,
   Spinner,
 } from '@libs/web-ui';
+import {
+  formatDuration,
+  formatRecordedAt,
+  formatSize,
+} from '@projects/clipper-client';
 
-import { formatDuration } from '../../format';
 import { Thumbnail } from '../library/thumbnail';
-import { formatRecordedAt, formatSize } from '../originals/view';
 import {
   type LocalOriginal,
   useClipperLocal,

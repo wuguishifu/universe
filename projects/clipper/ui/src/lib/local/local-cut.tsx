@@ -42,8 +42,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@libs/web-ui';
+import { formatDuration, formatRecordedDate } from '@projects/clipper-client';
 
-import { formatDuration, formatRecordedDate } from '../../format';
 import { Thumbnail } from '../library/thumbnail';
 import { persistVolume } from '../player/use-volume';
 import {

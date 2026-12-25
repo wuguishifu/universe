@@ -1,4 +1,4 @@
-// Run with `nx test clipper-ui` (Node's built-in test runner).
+// Run with `nx test clipper-client` (Node's built-in test runner).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 

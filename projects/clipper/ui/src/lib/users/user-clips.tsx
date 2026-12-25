@@ -2,12 +2,18 @@
 
 import { useEffect } from 'react';
 
+import {
+  libraryHref,
+  normalizeView,
+  parseLibraryView,
+  useUserCuts,
+  useUserCutsFilters,
+  useUserProfile,
+} from '@projects/clipper-client';
+
 import { ClipGrid, ClipGridSkeleton } from '../library/clip-grid';
-import { libraryHref, normalizeView, parseLibraryView } from '../library/view';
 import { useClipperUi, userClipsPath } from '../providers/clipper-ui-provider';
 import { ServiceErrorState } from '../service/service-error-state';
-
-import { useUserCuts, useUserCutsFilters, useUserProfile } from './queries';
 
 /**
  * Another user's public clips, as the library shows the signed-in user's own: a page at a time,

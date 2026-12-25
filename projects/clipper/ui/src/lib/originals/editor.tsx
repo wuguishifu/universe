@@ -41,6 +41,23 @@ import {
   Switch,
 } from '@libs/web-ui';
 import {
+  formatDuration,
+  useDetectOriginal,
+  useEditOriginal,
+  aiCutsOf,
+  canAutoDetect,
+  type CutRange,
+  defaultRange,
+  defaultTitle,
+  formatRecordedAt,
+  formatTimecode,
+  type Handle,
+  moveHandle,
+  nudgeHandle,
+  suggestionRange,
+  type TimelineCut,
+} from '@projects/clipper-client';
+import {
   CLIP_CATEGORIES,
   type ClipCategory,
   type CutVisibility,
@@ -49,7 +66,6 @@ import {
   type Suggestion,
 } from '@projects/clipper-contracts';
 
-import { formatDuration } from '../../format';
 import { DeleteLocalOriginalDialog } from '../local/local-original-card';
 import { useCutLocalOriginal, useLocalCuts } from '../local/queries';
 import { localCutsOf } from '../local/view';
@@ -63,22 +79,7 @@ import { useClipperUi } from '../providers/clipper-ui-provider';
 
 import { DeleteCutDialog } from './delete-cut-dialog';
 import { DeleteOriginalDialog } from './original-actions';
-import { useDetectOriginal, useEditOriginal } from './queries';
 import { Timeline } from './timeline';
-import {
-  aiCutsOf,
-  canAutoDetect,
-  type CutRange,
-  defaultRange,
-  defaultTitle,
-  formatRecordedAt,
-  formatTimecode,
-  type Handle,
-  moveHandle,
-  nudgeHandle,
-  suggestionRange,
-  type TimelineCut,
-} from './view';
 
 /** A frame's length until the video's own frames say otherwise. */
 const DEFAULT_FRAME_SEC = 1 / 60;

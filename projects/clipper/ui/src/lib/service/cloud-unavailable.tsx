@@ -3,10 +3,9 @@
 import { CloudOffIcon } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle, Button } from '@libs/web-ui';
+import { ClipperServiceError } from '@projects/clipper-client';
 
 import { useClipperUi } from '../providers/clipper-ui-provider';
-
-import { ClipperServiceError } from './errors';
 
 /**
  * Why what's uploaded isn't listed, where what's on the device is (see ClipperLocalProvider):

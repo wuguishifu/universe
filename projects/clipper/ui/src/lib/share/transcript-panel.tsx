@@ -10,12 +10,10 @@ import {
   CollapsibleTrigger,
   Skeleton,
 } from '@libs/web-ui';
+import { formatDuration, useCutTranscript } from '@projects/clipper-client';
 import type { TranscriptSegment } from '@projects/clipper-contracts';
 
-import { formatDuration } from '../../format';
 import { INDEX_STATUS_TEXT } from '../library/index-status';
-
-import { useCutTranscript } from './queries';
 
 /**
  * What's said in the owner's cut, line by line. A line seeks the video to it, and the line being

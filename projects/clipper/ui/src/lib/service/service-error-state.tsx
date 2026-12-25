@@ -14,10 +14,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@libs/web-ui';
+import { ClipperServiceError } from '@projects/clipper-client';
 
 import { useClipperUi } from '../providers/clipper-ui-provider';
-
-import { ClipperServiceError } from './errors';
 
 /**
  * What a view shows when clipper-service wouldn't give it what it asked for: a way to sign in when

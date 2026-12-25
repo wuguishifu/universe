@@ -2,6 +2,14 @@
 
 import { useEffect } from 'react';
 
+import {
+  useLibraryFilters,
+  useLibraryPage,
+  libraryHref,
+  normalizeView,
+  parseLibraryView,
+} from '@projects/clipper-client';
+
 import { useLocalCuts } from '../local/queries';
 import {
   localCutsFor,
@@ -14,8 +22,6 @@ import { CloudUnavailable } from '../service/cloud-unavailable';
 import { ServiceErrorState } from '../service/service-error-state';
 
 import { ClipGrid, ClipGridSkeleton } from './clip-grid';
-import { useLibraryFilters, useLibraryPage } from './queries';
-import { libraryHref, normalizeView, parseLibraryView } from './view';
 
 /**
  * The signed-in user's clips, a page at a time (`?page=`), by recording time (`?sort=oldest`, or

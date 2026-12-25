@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { clipperKeys } from '@projects/clipper-client';
+
 import {
   type LocalCut,
   type LocalEdit,
   type LocalOriginal,
   useClipperLocal,
 } from '../providers/clipper-local-provider';
-import { clipperKeys } from '../service/keys';
 
 /**
  * The recordings on the device, newest first; never loads without a local source. Local calls don't

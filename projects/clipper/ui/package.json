@@ -12,15 +12,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./format": {
-      "types": "./src/format.ts",
-      "import": "./src/format.ts",
-      "default": "./src/format.ts"
-    },
     "./package.json": "./package.json"
   },
   "dependencies": {
     "@libs/web-ui": "workspace:*",
+    "@projects/clipper-client": "workspace:*",
     "@projects/clipper-contracts": "workspace:*"
   }
 }
