@@ -237,7 +237,7 @@ export default function AlbumScreen() {
                 <View style={styles.footer}>
                   <ActivityIndicator />
                 </View>
-              ) : null
+              ) : undefined
             }
           />
         </GestureDetector>

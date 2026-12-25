@@ -90,7 +90,7 @@ export default function LibraryScreen() {
             }
           }}
           ListFooterComponent={
-            library.isFetchingNextPage ? <ActivityIndicator /> : null
+            library.isFetchingNextPage ? <ActivityIndicator /> : undefined
           }
           ListEmptyComponent={
             narrowed ? (

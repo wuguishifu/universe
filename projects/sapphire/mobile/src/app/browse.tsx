@@ -18,7 +18,7 @@ export default function BrowseScreen() {
   const { url } = useLocalSearchParams<{ url: string }>();
   const [title, setTitle] = useState(url);
   const [popupUrl, setPopupUrl] = useState<string>();
-  const webView = useRef<WebView>(null);
+  const webView = useRef<WebView<object>>(null);
 
   const colors = useColors();
 

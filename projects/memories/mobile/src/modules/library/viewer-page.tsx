@@ -96,7 +96,7 @@ export function ViewerPage({
       alwaysBounceVertical={false}
       alwaysBounceHorizontal={false}
       scrollEventThrottle={16}
-      onScroll={(event) => setZoomed(event.nativeEvent.zoomScale > 1.01)}
+      onScroll={(event) => setZoomed((event.nativeEvent.zoomScale ?? 1) > 1.01)}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
     >

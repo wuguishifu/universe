@@ -39,6 +39,7 @@ export class CompilationEncoderService
     } catch (error) {
       throw new Error(
         `Can't run ffmpeg at FFMPEG_PATH=${ffmpegPath} (is it mounted?): ${error instanceof Error ? error.message : error}`,
+        { cause: error },
       );
     }
     if (!/\blibopus\b/.test(encoders)) {

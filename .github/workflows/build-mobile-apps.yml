@@ -66,8 +66,8 @@ jobs:
     name: Build ${{ matrix.app.project }}
     needs: plan
     if: needs.plan.outputs.apps != '[]'
-    # macOS 26 with every Xcode 26 release. Each app's local-build.json picks one.
-    runs-on: macos-26
+    # Every Xcode 27 release. Each app's local-build.json picks one.
+    runs-on: xcode-27
     # A build took 7 to 14 minutes for local-photos-album, depending on the caches.
     timeout-minutes: 90
     strategy:

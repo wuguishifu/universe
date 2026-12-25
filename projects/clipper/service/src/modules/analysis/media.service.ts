@@ -39,6 +39,7 @@ export class MediaService implements OnModuleInit {
     } catch (error) {
       throw new Error(
         `Can't run ffmpeg at FFMPEG_PATH=${ffmpegPath} (is it mounted?): ${error instanceof Error ? error.message : error}`,
+        { cause: error },
       );
     }
     for (const encoder of ['libx264', 'aac']) {

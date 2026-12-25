@@ -55,7 +55,7 @@ export function useDeleteLocalOriginal(id: string) {
       try {
         await local.originals.delete(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
     onSettled: () =>
@@ -77,7 +77,7 @@ export function useUploadLocalOriginal(id: string) {
       try {
         await upload(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
     onSettled: () =>
@@ -99,7 +99,7 @@ export function useCutLocalOriginal(id: string) {
       try {
         return await local.originals.cut(id, edit);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
     onSuccess: () =>
@@ -152,7 +152,7 @@ export function useDeleteLocalCut(id: string) {
       try {
         await local.cuts.delete(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
     onSettled: () =>
@@ -171,7 +171,7 @@ export function useRevealLocalCut(id: string) {
       try {
         await local?.cuts.reveal(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
   });
@@ -186,7 +186,7 @@ export function useSaveLocalOriginalAs(id: string) {
       try {
         await local?.originals.saveAs(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
   });
@@ -201,7 +201,7 @@ export function useSaveLocalCutAs(id: string) {
       try {
         await local?.cuts.saveAs(id);
       } catch (error) {
-        throw new Error(String(error));
+        throw new Error(String(error), { cause: error });
       }
     },
   });

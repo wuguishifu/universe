@@ -36,8 +36,8 @@ concurrency:
 jobs:
   release:
     name: Release ${{ inputs.project }}
-    # macOS 26 with every Xcode 26 release. The app's local-build.json picks one.
-    runs-on: macos-26
+    # Every Xcode 27 release. The app's local-build.json picks one.
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       # write: pushing the tag that the next version counts from

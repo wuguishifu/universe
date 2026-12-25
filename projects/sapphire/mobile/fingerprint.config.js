@@ -29,5 +29,9 @@ module.exports = {
     `${proxyRoot}/android/libs/**`,
     `${proxyRoot}/android/build/**`,
   ],
-  extraSources: proxySources,
+  extraSources: [
+    ...proxySources,
+    // Packages are hashed by name and version, which patching one doesn't change.
+    { type: 'dir', filePath: '../../../patches', reasons: ['pnpmPatches'] },
+  ],
 };
