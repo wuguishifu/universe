@@ -37,7 +37,9 @@ export type LibraryListView = Omit<ValidLibraryView, 'page'>;
 /**
  * The cuts of a list's pages, in order. Pages are counted from the start of the library, so a cut
  * made between loading two of them moves the last one of the first onto the second: it's listed
- * once.
+ * once. A cut deleted between them moves the first one of the second onto the first, so that one
+ * is missing until the pages load again. `useDeleteCut` loads them again itself, which leaves only
+ * cuts deleted somewhere else.
  */
 export function cutsOfPages(pages: readonly LibraryPage[]): LibraryCut[] {
   const cuts = new Map<string, LibraryCut>();
