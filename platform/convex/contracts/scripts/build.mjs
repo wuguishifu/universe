@@ -108,8 +108,18 @@ const stageOutput = async (stagingRoot) => {
 
 const syncOutput = async (stagingRoot) => {
   const stagedEntries = await listEntries(stagingRoot);
+  const staged = new Map(
+    stagedEntries.map(({ name, isDirectory }) => [name, isDirectory]),
+  );
 
   await mkdir(outputRoot, { recursive: true });
+  // A file can't be renamed over a directory, or a directory created over a file.
+  for (const { name, isDirectory } of await listEntries(outputRoot)) {
+    if (staged.has(name) && staged.get(name) !== isDirectory) {
+      await rm(path.join(outputRoot, name), { recursive: true, force: true });
+    }
+  }
+
   for (const { name, isDirectory } of stagedEntries) {
     const source = path.join(stagingRoot, name);
     const target = path.join(outputRoot, name);
@@ -121,9 +131,8 @@ const syncOutput = async (stagingRoot) => {
     }
   }
 
-  const expected = new Set(stagedEntries.map(({ name }) => name));
   const stale = (await listEntries(outputRoot)).filter(
-    ({ name }) => !expected.has(name),
+    ({ name }) => !staged.has(name),
   );
   for (const { name } of stale) {
     await rm(path.join(outputRoot, name), { recursive: true, force: true });
