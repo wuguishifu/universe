@@ -1,0 +1,40 @@
+{
+  "name": "clipper-mobile",
+  "version": "0.0.1",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "eas-build-post-install": "cd ../../../ && node tools/scripts/eas-build-post-install.mjs . projects/clipper/mobile && NX_DAEMON=false pnpm nx build convex-contracts"
+  },
+  "dependencies": {
+    "@convex-dev/auth": "catalog:",
+    "@expo/metro": "catalog:",
+    "@expo/metro-runtime": "catalog:",
+    "@libs/web-auth": "workspace:*",
+    "@platform/convex-contracts": "workspace:*",
+    "@projects/clipper-client": "workspace:*",
+    "@projects/clipper-contracts": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@ts-rest/core": "catalog:",
+    "convex": "catalog:",
+    "expo": "catalog:",
+    "expo-constants": "catalog:",
+    "expo-dev-client": "catalog:",
+    "expo-image": "catalog:",
+    "expo-linking": "catalog:",
+    "expo-router": "catalog:",
+    "expo-secure-store": "catalog:",
+    "expo-splash-screen": "catalog:",
+    "expo-status-bar": "catalog:",
+    "expo-symbols": "catalog:",
+    "expo-system-ui": "catalog:",
+    "expo-video": "catalog:",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "react-native-gesture-handler": "catalog:",
+    "react-native-reanimated": "catalog:",
+    "react-native-safe-area-context": "catalog:",
+    "react-native-screens": "catalog:",
+    "react-native-worklets": "catalog:"
+  }
+}

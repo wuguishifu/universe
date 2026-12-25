@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Clipper",
+    "slug": "clipper-mobile",
+    "version": "0.0.1",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "clipper-mobile",
+    "userInterfaceStyle": "automatic",
+    "owner": "wuguishifu",
+    "platforms": ["ios"],
+    "ios": {
+      "bundleIdentifier": "dev.wuguishifu.clipper",
+      "supportsTablet": false,
+      "appleTeamId": "7C3LJCLXTY",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#111827"
+        }
+      ]
+    ],
+    "extra": {
+      "router": {}
+    }
+  }
+}

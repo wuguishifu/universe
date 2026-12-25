@@ -10,13 +10,14 @@ import {
   transcriptionWorker,
 } from '@platform/stack-constructs';
 
+import { clipperMobile } from './clipper-mobile';
 import { CLIPPER_BUCKET, clipperService } from './clipper-service';
 import { clipperWeb } from './clipper-web';
 import { ALICE, BOB, seedClipper } from './seed';
 
 /**
  * clipper on fresh stores: clipper-service with the workers its pipeline and indexing need,
- * clipper-web, and Convex for sign-in. Seeded with two accounts and their recordings, mostly cut by
+ * clipper-web, Metro for clipper-mobile, and Convex for sign-in. Seeded with two accounts and their recordings, mostly cut by
  * hand. The pipeline's AI analysis needs a Gemini key of your own.
  */
 export default defineStack('clipper', (s) => {
@@ -55,7 +56,7 @@ export default defineStack('clipper', (s) => {
     embeddingModel: embeddings.model,
     gemini,
   });
-  clipperWeb(s, {
+  const web = clipperWeb(s, {
     service,
     convex,
     github,
@@ -64,6 +65,8 @@ export default defineStack('clipper', (s) => {
       [BOB.email]: BOB.password,
     }),
   });
+
+  clipperMobile(s, { service, convex, web });
 
   s.seed('seed', seedClipper(convex, service, gemini));
 });

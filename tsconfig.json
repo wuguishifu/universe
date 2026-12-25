@@ -100,6 +100,9 @@
       "path": "./projects/clipper/client"
     },
     {
+      "path": "./projects/clipper/mobile"
+    },
+    {
       "path": "./projects/clipper/ui"
     },
     {

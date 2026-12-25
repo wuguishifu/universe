@@ -1,0 +1,18 @@
+{
+  "name": "clipper-mobile",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "projects/clipper/mobile/src",
+  "projectType": "application",
+  "tags": ["scope:client"],
+  "// targets": "to see all targets run: nx show project clipper-mobile --web",
+  "targets": {
+    "prebuild": { "dependsOn": ["setup"] },
+    "setup": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["rimraf .expo ios dist"],
+        "cwd": "projects/clipper/mobile"
+      }
+    }
+  }
+}
