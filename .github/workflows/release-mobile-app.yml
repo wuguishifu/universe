@@ -1,0 +1,95 @@
+name: Release Mobile App
+
+# Releases one mobile app to TestFlight when it's run by hand, bumping its version by the amount
+# chosen. For apps without over-the-air updates (mode `build` in their local-build.json): every
+# release is a build, so a merge doesn't make one. build-mobile-apps.yml releases the others.
+#
+# Versions come from <project>-vX.Y.Z tags, which this makes. The version in app.json is only what
+# local builds say; a release writes its own into the copy it builds.
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: The app's nx project
+        required: true
+        type: choice
+        options:
+          - clipper-mobile
+      bump-type:
+        description: How far to bump from the app's latest release
+        required: true
+        type: choice
+        default: minor
+        options:
+          - major
+          - minor
+          - patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-mobile-app-${{ inputs.project }}
+  # Never cancel a release halfway through; queue the next run instead.
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release ${{ inputs.project }}
+    # macOS 26 with every Xcode 26 release. The app's local-build.json picks one.
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      # write: pushing the tag that the next version counts from
+      contents: write
+    steps:
+      # The version bump reads tags from the remote, so one commit is enough.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # A manual run is a stable release, so it has to run on main.
+      - name: Plan release
+        id: version
+        uses: wuguishifu/version-bump-workflow/plan-release@v1
+        with:
+          bump-type: ${{ inputs.bump-type }}
+          tag-prefix: ${{ inputs.project }}-v
+          initial-version: 0.0.0
+
+      - name: Install packages
+        uses: ./.github/actions/setup-packages
+
+      - name: Find the app
+        id: app
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: echo "root=$(pnpm --silent nx show project "$PROJECT" --json | jq -r .root)" >> "$GITHUB_OUTPUT"
+
+      # Not committed: the local build packs the working tree, uncommitted changes included. The
+      # build number is EAS's (appVersionSource is remote), so it still goes up by one each build.
+      - name: Set version
+        working-directory: ${{ steps.app.outputs.root }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.expo.version = $version' app.json > app.json.new
+          mv app.json.new app.json
+          echo "Releasing $VERSION"
+
+      # Builds, submits to TestFlight, and waits for both. Testers get it once App Store Connect has
+      # processed it.
+      - name: Build and submit
+        uses: wuguishifu/local-builds@v1
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+          working-directory: ${{ steps.app.outputs.root }}
+
+      # Last, so a run that fails before it can be run again for the same version.
+      - name: Tag release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"

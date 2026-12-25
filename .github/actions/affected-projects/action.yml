@@ -7,7 +7,9 @@ description: >-
 # What makes a project each type of app:
 #   web:    a vercel-config.json at its root (deployed to Vercel)
 #   server: an app-config.json and a Dockerfile at its root
-#   mobile: an eas.json and a local-build.json (wuguishifu/local-builds settings) at its root
+#   mobile: an eas.json and a local-build.json (wuguishifu/local-builds settings) at its root. One
+#           whose mode is `build` has no over-the-air updates, so every merge would be another
+#           TestFlight build: it's left out here, and released by hand (release-mobile-app.yml).
 #   tauri:  a tauri-app-config.json and a src-tauri/tauri.conf.json at its root
 inputs:
   type:
@@ -161,6 +163,11 @@ runs:
             if [ ! -f "$ROOT/local-build.json" ]; then
               echo "::error file=$ROOT/eas.json::$ROOT has an eas.json but no local-build.json"
               exit 1
+            fi
+
+            if [ "$(jq -r '.mode // "build"' "$ROOT/local-build.json")" == "build" ]; then
+              echo "$PROJECT is released by hand (release-mobile-app.yml)"
+              continue
             fi
 
             MOBILE=$(echo "$MOBILE" | jq -c --arg project "$PROJECT" --arg root "$ROOT" \
