@@ -28,11 +28,23 @@
       "executor": "@nx/js:prune-lockfile",
       "outputs": [
         "{workspaceRoot}/platform/analytics/service/dist/package.json",
-        "{workspaceRoot}/platform/analytics/service/dist/pnpm-lock.yaml"
+        "{workspaceRoot}/platform/analytics/service/dist/pnpm-lock.yaml",
+        "{workspaceRoot}/platform/analytics/service/dist/pnpm-workspace.yaml",
+        "{workspaceRoot}/platform/analytics/service/dist/patches",
+        "{workspaceRoot}/platform/analytics/service/dist/local_path_modules"
       ],
       "options": {
         "buildTarget": "build"
-      }
+      },
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/pnpm-workspace.yaml",
+        "{workspaceRoot}/package.json",
+        {
+          "runtime": "node -e \"try{console.log('pnpm major '+require('child_process').execSync('pnpm --version',{stdio:['ignore','pipe','ignore']}).toString().trim().split('.')[0])}catch{console.log('pnpm major unavailable')}\""
+        }
+      ]
     },
     "copy-workspace-modules": {
       "dependsOn": ["build"],

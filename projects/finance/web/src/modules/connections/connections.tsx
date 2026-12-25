@@ -93,7 +93,7 @@ export function Connections({ children }: { children: React.ReactNode }) {
         <CardTitle>Connections</CardTitle>
         <CardDescription>
           Institutions linked through Plaid. Link from a desktop browser: banks
-          that sign in through their own site don't work on mobile yet.
+          that sign in through their own site don&apos;t work on mobile yet.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

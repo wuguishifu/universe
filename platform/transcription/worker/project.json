@@ -3,8 +3,8 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "platform/transcription/worker/src",
   "projectType": "application",
-  "implicitDependencies": ["transcription-diarizer"],
   "tags": ["scope:server"],
+  "implicitDependencies": ["transcription-diarizer"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
@@ -36,11 +36,23 @@
       "executor": "@nx/js:prune-lockfile",
       "outputs": [
         "{workspaceRoot}/platform/transcription/worker/dist/package.json",
-        "{workspaceRoot}/platform/transcription/worker/dist/pnpm-lock.yaml"
+        "{workspaceRoot}/platform/transcription/worker/dist/pnpm-lock.yaml",
+        "{workspaceRoot}/platform/transcription/worker/dist/pnpm-workspace.yaml",
+        "{workspaceRoot}/platform/transcription/worker/dist/patches",
+        "{workspaceRoot}/platform/transcription/worker/dist/local_path_modules"
       ],
       "options": {
         "buildTarget": "build"
-      }
+      },
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/pnpm-workspace.yaml",
+        "{workspaceRoot}/package.json",
+        {
+          "runtime": "node -e \"try{console.log('pnpm major '+require('child_process').execSync('pnpm --version',{stdio:['ignore','pipe','ignore']}).toString().trim().split('.')[0])}catch{console.log('pnpm major unavailable')}\""
+        }
+      ]
     },
     "copy-workspace-modules": {
       "dependsOn": ["build"],

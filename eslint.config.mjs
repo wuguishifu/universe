@@ -1,5 +1,12 @@
+import { createRequire } from 'node:module';
+
 import nx from '@nx/eslint-plugin';
-import importPlugin from 'eslint-plugin-import';
+
+// @nx/eslint-plugin's React config loads this plugin with `require`. Importing it here would create
+// a second copy, and ESLint refuses two different objects under one plugin name.
+const { default: importPlugin } = createRequire(import.meta.url)(
+  'eslint-plugin-import-x',
+);
 
 export default [
   ...nx.configs['flat/base'],
@@ -11,7 +18,7 @@ export default [
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.js', '**/*.jsx'],
     plugins: {
-      import: importPlugin,
+      'import-x': importPlugin,
     },
     rules: {
       'require-await': 'warn',
@@ -24,7 +31,7 @@ export default [
           assertionStyle: 'never',
         },
       ],
-      'import/order': [
+      'import-x/order': [
         'warn',
         {
           groups: [
@@ -103,6 +110,18 @@ export default [
           ],
         },
       ],
+    },
+  },
+  {
+    // Rules eslint-config-next turns on in the web apps. Off rules are ignored where the plugin
+    // isn't loaded, so this is safe for every project.
+    rules: {
+      // Flags server components, which render once per request.
+      'react-hooks/purity': 'off',
+      // Flags reading browser-only state (localStorage, the clock) after hydration.
+      'react-hooks/set-state-in-effect': 'off',
+      // The apps' plain images are thumbnails and icons, already about the size they're shown at.
+      '@next/next/no-img-element': 'off',
     },
   },
   {
