@@ -14,7 +14,8 @@ const STALL_MS = 10_000;
 /**
  * A clip's video, playing as it opens, from `startAtSec` if it's given. Its URL is signed, and a
  * screen left open outlives it: when it fails, the clip is loaded again for a fresh one, and the
- * video picks up where it was. If that doesn't bring a new URL, it says so and offers to try again.
+ * video picks up where it was. If that doesn't bring a new URL, or the new one fails too, it says so
+ * and offers to try again.
  */
 export function ClipPlayer({
   share,
@@ -32,29 +33,36 @@ export function ClipPlayer({
     url: share.videoUrl,
     startAtSec: startAtSec ?? 0,
     attempt: 0,
+    /** Whether this URL came from loading the clip again by itself, which it does only once. */
+    reloaded: false,
   });
   const [state, setState] = useState<'playing' | 'failed' | 'retrying'>(
     'playing',
   );
 
-  const play = (url: string) => {
-    setSource((last) => ({ ...last, url, attempt: last.attempt + 1 }));
+  const play = (url: string, reloaded: boolean) => {
+    setSource((last) => ({
+      ...last,
+      url,
+      attempt: last.attempt + 1,
+      reloaded,
+    }));
     setState('playing');
   };
 
   const onError = async (atSec: number) => {
     // For the next attempt: this one's player has already started from where it should.
     if (atSec > 0) setSource((last) => ({ ...last, startAtSec: atSec }));
-    const fresh = await onExpired();
+    const fresh = source.reloaded ? undefined : await onExpired();
     // The same URL again means it wasn't the URL that failed, or that the clip didn't load either.
-    if (fresh && fresh.videoUrl !== source.url) play(fresh.videoUrl);
+    if (fresh && fresh.videoUrl !== source.url) play(fresh.videoUrl, true);
     else setState('failed');
   };
 
   const retry = async () => {
     setState('retrying');
     const fresh = await onExpired();
-    play(fresh?.videoUrl ?? source.url);
+    play(fresh?.videoUrl ?? source.url, false);
   };
 
   const aspectRatio =

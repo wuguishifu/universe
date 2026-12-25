@@ -30,20 +30,23 @@ import { usePullToRefresh } from '../../modules/ui/use-pull-to-refresh';
 /** How long typing has to pause before the library searches. */
 const SEARCH_DELAY_MS = 250;
 const SKELETONS = 4;
+/** Thumbnail URLs last for hours: one that fails sooner than this after loading hasn't expired. */
+const FRESH_MS = 60_000;
 
 /** The signed-in user's clips: all of them, or what the search and the filters sheet narrow it to. */
 export default function LibraryScreen() {
   const { view, change } = useLibraryView();
   const library = useLibraryInfinite(view);
-  const { refetch } = library;
+  const { refetch, dataUpdatedAt } = library;
   const pull = usePullToRefresh(refetch);
   const pages = library.data?.pages;
   const cuts = useMemo(() => cutsOfPages(pages ?? []), [pages]);
-  // Every thumbnail of a page expires at once: one refetch is enough for all of them.
-  const onExpired = useCallback(
-    () => void refetch({ cancelRefetch: false }),
-    [refetch],
-  );
+  // Every thumbnail of a page expires at once: one refetch is enough for all of them. A picture
+  // that's missing fails however new its URL is, so refetching for it would never end.
+  const onExpired = useCallback(() => {
+    if (Date.now() - dataUpdatedAt < FRESH_MS) return;
+    void refetch({ cancelRefetch: false });
+  }, [refetch, dataUpdatedAt]);
 
   const narrowed = view.q !== undefined || hasFilters(view);
 
