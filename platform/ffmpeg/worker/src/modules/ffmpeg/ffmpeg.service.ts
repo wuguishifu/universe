@@ -61,6 +61,7 @@ export class FfmpegService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       throw new Error(
         `Can't run ffmpeg (FFMPEG_PATH=${ffmpegPath}) or ffprobe (FFPROBE_PATH=${ffprobePath}): ${error instanceof Error ? error.message : error}`,
+        { cause: error },
       );
     }
     const encoderNames = listedNames(encoders);

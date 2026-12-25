@@ -80,7 +80,9 @@ export class ForwardWebhookProcessor extends WorkerHost {
         error instanceof Error && error.cause instanceof Error
           ? error.cause.message
           : String(error);
-      throw new Error(`${method} ${url} for ${instance} failed: ${reason}`);
+      throw new Error(`${method} ${url} for ${instance} failed: ${reason}`, {
+        cause: error,
+      });
     }
 
     if (response.status < 400) {

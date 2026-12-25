@@ -54,6 +54,8 @@ export function OpenInClipper({
     setState('pending');
     try {
       const { code } = await createCode({ app: 'clipper', challenge });
+      // The scheme is the desktop app's, so this isn't a page the router could open.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = `${scheme}://sign-in?${new URLSearchParams({ code })}`;
       setState('opened');
     } catch {

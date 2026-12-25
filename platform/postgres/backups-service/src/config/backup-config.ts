@@ -25,6 +25,7 @@ export class BackupConfigService {
     } catch (error) {
       throw new Error(
         `Couldn't read the backup config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
       );
     }
     const parsed = backupConfigSchema.safeParse(raw);
