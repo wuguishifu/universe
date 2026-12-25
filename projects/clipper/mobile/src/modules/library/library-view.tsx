@@ -51,12 +51,17 @@ export const NO_FILTERS: Partial<LibraryListView> = {
   exact: undefined,
 };
 
-/** Whether the filters sheet has anything set, for its button to show. */
+/**
+ * Whether the filters sheet has anything set, for its button to show. Exact words only means
+ * something in a search, and the order only outside one, so each is kept but not counted while the
+ * sheet doesn't show it.
+ */
 export function hasFilters(view: LibraryListView): boolean {
   return (
     view.game !== undefined ||
     view.category !== undefined ||
-    view.order !== EVERYTHING.order ||
-    view.exact === true
+    (view.q === undefined
+      ? view.order !== EVERYTHING.order
+      : view.exact === true)
   );
 }

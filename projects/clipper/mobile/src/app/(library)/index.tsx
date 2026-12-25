@@ -48,7 +48,11 @@ export default function LibraryScreen() {
     void refetch({ cancelRefetch: false });
   }, [refetch, dataUpdatedAt]);
 
-  const narrowed = view.q !== undefined || hasFilters(view);
+  // Not `hasFilters`: an order is one, but leaves nothing out.
+  const narrowed =
+    view.q !== undefined ||
+    view.game !== undefined ||
+    view.category !== undefined;
 
   return (
     <>
