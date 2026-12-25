@@ -34,11 +34,11 @@
       "cache": true,
       "executor": "@nx/js:prune-lockfile",
       "outputs": [
-        "{workspaceRoot}/platform/backups/worker/dist/package.json",
-        "{workspaceRoot}/platform/backups/worker/dist/pnpm-lock.yaml",
-        "{workspaceRoot}/platform/backups/worker/dist/pnpm-workspace.yaml",
-        "{workspaceRoot}/platform/backups/worker/dist/patches",
-        "{workspaceRoot}/platform/backups/worker/dist/local_path_modules"
+        "{workspaceRoot}/dist/platform/backups/worker/package.json",
+        "{workspaceRoot}/dist/platform/backups/worker/pnpm-lock.yaml",
+        "{workspaceRoot}/dist/platform/backups/worker/pnpm-workspace.yaml",
+        "{workspaceRoot}/dist/platform/backups/worker/patches",
+        "{workspaceRoot}/dist/platform/backups/worker/local_path_modules"
       ],
       "options": {
         "buildTarget": "build"
@@ -57,7 +57,7 @@
       "dependsOn": ["build"],
       "cache": true,
       "outputs": [
-        "{workspaceRoot}/platform/backups/worker/dist/workspace_modules"
+        "{workspaceRoot}/dist/platform/backups/worker/workspace_modules"
       ],
       "executor": "@nx/js:copy-workspace-modules",
       "options": {

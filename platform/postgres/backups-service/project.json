@@ -34,11 +34,11 @@
       "cache": true,
       "executor": "@nx/js:prune-lockfile",
       "outputs": [
-        "{workspaceRoot}/platform/postgres/backups-service/dist/package.json",
-        "{workspaceRoot}/platform/postgres/backups-service/dist/pnpm-lock.yaml",
-        "{workspaceRoot}/platform/postgres/backups-service/dist/pnpm-workspace.yaml",
-        "{workspaceRoot}/platform/postgres/backups-service/dist/patches",
-        "{workspaceRoot}/platform/postgres/backups-service/dist/local_path_modules"
+        "{workspaceRoot}/dist/platform/postgres/backups-service/package.json",
+        "{workspaceRoot}/dist/platform/postgres/backups-service/pnpm-lock.yaml",
+        "{workspaceRoot}/dist/platform/postgres/backups-service/pnpm-workspace.yaml",
+        "{workspaceRoot}/dist/platform/postgres/backups-service/patches",
+        "{workspaceRoot}/dist/platform/postgres/backups-service/local_path_modules"
       ],
       "options": {
         "buildTarget": "build"
@@ -57,7 +57,7 @@
       "dependsOn": ["build"],
       "cache": true,
       "outputs": [
-        "{workspaceRoot}/platform/postgres/backups-service/dist/workspace_modules"
+        "{workspaceRoot}/dist/platform/postgres/backups-service/workspace_modules"
       ],
       "executor": "@nx/js:copy-workspace-modules",
       "options": {
