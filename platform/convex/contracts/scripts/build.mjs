@@ -149,8 +149,10 @@ const syncOutput = async () => {
 };
 
 // Dev servers read `dist` while this runs, so output is staged outside it and only
-// the changed files are renamed into place. Readers never see a missing or partial
-// file, a failed build leaves `dist` alone, and unchanged files don't cause reloads.
+// the changed files are renamed into place. Readers never see a partial file, and
+// unchanged files don't cause reloads. A build that fails while staging leaves
+// `dist` alone. One that fails while syncing can leave a mix of old and new files,
+// which the next successful build puts right.
 //
 // Several builds can run at once. The lock covers staging as well as syncing:
 // otherwise a build that staged older sources could overwrite or delete files that
