@@ -85,12 +85,32 @@ export default function LibraryScreen() {
           refreshControl={<RefreshControl {...pull} />}
           onEndReachedThreshold={1}
           onEndReached={() => {
-            if (library.hasNextPage && !library.isFetching) {
+            // After a page fails, the footer asks for it: the list trying again by itself would
+            // keep swapping the footer's error for its spinner.
+            if (
+              library.hasNextPage &&
+              !library.isFetching &&
+              !library.isFetchNextPageError
+            ) {
               void library.fetchNextPage();
             }
           }}
           ListFooterComponent={
-            library.isFetchingNextPage ? <ActivityIndicator /> : undefined
+            library.isFetchingNextPage ? (
+              <ActivityIndicator />
+            ) : library.isFetchNextPageError ? (
+              <Message
+                title="Couldn't load more clips"
+                body={library.error?.message}
+                action={
+                  <Button
+                    variant="plain"
+                    title="Try again"
+                    onPress={() => void library.fetchNextPage()}
+                  />
+                }
+              />
+            ) : undefined
           }
           ListEmptyComponent={
             narrowed ? (
