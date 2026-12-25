@@ -7,10 +7,10 @@ import {
   readFile,
   rename,
   rm,
-  rmdir,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +24,8 @@ const convexAppDist = path.join(convexAppRoot, 'dist');
 const outputRoot = path.join(packageRoot, 'dist');
 // Gitignored, and on the same filesystem as `dist` so files can be renamed over.
 const stagingParent = path.join(packageRoot, 'tmp');
+const lockPath = path.join(stagingParent, 'build.lock');
+const lockTimeoutMs = 60_000;
 
 const buildIndexJs = `export { api, internal, components } from './convex/_generated/api.js';
 `;
@@ -35,19 +37,21 @@ export type * from './convex/_generated/dataModel.js';
 const buildDataModelJs = `export {};
 `;
 
-const ignoreErrors =
-  (...codes) =>
-  (error) => {
-    if (!codes.includes(error.code)) throw error;
-  };
+/**
+ * Waits for any other build to finish, then holds the lock until it's closed.
+ * SQLite is used only for its file lock, which the OS releases if a build dies.
+ */
+const acquireLock = () => {
+  const lock = new DatabaseSync(lockPath, { timeout: lockTimeoutMs });
+  lock.exec('BEGIN EXCLUSIVE');
+  return lock;
+};
 
 /** Everything under `root` as relative paths, each directory before its contents. */
 const listEntries = async (root, directory = '') => {
-  // A concurrent build may remove a stale directory while it's being listed.
-  const children =
-    (await readdir(path.join(root, directory), { withFileTypes: true }).catch(
-      ignoreErrors('ENOENT'),
-    )) ?? [];
+  const children = await readdir(path.join(root, directory), {
+    withFileTypes: true,
+  });
 
   const entries = [];
   for (const child of children) {
@@ -60,7 +64,9 @@ const listEntries = async (root, directory = '') => {
 };
 
 const hasSameContents = async (source, target) => {
-  const current = await readFile(target).catch(ignoreErrors('ENOENT'));
+  const current = await readFile(target).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
   return current !== undefined && current.equals(await readFile(source));
 };
 
@@ -119,27 +125,28 @@ const syncOutput = async (stagingRoot) => {
   const stale = (await listEntries(outputRoot)).filter(
     ({ name }) => !expected.has(name),
   );
-  // Reversed so a directory is already empty when it's removed.
-  for (const { name, isDirectory } of stale.reverse()) {
-    const target = path.join(outputRoot, name);
-
-    if (isDirectory) {
-      await rmdir(target).catch(ignoreErrors('ENOENT', 'ENOTEMPTY'));
-    } else {
-      await rm(target, { force: true });
-    }
+  for (const { name } of stale) {
+    await rm(path.join(outputRoot, name), { recursive: true, force: true });
   }
 };
 
-// Dev servers read `dist` while this runs, and several builds can run at once.
-// Each build stages its output in its own directory outside `dist`, then renames
-// only the changed files into place. Readers never see a missing or partial file,
-// a failed build leaves `dist` alone, and unchanged files don't cause reloads.
+// Dev servers read `dist` while this runs, so output is staged outside it and only
+// the changed files are renamed into place. Readers never see a missing or partial
+// file, a failed build leaves `dist` alone, and unchanged files don't cause reloads.
+//
+// Several builds can run at once. The lock covers staging as well as syncing:
+// otherwise a build that staged older sources could overwrite or delete files that
+// a newer build has already put in `dist`.
 await mkdir(stagingParent, { recursive: true });
-const stagingRoot = await mkdtemp(path.join(stagingParent, 'build-'));
+const lock = acquireLock();
 try {
-  await stageOutput(stagingRoot);
-  await syncOutput(stagingRoot);
+  const stagingRoot = await mkdtemp(path.join(stagingParent, 'build-'));
+  try {
+    await stageOutput(stagingRoot);
+    await syncOutput(stagingRoot);
+  } finally {
+    await rm(stagingRoot, { recursive: true, force: true });
+  }
 } finally {
-  await rm(stagingRoot, { recursive: true, force: true });
+  lock.close();
 }
