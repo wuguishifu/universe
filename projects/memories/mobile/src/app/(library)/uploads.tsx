@@ -39,7 +39,7 @@ export default function UploadsScreen() {
             )}
             <ProgressBar value={summary.progress} />
           </View>
-        ) : null
+        ) : undefined
       }
       ListEmptyComponent={<Message title="Nothing uploading" />}
       renderItem={({ item }) => (

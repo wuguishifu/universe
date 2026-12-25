@@ -1,5 +1,9 @@
 import { useEffect, useSyncExternalStore, type RefObject } from 'react';
-import { type FlatList, useWindowDimensions, type View } from 'react-native';
+import {
+  type FlatList,
+  useWindowDimensions,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** A box on screen, in the window's points. */
@@ -13,7 +17,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 /** How long a claim to open the viewer holds if the viewer never takes it. */
 const OPENING_CLAIM_MS = 1000;
 
-const tiles = new Map<string, View>();
+const tiles = new Map<string, ViewInstance>();
 let opening: Rect | undefined;
 // When a square last started opening the viewer, until the viewer takes it.
 let openingAt = 0;
@@ -22,7 +26,7 @@ const listeners = new Set<() => void>();
 
 /** Tracks a grid square as long as it's mounted: a ref callback. */
 export function trackTile(itemId: string) {
-  return (view: View | null) => {
+  return (view: ViewInstance | null) => {
     if (!view) return;
     tiles.set(itemId, view);
     return () => {
