@@ -1,11 +1,11 @@
 diff --git a/ios/RNSScreenStackHeaderConfig.mm b/ios/RNSScreenStackHeaderConfig.mm
-index 1c844846a5c66e31cfa530ca462774d2fb6bbea1..10cb464db18cac85d92fc0f8fa4b6d2f091820c1 100644
+index fdbd403..7d3ed02 100644
 --- a/ios/RNSScreenStackHeaderConfig.mm
 +++ b/ios/RNSScreenStackHeaderConfig.mm
-@@ -555,12 +555,18 @@ + (void)updateViewController:(UIViewController *)vc
+@@ -733,12 +733,18 @@ + (void)updateViewController:(UIViewController *)vc
+       prevItem.backButtonTitle = backButtonTitle;
+     }
    }
-   navitem.scrollEdgeAppearance = scrollEdgeAppearance;
- #if !TARGET_OS_TV
 -  navitem.hidesBackButton = config.hideBackButton;
 +  // A change while the screen is up (not one that comes with a push or pop) animates: on iOS 26
 +  // UIKit then morphs the old items into the new ones.
@@ -24,7 +24,7 @@ index 1c844846a5c66e31cfa530ca462774d2fb6bbea1..10cb464db18cac85d92fc0f8fa4b6d2f
  
  #if !TARGET_OS_TV
    // We want to set navitem.searchController to nil only if we are sure
-@@ -573,17 +579,11 @@ + (void)updateViewController:(UIViewController *)vc
+@@ -751,17 +757,11 @@ + (void)updateViewController:(UIViewController *)vc
      // `- [RNSScreenStackHeaderConfig replaceNavigationBarViewsWithSnapshotOfSubview:]` method.
      switch (subview.type) {
        case RNSScreenStackHeaderSubviewTypeLeft: {
@@ -44,7 +44,7 @@ index 1c844846a5c66e31cfa530ca462774d2fb6bbea1..10cb464db18cac85d92fc0f8fa4b6d2f
          break;
        }
        case RNSScreenStackHeaderSubviewTypeCenter:
-@@ -648,10 +648,12 @@ + (void)updateViewController:(UIViewController *)vc
+@@ -826,10 +826,12 @@ + (void)updateViewController:(UIViewController *)vc
    // This assignment should be done after `navitem.titleView = ...` assignment (iOS 16.0 bug).
    // See: https://github.com/software-mansion/react-native-screens/issues/1570 (comments)
    navitem.title = config.title;
