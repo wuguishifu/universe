@@ -60,7 +60,7 @@ export class DescribeCutProcessor
       return;
     }
     if (start.status === 'described') {
-      await this.descriptions.reembed(cutId);
+      await this.descriptions.resumeEmbedding(cutId);
       return;
     }
     if (start.status === 'over_cap') {

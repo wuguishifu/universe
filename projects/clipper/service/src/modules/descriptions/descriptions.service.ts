@@ -72,6 +72,12 @@ export class DescriptionsService {
     return true;
   }
 
+  /** For a describe job run again after saving: queues the embedding, if it's still needed. */
+  async resumeEmbedding(cutId: string): Promise<void> {
+    const claim = await this.store.resumeEmbedding(cutId);
+    if (claim) await this.embed(claim);
+  }
+
   /** Queues an embedding. If it can't be, it's marked failed, so the next run picks it up. */
   async embed({ cutId, attempt, document, inputHash }: EmbeddingClaim) {
     try {

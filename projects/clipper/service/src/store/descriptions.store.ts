@@ -40,7 +40,7 @@ export type DescribeStart =
       game: string | null;
       title: string;
     }
-  /** This attempt already saved its description, but was lost before its embedding was queued. */
+  /** This attempt already saved its description, but may not have queued its embedding. */
   | { status: 'described' }
   | { status: 'skip'; reason: string }
   | { status: 'over_cap'; spentUsd: number; resumeAt: number };
@@ -190,6 +190,22 @@ export class DescriptionsStore {
     });
   }
 
+  /**
+   * The embedding a described cut is still waiting for, or null if it isn't. One that's marked as
+   * queued keeps its attempt, and so its job ID: queueing it again does nothing if its job is there.
+   */
+  async resumeEmbedding(cutId: string): Promise<EmbeddingClaim | null> {
+    return await this.db.transaction(async (tx) => {
+      const row = await lock(tx, cutId);
+      if (!row || row.queuedAt !== null) return null;
+      if (row.embedQueuedAt === null) {
+        return row.embedFailedAt ? await claimEmbedding(tx, cutId) : null;
+      }
+      const text = await embeddingText(tx, cutId);
+      return text && { cutId, attempt: row.embedAttempt, ...text };
+    });
+  }
+
   /** Saves a cut's vector; false when a newer embedding has been queued since. */
   async saveEmbedding(
     cutId: string,
@@ -332,11 +348,11 @@ async function lock(tx: Tx, cutId: string) {
   return row;
 }
 
-/** Queues the cut's embedding with its text as it is now; its row is already locked. */
-async function claimEmbedding(
+/** What a described cut is embedded as now, and its hash. */
+async function embeddingText(
   tx: Tx,
   cutId: string,
-): Promise<EmbeddingClaim | null> {
+): Promise<Pick<EmbeddingClaim, 'document' | 'inputHash'> | null> {
   const [parts] = await tx
     .select({
       title: clipperCuts.title,
@@ -349,6 +365,16 @@ async function claimEmbedding(
     .where(eq(clipperCuts.id, cutId));
   if (!parts || parts.description === null) return null;
   const document = searchDocument({ ...parts, description: parts.description });
+  return { document, inputHash: hashDocument(document) };
+}
+
+/** Queues the cut's embedding with its text as it is now; its row is already locked. */
+async function claimEmbedding(
+  tx: Tx,
+  cutId: string,
+): Promise<EmbeddingClaim | null> {
+  const text = await embeddingText(tx, cutId);
+  if (!text) return null;
   const [claimed] = await tx
     .update(d)
     .set({
@@ -359,12 +385,5 @@ async function claimEmbedding(
     })
     .where(eq(d.cutId, cutId))
     .returning({ attempt: d.embedAttempt });
-  return claimed
-    ? {
-        cutId,
-        attempt: claimed.attempt,
-        document,
-        inputHash: hashDocument(document),
-      }
-    : null;
+  return claimed ? { cutId, attempt: claimed.attempt, ...text } : null;
 }
