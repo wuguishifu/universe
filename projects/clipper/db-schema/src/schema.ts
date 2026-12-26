@@ -4,13 +4,11 @@ import {
   bigint,
   boolean,
   doublePrecision,
-  halfvec,
   index,
   integer,
   jsonb,
   numeric,
   pgSchema,
-  primaryKey,
   text,
   timestamp,
   unique,
@@ -380,68 +378,4 @@ export const clipperSettings = clipperPgSchema.table('settings', {
    * with `uploads` on.
    */
   aiClips: boolean('ai_clips').notNull().default(false),
-  /** Nothing reads or writes this. */
-  indexing: boolean('indexing').notNull().default(true),
 });
-
-/** A transcript's segment or word, with its times in milliseconds from the start of the cut. */
-export type ClipperTranscriptSpan = {
-  startMs: number;
-  endMs: number;
-  text: string;
-};
-
-/** Nothing reads or writes this. A cut's row goes when the cut does. */
-export const clipperCutTranscripts = clipperPgSchema.table('cut_transcripts', {
-  cutId: uuid('cut_id')
-    .primaryKey()
-    .references(() => clipperCuts.id, { onDelete: 'cascade' }),
-  /** The latest transcription queued; its jobs' IDs end with it. */
-  attempt: integer('attempt').notNull().default(0),
-  /** While a transcription is queued. */
-  queuedAt: timestamp('queued_at', { withTimezone: true }),
-  /** When the latest transcription failed for good, and why. */
-  failedAt: timestamp('failed_at', { withTimezone: true }),
-  error: text('error'),
-  /** clipper-service's TRANSCRIPT_VERSION when this was transcribed; a lower one is stale. */
-  version: integer('version'),
-  model: text('model'),
-  language: text('language'),
-  /** Unset until the first transcription is stored. Empty when nobody speaks. */
-  text: text('text'),
-  segments: jsonb('segments').$type<ClipperTranscriptSpan[]>(),
-  words: jsonb('words').$type<ClipperTranscriptSpan[]>(),
-  transcribedAt: timestamp('transcribed_at', { withTimezone: true }),
-  /** The latest embedding queued; its jobs' IDs end with it. */
-  embedAttempt: integer('embed_attempt').notNull().default(0),
-  /** While an embedding is queued, and the hash of the text it embeds. */
-  embedQueuedAt: timestamp('embed_queued_at', { withTimezone: true }),
-  embedQueuedHash: text('embed_queued_hash'),
-  /** When the latest embedding failed for good, and why. */
-  embedFailedAt: timestamp('embed_failed_at', { withTimezone: true }),
-  embedError: text('embed_error'),
-  createdAt: createdAt(),
-});
-
-/** Every cut_embeddings vector has this many dimensions; another size needs a migration. */
-export const CLIPPER_EMBEDDING_DIMENSIONS = 1024;
-
-/** Nothing reads or writes this. A cut's rows go when the cut does. */
-export const clipperCutEmbeddings = clipperPgSchema.table(
-  'cut_embeddings',
-  {
-    cutId: uuid('cut_id')
-      .notNull()
-      .references(() => clipperCuts.id, { onDelete: 'cascade' }),
-    model: text('model').notNull(),
-    /** The embedded text's hash; when the cut's text hashes to something else, this is stale. */
-    inputHash: text('input_hash').notNull(),
-    embedding: halfvec('embedding', {
-      dimensions: CLIPPER_EMBEDDING_DIMENSIONS,
-    }).notNull(),
-    tokens: integer('tokens').notNull(),
-    truncated: boolean('truncated').notNull(),
-    createdAt: createdAt(),
-  },
-  (table) => [primaryKey({ columns: [table.cutId, table.model] })],
-);
