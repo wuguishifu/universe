@@ -293,6 +293,21 @@ catalogs:
     '@nx/webpack':
       specifier: 24.2.1
       version: 24.2.1
+    '@orpc/client':
+      specifier: 1.17.4
+      version: 1.17.4
+    '@orpc/contract':
+      specifier: 1.17.4
+      version: 1.17.4
+    '@orpc/nest':
+      specifier: 1.17.4
+      version: 1.17.4
+    '@orpc/openapi-client':
+      specifier: 1.17.4
+      version: 1.17.4
+    '@orpc/server':
+      specifier: 1.17.4
+      version: 1.17.4
     '@prismicio/client':
       specifier: ^7.19.0
       version: 7.22.1
@@ -778,6 +793,21 @@ importers:
       '@nestjs/schedule':
         specifier: 'catalog:'
         version: 12.0.2(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/nest':
+        specifier: 'catalog:'
+        version: 1.17.4(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(crossws@0.3.5)(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(rxjs@7.8.2)(ws@8.22.0)
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/server':
+        specifier: 'catalog:'
+        version: 1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)
       '@reduxjs/toolkit':
         specifier: 'catalog:'
         version: 2.14.0(@types/react@19.3.4)(react-redux@9.3.1(@types/react@19.3.4)(react@19.3.0)(redux@5.0.1))(react@19.3.0)
@@ -1072,13 +1102,13 @@ importers:
         version: 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/nest':
         specifier: 'catalog:'
-        version: 24.2.1(2ca01347f754cf32e228528eaa3daaa6)
+        version: 24.2.1(2aae2825b89025ba062649b7f68ce475)
       '@nx/next':
         specifier: 'catalog:'
         version: 24.2.1(fe436fffca2575556d52c5a1cf898741)
       '@nx/node':
         specifier: 'catalog:'
-        version: 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@4.22.3(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)
+        version: 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)
       '@nx/react':
         specifier: 'catalog:'
         version: 24.2.1(7584399d680266b3d7f2bc5cf69f88d7)
@@ -1269,6 +1299,15 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+
+  libs/nest/orpc:
+    dependencies:
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/nest':
+        specifier: 'catalog:'
+        version: 1.17.4(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(crossws@0.3.5)(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(rxjs@7.8.2)(ws@8.22.0)
 
   libs/nest/redis-cache:
     dependencies:
@@ -2765,6 +2804,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-orpc':
+        specifier: workspace:*
+        version: link:../../../libs/nest/orpc
       '@libs/nest-universe-db':
         specifier: workspace:*
         version: link:../../../libs/nest/universe-db
@@ -6135,6 +6177,77 @@ packages:
 
   '@nx/workspace@24.2.1':
     resolution: {integrity: sha512-uYuXTLm4pUPTsRE9CE39hb6BqGtwt9VD3X9YFO0fS4TRQlSIsmZTg0Gg9fIBrfatjPmsSuvmEP9BfmkNBDzBOQ==}
+
+  '@orpc/client@1.17.4':
+    resolution: {integrity: sha512-NHsKH2VayAGHm5WOHpKAj7qZ2SGnn0tT5FamKY2sDKWigbxkB4KsQ9mdKJjDBEnaXWzQz9KVGSO/hRE/94/Qiw==}
+
+  '@orpc/contract@1.17.4':
+    resolution: {integrity: sha512-wbnfsmqq8mIdCRdZI/STwkhKs4LeTaKhJPJrr96pHqdzAOvXy2ChqER6/H+PcghOxmq+c46T+lX7VWZTSyJeVQ==}
+
+  '@orpc/interop@1.17.4':
+    resolution: {integrity: sha512-TpmgNuH+gcwmITBlUYc1mJ9bt4qgBjMj5QZx/ley1V6qVHIr6pKGqzUHun/M0WJAUEVcxV1Kb9n7hC6uZmttgg==}
+
+  '@orpc/nest@1.17.4':
+    resolution: {integrity: sha512-UIr/QEfv48gGPWL15f8FF6rooJzw442kfcRD84Yjl7WWUCU6vhPpv5mBVEvMHCo0yMBEJYIbMKgIp+ZPMJGGWQ==}
+    peerDependencies:
+      '@nestjs/common': '>=11.0.0'
+      '@nestjs/core': '>=11.0.0'
+      express: '>=5.0.0'
+      fastify: '>=5.0.0'
+      rxjs: '>=7.0.0'
+    peerDependenciesMeta:
+      express:
+        optional: true
+      fastify:
+        optional: true
+
+  '@orpc/openapi-client@1.17.4':
+    resolution: {integrity: sha512-VnQcz2LvHbhznggzEw/ByIdqs1C+31dyqwxCzcWlV596FqBlXgepS6SKjj7kcUjMVcKFb4Rb/Q6flLtCTPXhqg==}
+
+  '@orpc/openapi@1.17.4':
+    resolution: {integrity: sha512-yhVnCnvu7t2FDAZc7GYlOTOp+yYYQTN0dQsKaWoG1xb+0/vGyfTjLzIBJNVouL5/3OxbxjZkrRtsYU4dSziWAg==}
+
+  '@orpc/server@1.17.4':
+    resolution: {integrity: sha512-pZ0kzyv+hPiLhlKeb62DvOa7XkQh+1GjlkS+Bupus4sl1kx5byutHPRzfRSyk3mlEDhyNkn9t7kHHWPUjXzu2Q==}
+    peerDependencies:
+      crossws: '>=0.3.4'
+      ws: '>=8.18.1'
+    peerDependenciesMeta:
+      crossws:
+        optional: true
+      ws:
+        optional: true
+
+  '@orpc/shared@1.17.4':
+    resolution: {integrity: sha512-ADqYAgGsxtGUEU1HuYEXo6C4EFrtrGcejpnNeNfwL3U/ZaDiWfI7Npa1bEoaxgZZLBV92emeCC497Mks0mAqUw==}
+    peerDependencies:
+      '@opentelemetry/api': '>=1.9.0'
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+
+  '@orpc/standard-server-aws-lambda@1.17.4':
+    resolution: {integrity: sha512-Wbg1LcrrpBAH3iM+VvxrCImog8kuB7c8R0WwuVGOerZG2PIMvPbz7/zQoJRwBU2/Dt+h5PHSzk9nUW1+1lrOjQ==}
+
+  '@orpc/standard-server-fastify@1.17.4':
+    resolution: {integrity: sha512-ev+WloVtuhJmPgLW7ONtyc3DGoG82ZQhjImGjszB/rNJbYpnAEMgrtR1CgPkca8Sw4PGPr3Fx+EjsVby3Bt1ZQ==}
+    peerDependencies:
+      fastify: '>=5.6.1'
+    peerDependenciesMeta:
+      fastify:
+        optional: true
+
+  '@orpc/standard-server-fetch@1.17.4':
+    resolution: {integrity: sha512-l+mFH3U+dLAIa3910KsxTZPOZjIDgAi/7OICKjAovILiEIc1KgC5s5ZCsA6be37+6nQW8STrogtjG+y6s1atCg==}
+
+  '@orpc/standard-server-node@1.17.4':
+    resolution: {integrity: sha512-R5feaOtcD3HS8PIsq9FHVX3Fdhgp4TywFPcahHvGdceENOnrnf5e2DWpazD7t9mf3YGTkq2QssiV+qnisoE/EA==}
+
+  '@orpc/standard-server-peer@1.17.4':
+    resolution: {integrity: sha512-Y0bEb8w6dU86qehCirH7n2/wbs9ScEKzHy/LV2DQxI5XbshomoNpTPEnAtMJFA/+sSJu6dcl8R0r+0PPQXkXOA==}
+
+  '@orpc/standard-server@1.17.4':
+    resolution: {integrity: sha512-TYmt2CSGoGOnXSHS+qF+K3AaGZdi+QSzBDYHCY6RPrQXyHE4lV6WvJPEpBUYpjBfypriI5mBF8iJuUlgkFx7+Q==}
 
   '@oslojs/asn1@1.0.0':
     resolution: {integrity: sha512-zw/wn0sj0j0QKbIXfIlnEcTviaCzYOY3V5rAyjR6YtOByFtJiT574+8p9Wlach0lZH9fddD4yb9laEAIl4vXQA==}
@@ -12441,6 +12554,9 @@ packages:
   json-schema-typed@7.0.3:
     resolution: {integrity: sha512-7DE8mpG+/fVw+dTpjbxnx47TaMnDfOI1jwft9g1VybltZCduyRQPJPvc+zzKY9WPHxhPWczyFuYa6I8Mw4iU5A==}
 
+  json-schema-typed@8.0.2:
+    resolution: {integrity: sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA==}
+
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
 
@@ -13477,6 +13593,9 @@ packages:
     resolution: {integrity: sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ==}
     engines: {node: '>=12'}
 
+  openapi-types@12.1.3:
+    resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
+
   opener@1.5.2:
     resolution: {integrity: sha512-ur5UIdyw5Y7yEj9wLzhqXiy6GZ3Mwx0yGI+5sMn2r0N0v3cKJvUmFH5yPP+WXh9e0xfyzyJX95D8l088DNFj7A==}
     hasBin: true
@@ -14197,6 +14316,10 @@ packages:
     resolution: {integrity: sha512-83W96ad4Y/abfy/+83CE/zzdU4oozMLqnxnJo/ah8nyqfskZf2dYo/tMs3ZCxr651z0Fch64jT/PuJZ6Phbfmw==}
     engines: {node: '>=14.15.0'}
 
+  radash@12.1.1:
+    resolution: {integrity: sha512-h36JMxKRqrAxVD8201FrCpyeNuUY9Y5zZwujr20fFO77tpUtGa6EZzfKw/3WaiBX95fq7+MpsuMLNdSnORAwSA==}
+    engines: {node: '>=14.18.0'}
+
   radix-ui@1.8.1:
     resolution: {integrity: sha512-HPfpVGizO9xANlsFSauruLhRe/3+iOt3vPX0MXYle/UQi3gorQrSYtBcdiv0BZYewcl2rvL59qrIuLFMGAmUrw==}
     peerDependencies:
@@ -14676,6 +14799,9 @@ packages:
     resolution: {integrity: sha512-8wafseiaG80xmXSfqidUNqZcylTlhmPZZt+za2m+js2sFZ8dTNlhIOV2WcbIPx2hgwPBJpEUGFAMZ9bgBBLTSQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
+
+  rou3@0.7.12:
+    resolution: {integrity: sha512-iFE4hLDuloSWcD7mjdCDhx2bKcIsYbtOTpfH5MHHLSKMOUyjqQXTeZVa289uuwEGEKFoE/BAPbhaU4B774nceg==}
 
   router@2.2.0:
     resolution: {integrity: sha512-nLTrUKm2UyiL7rlhapu/Zl45FwNgkZGaCpZbIHajDYgwlJCOzLSk+cIPAnsEqV955GjILJnKbdQC1nVPz+gAYQ==}
@@ -15440,6 +15566,10 @@ packages:
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
 
+  tagged-tag@1.0.0:
+    resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
+    engines: {node: '>=20'}
+
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
 
@@ -15699,6 +15829,10 @@ packages:
   type-fest@4.41.0:
     resolution: {integrity: sha512-TeTSQ6H5YHvpqVwBRcnLDCBnDOHWYu7IvGbHT6N8AOymcr9PJGjc1GTtiWZTYg0NCgYwvnYWEkVChQAr9bjfwA==}
     engines: {node: '>=16'}
+
+  type-fest@5.10.0:
+    resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
+    engines: {node: '>=20'}
 
   type-is@1.6.18:
     resolution: {integrity: sha512-TkRKr9sUTxEH8MdfuCSP7VizJyzRNMjj2J2do2Jr3Kym598JVdEksuzPQCnlFPW4ky9Q+iA+ma9BGm06XQBy8g==}
@@ -19836,12 +19970,12 @@ snapshots:
       - '@swc/core'
       - supports-color
 
-  '@nx/nest@24.2.1(2ca01347f754cf32e228528eaa3daaa6)':
+  '@nx/nest@24.2.1(2aae2825b89025ba062649b7f68ce475)':
     dependencies:
       '@nestjs/schematics': 11.1.0(prettier@3.9.9)(typescript@6.0.3)
       '@nx/devkit': 24.2.1(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))
       '@nx/js': 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
-      '@nx/node': 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@4.22.3(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)
+      '@nx/node': 24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)
       semver: 7.8.6
       tslib: 2.8.1
     optionalDependencies:
@@ -19912,7 +20046,7 @@ snapshots:
       - vitest
       - webpack
 
-  '@nx/node@24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@4.22.3(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)':
+  '@nx/node@24.2.1(@babel/traverse@7.29.8(supports-color@8.1.1))(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/cli@0.8.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(supports-color@8.1.1))(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(@zkochan/js-yaml@0.0.7)(babel-plugin-macros@3.1.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(jest@30.5.2(@types/node@24.19.1)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3)))(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.8(@swc/helpers@0.5.21))(@types/node@24.19.1)(typescript@6.0.3))(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.2.1(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))
       '@nx/docker': 24.2.1(nx@24.2.1(@swc-node/register@1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.8(@swc/helpers@0.5.21))(typescript@6.0.3))
@@ -19924,7 +20058,7 @@ snapshots:
       tcp-port-used: 1.0.3(supports-color@8.1.1)
       tslib: 2.8.1
     optionalDependencies:
-      express: 4.22.3(supports-color@8.1.1)
+      express: 5.2.1(supports-color@8.1.1)
       fastify: 5.11.3
     transitivePeerDependencies:
       - '@babel/traverse'
@@ -20185,6 +20319,147 @@ snapshots:
       - '@swc-node/register'
       - '@swc/core'
       - typescript
+
+  '@orpc/client@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-fetch': 1.17.4
+      '@orpc/standard-server-peer': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/contract@1.17.4':
+    dependencies:
+      '@orpc/client': 1.17.4
+      '@orpc/shared': 1.17.4
+      '@standard-schema/spec': 1.1.0
+      openapi-types: 12.1.3
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/interop@1.17.4': {}
+
+  '@orpc/nest@1.17.4(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(crossws@0.3.5)(express@5.2.1(supports-color@8.1.1))(fastify@5.11.3)(rxjs@7.8.2)(ws@8.22.0)':
+    dependencies:
+      '@nestjs/common': 11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
+      '@nestjs/core': 11.2.7(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@11.2.7)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@orpc/client': 1.17.4
+      '@orpc/contract': 1.17.4
+      '@orpc/openapi': 1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)
+      '@orpc/openapi-client': 1.17.4
+      '@orpc/server': 1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-fastify': 1.17.4(fastify@5.11.3)
+      '@orpc/standard-server-fetch': 1.17.4
+      '@orpc/standard-server-node': 1.17.4
+      rxjs: 7.8.2
+    optionalDependencies:
+      express: 5.2.1(supports-color@8.1.1)
+      fastify: 5.11.3
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - crossws
+      - ws
+
+  '@orpc/openapi-client@1.17.4':
+    dependencies:
+      '@orpc/client': 1.17.4
+      '@orpc/contract': 1.17.4
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/openapi@1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)':
+    dependencies:
+      '@orpc/client': 1.17.4
+      '@orpc/contract': 1.17.4
+      '@orpc/interop': 1.17.4
+      '@orpc/openapi-client': 1.17.4
+      '@orpc/server': 1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      json-schema-typed: 8.0.2
+      rou3: 0.7.12
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - crossws
+      - fastify
+      - ws
+
+  '@orpc/server@1.17.4(crossws@0.3.5)(fastify@5.11.3)(ws@8.22.0)':
+    dependencies:
+      '@orpc/client': 1.17.4
+      '@orpc/contract': 1.17.4
+      '@orpc/interop': 1.17.4
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-aws-lambda': 1.17.4
+      '@orpc/standard-server-fastify': 1.17.4(fastify@5.11.3)
+      '@orpc/standard-server-fetch': 1.17.4
+      '@orpc/standard-server-node': 1.17.4
+      '@orpc/standard-server-peer': 1.17.4
+      cookie: 1.1.1
+    optionalDependencies:
+      crossws: 0.3.5
+      ws: 8.22.0
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - fastify
+
+  '@orpc/shared@1.17.4':
+    dependencies:
+      radash: 12.1.1
+      type-fest: 5.10.0
+
+  '@orpc/standard-server-aws-lambda@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-fetch': 1.17.4
+      '@orpc/standard-server-node': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/standard-server-fastify@1.17.4(fastify@5.11.3)':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-node': 1.17.4
+    optionalDependencies:
+      fastify: 5.11.3
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/standard-server-fetch@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/standard-server-node@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+      '@orpc/standard-server-fetch': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/standard-server-peer@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+      '@orpc/standard-server': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  '@orpc/standard-server@1.17.4':
+    dependencies:
+      '@orpc/shared': 1.17.4
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
 
   '@oslojs/asn1@1.0.0':
     dependencies:
@@ -21275,7 +21550,7 @@ snapshots:
 
   '@react-native/babel-plugin-codegen@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
-      '@babel/traverse': 7.29.8(supports-color@8.1.1)
+      '@babel/traverse': 7.29.20(supports-color@8.1.1)
       '@react-native/codegen': 0.88.0(@babel/core@7.29.7(supports-color@8.1.1))
     transitivePeerDependencies:
       - '@babel/core'
@@ -21330,7 +21605,7 @@ snapshots:
   '@react-native/codegen@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@8.1.1)
-      '@babel/parser': 7.29.9
+      '@babel/parser': 7.29.21
       flow-parser: 0.327.0
       invariant: 2.2.4
       nullthrows: 1.1.1
@@ -27175,6 +27450,8 @@ snapshots:
 
   json-schema-typed@7.0.3: {}
 
+  json-schema-typed@8.0.2: {}
+
   json-stable-stringify-without-jsonify@1.0.1: {}
 
   json5@1.0.2:
@@ -28446,6 +28723,8 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
+  openapi-types@12.1.3: {}
+
   opener@1.5.2: {}
 
   optionator@0.9.4:
@@ -29210,6 +29489,8 @@ snapshots:
     dependencies:
       '@msgpack/msgpack': 2.8.0
 
+  radash@12.1.1: {}
+
   radix-ui@1.8.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:
       '@radix-ui/primitive': 1.2.0
@@ -29814,6 +30095,8 @@ snapshots:
       '@rolldown/binding-openharmony-arm64': 1.2.12
       '@rolldown/binding-win32-arm64-msvc': 1.2.12
       '@rolldown/binding-win32-x64-msvc': 1.2.12
+
+  rou3@0.7.12: {}
 
   router@2.2.0(supports-color@8.1.1):
     dependencies:
@@ -30683,6 +30966,8 @@ snapshots:
 
   systeminformation@5.33.30: {}
 
+  tagged-tag@1.0.0: {}
+
   tailwindcss@4.3.5: {}
 
   tapable@2.3.3: {}
@@ -30920,6 +31205,10 @@ snapshots:
   type-fest@3.13.1: {}
 
   type-fest@4.41.0: {}
+
+  type-fest@5.10.0:
+    dependencies:
+      tagged-tag: 1.0.0
 
   type-is@1.6.18:
     dependencies:

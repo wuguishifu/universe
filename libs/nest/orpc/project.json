@@ -1,0 +1,17 @@
+{
+  "name": "nest-orpc",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/nest/orpc/src",
+  "projectType": "library",
+  "tags": ["scope:server"],
+  "// targets": "to see all targets run: nx show project nest-orpc --web",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/nest/orpc"
+      }
+    }
+  }
+}

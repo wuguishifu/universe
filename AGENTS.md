@@ -8,8 +8,15 @@
 ## NestJS
 
 - If a nest.js application is using convex, it will fail when built into the Docker image because of the buildable `@platform/convex-contracts` lib. To fix this, make sure the `webpack.config.js` is updated to include the custom `BundleBuildableLibsPlugin` from @tools/webpack/bundle-buildable-libs-plugin.
-- Whenever we're making a new service that has endpoints, whenever possible we should be creating a contracts library using ts-rest and using the `@TsRestHandler` annotation for controllers. Do not use the plain decorators like `@Post` or `@Get` unless it is necessary.
-- Whenever we're making a new controller that has multiple endpoints, always use multiple ts-rest annotated methods for each endpoint instead of a single endpoint with a map of endpoints.
+- Whenever we're making a new service that has endpoints, whenever possible we should be creating a contracts library using oRPC (`oc` from `@orpc/contract`) and using the `@Implement` annotation from `@orpc/nest` for controllers. Do not use the plain decorators like `@Post` or `@Get` unless it is necessary.
+- Whenever we're making a new controller that has multiple endpoints, always use a separate `@Implement` method for each endpoint instead of a single method that implements a whole router.
+- An app with `@Implement` controllers imports `createOrpcModule()` from `@libs/nest-orpc`. Without it, a Nest exception thrown in a handler becomes a 500, and unexpected errors aren't logged.
+- oRPC contracts and clients (`projects/thermo-automation` is the example to copy):
+  - Start a contract from `oc.$route({ inputStructure: 'detailed' })`, so a route's input is `{ params, query, body }`. Paths take params as `{id}`, and a success status other than 200 is set with `successStatus`.
+  - Declare the errors a route answers with in `.errors({ NOT_FOUND: {} })` and throw them (`errors.NOT_FOUND({ message })`, or `new ORPCError('NOT_FOUND', ...)` in a helper). Extra fields go in the error's `data`, because clients don't recognize an error body with other top-level fields.
+  - What a handler returns is checked against `.output(...)`: fields the schema doesn't have are dropped, and a mismatch is a 500.
+  - Call services with `OpenAPILink` from `@orpc/openapi-client/fetch`, never `RPCLink`, so the APIs stay plain HTTP.
+- Older services still use ts-rest, which is no longer maintained. Keep to it when changing one of them, unless the change is to migrate it, and don't use it in anything new.
 
 ## Web
 
