@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       apps: ${{ steps.apps.outputs.server }}
-      base: ${{ env.NX_BASE }}
+      base: ${{ steps.shas.outputs.base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,6 +47,7 @@ jobs:
       # Base is the commit of the last successful run of this workflow on main, so apps from a
       # failed run get rebuilt on the next merge instead of being skipped.
       - name: Derive base and head SHAs
+        id: shas
         uses: nrwl/nx-set-shas@v4
         with:
           main-branch-name: main
@@ -264,10 +265,17 @@ jobs:
       - name: Find released PRs
         id: prs
         run: |
-          PRS=$(for SHA in $(git rev-list --reverse "$BASE..$GITHUB_SHA"); do
-            gh api "repos/{owner}/{repo}/commits/$SHA/pulls" \
-              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'
-          done | awk '!seen[$0]++' | paste -sd ' ' -)
+          FOUND=""
+          for SHA in $(git rev-list --reverse "$BASE..$GITHUB_SHA"); do
+            # One failed lookup shouldn't stop the other PRs from getting their comment.
+            if ! NUMBERS=$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" \
+              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'); then
+              echo "::warning::couldn't look up the PRs for $SHA"
+              continue
+            fi
+            FOUND+="$NUMBERS"$'\n'
+          done
+          PRS=$(echo "$FOUND" | awk 'NF && !seen[$0]++' | paste -sd ' ' -)
           echo "PRs: ${PRS:-none}"
           echo "prs=$PRS" >> "$GITHUB_OUTPUT"
 
