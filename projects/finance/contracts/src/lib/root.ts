@@ -1,17 +1,25 @@
 import { z } from 'zod';
 
-import { c } from './contract';
+import { oc } from './contract';
 import {
-  errorBodySchema,
+  historySchema,
   itemSyncResultSchema,
   linkedItemSchema,
-  historySchema,
   linkKindSchema,
   overviewSchema,
   transactionsPageSchema,
   transactionsQuerySchema,
 } from './items';
 import { spendingQuerySchema, spendingSchema } from './spending';
+
+const itemParams = z.object({ itemId: z.string().min(1) });
+const itemNotFound = { ITEM_NOT_FOUND: { status: 404 } };
+
+const linkTokenSchema = z.object({
+  linkToken: z.string(),
+  /** ISO timestamp; a link token lasts 4 hours. */
+  expiration: z.string(),
+});
 
 /**
  * Every route needs `Authorization: Bearer <convex auth JWT>`; the user is whoever the token is for,
@@ -20,132 +28,112 @@ import { spendingQuerySchema, spendingSchema } from './spending';
  *
  * getOverview, getTransactions and getSpending also take the service's API_TOKEN, with the user it's
  * for in ACTING_USER_HEADER.
+ *
+ * An error from Plaid is a 502 with Plaid's own error_code as its code, so those aren't declared.
  */
-const errorResponses = {
-  400: errorBodySchema,
-  401: errorBodySchema,
-  403: errorBodySchema,
-  404: errorBodySchema,
-  409: errorBodySchema,
-  502: errorBodySchema,
-} as const;
-
-export const financeRootRouter = c.router(
-  {
-    getOverview: {
+export const financeRootRouter = oc.prefix('/api').router({
+  getOverview: oc
+    .route({
       method: 'GET',
       path: '/overview',
       description:
         "The user's items (without their access tokens) and accounts, as of the last sync.",
-      responses: {
-        200: overviewSchema,
-      },
-    },
-    getTransactions: {
+    })
+    .output(overviewSchema),
+  getTransactions: oc
+    .route({
       method: 'GET',
       path: '/transactions',
       description:
         "The user's transactions, newest first, a page at a time. Bank and credit items only.",
-      query: transactionsQuerySchema,
-      responses: {
-        200: transactionsPageSchema,
-      },
-    },
-    getSpending: {
+    })
+    .input(z.object({ query: transactionsQuerySchema }))
+    .output(transactionsPageSchema)
+    .errors({ INVALID_CURSOR: { status: 400 } }),
+  getSpending: oc
+    .route({
       method: 'GET',
       path: '/spending',
       description:
         'What the user spent, in total and optionally grouped, without transfers, card payments and income. Bank and credit items only.',
-      query: spendingQuerySchema,
-      responses: {
-        200: spendingSchema,
-      },
-    },
-    getHistory: {
+    })
+    .input(z.object({ query: spendingQuerySchema }))
+    .output(spendingSchema),
+  getHistory: oc
+    .route({
       method: 'GET',
       path: '/history',
       description:
         "Net worth and each item's value per day, from the balance snapshots.",
-      responses: {
-        200: historySchema,
-      },
-    },
-    createLinkToken: {
+    })
+    .output(historySchema),
+  createLinkToken: oc
+    .route({
       method: 'POST',
       path: '/link-token',
       description: 'A Plaid Link token for linking a new institution.',
-      body: z.object({ kind: linkKindSchema }),
-      responses: {
-        200: z.object({
-          linkToken: z.string(),
-          /** ISO timestamp; a link token lasts 4 hours. */
-          expiration: z.string(),
-        }),
-      },
-    },
-    exchangePublicToken: {
+    })
+    .input(z.object({ body: z.object({ kind: linkKindSchema }) }))
+    .output(linkTokenSchema),
+  exchangePublicToken: oc
+    .route({
       method: 'POST',
       path: '/items',
+      successStatus: 201,
       description:
         "Exchanges Link's public token for an access token and saves the item, encrypted.",
-      body: z.object({ publicToken: z.string().min(1), kind: linkKindSchema }),
-      responses: {
-        201: linkedItemSchema,
-      },
-    },
-    createUpdateLinkToken: {
+    })
+    .input(
+      z.object({
+        body: z.object({
+          publicToken: z.string().min(1),
+          kind: linkKindSchema,
+        }),
+      }),
+    )
+    .output(linkedItemSchema)
+    .errors({ ITEM_BELONGS_TO_ANOTHER_USER: { status: 409 } }),
+  createUpdateLinkToken: oc
+    .route({
       method: 'POST',
-      path: '/items/:itemId/link-token',
+      path: '/items/{itemId}/link-token',
       description:
         "A Plaid Link token in update mode, for one of the user's items: to fix a broken login or renew expiring consent, or, with `accountSelection`, to add or remove the item's accounts.",
-      pathParams: z.object({ itemId: z.string().min(1) }),
-      body: z.object({ accountSelection: z.boolean().default(false) }),
-      responses: {
-        200: z.object({
-          linkToken: z.string(),
-          /** ISO timestamp; a link token lasts 4 hours. */
-          expiration: z.string(),
-        }),
-      },
-    },
-    completeUpdate: {
+    })
+    .input(
+      z.object({
+        params: itemParams,
+        body: z.object({ accountSelection: z.boolean().default(false) }),
+      }),
+    )
+    .output(linkTokenSchema)
+    .errors(itemNotFound),
+  completeUpdate: oc
+    .route({
       method: 'POST',
-      path: '/items/:itemId/update',
+      path: '/items/{itemId}/update',
       description:
         "Call after Link in update mode succeeds. Reloads the item from Plaid (status, consent expiry, products), then syncs it. The access token doesn't change, so there's nothing to exchange.",
-      pathParams: z.object({ itemId: z.string().min(1) }),
-      body: c.noBody(),
-      responses: {
-        200: itemSyncResultSchema,
-      },
-    },
-    removeItem: {
+    })
+    .input(z.object({ params: itemParams }))
+    .output(itemSyncResultSchema)
+    .errors(itemNotFound),
+  removeItem: oc
+    .route({
       method: 'DELETE',
-      path: '/items/:itemId',
+      path: '/items/{itemId}',
       description:
         'Removes the item at Plaid (which stops billing for it) and deletes it with its accounts and balance history.',
-      pathParams: z.object({ itemId: z.string().min(1) }),
-      body: c.noBody(),
-      responses: {
-        200: z.object({ itemId: z.string() }),
-      },
-    },
-    syncItems: {
+    })
+    .input(z.object({ params: itemParams }))
+    .output(z.object({ itemId: z.string() }))
+    .errors(itemNotFound),
+  syncItems: oc
+    .route({
       method: 'POST',
       path: '/sync',
       description:
         "Refreshes the user's accounts and balances from Plaid (accounts.get, which is free).",
-      body: c.noBody(),
-      responses: {
-        200: z.object({ items: itemSyncResultSchema.array() }),
-      },
-    },
-  },
-  {
-    pathPrefix: '/api',
-    strictStatusCodes: true,
-    // Not spread into each route: from source, a spread turns the status keys into strings
-    // ("400"), and ts-rest's response types only keep numeric ones.
-    commonResponses: errorResponses,
-  },
-);
+    })
+    .output(z.object({ items: itemSyncResultSchema.array() })),
+});

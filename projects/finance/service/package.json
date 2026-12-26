@@ -8,6 +8,7 @@
     "@projects/finance-db-schema": "workspace:*",
     "@libs/nest-convex-auth": "workspace:*",
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "tslib": "catalog:",
     "@platform/webhooks-gateway-client-nest": "workspace:*"

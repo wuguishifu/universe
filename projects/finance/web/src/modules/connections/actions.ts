@@ -8,11 +8,7 @@ import {
   linkKindSchema,
 } from '@projects/finance-contracts';
 
-import {
-  type ActionResult,
-  failure,
-  withFinanceService,
-} from '../finance-service/call';
+import { type ActionResult, withFinanceService } from '../finance-service/call';
 
 // Server actions that forward to finance-service as the signed-in user. The ones that change data
 // refresh the page on success, so its server components load it again.
@@ -25,12 +21,10 @@ export async function createLinkToken(
     return { ok: false, message: 'Unknown account type' };
 
   return await withFinanceService(async (client) => {
-    const response = await client.createLinkToken({
+    const { linkToken } = await client.createLinkToken({
       body: { kind: parsedKind.data },
     });
-    return response.status === 200
-      ? { ok: true, linkToken: response.body.linkToken }
-      : failure(response);
+    return { linkToken };
   });
 }
 
@@ -46,10 +40,11 @@ export async function exchangePublicToken(
   if (!parsed.success) return { ok: false, message: 'Invalid request' };
 
   return await withFinanceService(async (client) => {
-    const response = await client.exchangePublicToken({ body: parsed.data });
-    if (response.status !== 201) return failure(response);
+    const { institutionName } = await client.exchangePublicToken({
+      body: parsed.data,
+    });
     refresh();
-    return { ok: true, institutionName: response.body.institutionName };
+    return { institutionName };
   });
 }
 
@@ -66,13 +61,11 @@ export async function createUpdateLinkToken(
   if (!parsed.success) return { ok: false, message: 'Invalid request' };
 
   return await withFinanceService(async (client) => {
-    const response = await client.createUpdateLinkToken({
+    const { linkToken } = await client.createUpdateLinkToken({
       params: { itemId: parsed.data.itemId },
       body: { accountSelection: parsed.data.accountSelection },
     });
-    return response.status === 200
-      ? { ok: true, linkToken: response.body.linkToken }
-      : failure(response);
+    return { linkToken };
   });
 }
 
@@ -84,12 +77,11 @@ export async function completeUpdate(
   if (!parsed.success) return { ok: false, message: 'Invalid item' };
 
   return await withFinanceService(async (client) => {
-    const response = await client.completeUpdate({
+    const sync = await client.completeUpdate({
       params: { itemId: parsed.data },
     });
-    if (response.status !== 200) return failure(response);
     refresh();
-    return { ok: true, sync: response.body };
+    return { sync };
   });
 }
 
@@ -98,12 +90,9 @@ export async function removeItem(itemId: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, message: 'Invalid item' };
 
   return await withFinanceService(async (client) => {
-    const response = await client.removeItem({
-      params: { itemId: parsed.data },
-    });
-    if (response.status !== 200) return failure(response);
+    await client.removeItem({ params: { itemId: parsed.data } });
     refresh();
-    return { ok: true };
+    return {};
   });
 }
 
@@ -112,9 +101,8 @@ export async function syncAccounts(): Promise<
   ActionResult<{ items: ItemSyncResult[] }>
 > {
   return await withFinanceService(async (client) => {
-    const response = await client.syncItems();
-    if (response.status !== 200) return failure(response);
+    const { items } = await client.syncItems();
     refresh();
-    return { ok: true, items: response.body.items };
+    return { items };
   });
 }

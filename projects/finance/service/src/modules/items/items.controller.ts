@@ -1,5 +1,5 @@
 import { Controller, Logger, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import type { Id } from '@platform/convex-contracts';
@@ -22,86 +22,90 @@ export class ItemsController {
     private readonly store: FinanceStoreService,
   ) {}
 
-  @TsRestHandler(financeRootRouter.getHistory)
+  @Implement(financeRootRouter.getHistory)
   public getHistory(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getHistory, () =>
-      respond(this.logger, 'getHistory', async () => ({
-        status: 200,
-        body: await this.store.getHistory(userId),
-      })),
+    return implement(financeRootRouter.getHistory).handler(() =>
+      respond(this.logger, 'getHistory', () => this.store.getHistory(userId)),
     );
   }
 
-  @TsRestHandler(financeRootRouter.createLinkToken)
+  @Implement(financeRootRouter.createLinkToken)
   public createLinkToken(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.createLinkToken, ({ body }) =>
-      respond(this.logger, 'createLinkToken', async () => ({
-        status: 200,
-        body: await this.itemsService.createLinkToken(userId, body.kind),
-      })),
-    );
-  }
-
-  @TsRestHandler(financeRootRouter.exchangePublicToken)
-  public exchangePublicToken(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.exchangePublicToken, ({ body }) =>
-      respond(this.logger, 'exchangePublicToken', async () => ({
-        status: 201,
-        body: await this.itemsService.exchangePublicToken(
-          userId,
-          body.publicToken,
-          body.kind,
+    return implement(financeRootRouter.createLinkToken).handler(
+      ({ input: { body } }) =>
+        respond(this.logger, 'createLinkToken', () =>
+          this.itemsService.createLinkToken(userId, body.kind),
         ),
-      })),
     );
   }
 
-  @TsRestHandler(financeRootRouter.createUpdateLinkToken)
+  @Implement(financeRootRouter.exchangePublicToken)
+  public exchangePublicToken(@UserId() userId: Id<'users'>) {
+    return implement(financeRootRouter.exchangePublicToken).handler(
+      ({ input: { body } }) =>
+        respond(this.logger, 'exchangePublicToken', () =>
+          this.itemsService.exchangePublicToken(
+            userId,
+            body.publicToken,
+            body.kind,
+          ),
+        ),
+    );
+  }
+
+  @Implement(financeRootRouter.createUpdateLinkToken)
   public createUpdateLinkToken(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(
-      financeRootRouter.createUpdateLinkToken,
-      ({ params: { itemId }, body }) =>
-        respond(this.logger, 'createUpdateLinkToken', async () => ({
-          status: 200,
-          body: await this.itemsService.createUpdateLinkToken(
+    return implement(financeRootRouter.createUpdateLinkToken).handler(
+      ({
+        input: {
+          params: { itemId },
+          body,
+        },
+      }) =>
+        respond(this.logger, 'createUpdateLinkToken', () =>
+          this.itemsService.createUpdateLinkToken(
             userId,
             itemId,
             body.accountSelection,
           ),
-        })),
+        ),
     );
   }
 
-  @TsRestHandler(financeRootRouter.completeUpdate)
+  @Implement(financeRootRouter.completeUpdate)
   public completeUpdate(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(
-      financeRootRouter.completeUpdate,
-      ({ params: { itemId } }) =>
-        respond(this.logger, 'completeUpdate', async () => ({
-          status: 200,
-          body: await this.itemsService.reloadItem(userId, itemId),
-        })),
+    return implement(financeRootRouter.completeUpdate).handler(
+      ({
+        input: {
+          params: { itemId },
+        },
+      }) =>
+        respond(this.logger, 'completeUpdate', () =>
+          this.itemsService.reloadItem(userId, itemId),
+        ),
     );
   }
 
-  @TsRestHandler(financeRootRouter.removeItem)
+  @Implement(financeRootRouter.removeItem)
   public removeItem(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(
-      financeRootRouter.removeItem,
-      ({ params: { itemId } }) =>
+    return implement(financeRootRouter.removeItem).handler(
+      ({
+        input: {
+          params: { itemId },
+        },
+      }) =>
         respond(this.logger, 'removeItem', async () => {
           await this.itemsService.removeItem(userId, itemId);
-          return { status: 200, body: { itemId } };
+          return { itemId };
         }),
     );
   }
 
-  @TsRestHandler(financeRootRouter.syncItems)
+  @Implement(financeRootRouter.syncItems)
   public syncItems(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.syncItems, () =>
+    return implement(financeRootRouter.syncItems).handler(() =>
       respond(this.logger, 'syncItems', async () => ({
-        status: 200,
-        body: { items: await this.syncService.syncUser(userId) },
+        items: await this.syncService.syncUser(userId),
       })),
     );
   }

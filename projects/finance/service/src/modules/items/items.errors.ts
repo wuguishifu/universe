@@ -1,6 +1,5 @@
 import type { Logger } from '@nestjs/common';
-
-import type { ErrorBody } from '@projects/finance-contracts';
+import { ORPCError } from '@orpc/nest';
 
 import { formatPlaidError, plaidErrorBody } from '../plaid/plaid.service';
 
@@ -14,13 +13,6 @@ export class ItemsError extends Error {
     message: string,
   ) {
     super(message);
-  }
-
-  toResponse(): { status: ErrorStatus; body: ErrorBody } {
-    return {
-      status: this.status,
-      body: { message: this.message, code: this.code },
-    };
   }
 }
 
@@ -41,12 +33,13 @@ export async function respond<T>(
   logger: Logger,
   route: string,
   handler: () => Promise<T>,
-) {
+): Promise<T> {
   try {
     return await handler();
   } catch (error) {
     // Never the error itself: a Plaid error carries the request's headers, secret included.
     logger.error(`${route} failed: ${formatPlaidError(error)}`);
-    return toItemsError(error).toResponse();
+    const { status, code, message } = toItemsError(error);
+    throw new ORPCError(code, { status, message });
   }
 }
