@@ -91,14 +91,16 @@ jobs:
           mode: build
 
   # Through sapphire-web, with its API_TOKEN as the SAPPHIRE_WEB_API_TOKEN secret: one for each
-  # build, update and failure. A job of its own, so that it also reports a build that timed out. A
-  # failed notification doesn't fail the release.
+  # build, update and failure. A job of its own, so that it also reports a build that timed out.
   notify:
     name: Notify
     needs: [update, build]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # The app has already shipped by now. If this failed the run, the next merge would release the
+    # same changes again.
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
