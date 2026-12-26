@@ -19,13 +19,16 @@ const SEARCH_DELAY_MS = 250;
 /**
  * The library's search: it searches once typing pauses, or on Enter, and clears with the X or
  * Escape. `value` is the search the library shows (the URL's), which the box follows only when it
- * changes some other way, like going back.
+ * changes some other way, like going back. Only the user's `own` clips are searched by what happens
+ * in them; others' are by title.
  */
 export function SearchBox({
   value,
+  own,
   onSearch,
 }: {
   value: string | undefined;
+  own: boolean;
   onSearch: (q: string | undefined) => void;
 }) {
   const [text, setText] = useState(value ?? '');
@@ -63,8 +66,10 @@ export function SearchBox({
       </InputGroupAddon>
       <InputGroupInput
         type="search"
-        placeholder="Search by title or what happens"
-        aria-label="Search your clips"
+        placeholder={
+          own ? 'Search by title or what happens' : 'Search by title'
+        }
+        aria-label={own ? 'Search your clips' : 'Search these clips'}
         maxLength={MAX_LIBRARY_SEARCH_LENGTH}
         value={text}
         onChange={(event) => {

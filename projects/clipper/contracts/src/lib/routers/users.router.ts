@@ -30,7 +30,7 @@ export const usersRouter = c.router(
       method: 'GET',
       path: '/:userId/cuts',
       description:
-        "A page of the user's current public cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search. The same as the library, of public cuts only.",
+        "A page of the user's current public cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search. The same as the library, of public cuts only, and searched by title alone.",
       pathParams: userParams,
       query: libraryQuerySchema,
       responses: { 200: libraryPageSchema, 403: errorSchema },

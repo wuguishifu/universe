@@ -136,6 +136,7 @@ export function ClipGrid({
       <LibraryToolbar
         view={view}
         filters={filters}
+        own={user === undefined}
         onChange={show}
         onSearch={search}
       />
@@ -239,11 +240,14 @@ const ALL = '__all__';
 function LibraryToolbar({
   view,
   filters,
+  own,
   onChange,
   onSearch,
 }: {
   view: LibraryView;
   filters: LibraryFilters | null;
+  /** Whether it's the user's own library, not another user's public clips. */
+  own: boolean;
   onChange: (change: Partial<LibraryView>) => void;
   onSearch: (q: string | undefined) => void;
 }) {
@@ -266,7 +270,7 @@ function LibraryToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SearchBox value={view.q} onSearch={onSearch} />
+      <SearchBox value={view.q} own={own} onSearch={onSearch} />
       <Select
         value={view.game ?? ALL}
         onValueChange={(value) =>
