@@ -14,6 +14,7 @@ import {
   type LibraryFilter,
   type LibraryFilters,
   type LibraryPage,
+  type SearchMatch,
   type Share,
   type UpdateCut,
   type UserProfile,
@@ -26,6 +27,7 @@ import {
   type LibraryScope,
 } from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
+import { DescriptionsStore } from '../../store/descriptions.store';
 import { ConvexUsersService } from '../common/convex-users.service';
 import {
   MediaSigner,
@@ -53,6 +55,7 @@ export class CutsService {
     private readonly s3: S3Service,
     private readonly embeddings: EmbeddingsClient,
     private readonly descriptions: DescriptionsService,
+    private readonly descriptionsStore: DescriptionsStore,
     private readonly environmentService: EnvironmentService,
   ) {}
 
@@ -129,10 +132,12 @@ export class CutsService {
     return null;
   }
 
-  private async libraryCuts(cuts: CutWith[]): Promise<LibraryCut[]> {
+  private async libraryCuts(
+    cuts: (CutWith & { match?: SearchMatch })[],
+  ): Promise<LibraryCut[]> {
     const now = Date.now();
     return await Promise.all(
-      cuts.map(async ({ cut, clip, segment }) => ({
+      cuts.map(async ({ cut, clip, segment, match }) => ({
         cutId: cut.id,
         title: cut.title,
         category: segment.category,
@@ -142,6 +147,7 @@ export class CutsService {
         visibility: cut.visibility,
         visibilityVersion: cut.visibilityVersion,
         thumbnailUrl: await this.signer.sign(thumbnailOf(cut), now),
+        match: match ?? null,
         index: 'ready' as const,
       })),
     );
@@ -168,10 +174,12 @@ export class CutsService {
     if (cut.visibility !== 'public' && !isOwner) return null;
 
     const now = Date.now();
-    const [videoUrl, thumbnailUrl, displayName] = await Promise.all([
+    const [videoUrl, thumbnailUrl, displayName, texts] = await Promise.all([
       this.signer.sign(videoOf(cut), now),
       this.signer.sign(thumbnailOf(cut), now),
       this.displayName(clip.userId),
+      // Only its owner's to read: it can quote voice chat.
+      isOwner ? this.descriptionsStore.texts([cut.id]) : null,
     ]);
     return {
       cutId: cut.id,
@@ -191,6 +199,7 @@ export class CutsService {
       visibilityVersion: cut.visibilityVersion,
       superseded: cut.supersededAt !== null,
       isOwner,
+      description: texts?.get(cut.id) ?? null,
       videoUrl,
       thumbnailUrl,
     };
@@ -248,18 +257,18 @@ export class CutsService {
   async update(userId: string, cutId: string, change: UpdateCut) {
     const updated = await this.cuts.update(userId, cutId, change);
     if (!updated) return null;
-    const { renamed, ...cut } = updated;
-    if (renamed) await this.reembed(cutId);
+    const { needsEmbedding, ...cut } = updated;
+    if (needsEmbedding) await this.reembed(cutId);
     return cut;
   }
 
-  /** Search embeds the title, so a renamed cut is embedded again. A rename never fails on it. */
+  /** Embeds a cut again once its title or description changes. The change never fails on it. */
   private async reembed(cutId: string): Promise<void> {
     try {
       await this.descriptions.reembed(cutId);
     } catch (error) {
       this.logger.warn(
-        `Couldn't queue renamed cut ${cutId}'s embedding: ${messageOf(error)}`,
+        `Couldn't queue changed cut ${cutId}'s embedding: ${messageOf(error)}`,
       );
     }
   }

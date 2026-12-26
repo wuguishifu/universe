@@ -5,6 +5,7 @@ import { FilmIcon, LockIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
+  Badge,
   Button,
   Empty,
   EmptyContent,
@@ -31,6 +32,7 @@ import {
   type LibraryFilters,
   type LibraryPage,
   LIBRARY_SEARCH_LIMIT,
+  type SearchMatch,
   type UserProfile,
 } from '@projects/clipper-contracts';
 
@@ -392,6 +394,13 @@ export function Grid({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** How a search result's match reads on its card. */
+const MATCHES = {
+  strong: { label: 'Strong match', variant: 'default' },
+  good: { label: 'Good match', variant: 'secondary' },
+  possible: { label: 'Possible match', variant: 'outline' },
+} as const satisfies Record<SearchMatch, unknown>;
+
 function ClipCard({
   cut,
   showLocation,
@@ -426,13 +435,20 @@ function ClipCard({
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-sm font-medium group-hover:underline">
-          {cut.title}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {[cut.game, recorded].filter(Boolean).join(' · ')}
-        </span>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-sm font-medium group-hover:underline">
+            {cut.title}
+          </span>
+          <span className="truncate text-xs text-muted-foreground">
+            {[cut.game, recorded].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+        {cut.match && (
+          <Badge variant={MATCHES[cut.match].variant}>
+            {MATCHES[cut.match].label}
+          </Badge>
+        )}
       </div>
     </Link>
   );

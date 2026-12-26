@@ -16,6 +16,17 @@ export const LIBRARY_SEARCH_LIMIT = 15;
 /** The longest search the library takes. */
 export const MAX_LIBRARY_SEARCH_LENGTH = 200;
 
+/** The longest description of a cut its owner can write; clipper-service cuts its own to the same. */
+export const MAX_CUT_DESCRIPTION_LENGTH = 2000;
+
+/**
+ * How well a cut matches a search, for whoever's searching to judge: a search returns its best
+ * matches however weak they are.
+ */
+export const SEARCH_MATCHES = ['strong', 'good', 'possible'] as const;
+export const searchMatchSchema = z.enum(SEARCH_MATCHES);
+export type SearchMatch = z.infer<typeof searchMatchSchema>;
+
 /** By recording time: `desc` is newest first. */
 export const libraryOrderSchema = z.enum(['asc', 'desc']);
 export type LibraryOrder = z.infer<typeof libraryOrderSchema>;
@@ -54,6 +65,8 @@ export const libraryCutSchema = z.object({
   visibilityVersion: z.number().int(),
   /** Signed; the same URL all through its signing window, so browsers cache the image. */
   thumbnailUrl: z.string(),
+  /** How well it matches the search; null when there isn't one. */
+  match: searchMatchSchema.nullable(),
   /**
    * Always `ready`, and nothing here reads it. Installed clipper-desktops up to 1.6.5 do, and their
    * library doesn't render without it.
@@ -107,6 +120,11 @@ export const shareSchema = z.object({
   /** Its clip went through the pipeline again since, so it isn't in the library. */
   superseded: z.boolean(),
   isOwner: z.boolean(),
+  /**
+   * What happens in it, which search matches: written by AI, or its owner. Only its owner gets it,
+   * since it can quote voice chat. Null for anyone else, or until there is one.
+   */
+  description: z.string().nullable(),
   videoUrl: z.string(),
   thumbnailUrl: z.string(),
 });
@@ -117,10 +135,12 @@ export const updateCutSchema = z
   .object({
     title: z.string().trim().min(1).max(SEGMENT_LIMITS.maxTitleLength),
     visibility: cutVisibilitySchema,
+    /** Replaces the AI's, for good: the cut is never described again. */
+    description: z.string().trim().min(1).max(MAX_CUT_DESCRIPTION_LENGTH),
   })
   .partial()
-  .refine((body) => body.title !== undefined || body.visibility !== undefined, {
-    message: 'Change the title, the visibility, or both',
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Change the title, the visibility or the description',
   });
 export type UpdateCut = z.infer<typeof updateCutSchema>;
 

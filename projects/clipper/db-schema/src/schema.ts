@@ -406,6 +406,8 @@ export const clipperCutDescriptions = clipperPgSchema.table(
     /** Unset until the first description is saved. */
     text: text('text'),
     describedAt: timestamp('described_at', { withTimezone: true }),
+    /** When its owner last wrote it themselves. From then on it's never described again. */
+    editedAt: timestamp('edited_at', { withTimezone: true }),
     /** The latest embedding queued. */
     embedAttempt: integer('embed_attempt').notNull().default(0),
     /** While an embedding is queued. */

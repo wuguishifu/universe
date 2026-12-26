@@ -9,6 +9,7 @@ import { formatDuration, formatRecordedDate } from '../../format';
 import { persistVolume } from '../player/use-volume';
 
 import { DownloadCutButton } from './cut-actions';
+import { Description } from './description';
 import { OwnerControls } from './owner-controls';
 
 /** A cut: its video and what's known about it, and for its owner, what they can change (see Clip). */
@@ -119,6 +120,9 @@ export function ClipView({
           </Badge>
         </div>
       </div>
+      {share.isOwner && (
+        <Description cutId={share.cutId} description={share.description} />
+      )}
       {share.isOwner && share.superseded && (
         <p className="text-sm text-muted-foreground">
           This clip went through Clipper again since, so it isn&apos;t in your

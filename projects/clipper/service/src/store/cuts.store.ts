@@ -19,6 +19,7 @@ import type {
   LibraryFilter,
   LibraryFilters,
   LibraryOrder,
+  SearchMatch,
   UpdateCut,
 } from '@projects/clipper-contracts';
 import {
@@ -33,10 +34,12 @@ import {
   CANDIDATES_PER_RESULT,
   containsPattern,
   fuseRankings,
+  matchOf,
   toVectorLiteral,
 } from '../modules/cuts/search';
 
 import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
+import { updateDescription } from './descriptions.store';
 
 /**
  * Whose cuts a library lists: all of a user's (their own library), or only their public ones (as
@@ -120,7 +123,7 @@ export class CutsStore {
       model: string;
       limit: number;
     },
-  ): Promise<CutWith[]> {
+  ): Promise<(CutWith & { match: SearchMatch })[]> {
     const where = filtered(scope, filter);
     const candidates = limit * CANDIDATES_PER_RESULT;
     const inTitle = await this.joined()
@@ -164,7 +167,33 @@ export class CutsStore {
     if (ids.length === 0) return [];
     const rows = await this.joined().where(inArray(clipperCuts.id, ids));
     const byId = new Map(rows.map((row) => [row.cut.id, row]));
-    return ids.flatMap((id) => byId.get(id) ?? []);
+    // Asked of the results themselves: one can be past the end of a list it would belong in.
+    const found = await this.db
+      .select({
+        id: clipperCuts.id,
+        inTitle: sql<boolean>`${ilike(clipperCuts.title, containsPattern(q))}`,
+        byWords: sql<boolean>`${document} @@ ${query}`,
+        distance: vector ? distanceTo(vector).mapWith(Number) : sql<null>`null`,
+      })
+      .from(clipperCuts)
+      .leftJoin(
+        clipperCutDescriptions,
+        eq(clipperCutDescriptions.cutId, clipperCuts.id),
+      )
+      .leftJoin(
+        clipperCutEmbeddings,
+        and(
+          eq(clipperCutEmbeddings.cutId, clipperCuts.id),
+          eq(clipperCutEmbeddings.model, model),
+        ),
+      )
+      .where(inArray(clipperCuts.id, ids));
+    const matches = new Map(found.map((row) => [row.id, matchOf(row)]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      const match = matches.get(id);
+      return row && match ? [{ ...row, match }] : [];
+    });
   }
 
   /** The user's cuts nearest to `vector`, with how far, for `try-search`. */
@@ -188,7 +217,7 @@ export class CutsStore {
     model: string,
     limit: number,
   ): Promise<{ cutId: string; distance: number }[]> {
-    const distance = sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
+    const distance = distanceTo(vector);
     return await this.db
       .select({
         cutId: clipperCuts.id,
@@ -250,7 +279,7 @@ export class CutsStore {
   }
 
   /**
-   * Renames the user's cut, or makes it public or private. A visibility change moves
+   * Renames the user's cut, rewrites its description, or makes it public or private. A visibility change moves
    * `visibilityVersion` on, so a link copied afterwards is new to link previews. Null for a cut
    * that isn't theirs, the same as one that doesn't exist.
    */
@@ -262,8 +291,9 @@ export class CutsStore {
     title: string;
     visibility: CutVisibility;
     visibilityVersion: number;
-    /** Whether the title changed, which is part of what search embeds. */
-    renamed: boolean;
+    description: string | null;
+    /** Whether to embed it for search again, as its title or description changed. */
+    needsEmbedding: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -279,6 +309,7 @@ export class CutsStore {
         .from(clipperClips)
         .where(eq(clipperClips.id, cut.clipId));
       if (clip?.userId !== userId) return null;
+      const described = await updateDescription(tx, cut.id, change.description);
       const changes = {
         ...(change.title !== undefined &&
           change.title !== cut.title && { title: change.title }),
@@ -291,7 +322,13 @@ export class CutsStore {
       // Asking for what it already is (making a public cut public) changes nothing.
       if (Object.keys(changes).length === 0) {
         const { title, visibility, visibilityVersion } = cut;
-        return { title, visibility, visibilityVersion, renamed: false };
+        return {
+          title,
+          visibility,
+          visibilityVersion,
+          description: described.text,
+          needsEmbedding: described.needsEmbedding,
+        };
       }
       const [updated] = await tx
         .update(clipperCuts)
@@ -302,7 +339,12 @@ export class CutsStore {
           visibility: clipperCuts.visibility,
           visibilityVersion: clipperCuts.visibilityVersion,
         });
-      return updated ? { ...updated, renamed: 'title' in changes } : null;
+      if (!updated) return null;
+      return {
+        ...updated,
+        description: described.text,
+        needsEmbedding: described.needsEmbedding || 'title' in changes,
+      };
     });
   }
 
@@ -360,4 +402,9 @@ function library({ userId, publicOnly }: LibraryScope): SQL | undefined {
     isNull(clipperCuts.supersededAt),
     publicOnly ? eq(clipperCuts.visibility, 'public') : undefined,
   );
+}
+
+/** How far a cut's vector is from `vector` in meaning (cosine distance), in SQL. */
+function distanceTo(vector: number[]) {
+  return sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
 }

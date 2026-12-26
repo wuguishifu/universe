@@ -124,7 +124,7 @@ What cuts are searched by, besides their titles: a few sentences on what happens
 by Gemini ([describe-prompt.ts](src/modules/descriptions/describe-prompt.ts)).
 
 ```plaintext
-a new cut, nx describe-cuts, or a rename (which only embeds again)
+a new cut, nx describe-cuts, or an edit to its title or description (which only embeds again)
   1. describeCut (clipper)          a small copy of the cut ─► Gemini ─► cut_descriptions
   2. embeddings-worker: embed       the cut's game, title and description
      storeCutEmbedding (clipper)    saves the vector to cut_embeddings, per model
@@ -138,6 +138,8 @@ a new cut, nx describe-cuts, or a rename (which only embeds again)
 - What each call cost is kept in `cut_description_charges`, even after the cut is deleted, and
   counts toward `CLIPPER_DAILY_SPEND_LIMIT_USD`. Over it, cuts wait for tomorrow, as clips do.
 - A failure is saved on the row, and `describe-cuts` queues it again.
+- Only a cut's owner gets its description, since it can quote voice chat. They can rewrite it, and
+  one they've written (`edited_at`) is never replaced.
 - `try-search` prints the nearest cuts to a search and how far each is, to judge the descriptions by.
 
 ## Runs
@@ -191,7 +193,8 @@ clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/users/:userId/cuts/filters?…      ─► the same as /api/library/filters, of their public cuts
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
-  PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
+  PATCH /api/cuts/:cutId                      ─► the owner renames it, rewrites its description, or
+                                                 makes it public or private
   DELETE /api/cuts/:cutId                     ─► the owner deletes it for good, with its files (its
                                                  segment and costs stay)
   GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
@@ -208,8 +211,9 @@ media-embed-service (API_TOKEN)
   [search.ts](src/modules/cuts/search.ts)): with it in their title as typed, even inside a word; by
   its words in titles and descriptions (Postgres full-text search); and by meaning, the cuts whose
   vectors are nearest the search's. There's no cutoff: a right match can be further away than
-  another search's wrong one, so the last results can be a stretch. If the search can't be embedded
-  (the embeddings worker is slow or down), it goes on without the last.
+  another search's wrong one, so the last results can be a stretch. Each is marked a `strong`, `good`
+  or `possible` match instead. If the search can't be embedded (the embeddings worker is slow or
+  down), it goes on without the last.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
