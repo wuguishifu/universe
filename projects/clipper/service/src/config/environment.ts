@@ -52,12 +52,6 @@ export const environmentSchema = baseEnvironmentSchema
     ffmpegPath: z.string().default('ffmpeg'),
     /** Where ffprobe is, if it isn't next to ffmpeg. Recorders' proxies are refused without it. */
     ffprobePath: z.string().min(1).optional(),
-
-    /**
-     * The embeddings worker's model, as it reports it. Cuts are searched with this model's
-     * vectors, and `index-cuts` embeds the cuts that have none from it.
-     */
-    clipperEmbeddingModel: z.string().min(1),
   })
   .transform(s3EnvAdapter);
 

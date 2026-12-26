@@ -16,8 +16,6 @@ import { BullOptionsFactory, registerQueue } from './queue';
     registerQueue('finalize'),
     registerQueue('finalizeEdit'),
     registerQueue('finalizeDetect'),
-    registerQueue('storeTranscript'),
-    registerQueue('storeEmbedding'),
   ],
 })
 export class QueueModule {}

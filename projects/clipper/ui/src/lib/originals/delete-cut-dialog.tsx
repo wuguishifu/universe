@@ -51,7 +51,7 @@ function DeleteUploaded({
   return (
     <ConfirmDelete
       cut={cut}
-      consequence="It and its transcript are deleted for good, and its link stops working."
+      consequence="It's deleted for good, and its link stops working."
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate(undefined, { onSuccess: onClose })}

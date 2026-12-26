@@ -31,7 +31,6 @@ describe('parseLibraryView', () => {
       category: undefined,
       order: 'desc',
       q: undefined,
-      exact: undefined,
     });
   });
 
@@ -48,7 +47,6 @@ describe('parseLibraryView', () => {
         category: 'clutch',
         order: 'asc',
         q: undefined,
-        exact: undefined,
       },
     );
   });
@@ -69,7 +67,6 @@ describe('parseLibraryView', () => {
         category: undefined,
         order: 'desc',
         q: undefined,
-        exact: undefined,
       },
     );
   });
@@ -106,13 +103,6 @@ describe('libraryHref', () => {
     assert.equal(libraryHref('/', { page: 1, order: 'desc' }), '/');
   });
 
-  it('leaves out exact without a search, since only a search can be exact', () => {
-    assert.equal(
-      libraryHref('/', { page: 1, order: 'desc', exact: true }),
-      '/',
-    );
-  });
-
   it('round-trips through parseLibraryView', () => {
     const view = {
       page: 2,
@@ -120,12 +110,11 @@ describe('libraryHref', () => {
       category: 'fail',
       order: 'asc' as const,
       q: 'that bridge',
-      exact: true,
     };
     const href = libraryHref('/', view);
     assert.equal(
       href,
-      '/?q=that+bridge&exact=1&game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
+      '/?q=that+bridge&game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
     );
     assert.deepEqual(
       parseLibraryView(new URLSearchParams(href.split('?')[1])),

@@ -9,11 +9,10 @@ import {
 } from './settings.ts';
 
 describe('DEFAULT_CLIPPER_SETTINGS', () => {
-  it('has uploads and AI clips off and indexing on until a user changes them', () => {
+  it('has uploads and AI clips off until a user changes them', () => {
     assert.deepEqual(DEFAULT_CLIPPER_SETTINGS, {
       uploads: false,
       aiClips: false,
-      indexing: true,
       defaultCutVisibility: 'private',
     });
   });
@@ -33,14 +32,14 @@ describe('updateClipperSettingsSchema', () => {
   it('refuses a change of nothing', () => {
     assert.equal(updateClipperSettingsSchema.safeParse({}).success, false);
     assert.equal(
-      updateClipperSettingsSchema.safeParse({ indexing: undefined }).success,
+      updateClipperSettingsSchema.safeParse({ aiClips: undefined }).success,
       false,
     );
   });
 
   it('refuses a setting of the wrong type', () => {
     assert.equal(
-      updateClipperSettingsSchema.safeParse({ indexing: 'yes' }).success,
+      updateClipperSettingsSchema.safeParse({ aiClips: 'yes' }).success,
       false,
     );
   });

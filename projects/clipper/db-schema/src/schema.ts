@@ -367,7 +367,7 @@ export const clipperCuts = clipperPgSchema.table(
 
 /**
  * A user's clipper settings. A user without a row has the defaults: private cuts, no uploads, no
- * AI clips, indexing on (DEFAULT_CLIPPER_SETTINGS in `@projects/clipper-contracts`).
+ * AI clips (DEFAULT_CLIPPER_SETTINGS in `@projects/clipper-contracts`).
  */
 export const clipperSettings = clipperPgSchema.table('settings', {
   userId: text('user_id').primaryKey(),
@@ -380,7 +380,7 @@ export const clipperSettings = clipperPgSchema.table('settings', {
    * with `uploads` on.
    */
   aiClips: boolean('ai_clips').notNull().default(false),
-  /** Whether their new cuts are transcribed and embedded for search. */
+  /** Nothing reads or writes this. */
   indexing: boolean('indexing').notNull().default(true),
 });
 
@@ -391,19 +391,11 @@ export type ClipperTranscriptSpan = {
   text: string;
 };
 
-/**
- * A cut's transcript, and where indexing it for search is. Indexing comes after a cut is ready and
- * never holds it up: finalize queues a transcription, then storing it queues an embedding. A row
- * is made when the first transcription is queued, so a cut without one hasn't been indexed.
- *
- * Every time something is queued its attempt goes up and is part of the jobs' IDs, so asking again
- * makes new jobs rather than finding the finished or failed ones in Redis. A result for an attempt
- * that isn't the latest is dropped.
- */
+/** Nothing reads or writes this. A cut's row goes when the cut does. */
 export const clipperCutTranscripts = clipperPgSchema.table('cut_transcripts', {
   cutId: uuid('cut_id')
     .primaryKey()
-    .references(() => clipperCuts.id),
+    .references(() => clipperCuts.id, { onDelete: 'cascade' }),
   /** The latest transcription queued; its jobs' IDs end with it. */
   attempt: integer('attempt').notNull().default(0),
   /** While a transcription is queued. */
@@ -434,18 +426,13 @@ export const clipperCutTranscripts = clipperPgSchema.table('cut_transcripts', {
 /** Every cut_embeddings vector has this many dimensions; another size needs a migration. */
 export const CLIPPER_EMBEDDING_DIMENSIONS = 1024;
 
-/**
- * A cut's vector for semantic search, one per model, since vectors from different models can't be
- * compared. It embeds a text made of the cut's game, title, what the analysis saw and its
- * transcript. There's no HNSW index: a user's few thousand cuts are searched exactly, which is
- * fast at that size and never misses a match the way a filtered approximate search can.
- */
+/** Nothing reads or writes this. A cut's rows go when the cut does. */
 export const clipperCutEmbeddings = clipperPgSchema.table(
   'cut_embeddings',
   {
     cutId: uuid('cut_id')
       .notNull()
-      .references(() => clipperCuts.id),
+      .references(() => clipperCuts.id, { onDelete: 'cascade' }),
     model: text('model').notNull(),
     /** The embedded text's hash; when the cut's text hashes to something else, this is stale. */
     inputHash: text('input_hash').notNull(),

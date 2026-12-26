@@ -21,7 +21,7 @@ export const CLIPPER_BUCKET = 'clipper';
 export interface ClipperServiceDeps {
   /** The `clipper` schema. */
   postgres: Postgres;
-  /** Shared with the ffmpeg, transcription and embeddings workers, whose flows it starts. */
+  /** Shared with the ffmpeg worker, whose flows it starts. */
   redis: Redis;
   /** Has `CLIPPER_BUCKET`. */
   s3: Garage;
@@ -29,23 +29,13 @@ export interface ClipperServiceDeps {
   analytics: AnalyticsService;
   /** Checks users' tokens and grants. */
   convex: Convex;
-  /** The text embeddings worker's model, which cuts are searched with. */
-  embeddingModel: string;
   /** For the pipeline's analysis; without it, only cutting by hand works. */
   gemini: External<'GEMINI_API_KEY'>;
 }
 
 export function clipperService(
   s: Stack,
-  {
-    postgres,
-    redis,
-    s3,
-    analytics,
-    convex,
-    embeddingModel,
-    gemini,
-  }: ClipperServiceDeps,
+  { postgres, redis, s3, analytics, convex, gemini }: ClipperServiceDeps,
 ): Service {
   if (!s3.buckets.includes(CLIPPER_BUCKET)) {
     throw new Error(
@@ -69,7 +59,6 @@ export function clipperService(
       CONVEX_URL: convex.url,
       CONVEX_SITE_URL: convex.siteUrl,
       CLIPPER_S3_BUCKET: CLIPPER_BUCKET,
-      CLIPPER_EMBEDDING_MODEL: embeddingModel,
       // a deployed environment's env file can still have these, though nothing reads them
       ...unset(
         'API_KEY_NAME',
@@ -77,6 +66,7 @@ export function clipperService(
         'PROJECT_NUMBER',
         'CLIPPER_API_URL',
         'CLIPPER_CONVEX_SECRET',
+        'CLIPPER_EMBEDDING_MODEL',
         'S3_DEFAULT_BUCKET',
       ),
     }),

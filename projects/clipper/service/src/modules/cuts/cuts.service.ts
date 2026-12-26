@@ -2,45 +2,31 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { S3Service } from '@libs/nest-s3';
 import {
-  EmbeddingRequestError,
-  EmbeddingsClient,
-  EmbeddingTimeoutError,
-} from '@platform/embeddings-client-nest';
-import {
   type CutFile,
-  type CutTranscript,
   type LibraryCut,
   LIBRARY_PAGE_SIZE,
   LIBRARY_SEARCH_LIMIT,
   type LibraryFilter,
   type LibraryFilters,
   type LibraryPage,
-  type LibrarySearchMode,
-  type SearchMatch,
   type Share,
   type UpdateCut,
   type UserProfile,
 } from '@projects/clipper-contracts';
 
-import { EnvironmentService } from '../../config/environment';
 import {
   type CutWith,
   CutsStore,
   type LibraryScope,
 } from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
-import { IndexStore } from '../../store/index.store';
-import { SettingsStore } from '../../store/settings.store';
 import { ConvexUsersService } from '../common/convex-users.service';
 import {
   MediaSigner,
   secondsLeftInWindow,
 } from '../common/media-signer.service';
-import { indexStatus } from '../indexing/index-document';
-import { IndexingService, messageOf } from '../indexing/indexing.service';
 
 import { canDownloadCut, cutFilename } from './download';
-import { SEARCH_INSTRUCTION } from './search';
 
 /**
  * Cuts as people see them: the owner's library, other users' public cuts, and share pages. A public cut is anyone's to see
@@ -55,18 +41,12 @@ export class CutsService {
     private readonly cuts: CutsStore,
     private readonly signer: MediaSigner,
     private readonly users: ConvexUsersService,
-    private readonly indexStore: IndexStore,
-    private readonly indexing: IndexingService,
-    private readonly settings: SettingsStore,
-    private readonly environmentService: EnvironmentService,
-    private readonly embeddings: EmbeddingsClient,
     private readonly s3: S3Service,
   ) {}
 
   /**
-   * A page of the scope's library (a user's own, or their public cuts), or with `q`, the cuts that
-   * best match it (one page): by words and meaning, or with `mode: 'words'`, only the ones with `q`
-   * in their text, as typed.
+   * A page of the scope's library (a user's own, or their public cuts), or with `q`, the newest
+   * cuts with it in their title (one page).
    */
   async libraryPage(
     scope: LibraryScope,
@@ -74,34 +54,23 @@ export class CutsService {
       page,
       order,
       q,
-      mode,
       ...filter
     }: LibraryFilter & {
       page: number;
       order: 'asc' | 'desc';
       q?: string;
-      mode: LibrarySearchMode;
     },
   ): Promise<LibraryPage> {
     if (q !== undefined) {
-      const { cuts, matches } =
-        mode === 'words'
-          ? await this.cuts.searchText(scope, {
-              filter,
-              q,
-              limit: LIBRARY_SEARCH_LIMIT,
-            })
-          : await this.cuts.search(scope, {
-              filter,
-              q,
-              vector: await this.queryVector(q),
-              model: this.model,
-              limit: LIBRARY_SEARCH_LIMIT,
-            });
+      const cuts = await this.cuts.search(scope, {
+        filter,
+        q,
+        limit: LIBRARY_SEARCH_LIMIT,
+      });
       return {
         total: cuts.length,
         pageCount: cuts.length > 0 ? 1 : 0,
-        cuts: await this.libraryCuts(cuts, matches),
+        cuts: await this.libraryCuts(cuts),
       };
     }
     const { total, cuts } = await this.cuts.libraryPage(scope, {
@@ -113,68 +82,11 @@ export class CutsService {
     return {
       total,
       pageCount: Math.ceil(total / LIBRARY_PAGE_SIZE),
-      cuts: await this.libraryCuts(cuts, new Map()),
+      cuts: await this.libraryCuts(cuts),
     };
   }
 
-  /** What's said in the user's cut, line by line; null for a cut that isn't theirs. */
-  async transcript(
-    userId: string,
-    cutId: string,
-  ): Promise<CutTranscript | null> {
-    const found = await this.cuts.find(cutId);
-    if (!found || found.clip.userId !== userId) return null;
-    const [states, transcript] = await Promise.all([
-      this.indexStore.indexStates([cutId], this.model),
-      this.indexStore.transcript(cutId),
-    ]);
-    return {
-      index: indexStatus(
-        states.get(cutId) ?? { transcript: null, embedded: false },
-      ),
-      transcript,
-    };
-  }
-
-  private get model(): string {
-    return this.environmentService.environment.clipperEmbeddingModel;
-  }
-
-  /**
-   * The search's vector, from the model the cuts were embedded with. Without one (the worker is
-   * slow or down, or runs another model), the search goes on by its words alone.
-   */
-  private async queryVector(q: string): Promise<number[] | null> {
-    try {
-      const { vector, model } = await this.embeddings.embedQuery(q, {
-        instruction: SEARCH_INSTRUCTION,
-      });
-      if (model === this.model) return vector;
-      this.logger.warn(
-        `The embeddings worker runs ${model}, but cuts are searched with ${this.model}: searching by words only`,
-      );
-    } catch (error) {
-      if (
-        !(error instanceof EmbeddingTimeoutError) &&
-        !(error instanceof EmbeddingRequestError)
-      ) {
-        throw error;
-      }
-      this.logger.warn(
-        `Couldn't embed a search (${messageOf(error)}): searching by words only`,
-      );
-    }
-    return null;
-  }
-
-  private async libraryCuts(
-    cuts: CutWith[],
-    matches: Map<string, SearchMatch>,
-  ): Promise<LibraryCut[]> {
-    const indexStates = await this.indexStore.indexStates(
-      cuts.map(({ cut }) => cut.id),
-      this.model,
-    );
+  private async libraryCuts(cuts: CutWith[]): Promise<LibraryCut[]> {
     const now = Date.now();
     return await Promise.all(
       cuts.map(async ({ cut, clip, segment }) => ({
@@ -187,10 +99,7 @@ export class CutsService {
         visibility: cut.visibility,
         visibilityVersion: cut.visibilityVersion,
         thumbnailUrl: await this.signer.sign(thumbnailOf(cut), now),
-        index: indexStatus(
-          indexStates.get(cut.id) ?? { transcript: null, embedded: false },
-        ),
-        match: matches.get(cut.id) ?? null,
+        index: 'ready' as const,
       })),
     );
   }
@@ -294,13 +203,7 @@ export class CutsService {
   }
 
   async update(userId: string, cutId: string, change: UpdateCut) {
-    const updated = await this.cuts.update(userId, cutId, change);
-    if (!updated) return null;
-    const { renamed, ...cut } = updated;
-    if (renamed && (await this.settings.get(userId)).indexing) {
-      await this.reembed(cutId);
-    }
-    return cut;
+    return await this.cuts.update(userId, cutId, change);
   }
 
   /**
@@ -319,20 +222,6 @@ export class CutsService {
       await this.s3.deleteObjects({ bucket, keys });
     }
     return await this.cuts.delete(userId, cutId);
-  }
-
-  /**
-   * Search embeds the title, so a renamed cut is embedded again, unless its owner has indexing off.
-   * A rename never fails on it.
-   */
-  private async reembed(cutId: string): Promise<void> {
-    try {
-      await this.indexing.reembed(cutId);
-    } catch (error) {
-      this.logger.warn(
-        `Couldn't queue renamed cut ${cutId}'s embedding: ${messageOf(error)}`,
-      );
-    }
   }
 
   private async publicObject(

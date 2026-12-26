@@ -28,8 +28,8 @@ import { useClipperSettings, useUpdateClipperSettings } from './queries';
 /**
  * The signed-in user's clipper settings, saved on clipper-service: whether clipper-desktop uploads
  * clips as they're saved (clipper-desktop keeps its own copy in step), whether uploads are cut into
- * clips with AI (greyed out without uploads), whether new cuts are indexed for search, and what new cuts start as. Each saves
- * as it's changed.
+ * clips with AI (greyed out without uploads), and what new cuts start as. Each saves as it's
+ * changed.
  */
 export function ClipperSettingsView() {
   const settings = useClipperSettings();
@@ -45,7 +45,7 @@ export function ClipperSettingsView() {
       />
     );
   }
-  const { uploads, aiClips, indexing, defaultCutVisibility } = settings.data;
+  const { uploads, aiClips, defaultCutVisibility } = settings.data;
 
   return (
     <div className="flex flex-col gap-3">
@@ -83,18 +83,6 @@ export function ClipperSettingsView() {
             checked={uploads && aiClips}
             disabled={!uploads}
             onCheckedChange={(on) => update.mutate({ aiClips: on })}
-          />
-        )}
-      </SettingRow>
-      <SettingRow
-        label="Index clips for search"
-        description="When enabled, newly cropped clips will be transcribed so you can search them by what's said and what happens. Changing this setting will not affect existing clips."
-      >
-        {(id) => (
-          <Switch
-            id={id}
-            checked={indexing}
-            onCheckedChange={(on) => update.mutate({ indexing: on })}
           />
         )}
       </SettingRow>
@@ -170,7 +158,7 @@ function SettingRow({
 export function ClipperSettingsSkeleton() {
   return (
     <div className="flex flex-col gap-3">
-      {[0, 1, 2, 3].map((row) => (
+      {[0, 1, 2].map((row) => (
         <Skeleton key={row} className="h-20 w-full rounded-lg" />
       ))}
     </div>

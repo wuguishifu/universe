@@ -20,7 +20,6 @@ export async function settingsOf(
     .select({
       uploads: clipperSettings.uploads,
       aiClips: clipperSettings.aiClips,
-      indexing: clipperSettings.indexing,
       defaultCutVisibility: clipperSettings.defaultCutVisibility,
     })
     .from(clipperSettings)
@@ -46,7 +45,6 @@ export class SettingsStore {
     const set: Partial<ClipperSettings> = {};
     if (change.uploads !== undefined) set.uploads = change.uploads;
     if (change.aiClips !== undefined) set.aiClips = change.aiClips;
-    if (change.indexing !== undefined) set.indexing = change.indexing;
     if (change.defaultCutVisibility !== undefined) {
       set.defaultCutVisibility = change.defaultCutVisibility;
     }
@@ -57,7 +55,6 @@ export class SettingsStore {
       .returning({
         uploads: clipperSettings.uploads,
         aiClips: clipperSettings.aiClips,
-        indexing: clipperSettings.indexing,
         defaultCutVisibility: clipperSettings.defaultCutVisibility,
       });
     if (!row) throw new Error(`Couldn't save user ${userId}'s settings`);

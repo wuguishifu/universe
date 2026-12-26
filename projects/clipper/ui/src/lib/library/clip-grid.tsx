@@ -25,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  Toggle,
 } from '@libs/web-ui';
 import {
   type LibraryCut,
@@ -46,7 +45,6 @@ import {
   useViewLink,
 } from '../providers/clipper-ui-provider';
 
-import { IndexBadge } from './index-status';
 import { SearchBox } from './search-box';
 import { Thumbnail } from './thumbnail';
 import { type LibraryView, libraryHref, pageLinks } from './view';
@@ -127,7 +125,7 @@ export function ClipGrid({
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {searching
             ? library.total >= LIBRARY_SEARCH_LIMIT
-              ? `Best ${LIBRARY_SEARCH_LIMIT} matches`
+              ? `Newest ${LIBRARY_SEARCH_LIMIT} matches`
               : `${library.total} ${library.total === 1 ? 'match' : 'matches'}`
             : `${total.toLocaleString()} ${total === 1 ? 'clip' : 'clips'}`}
         </span>
@@ -154,9 +152,7 @@ export function ClipGrid({
                 <EmptyDescription>
                   {!searching
                     ? `None of ${copy.whose} are in this game and category.`
-                    : view.exact
-                      ? `None of ${copy.whose} here have this text in their title or in what’s said.`
-                      : `None of ${copy.whose} match this search here.`}
+                    : `None of ${copy.whose} here have this in their title.`}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
@@ -181,7 +177,6 @@ export function ClipGrid({
                 key={cut.cutId}
                 cut={cut}
                 showLocation={localCuts !== undefined}
-                showIndex={user === undefined}
                 onExpired={onExpired}
               />
             ))}
@@ -237,7 +232,7 @@ const ALL = '__all__';
 
 /**
  * The search, and pickers for the game, the category and the order the library shows. A search
- * comes best match first, so it has no order to pick.
+ * comes newest first, so it has no order to pick.
  */
 function LibraryToolbar({
   view,
@@ -270,16 +265,6 @@ function LibraryToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox value={view.q} onSearch={onSearch} />
-      {view.q !== undefined && (
-        <Toggle
-          variant="outline"
-          pressed={view.exact ?? false}
-          onPressedChange={(exact) => onChange({ exact: exact || undefined })}
-          title="Only clips with this text in their title or in what's said, even inside a word, not ones that match by meaning"
-        >
-          Exact words
-        </Toggle>
-      )}
       <Select
         value={view.game ?? ALL}
         onValueChange={(value) =>
@@ -410,25 +395,18 @@ export function Grid({ children }: { children: React.ReactNode }) {
 function ClipCard({
   cut,
   showLocation,
-  showIndex,
   onExpired,
 }: {
   cut: LibraryCut;
   /** Marks it as uploaded, where it's listed with cuts on the device. */
   showLocation: boolean;
-  /** Marks it while it isn't indexed for search: only its owner's concern. */
-  showIndex: boolean;
   onExpired: () => void;
 }) {
   const { Link, routes } = useClipperUi();
   const recorded = cut.recordedAt && formatRecordedDate(cut.recordedAt);
-  // A search's line opens the cut where it was said.
-  const href = cut.match
-    ? `${routes.cut(cut.cutId)}?t=${Math.floor(cut.match.startMs / 1000)}`
-    : routes.cut(cut.cutId);
   return (
     <Link
-      href={href}
+      href={routes.cut(cut.cutId)}
       className="group flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
@@ -440,9 +418,6 @@ function ClipCard({
           >
             <LockIcon className="size-3.5" aria-label="Private" />
           </span>
-        )}
-        {showIndex && (
-          <IndexBadge status={cut.index} className="absolute top-2 right-2" />
         )}
         {showLocation && <LocationBadge where="cloud" corner="bottom-left" />}
         {cut.durationSec !== null && (
@@ -458,14 +433,6 @@ function ClipCard({
         <span className="truncate text-xs text-muted-foreground">
           {[cut.game, recorded].filter(Boolean).join(' · ')}
         </span>
-        {cut.match && (
-          <span className="mt-1 line-clamp-2 text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              {formatDuration(cut.match.startMs / 1000)}
-            </span>{' '}
-            “{cut.match.text}”
-          </span>
-        )}
       </div>
     </Link>
   );

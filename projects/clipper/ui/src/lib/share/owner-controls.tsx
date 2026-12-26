@@ -213,8 +213,8 @@ function DeleteButton({ cutId, title }: { cutId: string; title: string }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this clip?</AlertDialogTitle>
           <AlertDialogDescription>
-            &ldquo;{title}&rdquo; and its transcript are deleted for good, and
-            its link stops working. This can&apos;t be undone.
+            &ldquo;{title}&rdquo; is deleted for good, and its link stops
+            working. This can&apos;t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {remove.error && (

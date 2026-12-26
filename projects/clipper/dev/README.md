@@ -1,7 +1,6 @@
 # clipper-dev
 
-The clipper [stack](../../../libs/stack): clipper-service with ffmpeg-worker,
-transcription-worker, the text embeddings-worker and analytics-service, clipper-web, and Convex
+The clipper [stack](../../../libs/stack): clipper-service with ffmpeg-worker and analytics-service, clipper-web, and Convex
 for sign-in, on a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and
 deletes its data.
 
@@ -11,7 +10,7 @@ deletes its data.
   the stack is up (see [`seed.ts`](src/seed.ts)); no code is needed.
 - **Recordings:** a few each (`RECORDINGS` in [`seed.ts`](src/seed.ts)): ffmpeg's test pattern with
   a line spoken by macOS's `say`, uploaded as clipper-desktop uploads them. All but one each are
-  cut by hand around the line, so the library has cuts, transcribed and embedded for search. The
+  cut by hand around the line, so the library has cuts. The
   last is left in the originals, to cut in the editor.
 - **AI clips** need a Gemini key: set `STACK_GEMINI_API_KEY` in the root `.env`, and Alice's
   recordings go through the pipeline instead. Without it the service gets a placeholder, and the
@@ -24,8 +23,7 @@ Not built yet: clipper-desktop, whose recorder needs Windows.
 
 ## Requirements
 
-ffmpeg, whisper (`tools/scripts/transcription/setup-whisper.sh base.en`) and the text embedding
-model (`tools/scripts/embeddings/setup-embedder.sh`).
+ffmpeg.
 
 ## Commands
 

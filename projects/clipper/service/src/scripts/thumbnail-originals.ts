@@ -26,7 +26,7 @@ import { UniverseDbModule } from '@libs/nest-universe-db';
 import { createRawThumbnailS3Key } from '@projects/clipper-contracts';
 
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
-import { messageOf } from '../modules/indexing/indexing.service';
+import { messageOf } from '../modules/common/message-of';
 import { PRESETS } from '../modules/pipeline/pipeline-requests';
 import { OriginalsStore } from '../store/originals.store';
 import { StoreModule } from '../store/store.module';

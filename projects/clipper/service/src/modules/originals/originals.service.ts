@@ -40,7 +40,7 @@ import {
 import { PROMPT_VERSION } from '../analysis/prompt';
 import { reportRunFinished } from '../analysis/run-finished';
 import { MediaSigner } from '../common/media-signer.service';
-import { messageOf } from '../indexing/indexing.service';
+import { messageOf } from '../common/message-of';
 import { cutRequest, proxyRequest } from '../pipeline/pipeline-requests';
 import { PIPELINE_OPTIONS } from '../pipeline/pipeline.service';
 
