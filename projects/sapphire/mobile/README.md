@@ -109,13 +109,13 @@ group, which the extension can't read.
 ## Building
 
 A merge to main that affects the app releases it from
-[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), on one of GitHub's macOS
-runners, with [wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings
-in [`local-build.json`](./local-build.json). It ships an OTA update when a `production-internal`
-build with the same native fingerprint exists, and otherwise builds iOS with `eas build --local` and
-uploads it to EAS for an install link. It reports each build, update and failure to devices through
-sapphire-web's `POST /api/notifications`, which needs sapphire-web's `API_TOKEN` as the
-`SAPPHIRE_WEB_API_TOKEN` secret in GitHub.
+[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), with
+[wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings in
+[`local-build.json`](./local-build.json). It ships an OTA update from a Linux runner when a
+`production-internal` build with the same native fingerprint exists. Otherwise it builds iOS with
+`eas build --local` on one of GitHub's macOS runners and uploads it to EAS for an install link. It
+reports each build, update and failure to devices through sapphire-web's `POST /api/notifications`,
+which needs sapphire-web's `API_TOKEN` as the `SAPPHIRE_WEB_API_TOKEN` secret in GitHub.
 
 ```sh
 # a dev client (serve it with pnpm nx start sapphire-mobile)

@@ -49,12 +49,20 @@ same `memories` grant.
 ## Releases
 
 A merge to main that affects the app releases it from
-[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), on one of GitHub's macOS
-runners, with [wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings
-in [`local-build.json`](local-build.json): an over-the-air update when a build of `eas.json`'s
-`production` profile with the same native fingerprint exists, and otherwise a new build, built with
-`eas build --local` and submitted to TestFlight. Builds and updates read the `EXPO_PUBLIC_*`
-variables below from the project's `production` environment on EAS.
+[`build-mobile-apps`](../../../.github/workflows/build-mobile-apps.yml), the same way as
+[sapphire-mobile](../../sapphire/mobile/README.md#building), with
+[wuguishifu/local-builds](https://github.com/wuguishifu/local-builds) and the settings in
+[`local-build.json`](local-build.json):
+
+- **The native fingerprint hasn't changed** since a build of `eas.json`'s `production` profile: an
+  over-the-air update, published from a Linux runner. The app downloads it on one launch and applies
+  it on the next.
+- **It has changed:** a new build, made with `eas build --local` on one of GitHub's macOS runners and
+  submitted to App Store Connect, for TestFlight.
+
+Each build, update and failure is reported to devices through sapphire-web's
+`POST /api/notifications`. Builds and updates read the `EXPO_PUBLIC_*` variables below from the
+project's `production` environment on EAS.
 
 ## Environment
 
