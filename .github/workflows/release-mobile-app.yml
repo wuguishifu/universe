@@ -1,0 +1,156 @@
+name: Release Mobile App
+
+# Releases one app for build-mobile-apps.yml with wuguishifu/local-builds, whose settings are in the
+# app's local-build.json. When a build with the app's native fingerprint already exists, it publishes
+# an OTA update from Linux. Otherwise a macOS runner makes a new build with `eas build --local`, and
+# submits it to TestFlight or uploads it for an install link.
+#
+# A reusable workflow because a matrix job has one set of outputs for all of its apps, and each app
+# needs its own to decide whether to build.
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: The app's nx project name
+        required: true
+        type: string
+      root:
+        description: The app's root
+        required: true
+        type: string
+    secrets:
+      EXPO_TOKEN:
+        required: true
+      SAPPHIRE_WEB_API_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      result: ${{ steps.release.outputs.result }}
+      update-group-id: ${{ steps.release.outputs.update-group-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      # eas-cli reads the app config, which needs the app's expo package installed.
+      - name: Install packages
+        uses: ./.github/actions/setup-packages
+
+      # What an EAS build runs once packages are installed, here builds the libs whose dist/ is
+      # gitignored, such as convex-contracts. An update bundles the JS from this checkout.
+      - name: Run post-install hook
+        working-directory: ${{ inputs.root }}
+        run: pnpm run --if-present eas-build-post-install
+
+      # Linux can't build, so without a matching build this only gives the result build-needed.
+      - name: Publish update
+        id: release
+        uses: wuguishifu/local-builds@v2
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+          working-directory: ${{ inputs.root }}
+
+  build:
+    name: Build
+    needs: update
+    if: needs.update.outputs.result == 'build-needed'
+    # Every Xcode 27 release. Each app's local-build.json picks one.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      app-version: ${{ steps.release.outputs.app-version }}
+      build-number: ${{ steps.release.outputs.build-number }}
+      build-url: ${{ steps.release.outputs.build-url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      # The build installs packages again in its own copy of the repository, and runs the
+      # post-install hook there. These are for eas-cli, which reads the app config.
+      - name: Install packages
+        uses: ./.github/actions/setup-packages
+
+      - name: Build
+        id: release
+        uses: wuguishifu/local-builds@v2
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+          working-directory: ${{ inputs.root }}
+          # The update job already found that there's no build to update.
+          mode: build
+
+  # Through sapphire-web, with its API_TOKEN as the SAPPHIRE_WEB_API_TOKEN secret: one for each
+  # build, update and failure. A job of its own, so that it also reports a build that timed out. A
+  # failed notification doesn't fail the release.
+  notify:
+    name: Notify
+    needs: [update, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Notify
+        working-directory: ${{ inputs.root }}
+        env:
+          SAPPHIRE_WEB_API_TOKEN: ${{ secrets.SAPPHIRE_WEB_API_TOKEN }}
+          PROJECT: ${{ inputs.project }}
+          UPDATE_JOB: ${{ needs.update.result }}
+          BUILD_JOB: ${{ needs.build.result }}
+          APP_VERSION: ${{ needs.build.outputs.app-version }}
+          BUILD_NUMBER: ${{ needs.build.outputs.build-number }}
+          BUILD_URL: ${{ needs.build.outputs.build-url }}
+          UPDATE_GROUP_ID: ${{ needs.update.outputs.update-group-id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          NAME=$(jq -r --arg project "$PROJECT" '.expo.name // $project' app.json)
+
+          # The build job is skipped when the release was an update.
+          if [ "$UPDATE_JOB" != success ] || { [ "$BUILD_JOB" != success ] && [ "$BUILD_JOB" != skipped ]; }; then
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg url "$RUN_URL" --arg key "$PROJECT-release-failed-$GITHUB_RUN_ID-$ATTEMPT" \
+              '{channel: "general", title: "\($name) release failed", body: "Tap to open the workflow run on GitHub.",
+                url: $url, ttlSeconds: 86400, idempotencyKey: $key}')
+          elif [ "$BUILD_JOB" = skipped ]; then
+            # expo-updates checks on launch and applies what it downloads on the launch after.
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg collapse "$PROJECT-update" --arg key "$PROJECT-update-$UPDATE_GROUP_ID" \
+              '{channel: "general", title: "\($name) update published", body: "Open the app twice to install.",
+                ttlSeconds: 86400, collapseId: $collapse, idempotencyKey: $key}')
+          elif [ -n "$BUILD_URL" ]; then
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg version "$APP_VERSION ($BUILD_NUMBER)" --arg url "$BUILD_URL" \
+              --arg collapse "$PROJECT-build" --arg key "$PROJECT-build-$GITHUB_RUN_ID-$ATTEMPT" \
+              '{channel: "general", title: "\($name) \($version) is ready to install", body: "Tap to open the build on EAS.",
+                url: $url, ttlSeconds: 86400, collapseId: $collapse, idempotencyKey: $key}')
+          else
+            # No install link, so the build was submitted.
+            PAYLOAD=$(jq -nc --arg name "$NAME" --arg version "$APP_VERSION ($BUILD_NUMBER)" \
+              --arg collapse "$PROJECT-build" --arg key "$PROJECT-build-$GITHUB_RUN_ID-$ATTEMPT" \
+              '{channel: "general", title: "\($name) \($version) was submitted to App Store Connect",
+                body: "Install it from TestFlight once Apple has processed it.",
+                ttlSeconds: 86400, collapseId: $collapse, idempotencyKey: $key}')
+          fi
+
+          if [ -z "$SAPPHIRE_WEB_API_TOKEN" ]; then
+            echo "::warning::SAPPHIRE_WEB_API_TOKEN isn't set, so this notification wasn't sent: $PAYLOAD"
+            exit 0
+          fi
+          echo "$PAYLOAD" | curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST https://wuguishifu.dev/api/notifications \
+            -H "Authorization: Bearer $SAPPHIRE_WEB_API_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d @- || echo "::warning::Couldn't send the notification"
