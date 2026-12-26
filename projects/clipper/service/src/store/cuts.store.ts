@@ -7,7 +7,6 @@ import {
   eq,
   ilike,
   inArray,
-  lte,
   isNotNull,
   isNull,
   type SQL,
@@ -34,7 +33,6 @@ import {
   CANDIDATES_PER_RESULT,
   containsPattern,
   fuseRankings,
-  MAX_DISTANCE,
   toVectorLiteral,
 } from '../modules/cuts/search';
 
@@ -103,7 +101,9 @@ export class CutsStore {
    * The scope's current cuts (in `filter`) that best match `q`, best first, fused from three
    * rankings: `q` in the title as typed, even inside a word; its words in the title or description
    * (full-text search, English stemming, titles weighted higher); and with `vector`, by meaning,
-   * the described cuts within MAX_DISTANCE of it (exact cosine distance to `model`'s vectors).
+   * the described cuts nearest to it (exact cosine distance to `model`'s vectors). However far the
+   * nearest are, they count: a right match can be further than another search's wrong one, so no
+   * cutoff tells them apart.
    */
   async search(
     scope: LibraryScope,
@@ -150,7 +150,7 @@ export class CutsStore {
       .limit(candidates);
 
     const byMeaning = vector
-      ? await this.nearest(where, vector, model, candidates, MAX_DISTANCE)
+      ? await this.nearest(where, vector, model, candidates)
       : [];
 
     const ids = fuseRankings(
@@ -167,7 +167,7 @@ export class CutsStore {
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
-  /** The user's cuts nearest to `vector`, however far, with how far: for setting MAX_DISTANCE. */
+  /** The user's cuts nearest to `vector`, with how far, for `try-search`. */
   async distances(
     userId: string,
     vector: number[],
@@ -187,7 +187,6 @@ export class CutsStore {
     vector: number[],
     model: string,
     limit: number,
-    maxDistance?: number,
   ): Promise<{ cutId: string; distance: number }[]> {
     const distance = sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
     return await this.db
@@ -199,13 +198,7 @@ export class CutsStore {
       .innerJoin(clipperCuts, eq(clipperCutEmbeddings.cutId, clipperCuts.id))
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
-      .where(
-        and(
-          where,
-          eq(clipperCutEmbeddings.model, model),
-          maxDistance !== undefined ? lte(distance, maxDistance) : undefined,
-        ),
-      )
+      .where(and(where, eq(clipperCutEmbeddings.model, model)))
       .orderBy(distance)
       .limit(limit);
   }

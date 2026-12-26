@@ -13,13 +13,6 @@ export const CANDIDATES_PER_RESULT = 2;
 export const SEARCH_INSTRUCTION =
   'Given a search query, retrieve gameplay clips whose description matches it';
 
-/**
- * The furthest (cosine distance) a cut's vector can be from a search's and still match by meaning.
- * Without a limit every search matches every cut. `nx try-search clipper-service` prints distances,
- * to set it by.
- */
-export const MAX_DISTANCE = 0.65;
-
 /** Whether a search has anything to embed: one of only punctuation is near everything. */
 export function hasWords(q: string): boolean {
   return /[\p{L}\p{N}]/u.test(q);

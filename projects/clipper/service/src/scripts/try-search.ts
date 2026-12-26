@@ -2,8 +2,7 @@
 
 /**
  * Prints the described cuts nearest in meaning to each search, with how far each is, to judge the
- * descriptions and set MAX_DISTANCE (modules/cuts/search.ts) by. `x` marks the ones past it, which
- * a real search leaves out.
+ * descriptions by. A real search also ranks by words in titles and descriptions.
  *
  *   nx try-search clipper-service --args="--user=<convex user ID> 'falling off a cliff' 'last alive'"
  *
@@ -18,7 +17,7 @@ import { EmbeddingsClient } from '@platform/embeddings-client-nest';
 
 import { EnvironmentService } from '../config/environment';
 import { messageOf } from '../modules/common/message-of';
-import { MAX_DISTANCE, SEARCH_INSTRUCTION } from '../modules/cuts/search';
+import { SEARCH_INSTRUCTION } from '../modules/cuts/search';
 import { CutsStore } from '../store/cuts.store';
 import { DescriptionsStore } from '../store/descriptions.store';
 
@@ -73,7 +72,7 @@ async function main(): Promise<number> {
       for (const { cutId, distance } of near) {
         const cut = await cuts.find(cutId);
         console.log(
-          `${distance > MAX_DISTANCE ? 'x' : ' '} ${distance.toFixed(3)}  ${cut?.cut.title} (${cut?.clip.game ?? 'unknown game'}) ${cutId}\n           ${texts.get(cutId) ?? ''}`,
+          `${distance.toFixed(3)}  ${cut?.cut.title} (${cut?.clip.game ?? 'unknown game'}) ${cutId}\n       ${texts.get(cutId) ?? ''}`,
         );
       }
     }

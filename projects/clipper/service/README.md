@@ -124,21 +124,21 @@ What cuts are searched by, besides their titles: a few sentences on what happens
 by Gemini ([describe-prompt.ts](src/modules/descriptions/describe-prompt.ts)).
 
 ```plaintext
-nx describe-cuts, or a rename (which only embeds again)
+a new cut, nx describe-cuts, or a rename (which only embeds again)
   1. describeCut (clipper)          a small copy of the cut ─► Gemini ─► cut_descriptions
   2. embeddings-worker: embed       the cut's game, title and description
      storeCutEmbedding (clipper)    saves the vector to cut_embeddings, per model
 ```
 
-- Only `describe-cuts` queues descriptions. `--limit` spreads over every game, and over cuts made
-  by hand, so a small run is a fair sample.
+- Every new cut is described once it's saved, whether the pipeline or its owner made it, ahead of
+  any backfill. A cut never waits for its description or fails with it.
+- `describe-cuts` queues the cuts without a current description: older ones, failed ones, and every
+  one after a new `DESCRIPTION_VERSION` (they keep the old description until then). `--limit`
+  spreads over every game, and over cuts made by hand, so a small run is a fair sample.
 - What each call cost is kept in `cut_description_charges`, even after the cut is deleted, and
   counts toward `CLIPPER_DAILY_SPEND_LIMIT_USD`. Over it, cuts wait for tomorrow, as clips do.
 - A failure is saved on the row, and `describe-cuts` queues it again.
-- `try-search` prints the nearest cuts to a search and how far each is, to judge descriptions and
-  set `MAX_DISTANCE` ([search.ts](src/modules/cuts/search.ts)).
-
-Not built yet: describing new cuts as they're made.
+- `try-search` prints the nearest cuts to a search and how far each is, to judge the descriptions by.
 
 ## Runs
 
@@ -184,7 +184,7 @@ clips, other options)
 clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and
                                                  the total
-  GET  /api/library?q&game&category           ─► the 50 current cuts that best match a search
+  GET  /api/library?q&game&category           ─► the 15 current cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
   GET  /api/users/:userId/cuts?…              ─► the same as /api/library, of the user's public cuts
@@ -207,8 +207,9 @@ media-embed-service (API_TOKEN)
 - A search (`q`) ranks the cuts three ways and fuses the rankings (reciprocal rank fusion,
   [search.ts](src/modules/cuts/search.ts)): with it in their title as typed, even inside a word; by
   its words in titles and descriptions (Postgres full-text search); and by meaning, the cuts whose
-  vector is within `MAX_DISTANCE` of the search's. If the search can't be embedded (the embeddings
-  worker is slow or down), it goes on without the last.
+  vectors are nearest the search's. There's no cutoff: a right match can be further away than
+  another search's wrong one, so the last results can be a stretch. If the search can't be embedded
+  (the embeddings worker is slow or down), it goes on without the last.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
