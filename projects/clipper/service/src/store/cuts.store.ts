@@ -107,6 +107,10 @@ export class CutsStore {
    * the described cuts nearest to it (exact cosine distance to `model`'s vectors). However far the
    * nearest are, they count: a right match can be further than another search's wrong one, so no
    * cutoff tells them apart.
+   *
+   * A `publicOnly` scope is searched by title alone. Descriptions are only for a cut's owner, and
+   * which cuts a search finds, their order and `match` would each tell others what one says. The
+   * vectors are made from descriptions too, so `vector` is ignored.
    */
   async search(
     scope: LibraryScope,
@@ -126,6 +130,7 @@ export class CutsStore {
   ): Promise<(CutWith & { match: SearchMatch })[]> {
     const where = filtered(scope, filter);
     const candidates = limit * CANDIDATES_PER_RESULT;
+    const nearTo = scope.publicOnly ? null : vector;
     const inTitle = await this.joined()
       .where(and(where, ilike(clipperCuts.title, containsPattern(q))))
       .orderBy(
@@ -135,7 +140,10 @@ export class CutsStore {
       .limit(candidates);
 
     const query = sql`websearch_to_tsquery('english', ${q})`;
-    const document = sql`(setweight(to_tsvector('english', ${clipperCuts.title}), 'A') || setweight(to_tsvector('english', coalesce(${clipperCutDescriptions.text}, '')), 'B'))`;
+    const titleWords = sql`setweight(to_tsvector('english', ${clipperCuts.title}), 'A')`;
+    const document = scope.publicOnly
+      ? titleWords
+      : sql`(${titleWords} || setweight(to_tsvector('english', coalesce(${clipperCutDescriptions.text}, '')), 'B'))`;
     const byWords = await this.db
       .select({ id: clipperCuts.id })
       .from(clipperCuts)
@@ -152,8 +160,8 @@ export class CutsStore {
       )
       .limit(candidates);
 
-    const byMeaning = vector
-      ? await this.nearest(where, vector, model, candidates)
+    const byMeaning = nearTo
+      ? await this.nearest(where, nearTo, model, candidates)
       : [];
 
     const ids = fuseRankings(
@@ -173,7 +181,7 @@ export class CutsStore {
         id: clipperCuts.id,
         inTitle: sql<boolean>`${ilike(clipperCuts.title, containsPattern(q))}`,
         byWords: sql<boolean>`${document} @@ ${query}`,
-        distance: vector ? distanceTo(vector).mapWith(Number) : sql<null>`null`,
+        distance: nearTo ? distanceTo(nearTo).mapWith(Number) : sql<null>`null`,
       })
       .from(clipperCuts)
       .leftJoin(

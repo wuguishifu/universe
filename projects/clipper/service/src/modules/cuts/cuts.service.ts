@@ -61,7 +61,7 @@ export class CutsService {
 
   /**
    * A page of the scope's library (a user's own, or their public cuts), or with `q`, the cuts that
-   * best match it (one page), by their titles and descriptions.
+   * best match it (one page), by their titles, and in their own library by descriptions too.
    */
   async libraryPage(
     scope: LibraryScope,
@@ -80,7 +80,8 @@ export class CutsService {
       const cuts = await this.cuts.search(scope, {
         filter,
         q,
-        vector: await this.queryVector(q),
+        // Public cuts are searched by title alone (see CutsStore.search).
+        vector: scope.publicOnly ? null : await this.queryVector(q),
         model: this.environmentService.environment.clipperEmbeddingModel,
         limit: LIBRARY_SEARCH_LIMIT,
       });

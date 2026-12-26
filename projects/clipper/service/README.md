@@ -205,9 +205,11 @@ media-embed-service (API_TOKEN)
 - The library is one query over cuts joined to their clips (owner, game, recording time) and
   segments (category), so filtering and sorting on anything they hold is a `WHERE` and an
   `ORDER BY`. A user's public cuts are the same query with `visibility = 'public'` added, so other
-  users can filter, sort and search them as the owner does their library. They're only the public
-  ones even to their owner, and a user ID that isn't anyone's looks like a user with none.
-- A search (`q`) ranks the cuts three ways and fuses the rankings (reciprocal rank fusion,
+  users can filter and sort them as the owner does their library. They're only the public ones even
+  to their owner, and a user ID that isn't anyone's looks like a user with none.
+- Another user's public cuts are searched by title alone. Descriptions are private, and which cuts a
+  search finds, their order and how well they match would each give away what one says.
+- A search (`q`) of the library ranks the cuts three ways and fuses the rankings (reciprocal rank fusion,
   [search.ts](src/modules/cuts/search.ts)): with it in their title as typed, even inside a word; by
   its words in titles and descriptions (Postgres full-text search); and by meaning, the cuts whose
   vectors are nearest the search's. There's no cutoff: a right match can be further away than

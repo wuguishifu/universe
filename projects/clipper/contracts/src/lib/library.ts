@@ -44,8 +44,8 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   order: libraryOrderSchema.default('desc'),
   /**
-   * What to search the cuts for: text in their titles, and words and meaning in what's described
-   * as happening in them. With it, the cuts come best match first (`order` and `page` are ignored),
+   * What to search the cuts for: text in their titles, and in the user's own library, words and
+   * meaning in what's described as happening in them. With it, the cuts come best match first (`order` and `page` are ignored),
    * at most LIBRARY_SEARCH_LIMIT of them.
    */
   q: z.string().trim().min(1).max(MAX_LIBRARY_SEARCH_LENGTH).optional(),
