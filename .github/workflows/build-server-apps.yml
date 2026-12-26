@@ -334,6 +334,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # Without this, bash ignores errors inside $(...), so a failed edit in update_pins would
+          # go unnoticed.
+          shopt -s inherit_errexit
+
           # Edits the files that pin each released app, and prints the release tags it deployed.
           update_pins() {
             local IMAGE_NAME TAG DIGEST IMAGE FILE FOUND DEPLOYED
