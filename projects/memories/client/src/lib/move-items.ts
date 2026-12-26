@@ -1,14 +1,13 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
   albumKeys,
   displayTitle,
   dropAlbumItems,
-  expect,
   formatCount,
-  ServiceRequestError,
 } from '@libs/photos-library-client';
 import {
   type Album,
@@ -46,13 +45,10 @@ export function useMoveItems(
       const total: Moved = { moved: 0, duplicates: 0 };
       for (let i = 0; i < itemIds.length; i += MAX_MOVE_ITEMS) {
         const batch = itemIds.slice(i, i + MAX_MOVE_ITEMS);
-        const { moved, duplicates } = expect(
-          await client.albums.moveItems({
-            params: { albumId },
-            body: { itemIds: batch, toAlbumId },
-          }),
-          200,
-        );
+        const { moved, duplicates } = await client.albums.moveItems({
+          params: { albumId },
+          body: { itemIds: batch, toAlbumId },
+        });
         total.moved += moved;
         total.duplicates += duplicates.length;
         // Each batch as it goes: a later one failing doesn't bring these back.
@@ -131,13 +127,13 @@ export function describeStayed(
 const MESSAGES: Partial<Record<string, string>> = {
   not_uploader: 'Only whoever added something can move it.',
   not_found: "One of the albums is gone, or isn't shared with you anymore.",
-  unauthenticated: "You're signed out.",
+  UNAUTHORIZED: "You're signed out.",
 };
 
 /** What went wrong moving items, to show. */
 export function describeMoveError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
+  if (error instanceof ORPCError) {
+    const message = MESSAGES[error.code];
     if (message) return message;
   }
   return 'Something went wrong. Try again?';

@@ -25,8 +25,8 @@ Discord ─► GET /embeds/<app>/<id>.mp4
   requests per play. Only finds are cached, so an item made public plays at once and one made
   private stops within about a minute. Responses carry `Cache-Control: public, max-age=60`; 404s
   are `no-store`.
-- **Not a ts-rest service:** it has one public route and no TypeScript callers, so there's no
-  contracts lib. It calls clipper-service's route over plain HTTP.
+- **No contracts library:** it has one public route and no TypeScript callers, so it doesn't need
+  one. It calls clipper-service's route over plain HTTP.
 - **Health check:** the image has no shell, so `embed-service healthcheck` checks `/api/health`
   (the Dockerfile's `HEALTHCHECK` runs it).
 

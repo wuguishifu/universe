@@ -1,13 +1,12 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
   albumKeys,
   dropListedItems,
-  expect,
   formatCount,
-  ServiceRequestError,
 } from '@libs/photos-library-client';
 import {
   type AlbumItemSummary,
@@ -35,11 +34,8 @@ export function useDeleteItems(
         const body = { itemIds: batch };
         const { deleted } =
           albumId === null
-            ? expect(await client.library.deleteItems({ body }), 200)
-            : expect(
-                await client.albums.deleteItems({ params: { albumId }, body }),
-                200,
-              );
+            ? await client.library.deleteItems({ body })
+            : await client.albums.deleteItems({ params: { albumId }, body });
         // Each batch as it goes: a later one failing doesn't bring these back.
         dropListedItems(
           queryClient,
@@ -100,13 +96,13 @@ export function describeDeletion(
 const MESSAGES: Partial<Record<string, string>> = {
   not_uploader: 'Only whoever added something can delete it.',
   not_found: 'The album is gone.',
-  unauthenticated: "You're signed out.",
+  UNAUTHORIZED: "You're signed out.",
 };
 
 /** What went wrong deleting items, to show. */
 export function describeDeleteError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
+  if (error instanceof ORPCError) {
+    const message = MESSAGES[error.code];
     if (message) return message;
   }
   return 'Something went wrong. Try again?';

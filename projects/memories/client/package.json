@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@libs/photos-library-client": "workspace:*",
+    "@orpc/client": "catalog:",
     "@projects/memories-contracts": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:"

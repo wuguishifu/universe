@@ -1,6 +1,6 @@
 # `@libs/photos-library-contracts`
 
-The API every photos library shares: zod schemas for albums, items, uploads and jobs, the ts-rest
+The API every photos library shares: zod schemas for albums, items, uploads and jobs, the oRPC
 routes that serve them, and the library's live event topics.
 
 ## How It Works
@@ -9,15 +9,12 @@ routes that serve them, and the library's live event topics.
   prefix. An app mounts them in its own contracts, and can add its own routes next to them:
 
   ```ts
-  export const rootRouter = c.router(
-    {
-      albums: c.router(albumsRoutes, { pathPrefix: '/albums' }),
-      items: c.router({ ...itemsRoutes, ...myItemRoutes }, { pathPrefix: '/items' }),
-      uploads: c.router(uploadsRoutes, { pathPrefix: '/uploads' }),
-      backups: c.router(backupsRoutes, { pathPrefix: '/backups' }),
-    },
-    { pathPrefix: '/api', strictStatusCodes: true },
-  );
+  export const rootRouter = oc.prefix('/api').router({
+    albums: oc.prefix('/albums').router(albumsRoutes),
+    items: oc.prefix('/items').router({ ...itemsRoutes, ...myItemRoutes }),
+    uploads: oc.prefix('/uploads').router(uploadsRoutes),
+    backups: oc.prefix('/backups').router(backupsRoutes),
+  });
   ```
 
 - `PHOTOS_LIBRARY_LIVE_TOPICS` are the topics a library's service publishes (see

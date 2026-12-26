@@ -30,10 +30,9 @@ async function legacyItem(
   const token = await convexAuthNextjsToken();
   if (!token) return null;
   try {
-    const response = await janktmServiceClient(token).items.legacy({
+    return await janktmServiceClient(token).items.legacy({
       params: { legacyId },
     });
-    return response.status === 200 ? response.body : null;
   } catch {
     // The viewer says the item isn't available.
     return null;

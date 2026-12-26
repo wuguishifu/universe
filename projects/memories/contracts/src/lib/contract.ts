@@ -1,3 +1,4 @@
-import { initContract } from '@ts-rest/core';
+import { oc as base } from '@orpc/contract';
 
-export const c: ReturnType<typeof initContract> = initContract();
+/** Each route's input is `{ params, query, body }`, as it's sent, with only the parts it has. */
+export const oc = base.$route({ inputStructure: 'detailed' });

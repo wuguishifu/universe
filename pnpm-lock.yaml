@@ -1347,12 +1347,18 @@ importers:
       '@libs/photos-library-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.3(react@19.3.0)
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
       react:
         specifier: 'catalog:'
         version: 19.3.0
@@ -1428,9 +1434,15 @@ importers:
       '@libs/photos-library-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ts-rest/core':
+      '@orpc/client':
         specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
 
   libs/photos-library/web:
     dependencies:
@@ -2300,6 +2312,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-orpc':
+        specifier: workspace:*
+        version: link:../../../libs/nest/orpc
       '@libs/nest-redis-cache':
         specifier: workspace:*
         version: link:../../../libs/nest/redis-cache
@@ -2372,15 +2387,21 @@ importers:
       '@libs/web-ui':
         specifier: workspace:*
         version: link:../../../libs/web/ui
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
       '@projects/janktm-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
 
   projects/mega-client/contracts: {}
 
@@ -2422,6 +2443,9 @@ importers:
       '@libs/photos-library-client':
         specifier: workspace:*
         version: link:../../../libs/photos-library/client
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@projects/memories-contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2455,15 +2479,21 @@ importers:
       '@libs/stack':
         specifier: workspace:*
         version: link:../../../libs/stack
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@platform/stack-constructs':
         specifier: workspace:*
         version: link:../../../platform/stack/constructs
       '@projects/memories-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
 
   projects/memories/mobile:
     dependencies:
@@ -2485,6 +2515,9 @@ importers:
       '@libs/web-auth':
         specifier: workspace:*
         version: link:../../../libs/web/auth
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
@@ -2593,6 +2626,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-orpc':
+        specifier: workspace:*
+        version: link:../../../libs/nest/orpc
       '@libs/nest-s3':
         specifier: workspace:*
         version: link:../../../libs/nest/s3

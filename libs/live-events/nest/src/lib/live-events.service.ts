@@ -27,7 +27,7 @@ import { LIVE_EVENTS_OPTIONS, type LiveEventsOptions } from './live-events';
  * `defineLiveTopics` from `@libs/live-events-core`. Events don't leave the process, so a service
  * running more than one instance would need them passed between instances first.
  *
- * Serve streams from an `@Sse` route (ts-rest can't describe one) behind the app's own auth:
+ * Serve streams from an `@Sse` route (contracts don't describe them) behind the app's own auth:
  *
  *   @Sse('api/events')
  *   @UseGuards(SomeAuthGuard)

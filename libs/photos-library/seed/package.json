@@ -16,6 +16,8 @@
   "dependencies": {
     "@aws-sdk/checksums": "catalog:",
     "@libs/photos-library-contracts": "workspace:*",
-    "@ts-rest/core": "catalog:"
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:"
   }
 }

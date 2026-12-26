@@ -1,12 +1,11 @@
 import { Crc64Nvme } from '@aws-sdk/checksums/crc';
+import { ORPCError } from '@orpc/client';
 
 import {
   MAX_MOTION_BYTES,
   type StartedUpload,
   type StartUploadBody,
 } from '@libs/photos-library-contracts';
-
-import { ServiceRequestError } from '../service';
 
 /**
  * The client's side of album uploads (the service's uploads routes): a queue of files, a few at a
@@ -400,7 +399,7 @@ export class UploadQueue<F> {
           }),
         {
           retryIf: (error) =>
-            error instanceof ServiceRequestError && error.status === 429,
+            error instanceof ORPCError && error.status === 429,
         },
       );
       const startedId = started.uploadId;
@@ -829,7 +828,7 @@ async function withRetries<T>(
 
 function isRetryable(error: unknown, retryForbidden: boolean): boolean {
   if (error instanceof NetworkError) return true;
-  if (error instanceof ServiceRequestError) {
+  if (error instanceof ORPCError) {
     return error.status >= 500 || error.status === 429;
   }
   if (!(error instanceof HttpError)) return false;
@@ -901,13 +900,13 @@ const ERROR_MESSAGES: Record<string, string> = {
   bad_upload: "Storage didn't start it",
   not_found: 'The album is gone',
   not_uploading: 'The upload was stopped',
-  unauthenticated: 'Signed out',
+  UNAUTHORIZED: 'Signed out',
 };
 
 function describeError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
+  if (error instanceof ORPCError) {
     if (error.status === 403) return "You can't upload here";
-    return (error.code && ERROR_MESSAGES[error.code]) || 'Upload failed';
+    return ERROR_MESSAGES[error.code] ?? 'Upload failed';
   }
   if (error instanceof NetworkError) return error.message;
   if (error instanceof HttpError) {

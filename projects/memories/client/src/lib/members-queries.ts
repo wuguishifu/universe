@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { albumKeys, expect } from '@libs/photos-library-client';
+import { albumKeys } from '@libs/photos-library-client';
 
 import { useMemoriesService } from './memories-service';
 
@@ -18,8 +18,7 @@ export function useAlbumMembers(albumId: string, { enabled = true } = {}) {
   const { client, userId } = useMemoriesService();
   return useQuery({
     queryKey: membersKey(albumId),
-    queryFn: async () =>
-      expect(await client.albums.members({ params: { albumId } }), 200),
+    queryFn: () => client.albums.members({ params: { albumId } }),
     enabled: enabled && userId !== null,
     staleTime: 0,
   });
@@ -29,11 +28,8 @@ export function useAddMember(albumId: string) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) =>
-      expect(
-        await client.albums.addMember({ params: { albumId, userId } }),
-        200,
-      ),
+    mutationFn: (userId: string) =>
+      client.albums.addMember({ params: { albumId, userId } }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: membersKey(albumId) }),
   });
@@ -45,10 +41,7 @@ export function useRemoveMember(albumId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (userId: string) => {
-      expect(
-        await client.albums.removeMember({ params: { albumId, userId } }),
-        204,
-      );
+      await client.albums.removeMember({ params: { albumId, userId } });
     },
     onSuccess: () =>
       Promise.all([

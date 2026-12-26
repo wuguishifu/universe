@@ -6,8 +6,10 @@
   "dependencies": {
     "@libs/photos-library-seed": "workspace:*",
     "@libs/stack": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
     "@platform/stack-constructs": "workspace:*",
-    "@projects/memories-contracts": "workspace:*",
-    "@ts-rest/core": "catalog:"
+    "@projects/memories-contracts": "workspace:*"
   }
 }

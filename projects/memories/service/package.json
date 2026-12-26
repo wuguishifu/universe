@@ -6,6 +6,7 @@
     "@libs/live-events-nest": "workspace:*",
     "@libs/nest-convex-auth": "workspace:*",
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "@libs/nest-s3": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "@libs/photos-library-core": "workspace:*",

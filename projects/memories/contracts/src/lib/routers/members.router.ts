@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
-import { albumErrorSchema } from '@libs/photos-library-contracts';
-
-import { c } from '../contract';
+import { oc } from '../contract';
 
 /**
  * - `owner`: made the album; adds and removes its members, and can delete any of its items.
@@ -27,43 +25,43 @@ const memberParams = z.object({
 });
 
 /**
- * Who an album is shared with, for a signed-in user who can see it. Errors are `albumErrorSchema`:
+ * Who an album is shared with, for a signed-in user who can see it. Errors:
  * `not_found` for an album the caller can't see, `not_owner` for what only its owner can do, and
  * `owner` for removing its owner.
  */
-export const membersRoutes = c.router({
-  members: {
-    method: 'GET',
-    path: '/:albumId/members',
-    description: "The album's owner and members, owner first.",
-    pathParams: z.object({ albumId: z.string() }),
-    responses: { 200: z.array(albumMemberSchema), 404: albumErrorSchema },
-  },
-  addMember: {
-    method: 'PUT',
-    path: '/:albumId/members/:userId',
-    description:
-      'Shares the album with someone, by their user ID. Only its owner can. Adding someone already there changes nothing.',
-    pathParams: memberParams,
-    body: c.noBody(),
-    responses: {
-      200: albumMemberSchema,
-      403: albumErrorSchema,
-      404: albumErrorSchema,
-    },
-  },
-  removeMember: {
-    method: 'DELETE',
-    path: '/:albumId/members/:userId',
-    description:
-      'Stops sharing the album with a member. Its owner can remove anyone but themselves; a member can remove themselves (leave).',
-    pathParams: memberParams,
-    body: c.noBody(),
-    responses: {
-      204: c.noBody(),
-      403: albumErrorSchema,
-      404: albumErrorSchema,
-      409: albumErrorSchema,
-    },
-  },
-});
+export const membersRoutes = {
+  members: oc
+    .route({
+      method: 'GET',
+      path: '/{albumId}/members',
+      description: "The album's owner and members, owner first.",
+    })
+    .input(z.object({ params: z.object({ albumId: z.string() }) }))
+    .output(z.array(albumMemberSchema))
+    .errors({ not_found: { status: 404 } }),
+  addMember: oc
+    .route({
+      method: 'PUT',
+      path: '/{albumId}/members/{userId}',
+      description:
+        'Shares the album with someone, by their user ID. Only its owner can. Adding someone already there changes nothing.',
+    })
+    .input(z.object({ params: memberParams }))
+    .output(albumMemberSchema)
+    .errors({ not_owner: { status: 403 }, not_found: { status: 404 } }),
+  removeMember: oc
+    .route({
+      method: 'DELETE',
+      path: '/{albumId}/members/{userId}',
+      successStatus: 204,
+      description:
+        'Stops sharing the album with a member. Its owner can remove anyone but themselves; a member can remove themselves (leave).',
+    })
+    .input(z.object({ params: memberParams }))
+    .output(z.void())
+    .errors({
+      not_owner: { status: 403 },
+      not_found: { status: 404 },
+      owner: { status: 409 },
+    }),
+};

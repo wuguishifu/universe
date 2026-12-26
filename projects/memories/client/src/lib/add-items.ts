@@ -1,13 +1,12 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
   albumKeys,
   displayTitle,
-  expect,
   formatCount,
-  ServiceRequestError,
 } from '@libs/photos-library-client';
 import {
   type Album,
@@ -41,13 +40,10 @@ export function useAddItems(onBatch?: (added: number) => void) {
     }): Promise<Added> => {
       const total: Added = { added: 0, duplicates: 0 };
       for (let i = 0; i < itemIds.length; i += MAX_ADD_ITEMS) {
-        const { added, duplicates } = expect(
-          await client.albums.addItems({
-            params: { albumId: toAlbumId },
-            body: { itemIds: itemIds.slice(i, i + MAX_ADD_ITEMS) },
-          }),
-          200,
-        );
+        const { added, duplicates } = await client.albums.addItems({
+          params: { albumId: toAlbumId },
+          body: { itemIds: itemIds.slice(i, i + MAX_ADD_ITEMS) },
+        });
         total.added += added;
         total.duplicates += duplicates.length;
         for (const queryKey of [
@@ -125,13 +121,13 @@ export function describeNotAdded(
 const MESSAGES: Partial<Record<string, string>> = {
   not_uploader: 'Only whoever uploaded something can add it to another album.',
   not_found: "The album is gone, or isn't shared with you anymore.",
-  unauthenticated: "You're signed out.",
+  UNAUTHORIZED: "You're signed out.",
 };
 
 /** What went wrong adding items, to show. */
 export function describeAddError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
+  if (error instanceof ORPCError) {
+    const message = MESSAGES[error.code];
     if (message) return message;
   }
   return 'Something went wrong. Try again?';

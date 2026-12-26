@@ -13,6 +13,7 @@
     "@libs/photos-library-client": "workspace:*",
     "@libs/photos-library-contracts": "workspace:*",
     "@libs/web-auth": "workspace:*",
+    "@orpc/client": "catalog:",
     "@platform/convex-contracts": "workspace:*",
     "@projects/memories-client": "workspace:*",
     "@projects/memories-contracts": "workspace:*",

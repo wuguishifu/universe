@@ -1,4 +1,7 @@
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 
 import {
   createAlbum,
@@ -6,7 +9,6 @@ import {
   mixIn,
   photosLibraryClient,
   readFixtures,
-  requestError,
   type SampleFile,
   uploadToAlbum,
   waitUntilProcessed,
@@ -93,10 +95,14 @@ const ALBUMS: AlbumSeed[] = [
 
 const ITEM_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
+type MemoriesClient = JsonifiedClient<
+  ContractRouterClient<typeof memoriesRootRouter>
+>;
+
 type SeededUser = {
   id: string;
   /** For memories' own routes, such as sharing an album. */
-  client: ReturnType<typeof createClient>;
+  client: MemoriesClient;
   /** For the photos library's, which seeds upload through. */
   library: ReturnType<typeof photosLibraryClient>;
 };
@@ -155,12 +161,9 @@ async function seedAlbum(
 
   const albumId = await createAlbum(owner.library, album.title);
   if (album.shared) {
-    const added = await owner.client.albums.addMember({
+    await owner.client.albums.addMember({
       params: { albumId, userId: other.id },
     });
-    if (added.status !== 200) {
-      throw requestError(`share "${album.title}"`, added);
-    }
   }
 
   const from = Date.parse(album.from);
@@ -180,9 +183,11 @@ async function seedAlbum(
   );
 }
 
-function createClient(baseUrl: string, token: string) {
-  return initClient(memoriesRootRouter, {
-    baseUrl,
-    baseHeaders: { authorization: `Bearer ${token}` },
-  });
+function createClient(baseUrl: string, token: string): MemoriesClient {
+  return createORPCClient(
+    new OpenAPILink(memoriesRootRouter, {
+      url: baseUrl,
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
 }

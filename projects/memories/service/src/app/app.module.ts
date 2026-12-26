@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 
 import { LiveEventsModule } from '@libs/live-events-nest';
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
+import { createOrpcModule } from '@libs/nest-orpc';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import {
@@ -31,6 +32,7 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     ScheduleModule.forRoot(),
     QueueModule,
     S3Module.forRootAsync({
