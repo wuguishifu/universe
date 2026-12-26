@@ -7,7 +7,7 @@ import {
   StreamEvent,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from './api';
+import { api } from './api';
 
 export const SNAPSHOT_KEY = ['snapshot'] as const;
 
@@ -30,7 +30,7 @@ export function useLiveSnapshot(): {
 
   const { data, error } = useQuery({
     queryKey: SNAPSHOT_KEY,
-    queryFn: () => expect(api.snapshot(), 200),
+    queryFn: () => api.snapshot(),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });

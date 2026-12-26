@@ -7,7 +7,7 @@ import { Button, Spinner } from '@libs/web-ui';
 import { DeviceCard } from './components/device-card';
 import { browserTimeZone, SettingsDialog } from './components/settings-dialog';
 import { StatusBanner, StatusPill } from './components/status';
-import { api, expect } from './lib/api';
+import { api } from './lib/api';
 import { getHealth } from './lib/status';
 import { useApiMutation } from './lib/use-api-mutation';
 import { useLiveSnapshot } from './lib/use-live-snapshot';
@@ -18,7 +18,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const now = useNow();
   const adoptTimeZone = useApiMutation((timezone: string) =>
-    expect(api.settings.update({ body: { timezone } }), 200),
+    api.settings.update({ body: { timezone } }),
   );
 
   if (!snapshot) {

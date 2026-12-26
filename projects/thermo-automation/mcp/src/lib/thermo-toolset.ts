@@ -1,7 +1,10 @@
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import { z } from 'zod';
 
-import { type McpToolset, toolResult } from '@platform/mcp-toolkit';
+import { type McpToolset, procedureResult } from '@platform/mcp-toolkit';
 import {
   automationInputSchema,
   Mode,
@@ -52,7 +55,8 @@ const AUTOMATIONS =
 export function createThermoToolset({
   baseUrl,
 }: ThermoToolsetOptions): McpToolset {
-  const api = initClient(thermoRootRouter, { baseUrl });
+  const api: JsonifiedClient<ContractRouterClient<typeof thermoRootRouter>> =
+    createORPCClient(new OpenAPILink(thermoRootRouter, { url: baseUrl }));
 
   return {
     name: 'thermo-automation',
@@ -69,7 +73,7 @@ export function createThermoToolset({
             `other tools take ids from it. ${CELSIUS} ${MODES}`,
           annotations: { readOnlyHint: true },
         },
-        () => toolResult(api.snapshot(), 200),
+        () => procedureResult(api.snapshot()),
       );
 
       server.registerTool(
@@ -92,9 +96,8 @@ export function createThermoToolset({
           annotations: { readOnlyHint: true },
         },
         ({ deviceId, hours }) =>
-          toolResult(
+          procedureResult(
             api.devices.history({ params: { deviceId }, query: { hours } }),
-            200,
           ),
       );
 
@@ -120,7 +123,7 @@ export function createThermoToolset({
           annotations: { idempotentHint: true },
         },
         ({ deviceId, mode, heatSetpointC, coolSetpointC }) =>
-          toolResult(
+          procedureResult(
             api.devices.control({
               params: { deviceId },
               body: {
@@ -129,7 +132,6 @@ export function createThermoToolset({
                 coolSetpointC,
               },
             }),
-            204,
             'Done. Call thermo_get_status to see the new reading.',
           ),
       );
@@ -150,12 +152,11 @@ export function createThermoToolset({
           annotations: { idempotentHint: true },
         },
         ({ deviceId, until }) =>
-          toolResult(
+          procedureResult(
             api.devices.pause({
               params: { deviceId },
               body: { until: new Date(until).toISOString() },
             }),
-            200,
           ),
       );
 
@@ -169,7 +170,7 @@ export function createThermoToolset({
           annotations: { idempotentHint: true },
         },
         ({ deviceId }) =>
-          toolResult(api.devices.resume({ params: { deviceId } }), 204),
+          procedureResult(api.devices.resume({ params: { deviceId } })),
       );
 
       server.registerTool(
@@ -179,7 +180,7 @@ export function createThermoToolset({
           description: AUTOMATIONS,
           inputSchema: automationInputSchema,
         },
-        (body) => toolResult(api.automations.create({ body }), 201),
+        (body) => procedureResult(api.automations.create({ body })),
       );
 
       server.registerTool(
@@ -194,9 +195,8 @@ export function createThermoToolset({
           annotations: { idempotentHint: true },
         },
         ({ id, automation }) =>
-          toolResult(
+          procedureResult(
             api.automations.update({ params: { id }, body: automation }),
-            200,
           ),
       );
 
@@ -209,7 +209,7 @@ export function createThermoToolset({
           inputSchema: z.object({ id: automationId }),
           annotations: { destructiveHint: true, idempotentHint: true },
         },
-        ({ id }) => toolResult(api.automations.remove({ params: { id } }), 204),
+        ({ id }) => procedureResult(api.automations.remove({ params: { id } })),
       );
     },
   };

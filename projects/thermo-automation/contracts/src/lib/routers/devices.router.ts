@@ -1,10 +1,9 @@
 import { z } from 'zod';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 import { type ManualControl, Mode } from '../control';
 import { historyPointSchema } from '../snapshot';
 
-const errorSchema = z.object({ message: z.string() });
 const deviceParams = z.object({ deviceId: z.string().min(1) });
 
 const manualControlSchema = z
@@ -20,57 +19,64 @@ const manualControlSchema = z
     'Change the mode or a setpoint',
   ) satisfies z.ZodType<ManualControl>;
 
-export const devicesRouter = c.router(
-  {
-    control: {
+export const devicesRouter = oc.prefix('/devices').router({
+  control: oc
+    .route({
       method: 'POST',
-      path: '/:deviceId/control',
+      path: '/{deviceId}/control',
+      successStatus: 204,
       description:
         "Set the mode and/or setpoints by hand. Fields left out keep the thermostat's current " +
         "value, read fresh, and nothing is adjusted to fit. Automations aren't paused.",
-      pathParams: deviceParams,
-      body: manualControlSchema,
-      responses: {
-        204: c.noBody(),
-        400: errorSchema,
-        /** Daikin's API failed. */
-        502: errorSchema,
-      },
-    },
-    pause: {
+    })
+    .input(z.object({ params: deviceParams, body: manualControlSchema }))
+    .output(z.void())
+    .errors({
+      BAD_REQUEST: {},
+      /** Daikin's API failed. */
+      BAD_GATEWAY: {},
+    }),
+  pause: oc
+    .route({
       method: 'POST',
-      path: '/:deviceId/pause',
+      path: '/{deviceId}/pause',
       description:
         'Leave the device alone until `until`. Readings are still recorded.',
-      pathParams: deviceParams,
-      body: z.object({ until: z.iso.datetime() }),
-      responses: {
-        200: z.object({ pausedUntil: z.iso.datetime() }),
-        400: errorSchema,
-      },
-    },
-    resume: {
+    })
+    .input(
+      z.object({
+        params: deviceParams,
+        body: z.object({ until: z.iso.datetime() }),
+      }),
+    )
+    .output(z.object({ pausedUntil: z.iso.datetime() }))
+    .errors({ BAD_REQUEST: {} }),
+  resume: oc
+    .route({
       method: 'POST',
-      path: '/:deviceId/resume',
-      pathParams: deviceParams,
-      body: c.noBody(),
-      responses: { 204: c.noBody() },
-    },
-    history: {
+      path: '/{deviceId}/resume',
+      successStatus: 204,
+    })
+    .input(z.object({ params: deviceParams }))
+    .output(z.void()),
+  history: oc
+    .route({
       method: 'GET',
-      path: '/:deviceId/history',
+      path: '/{deviceId}/history',
       description:
         "The device's recorded readings at the selected location, oldest first.",
-      pathParams: deviceParams,
-      query: z.object({
-        hours: z.coerce
-          .number()
-          .min(1)
-          .max(24 * 7)
-          .default(24),
+    })
+    .input(
+      z.object({
+        params: deviceParams,
+        query: z.object({
+          hours: z.coerce
+            .number()
+            .min(1)
+            .max(24 * 7)
+            .default(24),
+        }),
       }),
-      responses: { 200: historyPointSchema.array() },
-    },
-  },
-  { pathPrefix: '/devices' },
-);
+    )
+    .output(historyPointSchema.array()),
+});

@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { Button, Input } from '@libs/web-ui';
 import type { DeviceSnapshot } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { formatHouseTime, parsePauseInput } from '../lib/house-time';
 import { useApiMutation } from '../lib/use-api-mutation';
 
@@ -22,17 +22,14 @@ export function PauseControl({
 
   const pause = useApiMutation(
     (until: Date) =>
-      expect(
-        api.devices.pause({
-          params: { deviceId: device.id },
-          body: { until: until.toISOString() },
-        }),
-        200,
-      ),
+      api.devices.pause({
+        params: { deviceId: device.id },
+        body: { until: until.toISOString() },
+      }),
     { onSuccess: () => setText('') },
   );
   const resume = useApiMutation(() =>
-    expect(api.devices.resume({ params: { deviceId: device.id } }), 204),
+    api.devices.resume({ params: { deviceId: device.id } }),
   );
 
   if (device.pausedUntil) {

@@ -1,5 +1,5 @@
 import { Controller, type MessageEvent, Sse } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 import { interval, map, merge, type Observable } from 'rxjs';
 
 import {
@@ -16,21 +16,17 @@ const PING_INTERVAL_MS = 25_000;
 export class LiveController {
   constructor(private readonly liveService: LiveService) {}
 
-  @TsRestHandler(thermoRootRouter.snapshot)
+  @Implement(thermoRootRouter.snapshot)
   public snapshot() {
-    return tsRestHandler(thermoRootRouter.snapshot, async () => ({
-      status: 200,
-      body: await this.liveService.build(),
-    }));
+    return implement(thermoRootRouter.snapshot).handler(() =>
+      this.liveService.build(),
+    );
   }
 
-  @TsRestHandler(thermoRootRouter.status)
+  @Implement(thermoRootRouter.status)
   public status() {
-    return tsRestHandler(thermoRootRouter.status, () =>
-      Promise.resolve({
-        status: 200,
-        body: this.liveService.getStatus(),
-      }),
+    return implement(thermoRootRouter.status).handler(() =>
+      this.liveService.getStatus(),
     );
   }
 

@@ -1,5 +1,5 @@
 import { Controller } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { thermoRootRouter } from '@projects/thermo-automation-contracts';
 
@@ -18,58 +18,54 @@ export class SettingsController {
     private readonly tickService: TickService,
   ) {}
 
-  @TsRestHandler(thermoRootRouter.settings.get)
+  @Implement(thermoRootRouter.settings.get)
   public get() {
-    return tsRestHandler(thermoRootRouter.settings.get, async () => ({
-      status: 200,
-      body: await this.settingsService.get(),
-    }));
+    return implement(thermoRootRouter.settings.get).handler(() =>
+      this.settingsService.get(),
+    );
   }
 
-  @TsRestHandler(thermoRootRouter.settings.update)
+  @Implement(thermoRootRouter.settings.update)
   public update() {
-    return tsRestHandler(thermoRootRouter.settings.update, async ({ body }) => {
-      const current = await this.settingsService.get();
-      const switching =
-        body.locationId !== undefined && body.locationId !== current.locationId;
+    return implement(thermoRootRouter.settings.update).handler(
+      async ({ input: { body }, errors }) => {
+        const current = await this.settingsService.get();
+        const switching =
+          body.locationId !== undefined &&
+          body.locationId !== current.locationId;
 
-      if (switching) {
-        const locations = await this.daikinService.getLocations();
-        if (
-          !locations.some(
-            ({ locationName }) => locationName === body.locationId,
-          )
-        ) {
-          return {
-            status: 400,
-            body: {
+        if (switching) {
+          const locations = await this.daikinService.getLocations();
+          if (
+            !locations.some(
+              ({ locationName }) => locationName === body.locationId,
+            )
+          ) {
+            throw errors.BAD_REQUEST({
               message: `Location "${body.locationId}" isn't on the Daikin account`,
-            },
-          };
+            });
+          }
         }
-      }
 
-      const settings = await this.settingsService.update(body);
-      if (switching) {
-        this.liveService.clearHouse();
-        void this.tickService.run();
-      }
-      await this.liveService.publish();
-      return { status: 200, body: settings };
-    });
+        const settings = await this.settingsService.update(body);
+        if (switching) {
+          this.liveService.clearHouse();
+          void this.tickService.run();
+        }
+        await this.liveService.publish();
+        return settings;
+      },
+    );
   }
 
-  @TsRestHandler(thermoRootRouter.settings.locations)
+  @Implement(thermoRootRouter.settings.locations)
   public locations() {
-    return tsRestHandler(thermoRootRouter.settings.locations, async () => {
+    return implement(thermoRootRouter.settings.locations).handler(async () => {
       const locations = await this.daikinService.getLocations();
-      return {
-        status: 200,
-        body: locations.map(({ locationName, devices }) => ({
-          id: locationName,
-          devices: devices.map(({ id, name }) => ({ id, name })),
-        })),
-      };
+      return locations.map(({ locationName, devices }) => ({
+        id: locationName,
+        devices: devices.map(({ id, name }) => ({ id, name })),
+      }));
     });
   }
 }
