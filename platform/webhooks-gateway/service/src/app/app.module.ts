@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { createOrpcModule } from '@libs/nest-orpc';
 import { RedisCacheModule } from '@libs/nest-redis-cache';
 import { BullRootModule } from '@libs/queue';
 
@@ -13,6 +14,7 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     RedisCacheModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => ({

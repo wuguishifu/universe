@@ -1,11 +1,6 @@
-import { c } from './contract';
+import { oc } from './contract';
 import { registryRouter } from './routers/registry.router';
 
-export const webhooksGatewayRootRouter = c.router(
-  {
-    registry: registryRouter,
-  },
-  {
-    strictStatusCodes: true,
-  },
-);
+export const webhooksGatewayRootRouter = oc.router({
+  registry: registryRouter,
+});

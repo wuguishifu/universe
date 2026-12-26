@@ -29,13 +29,16 @@
       "path": "../contracts/tsconfig.lib.json"
     },
     {
-      "path": "../../../libs/queue/tsconfig.lib.json"
-    },
-    {
       "path": "../../../libs/redis-cache/tsconfig.lib.json"
     },
     {
+      "path": "../../../libs/queue/tsconfig.lib.json"
+    },
+    {
       "path": "../../../libs/nest/redis-cache/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../libs/nest/orpc/tsconfig.lib.json"
     },
     {
       "path": "../../../libs/nest/core/tsconfig.lib.json"

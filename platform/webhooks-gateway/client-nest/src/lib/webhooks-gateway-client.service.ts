@@ -5,7 +5,10 @@ import {
   Logger,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import { z } from 'zod';
 
 import { randomUUID } from 'crypto';
@@ -34,7 +37,9 @@ export class WebhooksGatewayClient
   public readonly uid: string = randomUUID();
 
   private readonly registration: RegisterRequest;
-  private readonly api;
+  private readonly api: JsonifiedClient<
+    ContractRouterClient<typeof webhooksGatewayRootRouter>
+  >;
   private heartbeat: NodeJS.Timeout | undefined;
   /** Whether the last attempt succeeded, so only changes are logged instead of every heartbeat. */
   private registered: boolean | undefined;
@@ -56,14 +61,14 @@ export class WebhooksGatewayClient
     }
     this.registration = parsed.data;
 
-    this.api = initClient(webhooksGatewayRootRouter, {
-      baseUrl: config.webhooksGatewayServiceUrl.replace(/\/+$/, ''),
-      baseHeaders: {
-        Authorization: `Bearer ${config.webhooksGatewayServiceAuthToken}`,
-      },
-      // Anything but a 200 (e.g. a 401 for a wrong token) throws instead of being typed as one.
-      throwOnUnknownStatus: true,
-    });
+    this.api = createORPCClient(
+      new OpenAPILink(webhooksGatewayRootRouter, {
+        url: config.webhooksGatewayServiceUrl.replace(/\/+$/, ''),
+        headers: {
+          authorization: `Bearer ${config.webhooksGatewayServiceAuthToken}`,
+        },
+      }),
+    );
   }
 
   public onApplicationBootstrap(): void {
@@ -81,10 +86,10 @@ export class WebhooksGatewayClient
     clearInterval(this.heartbeat);
     this.heartbeat = undefined;
     try {
-      await this.api.registry.deregister({
-        body: { serviceName: this.registration.serviceName, uid: this.uid },
-        fetchOptions: { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
-      });
+      await this.api.registry.deregister(
+        { body: { serviceName: this.registration.serviceName, uid: this.uid } },
+        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
     } catch (error) {
       this.logger.warn(
         `Couldn't deregister from the webhooks gateway (it expires on its own): ${errorMessage(error)}`,
@@ -96,10 +101,10 @@ export class WebhooksGatewayClient
   private async register(): Promise<void> {
     const { serviceName, serviceBaseUrl } = this.registration;
     try {
-      await this.api.registry.register({
-        body: this.registration,
-        fetchOptions: { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
-      });
+      await this.api.registry.register(
+        { body: this.registration },
+        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
       if (!this.registered) {
         this.logger.log(
           `Registered with the webhooks gateway: /webhooks/${serviceName}/* → ${serviceBaseUrl}`,

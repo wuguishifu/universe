@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import {
   REGISTRATION_TTL_SECONDS,
@@ -19,31 +19,22 @@ import { RegistryService } from './registry.service';
 export class RegistryController {
   constructor(private readonly registryService: RegistryService) {}
 
-  @TsRestHandler(webhooksGatewayRootRouter.registry.register)
+  @Implement(webhooksGatewayRootRouter.registry.register)
   public register() {
-    return tsRestHandler(
-      webhooksGatewayRootRouter.registry.register,
-      async ({ body }) => {
+    return implement(webhooksGatewayRootRouter.registry.register).handler(
+      async ({ input: { body } }) => {
         await this.registryService.register(body);
-        return {
-          status: 200,
-          body: { ttlSeconds: REGISTRATION_TTL_SECONDS },
-        };
+        return { ttlSeconds: REGISTRATION_TTL_SECONDS };
       },
     );
   }
 
-  @TsRestHandler(webhooksGatewayRootRouter.registry.deregister)
+  @Implement(webhooksGatewayRootRouter.registry.deregister)
   public deregister() {
-    return tsRestHandler(
-      webhooksGatewayRootRouter.registry.deregister,
-      async ({ body }) => {
-        const deregistered = await this.registryService.deregister(body);
-        return {
-          status: 200,
-          body: { deregistered },
-        };
-      },
+    return implement(webhooksGatewayRootRouter.registry.deregister).handler(
+      async ({ input: { body } }) => ({
+        deregistered: await this.registryService.deregister(body),
+      }),
     );
   }
 }
