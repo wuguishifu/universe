@@ -7,8 +7,9 @@ the DOM.
 
 ## How It Works
 
-- **`useServiceClient(router, baseUrl)`** makes a ts-rest client for the app's service with the
-  app's own router, sending the signed-in user's Convex token (`useAuthToken`). Anything typed
+- **`useServiceClient(router, baseUrl)`** makes an oRPC client for the app's service with the
+  app's own router, sending the signed-in user's Convex token (`useAuthToken`). An answer that isn't
+  a success is thrown as an `ORPCError`, with its `status` and `code`. Anything typed
   against its router works with it, so the app can call its own routes beside the library's.
 - **Queries** (`useAlbums`, `useAlbum`, `useAlbumItems`, `useAlbumItem`, `useUploadStatuses`,
   `useCreateAlbum`, `useSetAlbumDate`) read the service from `PhotosLibraryServiceContext`, which

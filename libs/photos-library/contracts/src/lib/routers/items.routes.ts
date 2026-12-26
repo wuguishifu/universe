@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { albumErrorSchema, albumItemSchema } from '../album';
-import { c } from '../contract';
-import { errorSchema, jobStatusSchema } from '../jobs';
+import { albumItemSchema } from '../album';
+import { oc } from '../contract';
+import { jobStatusSchema } from '../jobs';
 import { derivativeKindSchema, reprocessSelectorSchema } from '../selectors';
 
 export const reprocessBodySchema = z
@@ -29,39 +29,43 @@ export type ReprocessBody = z.infer<typeof reprocessBodySchema>;
  * `get` is for a signed-in user; `reprocess` and `reprocessStatus` are admin routes. Unprefixed: an
  * app mounts it (at `/items`), and can add its own item routes next to these.
  */
-export const itemsRoutes = c.router({
-  get: {
-    method: 'GET',
-    path: '/:itemId',
-    description:
-      "One listed item, with its lightbox image, video, a download of the original, and its neighbors in an album. That's the one with the slug `album` if the item is in it, else the first the caller can see that it was added to. For a signed-in user.",
-    pathParams: z.object({ itemId: z.string() }),
-    query: z.object({ album: z.string().optional() }),
-    responses: { 200: albumItemSchema, 404: albumErrorSchema },
-  },
-  reprocess: {
-    method: 'POST',
-    path: '/reprocess',
-    description:
-      "Regenerates the selected items' derivatives (e.g. after changing the presets). Runs as a job; follow it with reprocessStatus.",
-    body: reprocessBodySchema,
-    responses: {
-      202: z.object({ reprocessId: z.string().optional() }),
-    },
-  },
-  reprocessStatus: {
-    method: 'GET',
-    path: '/reprocess/:id',
-    pathParams: z.object({ id: z.string().min(1) }),
-    responses: {
-      200: jobStatusSchema(
+export const itemsRoutes = {
+  get: oc
+    .route({
+      method: 'GET',
+      path: '/{itemId}',
+      description:
+        "One listed item, with its lightbox image, video, a download of the original, and its neighbors in an album. That's the one with the slug `album` if the item is in it, else the first the caller can see that it was added to. For a signed-in user.",
+    })
+    .input(
+      z.object({
+        params: z.object({ itemId: z.string() }),
+        query: z.object({ album: z.string().optional() }),
+      }),
+    )
+    .output(albumItemSchema)
+    .errors({ not_found: { status: 404 } }),
+  reprocess: oc
+    .route({
+      method: 'POST',
+      path: '/reprocess',
+      successStatus: 202,
+      description:
+        "Regenerates the selected items' derivatives (e.g. after changing the presets). Runs as a job; follow it with reprocessStatus.",
+    })
+    .input(z.object({ body: reprocessBodySchema }))
+    .output(z.object({ reprocessId: z.string().optional() })),
+  reprocessStatus: oc
+    .route({ method: 'GET', path: '/reprocess/{id}' })
+    .input(z.object({ params: z.object({ id: z.string().min(1) }) }))
+    .output(
+      jobStatusSchema(
         z.object({
           selector: reprocessSelectorSchema,
           derivatives: z.array(derivativeKindSchema).min(1).optional(),
         }),
         z.object({ queued: z.number() }),
       ),
-      404: errorSchema,
-    },
-  },
-});
+    )
+    .errors({ NOT_FOUND: {} }),
+};

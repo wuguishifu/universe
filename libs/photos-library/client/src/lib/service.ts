@@ -1,24 +1,29 @@
 'use client';
 
 import { useAuthToken } from '@convex-dev/auth/react';
+import { createORPCClient, ORPCError } from '@orpc/client';
+import type { AnyContractRouter, ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import { QueryClient } from '@tanstack/react-query';
-import {
-  type AppRouter,
-  type ClientArgs,
-  initClient,
-  type InitClientReturn,
-  tsRestFetchApi,
-} from '@ts-rest/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+/**
+ * A client for a service's routes. A call answers with the route's output, and an answer that isn't
+ * a success is thrown as an ORPCError, with its `status` and `code`.
+ */
+export type RouterClient<R extends AnyContractRouter> = JsonifiedClient<
+  ContractRouterClient<R>
+>;
 
 /**
  * An app's service for a client (a browser, or a phone app), which calls it directly with the
  * user's Convex token (the service checks it, and the app's grant).
  */
-export type ServiceClient<R extends AppRouter> = {
-  /** A ts-rest client for the service's routes, as the signed-in user. */
-  client: InitClientReturn<R, ClientArgs>;
-  /** The service's base URL, for routes ts-rest doesn't describe (the event stream). */
+export type ServiceClient<R extends AnyContractRouter> = {
+  /** Calls the service's routes, as the signed-in user. */
+  client: RouterClient<R>;
+  /** The service's base URL, for what the contract doesn't describe (the event stream). */
   baseUrl: string;
   /** The signed-in user's token now (it's refreshed as it nears expiry), or null before sign-in. */
   getToken: () => string | null;
@@ -30,7 +35,7 @@ export type ServiceClient<R extends AppRouter> = {
  * A client for the service at `baseUrl` with `router`'s routes, sending the signed-in user's token.
  * The token is read per request, so a refreshed one is used straight away.
  */
-export function useServiceClient<R extends AppRouter>(
+export function useServiceClient<R extends AnyContractRouter>(
   router: R,
   baseUrl: string,
 ): ServiceClient<R> {
@@ -40,21 +45,16 @@ export function useServiceClient<R extends AppRouter>(
     tokenRef.current = token;
   });
   const getToken = useCallback(() => tokenRef.current, []);
-  const [client] = useState(() =>
-    initClient(router, {
-      baseUrl,
-      baseHeaders: {},
-      api: async (args) => {
-        const current = getToken();
-        return await tsRestFetchApi({
-          ...args,
-          headers: {
-            ...args.headers,
-            ...(current ? { authorization: `Bearer ${current}` } : {}),
-          },
-        });
-      },
-    }),
+  const [client] = useState((): RouterClient<R> =>
+    createORPCClient(
+      new OpenAPILink(router, {
+        url: baseUrl,
+        headers: () => {
+          const current = getToken();
+          return current ? { authorization: `Bearer ${current}` } : {};
+        },
+      }),
+    ),
   );
   return {
     client,
@@ -80,35 +80,10 @@ export function createServiceQueryClient({
         refetchOnWindowFocus,
         // A 4xx won't go differently the next time.
         retry: (failures, error) =>
-          failures < 3 &&
-          !(error instanceof ServiceRequestError && error.status < 500),
+          failures < 3 && !(error instanceof ORPCError && error.status < 500),
       },
     },
   });
-}
-
-/** A response the service sent that wasn't the one asked for. `code` is the album's error code. */
-export class ServiceRequestError extends Error {
-  readonly status: number;
-  readonly code: string | undefined;
-
-  constructor(status: number, body: unknown) {
-    const code = stringField(body, 'code');
-    super(stringField(body, 'message') ?? `The service answered ${status}`);
-    this.status = status;
-    this.code = code ?? (status === 401 ? 'unauthenticated' : undefined);
-  }
-}
-
-/** The response's body if it has `status`, else a ServiceRequestError. */
-export function expect<
-  R extends { status: number; body: unknown },
-  S extends R['status'],
->(response: R, status: S): Extract<R, { status: S }>['body'] {
-  if (response.status !== status) {
-    throw new ServiceRequestError(response.status, response.body);
-  }
-  return response.body;
 }
 
 /** A Convex Auth token's subject is `<userId>|<sessionId>`. */

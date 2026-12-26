@@ -1,9 +1,8 @@
 'use client';
 
-import { initContract } from '@ts-rest/core';
 import { createContext, useContext } from 'react';
 
-import {
+import type {
   albumsRoutes,
   itemsRoutes,
   uploadsRoutes,
@@ -11,19 +10,16 @@ import {
 
 import type { ServiceClient } from './service';
 
-const c = initContract();
-
 /**
  * The routes the library calls, as every app's service has them (each mounts them under
- * `/api/albums`, `/api/items` and `/api/uploads`, with routes of its own beside them). Only its type
- * is used: an app passes a client for its own router, which has at least these.
+ * `/api/albums`, `/api/items` and `/api/uploads`, with routes of its own beside them). An app passes
+ * a client for its own router, which has at least these.
  */
-const photosLibraryRoutes = c.router(
-  { albums: albumsRoutes, items: itemsRoutes, uploads: uploadsRoutes },
-  { strictStatusCodes: true },
-);
-
-export type PhotosLibraryRouter = typeof photosLibraryRoutes;
+export type PhotosLibraryRouter = {
+  albums: typeof albumsRoutes;
+  items: typeof itemsRoutes;
+  uploads: typeof uploadsRoutes;
+};
 
 export type PhotosLibraryService = ServiceClient<PhotosLibraryRouter>;
 

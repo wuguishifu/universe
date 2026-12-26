@@ -1,5 +1,6 @@
+import { ORPCError } from '@orpc/client';
+
 import type { PhotosLibraryService } from '../photos-library-service';
-import { expect, ServiceRequestError } from '../service';
 
 import { NetworkError, type UploadsApi } from './upload-queue';
 
@@ -14,35 +15,26 @@ export function createUploadsApi(
     try {
       return await request();
     } catch (error) {
-      if (error instanceof ServiceRequestError) throw error;
+      if (error instanceof ORPCError) throw error;
       throw new NetworkError(
         error instanceof Error ? error.message : 'Lost connection',
       );
     }
   };
   return {
-    start: (body) =>
-      call(async () => expect(await client.uploads.start({ body }), 201)),
+    start: (body) => call(() => client.uploads.start({ body })),
     signParts: (uploadId, body) =>
-      call(async () =>
-        expect(
-          await client.uploads.signParts({ params: { uploadId }, body }),
-          200,
-        ),
-      ),
+      call(() => client.uploads.signParts({ params: { uploadId }, body })),
     complete: (uploadId) =>
       call(async () => {
-        expect(await client.uploads.complete({ params: { uploadId } }), 204);
+        await client.uploads.complete({ params: { uploadId } });
       }),
     abort: (uploadId, s3UploadId) =>
-      call(async () =>
-        expect(
-          await client.uploads.abort({
-            params: { uploadId },
-            body: { s3UploadId },
-          }),
-          200,
-        ),
+      call(() =>
+        client.uploads.abort({
+          params: { uploadId },
+          body: { s3UploadId },
+        }),
       ),
   };
 }

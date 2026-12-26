@@ -19,25 +19,6 @@ export const MAX_ALBUM_PAGE_SIZE = 200;
 /** Longest album title taken. */
 export const MAX_ALBUM_TITLE_LENGTH = 200;
 
-/**
- * Errors the album's routes answer with, by `code`, so the app can say what happened:
- * - `not_found`: the album, item or upload doesn't exist (or isn't the caller's upload).
- * - `empty_title`, `title_too_long`, `invalid_date`: an album's fields.
- * - `unsupported_file`, `empty_file`, `too_large`, `bad_checksum`, `too_many_uploads`: an upload
- *   that can't start.
- * - `no_album`: an upload without an album, for an app where each needs one.
- * - `bad_motion`: a Live Photo's video that can't go with its still (see `startUploadBodySchema`).
- * - `not_uploading`, `not_started`, `bad_upload`, `too_many_parts`, `bad_part`: a multipart upload
- *   used out of order.
- */
-export const albumErrorSchema = z.object({
-  code: z.string(),
-  message: z.string(),
-  /** For `too_large`. */
-  maxBytes: z.number().optional(),
-});
-export type AlbumError = z.infer<typeof albumErrorSchema>;
-
 export const signedMediaSchema = z.object({
   url: z.string(),
   width: z.number().optional(),

@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const errorSchema = z.object({ message: z.string() });
-
 /** BullMQ's job states, plus `unknown` for one it no longer has. */
 export const jobStateSchema = z.enum([
   'waiting',

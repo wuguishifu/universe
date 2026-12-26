@@ -1,5 +1,6 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import {
   type InfiniteData,
   keepPreviousData,
@@ -17,7 +18,6 @@ import {
 } from '@libs/photos-library-contracts';
 
 import { usePhotosLibraryService } from './photos-library-service';
-import { expect, ServiceRequestError } from './service';
 import { useSigningWindow } from './use-signing-window';
 
 /**
@@ -43,7 +43,7 @@ export function useAlbums() {
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.albums(), signingWindow],
-    queryFn: async () => expect(await client.albums.list(), 200),
+    queryFn: () => client.albums.list(),
     enabled: userId !== null,
   });
 }
@@ -54,10 +54,7 @@ export function useAlbum(slug: string) {
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.bySlug(), slug, signingWindow],
-    queryFn: () =>
-      orNull(async () =>
-        expect(await client.albums.getBySlug({ params: { slug } }), 200),
-      ),
+    queryFn: () => orNull(() => client.albums.getBySlug({ params: { slug } })),
     enabled: userId !== null,
   });
 }
@@ -72,14 +69,11 @@ export function useAlbumItems(
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...albumKeys.items(albumId), { page, pageSize }, signingWindow],
-    queryFn: async () =>
-      expect(
-        await client.albums.items({
-          params: { albumId: albumId ?? '' },
-          query: { page, pageSize },
-        }),
-        200,
-      ),
+    queryFn: () =>
+      client.albums.items({
+        params: { albumId: albumId ?? '' },
+        query: { page, pageSize },
+      }),
     enabled: userId !== null && albumId !== undefined && enabled,
     // The page before stays up while this one loads, but only within the album: another album's
     // tiles would link to items that aren't in this one.
@@ -105,14 +99,11 @@ export function useAlbumItemsInfinite(
       { pageSize },
       signingWindow,
     ],
-    queryFn: async ({ pageParam }) =>
-      expect(
-        await client.albums.items({
-          params: { albumId: albumId ?? '' },
-          query: { page: pageParam, pageSize },
-        }),
-        200,
-      ),
+    queryFn: ({ pageParam }) =>
+      client.albums.items({
+        params: { albumId: albumId ?? '' },
+        query: { page: pageParam, pageSize },
+      }),
     initialPageParam: 1,
     getNextPageParam: (last) =>
       last.page < last.pageCount ? last.page + 1 : undefined,
@@ -130,12 +121,7 @@ export function useAlbumItem(itemId: string, album?: string) {
   return useQuery({
     queryKey: [...albumKeys.item(), itemId, { album }, signingWindow],
     queryFn: () =>
-      orNull(async () =>
-        expect(
-          await client.items.get({ params: { itemId }, query: { album } }),
-          200,
-        ),
-      ),
+      orNull(() => client.items.get({ params: { itemId }, query: { album } })),
     enabled: userId !== null,
   });
 }
@@ -151,8 +137,7 @@ export function useUploadStatuses(
   const { client, userId } = usePhotosLibraryService();
   return useQuery({
     queryKey: [...albumKeys.uploads(), uploadIds],
-    queryFn: async () =>
-      expect(await client.uploads.statuses({ body: { uploadIds } }), 200),
+    queryFn: () => client.uploads.statuses({ body: { uploadIds } }),
     enabled: userId !== null && uploadIds.length > 0,
     placeholderData: keepPreviousData,
     refetchInterval,
@@ -163,8 +148,8 @@ export function useCreateAlbum() {
   const { client } = usePhotosLibraryService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { title: string; happenedAt?: number }) =>
-      expect(await client.albums.create({ body }), 201),
+    mutationFn: (body: { title: string; happenedAt?: number }) =>
+      client.albums.create({ body }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: albumKeys.albums() }),
   });
@@ -174,20 +159,17 @@ export function useSetAlbumDate() {
   const { client } = usePhotosLibraryService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       albumId,
       happenedAt,
     }: {
       albumId: string;
       happenedAt: number | null;
     }) =>
-      expect(
-        await client.albums.update({
-          params: { albumId },
-          body: { happenedAt },
-        }),
-        200,
-      ),
+      client.albums.update({
+        params: { albumId },
+        body: { happenedAt },
+      }),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: albumKeys.albums() }),
@@ -247,7 +229,7 @@ async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
   try {
     return await load();
   } catch (error) {
-    if (error instanceof ServiceRequestError && error.status === 404) {
+    if (error instanceof ORPCError && error.status === 404) {
       return null;
     }
     throw error;

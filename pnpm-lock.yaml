@@ -1347,12 +1347,18 @@ importers:
       '@libs/photos-library-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.3(react@19.3.0)
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
       react:
         specifier: 'catalog:'
         version: 19.3.0
@@ -1428,9 +1434,15 @@ importers:
       '@libs/photos-library-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ts-rest/core':
+      '@orpc/client':
         specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
 
   libs/photos-library/web:
     dependencies:
