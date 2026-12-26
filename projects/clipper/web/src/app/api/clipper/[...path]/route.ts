@@ -1,4 +1,5 @@
 import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
+import { type CommonORPCErrorCode, ORPCError } from '@orpc/client';
 import type { NextRequest } from 'next/server';
 
 import {
@@ -24,13 +25,13 @@ async function forward(request: NextRequest): Promise<Response> {
   const host =
     request.headers.get('x-forwarded-host') ?? request.headers.get('host');
   if (!isAllowedRequest(request.method, request.headers.get('origin'), host)) {
-    return json(403, { message: 'Cross-site requests are refused.' });
+    return refuse('FORBIDDEN', 'Cross-site requests are refused.');
   }
   const target = serviceTarget(
     clipperServiceUrl(),
     pathname.slice(PROXY_PATH.length) + search,
   );
-  if (!target) return json(404, { message: 'Not found' });
+  if (!target) return refuse('NOT_FOUND', 'Not found');
 
   const headers = new Headers(
     serviceHeaders((await convexAuthNextjsToken()) ?? null),
@@ -57,7 +58,7 @@ async function forward(request: NextRequest): Promise<Response> {
       "Couldn't reach clipper-service:",
       error instanceof Error ? error.message : error,
     );
-    return json(502, { message: "Couldn't reach Clipper. Try again." });
+    return refuse('BAD_GATEWAY', "Couldn't reach Clipper. Try again.");
   }
 
   const contentType = response.headers.get('content-type');
@@ -71,9 +72,11 @@ async function forward(request: NextRequest): Promise<Response> {
   });
 }
 
-function json(status: number, body: { message: string }): Response {
-  return Response.json(body, {
-    status,
+/** An error of this route's own, as the service sends its errors: the client reads no others. */
+function refuse(code: CommonORPCErrorCode, message: string): Response {
+  const error = new ORPCError(code, { message });
+  return Response.json(error.toJSON(), {
+    status: error.status,
     headers: { 'cache-control': 'no-store' },
   });
 }

@@ -11,7 +11,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { useClipperClient } from '../providers/clipper-service-provider';
-import { reach, responseError } from '../service/errors';
+import { reach } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 /** Icons only change when the service ships a new games list. */
@@ -43,14 +43,10 @@ export function useGameIcons(
       }
       const found = await Promise.all(
         chunks.map(async (chunk) => {
-          const response = await reach(() =>
-            client.games.icons({
-              body: { names: chunk },
-              fetchOptions: { signal },
-            }),
+          const { icons } = await reach(() =>
+            client.games.icons({ body: { names: chunk } }, { signal }),
           );
-          if (response.status === 200) return response.body.icons;
-          throw responseError(response);
+          return icons;
         }),
       );
       return { icons: Object.fromEntries(found.flatMap(Object.entries)) };

@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
+import { ORPCError } from '@orpc/server';
 
 import { clipperRootRouter } from '@projects/clipper-contracts';
 
@@ -8,57 +9,71 @@ import { TokenAuthGuard } from '../../auth/token-auth.guard';
 import { RunsService } from './runs.service';
 
 const notFound = (runId: string) =>
-  ({ status: 404, body: { message: `No run ${runId}` } }) as const;
+  new ORPCError('NOT_FOUND', { message: `No run ${runId}` });
 
 @UseGuards(TokenAuthGuard)
 @Controller()
 export class RunsController {
   constructor(private readonly runsService: RunsService) {}
 
-  @TsRestHandler(clipperRootRouter.runs.rerun)
+  @Implement(clipperRootRouter.runs.rerun)
   public rerun() {
-    return tsRestHandler(
-      clipperRootRouter.runs.rerun,
-      async ({ params: { runId }, body }) => {
+    return implement(clipperRootRouter.runs.rerun).handler(
+      async ({
+        input: {
+          params: { runId },
+          body,
+        },
+      }) => {
         const result = await this.runsService.rerun(runId, body);
-        if (result === 'not_found') return notFound(runId);
-        return { status: 201, body: result };
+        if (result === 'not_found') throw notFound(runId);
+        return result;
       },
     );
   }
 
-  @TsRestHandler(clipperRootRouter.runs.get)
+  @Implement(clipperRootRouter.runs.get)
   public get() {
-    return tsRestHandler(
-      clipperRootRouter.runs.get,
-      async ({ params: { runId } }) => {
+    return implement(clipperRootRouter.runs.get).handler(
+      async ({
+        input: {
+          params: { runId },
+        },
+      }) => {
         const run = await this.runsService.get(runId);
-        if (!run) return notFound(runId);
-        return { status: 200, body: run };
+        if (!run) throw notFound(runId);
+        return run;
       },
     );
   }
 
-  @TsRestHandler(clipperRootRouter.runs.clipJobs)
+  @Implement(clipperRootRouter.runs.clipJobs)
   public clipJobs() {
-    return tsRestHandler(
-      clipperRootRouter.runs.clipJobs,
-      async ({ params: { runId }, query }) => {
+    return implement(clipperRootRouter.runs.clipJobs).handler(
+      async ({
+        input: {
+          params: { runId },
+          query,
+        },
+      }) => {
         const page = await this.runsService.clipJobs(runId, query);
-        if (!page) return notFound(runId);
-        return { status: 200, body: page };
+        if (!page) throw notFound(runId);
+        return page;
       },
     );
   }
 
-  @TsRestHandler(clipperRootRouter.runs.cancel)
+  @Implement(clipperRootRouter.runs.cancel)
   public cancel() {
-    return tsRestHandler(
-      clipperRootRouter.runs.cancel,
-      async ({ params: { runId } }) => {
+    return implement(clipperRootRouter.runs.cancel).handler(
+      async ({
+        input: {
+          params: { runId },
+        },
+      }) => {
         const result = await this.runsService.cancel(runId);
-        if (result === 'not_found') return notFound(runId);
-        return { status: 200, body: result };
+        if (result === 'not_found') throw notFound(runId);
+        return result;
       },
     );
   }

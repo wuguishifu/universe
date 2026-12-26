@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::task::JoinSet;
 
 use crate::checksum::crc64nvme;
-use crate::service::{Service, ServiceError};
+use crate::service::{Service, ServiceError, missing_parts};
 
 /// Parts read, signed and PUT together, so at most this many parts' bytes are in memory.
 const PARTS_AT_ONCE: usize = 3;
@@ -329,8 +329,10 @@ async fn upload_parts(
 
         match service.complete(&token(tokens).await?, clip_id).await {
             Ok(_) => return Ok(()),
-            Err(ServiceError::Rejected { status: 409, body }) if !body.missing_parts.is_empty() => {
-                tracing::warn!(clip_id, missing = ?body.missing_parts, "completing found parts missing");
+            Err(ServiceError::Rejected { status: 409, body })
+                if !missing_parts(&body).is_empty() =>
+            {
+                tracing::warn!(clip_id, missing = ?missing_parts(&body), "completing found parts missing");
             }
             Err(ServiceError::Rejected { status: 422, .. }) => {
                 return Err(UploadError::Failed(MISMATCH.into()));

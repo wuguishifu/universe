@@ -10,7 +10,7 @@ import {
   type ClipperClient,
   useClipperClient,
 } from '../providers/clipper-service-provider';
-import { reach, responseError } from '../service/errors';
+import { reach } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 import type { ValidLibraryView } from './view';
@@ -35,11 +35,7 @@ export function libraryPageQuery(
   return queryOptions({
     queryKey: clipperKeys.library._ctx.page(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryPage> => {
-      const response = await reach(() =>
-        client.library.page({ query, fetchOptions: { signal } }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.library.page({ query }, { signal }));
     },
   });
 }
@@ -53,11 +49,7 @@ export function libraryFiltersQuery(
   return queryOptions({
     queryKey: clipperKeys.library._ctx.filters(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryFilters> => {
-      const response = await reach(() =>
-        client.library.filters({ query, fetchOptions: { signal } }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.library.filters({ query }, { signal }));
     },
   });
 }

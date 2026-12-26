@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 import {
   libraryFilterSchema,
   libraryFiltersSchema,
@@ -8,27 +8,24 @@ import {
   libraryQuerySchema,
 } from '../library';
 
-const errorSchema = z.object({ message: z.string() });
-
 /** The signed-in user's own cuts. Needs a user with a `clipper` grant; the API token has none. */
-export const libraryRouter = c.router(
-  {
-    page: {
+export const libraryRouter = oc.prefix('/library').router({
+  page: oc
+    .route({
       method: 'GET',
-      path: '',
+      path: '/',
       description:
         'A page of the current cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search.',
-      query: libraryQuerySchema,
-      responses: { 200: libraryPageSchema, 403: errorSchema },
-    },
-    filters: {
+    })
+    .input(z.object({ query: libraryQuerySchema }))
+    .output(libraryPageSchema),
+  filters: oc
+    .route({
       method: 'GET',
       path: '/filters',
       description:
         'The games and categories the user has cuts of, each counted within the other filter.',
-      query: libraryFilterSchema,
-      responses: { 200: libraryFiltersSchema, 403: errorSchema },
-    },
-  },
-  { pathPrefix: '/library' },
-);
+    })
+    .input(z.object({ query: libraryFilterSchema }))
+    .output(libraryFiltersSchema),
+});

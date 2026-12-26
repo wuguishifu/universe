@@ -18,11 +18,7 @@ const serverVolume = () => DEFAULT_VOLUME;
 
 /** The volume every player shares (see volume.ts), and a setter for it. */
 export function useVolume(): [PlayerVolume, (next: PlayerVolume) => void] {
-  const volume = useSyncExternalStore(
-    subscribe,
-    volumeStore.get,
-    serverVolume,
-  );
+  const volume = useSyncExternalStore(subscribe, volumeStore.get, serverVolume);
   return [volume, volumeStore.set];
 }
 

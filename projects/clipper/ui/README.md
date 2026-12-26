@@ -35,7 +35,7 @@ An app wraps the views in three providers (and an app that records, a fourth):
   to sign in, `shareOrigin`, the clipper-web origin share links point at (leave it out on
   clipper-web; null hides Copy link), and `openExternal`, which opens a download of an original
   (left out, the page goes to it).
-- [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): a ts-rest client for
+- [`ClipperServiceProvider`](src/lib/providers/clipper-service-provider.tsx): an oRPC client for
   `clipperRootRouter`, as the signed-in user.
 - [`ClipperLocalProvider`](src/lib/providers/clipper-local-provider.tsx) (optional): the
   recordings an app keeps on the user's device. With it, Originals lists them first, each marked as

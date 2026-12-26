@@ -567,12 +567,17 @@
         "message": {
           "type": "string"
         },
-        "missingParts": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+        "data": {
+          "type": "object",
+          "properties": {
+            "missingParts": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            }
           }
         }
       },

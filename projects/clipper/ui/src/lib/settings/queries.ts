@@ -6,7 +6,7 @@ import type {
 } from '@projects/clipper-contracts';
 
 import { useClipperClient } from '../providers/clipper-service-provider';
-import { reach, responseError } from '../service/errors';
+import { reach } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 /** The signed-in user's settings, with the defaults for any they haven't changed. */
@@ -15,11 +15,7 @@ export function useClipperSettings() {
   return useQuery({
     queryKey: clipperKeys.settings.queryKey,
     queryFn: async ({ signal }): Promise<ClipperSettings> => {
-      const response = await reach(() =>
-        client.settings.get({ fetchOptions: { signal } }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.settings.get(undefined, { signal }));
     },
   });
 }
@@ -34,11 +30,7 @@ export function useUpdateClipperSettings() {
   const { queryKey } = clipperKeys.settings;
   return useMutation({
     mutationFn: async (change: UpdateClipperSettings) => {
-      const response = await reach(() =>
-        client.settings.update({ body: change }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.settings.update({ body: change }));
     },
     onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey });

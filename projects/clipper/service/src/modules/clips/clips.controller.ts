@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
+import { ORPCError } from '@orpc/server';
 
 import { clipperRootRouter } from '@projects/clipper-contracts';
 
@@ -14,20 +15,17 @@ import { PipelineService } from '../pipeline/pipeline.service';
 import { ClipsService } from './clips.service';
 
 const notFound = (clipId: string) =>
-  ({ status: 404, body: { message: `No clip ${clipId}` } }) as const;
+  new ORPCError('NOT_FOUND', { message: `No clip ${clipId}` });
 
 const noUpload = (clipId: string) =>
-  ({
-    status: 409,
-    body: {
-      message: `Clip ${clipId} has no upload going; create the clip again to start one`,
-    },
-  }) as const;
+  new ORPCError('CONFLICT', {
+    message: `Clip ${clipId} has no upload going; create the clip again to start one`,
+  });
 
-const tokenHasNoClips = {
-  status: 403,
-  body: { message: 'Clips belong to users; the API token has none' },
-} as const;
+const tokenHasNoClips = () =>
+  new ORPCError('FORBIDDEN', {
+    message: 'Clips belong to users; the API token has none',
+  });
 
 const router = clipperRootRouter.clips;
 
@@ -40,202 +38,239 @@ export class ClipsController {
     private readonly desktopProxy: DesktopProxyService,
   ) {}
 
-  @TsRestHandler(router.proxySpec)
+  @Implement(router.proxySpec)
   public proxySpec(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.proxySpec, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      const spec = this.desktopProxy.spec(clip);
-      if ('refused' in spec) {
-        return { status: 422, body: { message: spec.refused } };
-      }
-      return { status: 200, body: spec };
-    });
+    return implement(router.proxySpec).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) throw notFound(clipId);
+        const spec = this.desktopProxy.spec(clip);
+        if ('refused' in spec) {
+          throw errors.UNPROCESSABLE_CONTENT({ message: spec.refused });
+        }
+        return spec;
+      },
+    );
   }
 
-  @TsRestHandler(router.signProxy)
+  @Implement(router.signProxy)
   public signProxy(@CallerParam() caller: Caller) {
-    return tsRestHandler(
-      router.signProxy,
-      async ({ params: { clipId }, body }) => {
+    return implement(router.signProxy).handler(
+      async ({
+        input: {
+          params: { clipId },
+          body,
+        },
+        errors,
+      }) => {
         const clip = await this.clipsService.find(caller, clipId);
-        if (!clip) return notFound(clipId);
+        if (!clip) throw notFound(clipId);
         const signed = await this.desktopProxy.sign(clip, body);
         if ('refused' in signed) {
-          return { status: 422, body: { message: signed.refused } };
+          throw errors.UNPROCESSABLE_CONTENT({ message: signed.refused });
         }
-        return { status: 200, body: signed };
+        return signed;
       },
     );
   }
 
-  @TsRestHandler(router.completeProxy)
+  @Implement(router.completeProxy)
   public completeProxy(@CallerParam() caller: Caller) {
-    return tsRestHandler(
-      router.completeProxy,
-      async ({ params: { clipId } }) => {
+    return implement(router.completeProxy).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
         const clip = await this.clipsService.find(caller, clipId);
-        if (!clip) return notFound(clipId);
+        if (!clip) throw notFound(clipId);
         const completed = await this.desktopProxy.complete(clip);
         if ('refused' in completed) {
-          return { status: 422, body: { message: completed.refused } };
+          throw errors.UNPROCESSABLE_CONTENT({ message: completed.refused });
         }
-        return { status: 200, body: completed };
+        return completed;
       },
     );
   }
 
-  @TsRestHandler(router.create)
+  @Implement(router.create)
   public create(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.create, async ({ body }) => {
-      if (!caller.userId) return tokenHasNoClips;
-      return {
-        status: 200,
-        body: await this.clipsService.create(caller.userId, body),
-      };
+    return implement(router.create).handler(async ({ input: { body } }) => {
+      if (!caller.userId) throw tokenHasNoClips();
+      return await this.clipsService.create(caller.userId, body);
     });
   }
 
-  @TsRestHandler(router.recent)
+  @Implement(router.recent)
   public recent(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.recent, async ({ query: { limit } }) => {
-      if (!caller.userId) return tokenHasNoClips;
-      return {
-        status: 200,
-        body: await this.clipsService.recent(caller.userId, limit),
-      };
-    });
+    return implement(router.recent).handler(
+      async ({
+        input: {
+          query: { limit },
+        },
+      }) => {
+        if (!caller.userId) throw tokenHasNoClips();
+        return await this.clipsService.recent(caller.userId, limit);
+      },
+    );
   }
 
-  @TsRestHandler(router.parts)
+  @Implement(router.parts)
   public parts(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.parts, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      const parts = await this.clipsService.parts(clip);
-      if (parts === 'no_upload') return noUpload(clipId);
-      return { status: 200, body: parts };
-    });
+    return implement(router.parts).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) throw notFound(clipId);
+        const parts = await this.clipsService.parts(clip);
+        if (parts === 'no_upload') throw noUpload(clipId);
+        return parts;
+      },
+    );
   }
 
-  @TsRestHandler(router.signParts)
+  @Implement(router.signParts)
   public signParts(@CallerParam() caller: Caller) {
-    return tsRestHandler(
-      router.signParts,
-      async ({ params: { clipId }, body }) => {
+    return implement(router.signParts).handler(
+      async ({
+        input: {
+          params: { clipId },
+          body,
+        },
+        errors,
+      }) => {
         const clip = await this.clipsService.find(caller, clipId);
-        if (!clip) return notFound(clipId);
+        if (!clip) throw notFound(clipId);
         const signed = await this.clipsService.signParts(clip, body);
-        if (signed === 'no_upload') return noUpload(clipId);
+        if (signed === 'no_upload') throw noUpload(clipId);
         if ('badPart' in signed) {
-          return {
-            status: 400,
-            body: { message: `Clip ${clipId} has no part ${signed.badPart}` },
-          };
+          throw errors.BAD_REQUEST({
+            message: `Clip ${clipId} has no part ${signed.badPart}`,
+          });
         }
-        return { status: 200, body: signed };
+        return signed;
       },
     );
   }
 
-  @TsRestHandler(router.complete)
+  @Implement(router.complete)
   public complete(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.complete, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      const result = await this.clipsService.complete(clip);
-      if (result === 'no_upload') return noUpload(clipId);
-      if (result === 'checksum_mismatch') {
-        return {
-          status: 422,
-          body: {
-            message: `Clip ${clipId}'s parts don't add up to its checksum; the upload is discarded`,
-          },
-        };
-      }
-      if ('missingParts' in result) {
-        return {
-          status: 409,
-          body: {
-            message: `Clip ${clipId} is missing ${result.missingParts.length} parts`,
-            missingParts: result.missingParts,
-          },
-        };
-      }
-      return { status: 200, body: result };
-    });
-  }
-
-  @TsRestHandler(router.abort)
-  public abort(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.abort, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      await this.clipsService.abort(clip);
-      return { status: 204, body: undefined };
-    });
-  }
-
-  @TsRestHandler(router.signThumbnail)
-  public signThumbnail(@CallerParam() caller: Caller) {
-    return tsRestHandler(
-      router.signThumbnail,
-      async ({ params: { clipId }, body }) => {
+    return implement(router.complete).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
         const clip = await this.clipsService.find(caller, clipId);
-        if (!clip) return notFound(clipId);
-        return {
-          status: 200,
-          body: await this.clipsService.signThumbnail(clip, body),
-        };
+        if (!clip) throw notFound(clipId);
+        const result = await this.clipsService.complete(clip);
+        if (result === 'no_upload') throw noUpload(clipId);
+        if (result === 'checksum_mismatch') {
+          throw errors.UNPROCESSABLE_CONTENT({
+            message: `Clip ${clipId}'s parts don't add up to its checksum; the upload is discarded`,
+          });
+        }
+        if ('missingParts' in result) {
+          throw errors.CONFLICT({
+            message: `Clip ${clipId} is missing ${result.missingParts.length} parts`,
+            data: { missingParts: result.missingParts },
+          });
+        }
+        return result;
       },
     );
   }
 
-  @TsRestHandler(router.process)
-  public process(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.process, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      if (!clip) return notFound(clipId);
-      const result = await this.pipelineService.process(clip);
-      switch (result.status) {
-        case 'not_uploaded':
-          return {
-            status: 409,
-            body: {
-              message: `Clip ${clipId}'s original isn't uploaded; upload its parts and complete it`,
-            },
-          };
-        case 'edited':
-          return {
-            status: 409,
-            body: {
-              message: `Clip ${clipId} has been cut by hand, so it isn't sent through the pipeline again`,
-            },
-          };
-        case 'not_original':
-          return {
-            status: 409,
-            body: {
-              message: `The object at clip ${clipId}'s original doesn't match its size and checksum; upload it again`,
-            },
-          };
-        case 'too_long':
-          return { status: 422, body: { message: result.message } };
-        case 'ai_disabled':
-          return { status: 200, body: { status: 'ai_disabled' } };
-        case 'processing':
-          return { status: 202, body: result.processed };
-      }
-    });
+  @Implement(router.abort)
+  public abort(@CallerParam() caller: Caller) {
+    return implement(router.abort).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) throw notFound(clipId);
+        await this.clipsService.abort(clip);
+      },
+    );
   }
 
-  @TsRestHandler(router.get)
+  @Implement(router.signThumbnail)
+  public signThumbnail(@CallerParam() caller: Caller) {
+    return implement(router.signThumbnail).handler(
+      async ({
+        input: {
+          params: { clipId },
+          body,
+        },
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) throw notFound(clipId);
+        return this.clipsService.signThumbnail(clip, body);
+      },
+    );
+  }
+
+  @Implement(router.process)
+  public process(@CallerParam() caller: Caller) {
+    return implement(router.process).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        if (!clip) throw notFound(clipId);
+        const result = await this.pipelineService.process(clip);
+        switch (result.status) {
+          case 'not_uploaded':
+            throw errors.CONFLICT({
+              message: `Clip ${clipId}'s original isn't uploaded; upload its parts and complete it`,
+            });
+          case 'edited':
+            throw errors.CONFLICT({
+              message: `Clip ${clipId} has been cut by hand, so it isn't sent through the pipeline again`,
+            });
+          case 'not_original':
+            throw errors.CONFLICT({
+              message: `The object at clip ${clipId}'s original doesn't match its size and checksum; upload it again`,
+            });
+          case 'too_long':
+            throw errors.UNPROCESSABLE_CONTENT({ message: result.message });
+          case 'ai_disabled':
+            return { status: 200, body: { status: 'ai_disabled' } };
+          case 'processing':
+            return { status: 202, body: result.processed };
+        }
+      },
+    );
+  }
+
+  @Implement(router.get)
   public get(@CallerParam() caller: Caller) {
-    return tsRestHandler(router.get, async ({ params: { clipId } }) => {
-      const clip = await this.clipsService.find(caller, clipId);
-      const status = clip && (await this.clipsService.status(clip));
-      if (!status) return notFound(clipId);
-      return { status: 200, body: status };
-    });
+    return implement(router.get).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+      }) => {
+        const clip = await this.clipsService.find(caller, clipId);
+        const status = clip && (await this.clipsService.status(clip));
+        if (!status) throw notFound(clipId);
+        return status;
+      },
+    );
   }
 }

@@ -1,31 +1,28 @@
 import { z } from 'zod';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 import {
   clipperSettingsSchema,
   updateClipperSettingsSchema,
 } from '../settings';
 
-const errorSchema = z.object({ message: z.string() });
-
 /** The signed-in user's settings. Needs a user with a `clipper` grant; the API token has none. */
-export const settingsRouter = c.router(
-  {
-    get: {
+export const settingsRouter = oc.prefix('/settings').router({
+  get: oc
+    .route({
       method: 'GET',
-      path: '',
+      path: '/',
       description:
         "The signed-in user's settings, with the defaults for any they haven't changed.",
-      responses: { 200: clipperSettingsSchema, 403: errorSchema },
-    },
-    update: {
+    })
+    .output(clipperSettingsSchema),
+  update: oc
+    .route({
       method: 'PATCH',
-      path: '',
+      path: '/',
       description:
         "Changes some of the signed-in user's settings, and returns all of them. Each applies from then on: turning AI clips off leaves what they already made.",
-      body: updateClipperSettingsSchema,
-      responses: { 200: clipperSettingsSchema, 403: errorSchema },
-    },
-  },
-  { pathPrefix: '/settings' },
-);
+    })
+    .input(z.object({ body: updateClipperSettingsSchema }))
+    .output(clipperSettingsSchema),
+});

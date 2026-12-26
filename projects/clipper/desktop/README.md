@@ -392,7 +392,7 @@ clipper-web's settings page. They're saved on the service, not in `preferences.j
 ## Calling clipper-service from the UI
 
 The UI can call clipper-service as the signed-in user without holding their token.
-`clipperService` (src/modules/clipper-service/lib/client.ts) is a ts-rest client for
+`clipperService` (src/modules/clipper-service/lib/client.ts) is an oRPC client for
 clipper-contracts' `clipperRootRouter`, like clipper-web's, and `serviceFetch` is the `fetch` under
 it. Each request goes to the `send_service_request` command (src-tauri/src/service_proxy.rs), which
 adds the session's JWT (none when signed out, for the routes anyone can call) and sends it on.
@@ -400,8 +400,9 @@ adds the session's JWT (none when signed out, for the routes anyone can call) an
 - Only paths under clipper-service's `/api` are sent, checked after `..` is resolved, and redirects
   come back to the UI rather than being followed, so the token can't reach another host.
 - The UI can't set `Authorization`, `Cookie` or `Host`.
-- A response comes back whatever its status: 401 signed out, 403 without a `clipper` grant. A call
-  rejects only when the service couldn't be reached. Aborting a call drops its answer.
+- A call answers with the route's output. An answer that isn't a success is thrown as an ORPCError
+  with its `status`: 401 signed out, 403 without a `clipper` grant. Any other error means the
+  service couldn't be reached. Aborting a call drops its answer.
 - Bodies are text both ways, so it's for the JSON routes. Uploads stay in Rust.
 
 ## Uploading clips

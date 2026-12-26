@@ -16,7 +16,7 @@ import {
   type ClipperClient,
   useClipperClient,
 } from '../providers/clipper-service-provider';
-import { reach, responseError } from '../service/errors';
+import { reach } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 /** Another user as they're shown: their name, if they chose one. */
@@ -24,11 +24,9 @@ export function userProfileQuery(client: ClipperClient, userId: string) {
   return queryOptions({
     queryKey: clipperKeys.user(userId)._ctx.profile.queryKey,
     queryFn: async ({ signal }): Promise<UserProfile> => {
-      const response = await reach(() =>
-        client.users.get({ params: { userId }, fetchOptions: { signal } }),
+      return await reach(() =>
+        client.users.get({ params: { userId } }, { signal }),
       );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
     },
   });
 }
@@ -43,15 +41,15 @@ export function userCutsQuery(
   return queryOptions({
     queryKey: clipperKeys.user(userId)._ctx.cuts(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryPage> => {
-      const response = await reach(() =>
-        client.users.cuts({
-          params: { userId },
-          query,
-          fetchOptions: { signal },
-        }),
+      return await reach(() =>
+        client.users.cuts(
+          {
+            params: { userId },
+            query,
+          },
+          { signal },
+        ),
       );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
     },
   });
 }
@@ -66,15 +64,15 @@ export function userCutsFiltersQuery(
   return queryOptions({
     queryKey: clipperKeys.user(userId)._ctx.filters(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryFilters> => {
-      const response = await reach(() =>
-        client.users.filters({
-          params: { userId },
-          query,
-          fetchOptions: { signal },
-        }),
+      return await reach(() =>
+        client.users.filters(
+          {
+            params: { userId },
+            query,
+          },
+          { signal },
+        ),
       );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
     },
   });
 }

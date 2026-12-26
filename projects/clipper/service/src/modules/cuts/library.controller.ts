@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { clipperRootRouter } from '@projects/clipper-contracts';
@@ -14,25 +14,17 @@ const router = clipperRootRouter.library;
 export class LibraryController {
   constructor(private readonly cutsService: CutsService) {}
 
-  @TsRestHandler(router.page)
+  @Implement(router.page)
   public page(@UserId() userId: string) {
-    return tsRestHandler(router.page, async ({ query }) => ({
-      status: 200,
-      body: await this.cutsService.libraryPage(
-        { userId, publicOnly: false },
-        query,
-      ),
-    }));
+    return implement(router.page).handler(({ input: { query } }) =>
+      this.cutsService.libraryPage({ userId, publicOnly: false }, query),
+    );
   }
 
-  @TsRestHandler(router.filters)
+  @Implement(router.filters)
   public filters(@UserId() userId: string) {
-    return tsRestHandler(router.filters, async ({ query }) => ({
-      status: 200,
-      body: await this.cutsService.filters(
-        { userId, publicOnly: false },
-        query,
-      ),
-    }));
+    return implement(router.filters).handler(({ input: { query } }) =>
+      this.cutsService.filters({ userId, publicOnly: false }, query),
+    );
   }
 }
