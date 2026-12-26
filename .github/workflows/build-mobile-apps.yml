@@ -94,7 +94,7 @@ jobs:
 
       - name: Release
         id: release
-        uses: wuguishifu/local-builds@v1
+        uses: wuguishifu/local-builds@v2
         with:
           expo-token: ${{ secrets.EXPO_TOKEN }}
           working-directory: ${{ matrix.app.root }}
