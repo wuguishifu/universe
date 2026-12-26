@@ -9,7 +9,7 @@ import type {
   DisplayUnit,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { describeDays } from '../lib/days';
 import { formatBound, formatDelta } from '../lib/temperature';
 import { useApiMutation } from '../lib/use-api-mutation';
@@ -73,16 +73,13 @@ function AutomationRow({
   onEdit: () => void;
 }) {
   const setEnabled = useApiMutation((enabled: boolean) =>
-    expect(
-      api.automations.update({
-        params: { id: automation.id },
-        body: { ...toInput(automation), enabled },
-      }),
-      200,
-    ),
+    api.automations.update({
+      params: { id: automation.id },
+      body: { ...toInput(automation), enabled },
+    }),
   );
   const remove = useApiMutation(() =>
-    expect(api.automations.remove({ params: { id: automation.id } }), 204),
+    api.automations.remove({ params: { id: automation.id } }),
   );
 
   const timeRange =

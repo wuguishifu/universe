@@ -17,7 +17,7 @@ import {
   stepSetpoint,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { formatSetpoint } from '../lib/temperature';
 import { useApiMutation } from '../lib/use-api-mutation';
 
@@ -120,10 +120,7 @@ export function ControlPanel({
   const [draft, setDraft] = useState<ManualControl>({});
   const control = useApiMutation(
     (body: ManualControl) =>
-      expect(
-        api.devices.control({ params: { deviceId: device.id }, body }),
-        204,
-      ),
+      api.devices.control({ params: { deviceId: device.id }, body }),
     { onSuccess: () => setDraft({}) },
   );
 

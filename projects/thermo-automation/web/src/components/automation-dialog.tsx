@@ -20,7 +20,7 @@ import {
   type DisplayUnit,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import {
   DAY_LABELS,
   DAY_PRESETS,
@@ -137,11 +137,8 @@ export function AutomationDialog({
   const save = useApiMutation(
     (body: AutomationInput) =>
       automation
-        ? expect(
-            api.automations.update({ params: { id: automation.id }, body }),
-            200,
-          )
-        : expect(api.automations.create({ body }), 201),
+        ? api.automations.update({ params: { id: automation.id }, body })
+        : api.automations.create({ body }),
     { onSuccess: close },
   );
 

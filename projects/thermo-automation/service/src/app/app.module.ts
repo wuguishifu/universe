@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 
+import { createOrpcModule } from '@libs/nest-orpc';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
 
@@ -14,6 +15,7 @@ import { AppController } from './app.controller';
   imports: [
     EnvironmentModule,
     ScheduleModule.forRoot(),
+    createOrpcModule(),
     TrackingModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (environmentService: EnvironmentService) => ({

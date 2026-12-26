@@ -9,7 +9,7 @@ import {
   type Settings,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { formatDelta, formatTemperature } from '../lib/temperature';
 
 import { AutomationList, describeRange } from './automation-list';
@@ -54,13 +54,10 @@ export function DeviceCard({
   const history = useQuery({
     queryKey: ['history', settings.locationId, device.id, lastTickAt],
     queryFn: () =>
-      expect(
-        api.devices.history({
-          params: { deviceId: device.id },
-          query: { hours: 24 },
-        }),
-        200,
-      ),
+      api.devices.history({
+        params: { deviceId: device.id },
+        query: { hours: 24 },
+      }),
     placeholderData: (previous) => previous,
   });
 

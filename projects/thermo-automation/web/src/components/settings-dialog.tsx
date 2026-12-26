@@ -19,7 +19,7 @@ import type {
   UpdateSettings,
 } from '@projects/thermo-automation-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { useApiMutation } from '../lib/use-api-mutation';
 
 export const browserTimeZone = () =>
@@ -52,7 +52,7 @@ export function SettingsDialog({
 
   const locations = useQuery({
     queryKey: ['locations'],
-    queryFn: () => expect(api.settings.locations(), 200),
+    queryFn: () => api.settings.locations(),
     enabled: open,
   });
 
@@ -60,7 +60,7 @@ export function SettingsDialog({
   const deviceTimeZone = browserTimeZone();
 
   const save = useApiMutation(
-    (body: UpdateSettings) => expect(api.settings.update({ body }), 200),
+    (body: UpdateSettings) => api.settings.update({ body }),
     { onSuccess: () => onOpenChange(false) },
   );
 
