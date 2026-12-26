@@ -4,6 +4,7 @@ import { FlowClient, pipeEnd } from '@libs/queue';
 import { EmbeddingsClient, textInput } from '@platform/embeddings-client-nest';
 import {
   CLIPPER_JOB_OPTIONS,
+  CLIPPER_PRIORITY,
   CLIPPER_QUEUE_CONFIG,
   type ClipperQueue,
 } from '@projects/clipper-contracts';
@@ -31,14 +32,33 @@ export class DescriptionsService {
   ) {}
 
   /**
+   * Describes a clip job's new cuts, ahead of any backfill. They're already viewable and
+   * shareable, so this never throws: `describe-cuts` picks up any it couldn't queue.
+   */
+  async describeNew(clipJobId: string): Promise<void> {
+    try {
+      await this.describe(await this.store.cutsOf(clipJobId), {
+        priority: CLIPPER_PRIORITY.auto,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Clip job ${clipJobId}: couldn't queue its cuts' descriptions: ${messageOf(error)}`,
+      );
+    }
+  }
+
+  /**
    * Queues the cuts that need describing, and returns how many. If their jobs can't be queued,
    * they're marked failed rather than left waiting, so the next run picks them up.
    */
   async describe(
     cutIds: string[],
-    options: { requeue?: boolean } = {},
+    {
+      requeue,
+      priority = CLIPPER_PRIORITY.manual,
+    }: { requeue?: boolean; priority?: number } = {},
   ): Promise<number> {
-    const claims = await this.store.claim(cutIds, options);
+    const claims = await this.store.claim(cutIds, { requeue });
     if (claims.length === 0) return 0;
     try {
       await this.queue.addBulk(
@@ -48,6 +68,7 @@ export class DescriptionsService {
           opts: {
             ...CLIPPER_JOB_OPTIONS.describeCut,
             jobId: `${cutId}-describe-${attempt}`,
+            priority,
           },
         })),
       );

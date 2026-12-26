@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 /** Goes up when the prompt or its options change, so `describe-cuts` describes every cut again. */
-export const DESCRIPTION_VERSION = 1;
+export const DESCRIPTION_VERSION = 2;
 
 export const MAX_DESCRIPTION_LENGTH = 2000;
 
@@ -16,9 +16,12 @@ Write 3 to 6 plain sentences that cover, when you can see or hear them:
 - where it is: the map, area or kind of place
 - what the players are doing or trying to do, and how they react
 - what the voices talk about, in your own words. Quote only a short phrase that's clearly heard and memorable
-- the kind of moment it is, in the words someone would use for it (a clutch, an ace, a betrayal, a glitch, a jump scare)
+
+Then always end with one more sentence that names the kind of moment it is, in the everyday words someone would type to find it, such as: a clutch, an ace, a fail, a close call, bad luck, a betrayal, friends trolling each other, a glitch, a jump scare, a running joke, a funny conversation. Name every kind that fits, and none that doesn't.
 
 The audio is the game, the player's microphone and their friends on voice chat, mixed together, often talking over each other. Leave out what you can't make out rather than guess.
+
+State only what you're sure of. When you can't tell which of several things something is, don't list the possibilities ("a tuft or slippers"): use one general word that's true either way ("a gliding item"), or leave it out.
 
 Only describe what's in the clip. Don't say it's a clip, a video or gameplay, don't judge whether it's good, and don't repeat the title or game's name for its own sake.`;
 

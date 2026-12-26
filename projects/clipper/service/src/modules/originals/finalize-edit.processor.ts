@@ -13,6 +13,7 @@ import {
 
 import { OriginalsStore } from '../../store/originals.store';
 import type { CutFile } from '../../store/pipeline.store';
+import { DescriptionsService } from '../descriptions/descriptions.service';
 import { cutFilesOf } from '../pipeline/cut-files';
 
 import { OriginalsService } from './originals.service';
@@ -20,7 +21,7 @@ import { OriginalsService } from './originals.service';
 /**
  * The last job of an original's cut by hand. Its ffmpeg child is set to let it run whatever
  * happened. Once every file the cut made is in S3 at the size the worker uploaded, the cut is
- * saved, and only then the original deleted. Anything short of that fails the edit and keeps the
+ * saved, its description queued, and only then the original deleted. Anything short of that fails the edit and keeps the
  * original, to try again.
  */
 @UniverseProcessor(CLIPPER_QUEUE_CONFIG, 'finalizeEdit', { concurrency: 4 })
@@ -31,6 +32,7 @@ export class FinalizeEditProcessor extends WorkerHost {
     private readonly ffmpeg: FfmpegClient,
     private readonly store: OriginalsStore,
     private readonly originals: OriginalsService,
+    private readonly descriptions: DescriptionsService,
     private readonly s3: S3Service,
     private readonly trackingService: TrackingService,
   ) {
@@ -46,8 +48,10 @@ export class FinalizeEditProcessor extends WorkerHost {
       );
       return;
     }
-    // A retry after the cut was saved but deleting the original failed: only that is left.
+    // A retry after the cut was saved: what's left is its description, if that wasn't queued, and
+    // deleting the original.
     if (edit.job.state === 'done') {
+      await this.descriptions.describeNew(clipJobId);
       await this.originals.deleteOriginal(edit.clip);
       return;
     }
@@ -78,6 +82,7 @@ export class FinalizeEditProcessor extends WorkerHost {
       properties: { clipJobId, attempt, state: 'done', cutId },
       extra: { durationMs: Date.now() - job.timestamp },
     });
+    await this.descriptions.describeNew(clipJobId);
     await this.originals.deleteOriginal(edit.clip);
   }
 

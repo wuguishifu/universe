@@ -92,6 +92,22 @@ export class DescriptionsStore {
       .returning({ cutId: d.cutId, attempt: d.attempt });
   }
 
+  /** A clip job's current cuts. */
+  async cutsOf(clipJobId: string): Promise<string[]> {
+    if (!isUuid(clipJobId)) return [];
+    const rows = await this.db
+      .select({ cutId: clipperCuts.id })
+      .from(clipperCuts)
+      .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .where(
+        and(
+          eq(clipperSegments.clipJobId, clipJobId),
+          isNull(clipperCuts.supersededAt),
+        ),
+      );
+    return rows.map(({ cutId }) => cutId);
+  }
+
   /** Called as a describe job starts. Shares the daily spend cap with analysis. */
   async start(
     cutId: string,

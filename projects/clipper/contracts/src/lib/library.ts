@@ -11,7 +11,7 @@ export type CutVisibility = z.infer<typeof cutVisibilitySchema>;
 export const LIBRARY_PAGE_SIZE = 48;
 
 /** How many cuts a search returns, best first. A search has one page. */
-export const LIBRARY_SEARCH_LIMIT = 50;
+export const LIBRARY_SEARCH_LIMIT = 15;
 
 /** The longest search the library takes. */
 export const MAX_LIBRARY_SEARCH_LENGTH = 200;

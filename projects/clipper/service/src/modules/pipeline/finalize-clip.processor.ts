@@ -10,6 +10,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
+import { DescriptionsService } from '../descriptions/descriptions.service';
 
 import { cutFilesOf } from './cut-files';
 
@@ -24,6 +25,7 @@ export class FinalizeClipProcessor extends WorkerHost {
   constructor(
     private readonly ffmpeg: FfmpegClient,
     private readonly pipelineStore: PipelineStore,
+    private readonly descriptions: DescriptionsService,
     private readonly trackingService: TrackingService,
   ) {
     super();
@@ -64,5 +66,8 @@ export class FinalizeClipProcessor extends WorkerHost {
         ...(result.kind === 'failed' && { error: result.error }),
       },
     });
+    if (finished.stage === 'ready') {
+      await this.descriptions.describeNew(clipJobId);
+    }
   }
 }
