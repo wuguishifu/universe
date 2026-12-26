@@ -1,9 +1,9 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
-  ServiceRequestError,
   type UploadEntry,
   useUploadStatuses,
 } from '@libs/photos-library-client';
@@ -111,8 +111,7 @@ async function withTries<T>(attempt: () => Promise<T>): Promise<T> {
     try {
       return await attempt();
     } catch (error) {
-      const refused =
-        error instanceof ServiceRequestError && error.status < 500;
+      const refused = error instanceof ORPCError && error.status < 500;
       if (refused || tries >= TRIES) throw error;
       await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** tries));
     }
@@ -120,5 +119,5 @@ async function withTries<T>(attempt: () => Promise<T>): Promise<T> {
 }
 
 function isStatus(error: unknown, status: number): boolean {
-  return error instanceof ServiceRequestError && error.status === status;
+  return error instanceof ORPCError && error.status === status;
 }

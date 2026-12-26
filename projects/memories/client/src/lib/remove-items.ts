@@ -1,13 +1,9 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import {
-  dropAlbumItems,
-  expect,
-  formatCount,
-  ServiceRequestError,
-} from '@libs/photos-library-client';
+import { dropAlbumItems, formatCount } from '@libs/photos-library-client';
 import {
   type AlbumItemSummary,
   MAX_REMOVE_ITEMS,
@@ -30,13 +26,10 @@ export function useRemoveItems(
     mutationFn: async (itemIds: string[]) => {
       for (let i = 0; i < itemIds.length; i += MAX_REMOVE_ITEMS) {
         const batch = itemIds.slice(i, i + MAX_REMOVE_ITEMS);
-        const { removed } = expect(
-          await client.albums.removeItems({
-            params: { albumId },
-            body: { itemIds: batch },
-          }),
-          200,
-        );
+        const { removed } = await client.albums.removeItems({
+          params: { albumId },
+          body: { itemIds: batch },
+        });
         // Each batch as it goes: a later one failing doesn't bring these back.
         dropAlbumItems(queryClient, albumId, batch);
         onBatch?.(removed);
@@ -93,13 +86,13 @@ const MESSAGES: Partial<Record<string, string>> = {
   not_uploader:
     "Only the album's owner, or whoever uploaded something, can remove it.",
   not_found: "The album is gone, or isn't shared with you anymore.",
-  unauthenticated: "You're signed out.",
+  UNAUTHORIZED: "You're signed out.",
 };
 
 /** What went wrong taking items out, to show. */
 export function describeRemoveError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
+  if (error instanceof ORPCError) {
+    const message = MESSAGES[error.code];
     if (message) return message;
   }
   return 'Something went wrong. Try again?';

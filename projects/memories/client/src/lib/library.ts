@@ -1,13 +1,9 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
 
-import {
-  albumKeys,
-  expect,
-  ServiceRequestError,
-  useSigningWindow,
-} from '@libs/photos-library-client';
+import { albumKeys, useSigningWindow } from '@libs/photos-library-client';
 import { ALBUM_PAGE_SIZE } from '@projects/memories-contracts';
 
 import { useMemoriesService } from './memories-service';
@@ -37,13 +33,10 @@ export function useLibraryItems(
       { page, pageSize },
       signingWindow,
     ],
-    queryFn: async () =>
-      expect(
-        await client.library.items({
-          query: { page, pageSize, unfiled: unfiled ? 'true' : 'false' },
-        }),
-        200,
-      ),
+    queryFn: () =>
+      client.library.items({
+        query: { page, pageSize, unfiled: unfiled ? 'true' : 'false' },
+      }),
     enabled: userId !== null,
     // The page before stays up while this one loads, but not the other filter's.
     placeholderData: (previous, previousQuery) =>
@@ -62,15 +55,12 @@ export function useLibraryItem(
     queryKey: [...libraryKeys.item(), itemId, unfiled, signingWindow],
     queryFn: async () => {
       try {
-        return expect(
-          await client.library.item({
-            params: { itemId },
-            query: { unfiled: unfiled ? 'true' : 'false' },
-          }),
-          200,
-        );
+        return await client.library.item({
+          params: { itemId },
+          query: { unfiled: unfiled ? 'true' : 'false' },
+        });
       } catch (error) {
-        if (error instanceof ServiceRequestError && error.status === 404) {
+        if (error instanceof ORPCError && error.status === 404) {
           return null;
         }
         throw error;

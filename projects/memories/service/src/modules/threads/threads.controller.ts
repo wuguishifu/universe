@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { memoriesRootRouter } from '@projects/memories-contracts';
@@ -14,79 +14,89 @@ const router = memoriesRootRouter.threads;
 export class ThreadsController {
   constructor(private readonly threads: ThreadsService) {}
 
-  @TsRestHandler(router.list)
+  @Implement(router.list)
   public list(@UserId() userId: string) {
-    return tsRestHandler(router.list, async ({ query }) => ({
-      status: 200,
-      body: await this.threads.list(query, userId),
-    }));
+    return implement(router.list).handler(({ input: { query } }) =>
+      this.threads.list(query, userId),
+    );
   }
 
-  @TsRestHandler(router.create)
+  @Implement(router.create)
   public create(@UserId() userId: string) {
-    return tsRestHandler(router.create, async ({ body }) => ({
-      status: 201,
-      body: await this.threads.create(body, userId),
-    }));
+    return implement(router.create).handler(({ input: { body } }) =>
+      this.threads.create(body, userId),
+    );
   }
 
-  @TsRestHandler(router.get)
+  @Implement(router.get)
   public get(@UserId() userId: string) {
-    return tsRestHandler(router.get, async ({ params: { threadId } }) => ({
-      status: 200,
-      body: await this.threads.get(threadId, userId),
-    }));
+    return implement(router.get).handler(
+      ({
+        input: {
+          params: { threadId },
+        },
+      }) => this.threads.get(threadId, userId),
+    );
   }
 
-  @TsRestHandler(router.update)
+  @Implement(router.update)
   public update(@UserId() userId: string) {
-    return tsRestHandler(
-      router.update,
-      async ({ params: { threadId }, body }) => ({
-        status: 200,
-        body: await this.threads.update(threadId, body, userId),
-      }),
+    return implement(router.update).handler(
+      ({
+        input: {
+          params: { threadId },
+          body,
+        },
+      }) => this.threads.update(threadId, body, userId),
     );
   }
 
-  @TsRestHandler(router.delete)
+  @Implement(router.delete)
   public delete(@UserId() userId: string) {
-    return tsRestHandler(router.delete, async ({ params: { threadId } }) => {
-      await this.threads.delete(threadId, userId);
-      return { status: 204, body: undefined };
-    });
+    return implement(router.delete).handler(
+      async ({
+        input: {
+          params: { threadId },
+        },
+      }) => {
+        await this.threads.delete(threadId, userId);
+      },
+    );
   }
 
-  @TsRestHandler(router.addItems)
+  @Implement(router.addItems)
   public addItems(@UserId() userId: string) {
-    return tsRestHandler(
-      router.addItems,
-      async ({ params: { threadId }, body: { items } }) => ({
-        status: 200,
-        body: await this.threads.addItems(threadId, items, userId),
-      }),
+    return implement(router.addItems).handler(
+      ({
+        input: {
+          params: { threadId },
+          body: { items },
+        },
+      }) => this.threads.addItems(threadId, items, userId),
     );
   }
 
-  @TsRestHandler(router.removeItems)
+  @Implement(router.removeItems)
   public removeItems(@UserId() userId: string) {
-    return tsRestHandler(
-      router.removeItems,
-      async ({ params: { threadId }, body: { itemIds } }) => ({
-        status: 200,
-        body: await this.threads.removeItems(threadId, itemIds, userId),
-      }),
+    return implement(router.removeItems).handler(
+      ({
+        input: {
+          params: { threadId },
+          body: { itemIds },
+        },
+      }) => this.threads.removeItems(threadId, itemIds, userId),
     );
   }
 
-  @TsRestHandler(router.arrangeItems)
+  @Implement(router.arrangeItems)
   public arrangeItems(@UserId() userId: string) {
-    return tsRestHandler(
-      router.arrangeItems,
-      async ({ params: { threadId }, body }) => ({
-        status: 200,
-        body: await this.threads.arrangeItems(threadId, body, userId),
-      }),
+    return implement(router.arrangeItems).handler(
+      ({
+        input: {
+          params: { threadId },
+          body,
+        },
+      }) => this.threads.arrangeItems(threadId, body, userId),
     );
   }
 }

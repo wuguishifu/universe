@@ -1,13 +1,12 @@
 import { z } from 'zod';
 
 import {
-  albumErrorSchema,
   albumItemSchema,
   albumItemsPageSchema,
   albumItemsQuerySchema,
 } from '@libs/photos-library-contracts';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 
 import { MAX_DELETE_ITEMS } from './album-items.router';
 
@@ -29,38 +28,54 @@ export const libraryItemSchema = albumItemSchema.extend({
 export type LibraryItem = z.infer<typeof libraryItemSchema>;
 
 /** The caller's library: everything they uploaded, whether it's in albums or not. */
-export const libraryRoutes = c.router({
-  items: {
-    method: 'GET',
-    path: '/items',
-    description:
-      "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album or thread.",
-    query: albumItemsQuerySchema.extend({ unfiled: unfiledSchema }),
-    responses: { 200: albumItemsPageSchema },
-  },
-  item: {
-    method: 'GET',
-    path: '/items/:itemId',
-    description:
-      "One of the caller's listed items, with everything the lightbox shows, its neighbors in the library (with `unfiled`, among those in no album or thread) and the albums and threads it's in.",
-    pathParams: z.object({ itemId: z.string() }),
-    query: z.object({ unfiled: unfiledSchema }),
-    responses: { 200: libraryItemSchema, 404: albumErrorSchema },
-  },
-  deleteItems: {
-    method: 'POST',
-    path: '/items/delete',
-    description:
-      "Deletes items for good, from every album they're in, as `albums.deleteItems` does. IDs that aren't items (deleted already, say) are skipped. If one isn't the caller's, none are deleted (`not_uploader`).",
-    body: z.object({
-      itemIds: z.array(z.string().min(1)).min(1).max(MAX_DELETE_ITEMS),
-    }),
-    responses: {
-      200: z.object({
+export const libraryRoutes = {
+  items: oc
+    .route({
+      method: 'GET',
+      path: '/items',
+      description:
+        "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album or thread.",
+    })
+    .input(
+      z.object({
+        query: albumItemsQuerySchema.extend({ unfiled: unfiledSchema }),
+      }),
+    )
+    .output(albumItemsPageSchema),
+  item: oc
+    .route({
+      method: 'GET',
+      path: '/items/{itemId}',
+      description:
+        "One of the caller's listed items, with everything the lightbox shows, its neighbors in the library (with `unfiled`, among those in no album or thread) and the albums and threads it's in.",
+    })
+    .input(
+      z.object({
+        params: z.object({ itemId: z.string() }),
+        query: z.object({ unfiled: unfiledSchema }),
+      }),
+    )
+    .output(libraryItemSchema)
+    .errors({ not_found: { status: 404 } }),
+  deleteItems: oc
+    .route({
+      method: 'POST',
+      path: '/items/delete',
+      description:
+        "Deletes items for good, from every album they're in, as `albums.deleteItems` does. IDs that aren't items (deleted already, say) are skipped. If one isn't the caller's, none are deleted (`not_uploader`).",
+    })
+    .input(
+      z.object({
+        body: z.object({
+          itemIds: z.array(z.string().min(1)).min(1).max(MAX_DELETE_ITEMS),
+        }),
+      }),
+    )
+    .output(
+      z.object({
         /** How many of them there were, and are gone now. */
         deleted: z.number().int(),
       }),
-      403: albumErrorSchema,
-    },
-  },
-});
+    )
+    .errors({ not_uploader: { status: 403 } }),
+};

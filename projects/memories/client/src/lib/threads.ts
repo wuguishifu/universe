@@ -1,5 +1,6 @@
 'use client';
 
+import { ORPCError } from '@orpc/client';
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -8,12 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import {
-  albumKeys,
-  expect,
-  ServiceRequestError,
-  useSigningWindow,
-} from '@libs/photos-library-client';
+import { albumKeys, useSigningWindow } from '@libs/photos-library-client';
 import type { Thread, ThreadItemRole } from '@projects/memories-contracts';
 
 import { useMemoriesService } from './memories-service';
@@ -43,8 +39,7 @@ export function useThreads(page: number) {
   const signingWindow = useSigningWindow();
   return useQuery({
     queryKey: [...threadKeys.list(), page, signingWindow],
-    queryFn: async () =>
-      expect(await client.threads.list({ query: { page } }), 200),
+    queryFn: () => client.threads.list({ query: { page } }),
     enabled: userId !== null,
     placeholderData: (previous) => previous,
   });
@@ -56,8 +51,8 @@ export function useThreadsInfinite() {
   const signingWindow = useSigningWindow();
   return useInfiniteQuery({
     queryKey: [...threadKeys.list(), 'infinite', signingWindow],
-    queryFn: async ({ pageParam }) =>
-      expect(await client.threads.list({ query: { page: pageParam } }), 200),
+    queryFn: ({ pageParam }) =>
+      client.threads.list({ query: { page: pageParam } }),
     initialPageParam: 1,
     getNextPageParam: (last) =>
       last.page < last.pageCount ? last.page + 1 : undefined,
@@ -73,9 +68,9 @@ export function useThread(threadId: string) {
     queryKey: [...threadKeys.thread(threadId), signingWindow],
     queryFn: async () => {
       try {
-        return expect(await client.threads.get({ params: { threadId } }), 200);
+        return await client.threads.get({ params: { threadId } });
       } catch (error) {
-        if (error instanceof ServiceRequestError && error.status === 404) {
+        if (error instanceof ORPCError && error.status === 404) {
           return null;
         }
         throw error;
@@ -92,8 +87,8 @@ export function useCreateThread() {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: ThreadFields & { items?: ThreadItemToAdd[] }) =>
-      expect(await client.threads.create({ body }), 201),
+    mutationFn: (body: ThreadFields & { items?: ThreadItemToAdd[] }) =>
+      client.threads.create({ body }),
     onSuccess: () => refresh(queryClient),
   });
 }
@@ -102,8 +97,8 @@ export function useUpdateThread(threadId: string) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: ThreadFields) =>
-      expect(await client.threads.update({ params: { threadId }, body }), 200),
+    mutationFn: (body: ThreadFields) =>
+      client.threads.update({ params: { threadId }, body }),
     onSuccess: (thread) => show(queryClient, thread),
   });
 }
@@ -114,7 +109,7 @@ export function useDeleteThread(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      expect(await client.threads.delete({ params: { threadId } }), 204);
+      await client.threads.delete({ params: { threadId } });
     },
     onSuccess: () => refresh(queryClient),
   });
@@ -125,20 +120,17 @@ export function useAddThreadItems() {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       threadId,
       items,
     }: {
       threadId: string;
       items: ThreadItemToAdd[];
     }) =>
-      expect(
-        await client.threads.addItems({
-          params: { threadId },
-          body: { items },
-        }),
-        200,
-      ),
+      client.threads.addItems({
+        params: { threadId },
+        body: { items },
+      }),
     onSuccess: () => refresh(queryClient),
   });
 }
@@ -156,21 +148,15 @@ export function useArrangeThread(threadId: string) {
       removed: string[];
     }) => {
       if (removed.length > 0) {
-        expect(
-          await client.threads.removeItems({
-            params: { threadId },
-            body: { itemIds: removed },
-          }),
-          200,
-        );
-      }
-      return expect(
-        await client.threads.arrangeItems({
+        await client.threads.removeItems({
           params: { threadId },
-          body: arrangement,
-        }),
-        200,
-      );
+          body: { itemIds: removed },
+        });
+      }
+      return await client.threads.arrangeItems({
+        params: { threadId },
+        body: arrangement,
+      });
     },
     onSuccess: (thread) => show(queryClient, thread),
     // Some may be out of it all the same.
@@ -195,13 +181,13 @@ function refresh(queryClient: QueryClient): void {
 const MESSAGES: Partial<Record<string, string>> = {
   not_uploader: 'A thread only takes what you uploaded.',
   not_found: 'This thread is gone.',
-  unauthenticated: "You're signed out.",
+  UNAUTHORIZED: "You're signed out.",
 };
 
 /** What went wrong with a thread, to show. */
 export function describeThreadError(error: unknown): string {
-  if (error instanceof ServiceRequestError) {
-    const message = error.code && MESSAGES[error.code];
+  if (error instanceof ORPCError) {
+    const message = MESSAGES[error.code];
     if (message) return message;
   }
   return 'Something went wrong. Try again?';

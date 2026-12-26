@@ -55,8 +55,8 @@ export class TopicsGuard implements CanActivate {
 /**
  * memories-web's live events (`MEMORIES_LIVE_TOPICS`), as Server-Sent Events: `?topics=` lists what
  * to hear about, e.g. `albums,album:<id>,uploads:<userId>`. A stream ends when the token it was
- * opened with expires, and the browser reconnects with a fresh one. ts-rest can't describe a stream,
- * so this is a plain route.
+ * opened with expires, and the browser reconnects with a fresh one. The contract doesn't describe
+ * streams, so this is a plain route.
  *
  * `albums` events carry the ID of the album that changed, whoever can see it: an ID alone shows
  * nothing, and the web app refetches its list, which is filtered.

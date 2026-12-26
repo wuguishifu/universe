@@ -1,12 +1,11 @@
 import { z } from 'zod';
 
 import {
-  albumErrorSchema,
   itemMediaSchema,
   signedMediaSchema,
 } from '@libs/photos-library-contracts';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 
 /** How many threads a page has, unless the request asks for another number. */
 export const THREADS_PAGE_SIZE = 50;
@@ -85,25 +84,31 @@ const threadParams = z.object({ threadId: z.string() });
 /**
  * The caller's threads: chats they've kept as screenshots, with photos and videos around them. Only
  * they can see them, and a thread only takes items they uploaded. Being in one doesn't take an item
- * out of its albums. Errors are `albumErrorSchema`: `not_found` for a thread that isn't the caller's,
+ * out of its albums. Errors: `not_found` for a thread that isn't the caller's,
  * and `not_uploader` for an item that isn't.
  */
-export const threadsRoutes = c.router({
-  list: {
-    method: 'GET',
-    path: '',
-    description: "A page of the caller's threads, newest first by `date`.",
-    query: z.object({
-      page: z.coerce.number().int().min(1).default(1),
-      pageSize: z.coerce
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_THREADS_PAGE_SIZE)
-        .default(THREADS_PAGE_SIZE),
-    }),
-    responses: {
-      200: z.object({
+export const threadsRoutes = {
+  list: oc
+    .route({
+      method: 'GET',
+      path: '/',
+      description: "A page of the caller's threads, newest first by `date`.",
+    })
+    .input(
+      z.object({
+        query: z.object({
+          page: z.coerce.number().int().min(1).default(1),
+          pageSize: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(MAX_THREADS_PAGE_SIZE)
+            .default(THREADS_PAGE_SIZE),
+        }),
+      }),
+    )
+    .output(
+      z.object({
         threads: z.array(threadSummarySchema),
         /** From 1. A page past the end has no threads. */
         page: z.number().int(),
@@ -111,90 +116,121 @@ export const threadsRoutes = c.router({
         pageCount: z.number().int(),
         total: z.number().int(),
       }),
-    },
-  },
-  create: {
-    method: 'POST',
-    path: '',
-    description:
-      "Makes a thread, with its items in the order given for each role. An item given twice goes where it's first, and IDs that aren't items are skipped. If one isn't the caller's, no thread is made (`not_uploader`).",
-    body: z.object({
-      title: titleSchema.optional(),
-      note: noteSchema.optional(),
-      people: peopleSchema.optional(),
-      happenedAt: dateSchema.nullable().optional(),
-      items: newItemsSchema.default([]),
-    }),
-    responses: { 201: threadSchema, 403: albumErrorSchema },
-  },
-  get: {
-    method: 'GET',
-    path: '/:threadId',
-    description: 'A thread and everything in it.',
-    pathParams: threadParams,
-    responses: { 200: threadSchema, 404: albumErrorSchema },
-  },
-  update: {
-    method: 'PATCH',
-    path: '/:threadId',
-    description:
-      'Edits what it says about the thread. Fields left out stay as they are; a null or blank `title` clears it, and a null `happenedAt` goes back to when its first screenshot was taken.',
-    pathParams: threadParams,
-    body: z.object({
-      title: titleSchema.optional(),
-      note: noteSchema.optional(),
-      people: peopleSchema.optional(),
-      happenedAt: dateSchema.nullable().optional(),
-    }),
-    responses: { 200: threadSchema, 404: albumErrorSchema },
-  },
-  delete: {
-    method: 'DELETE',
-    path: '/:threadId',
-    description:
-      "Deletes the thread, but none of its items: they stay in the caller's library and any albums.",
-    pathParams: threadParams,
-    body: c.noBody(),
-    responses: { 204: c.noBody(), 404: albumErrorSchema },
-  },
-  addItems: {
-    method: 'POST',
-    path: '/:threadId/items/add',
-    description:
-      "Adds items to the end of the thread, in the order given. Ones still being processed can be added, and show up once they're ready. Ones it has already stay where they are, and IDs that aren't items are skipped. If one isn't the caller's, none are added (`not_uploader`).",
-    pathParams: threadParams,
-    body: z.object({ items: newItemsSchema.min(1) }),
-    responses: {
-      200: z.object({
+    ),
+  create: oc
+    .route({
+      method: 'POST',
+      path: '/',
+      successStatus: 201,
+      description:
+        "Makes a thread, with its items in the order given for each role. An item given twice goes where it's first, and IDs that aren't items are skipped. If one isn't the caller's, no thread is made (`not_uploader`).",
+    })
+    .input(
+      z.object({
+        body: z.object({
+          title: titleSchema.optional(),
+          note: noteSchema.optional(),
+          people: peopleSchema.optional(),
+          happenedAt: dateSchema.nullable().optional(),
+          items: newItemsSchema.default([]),
+        }),
+      }),
+    )
+    .output(threadSchema)
+    .errors({ not_uploader: { status: 403 } }),
+  get: oc
+    .route({
+      method: 'GET',
+      path: '/{threadId}',
+      description: 'A thread and everything in it.',
+    })
+    .input(z.object({ params: threadParams }))
+    .output(threadSchema)
+    .errors({ not_found: { status: 404 } }),
+  update: oc
+    .route({
+      method: 'PATCH',
+      path: '/{threadId}',
+      description:
+        'Edits what it says about the thread. Fields left out stay as they are; a null or blank `title` clears it, and a null `happenedAt` goes back to when its first screenshot was taken.',
+    })
+    .input(
+      z.object({
+        params: threadParams,
+        body: z.object({
+          title: titleSchema.optional(),
+          note: noteSchema.optional(),
+          people: peopleSchema.optional(),
+          happenedAt: dateSchema.nullable().optional(),
+        }),
+      }),
+    )
+    .output(threadSchema)
+    .errors({ not_found: { status: 404 } }),
+  delete: oc
+    .route({
+      method: 'DELETE',
+      path: '/{threadId}',
+      successStatus: 204,
+      description:
+        "Deletes the thread, but none of its items: they stay in the caller's library and any albums.",
+    })
+    .input(z.object({ params: threadParams }))
+    .output(z.void())
+    .errors({ not_found: { status: 404 } }),
+  addItems: oc
+    .route({
+      method: 'POST',
+      path: '/{threadId}/items/add',
+      description:
+        "Adds items to the end of the thread, in the order given. Ones still being processed can be added, and show up once they're ready. Ones it has already stay where they are, and IDs that aren't items are skipped. If one isn't the caller's, none are added (`not_uploader`).",
+    })
+    .input(
+      z.object({
+        params: threadParams,
+        body: z.object({ items: newItemsSchema.min(1) }),
+      }),
+    )
+    .output(
+      z.object({
         /** How many of them are in the thread now, and weren't. */
         added: z.number().int(),
       }),
-      403: albumErrorSchema,
-      404: albumErrorSchema,
-    },
-  },
-  removeItems: {
-    method: 'POST',
-    path: '/:threadId/items/remove',
-    description:
-      "Takes items out of the thread. They aren't deleted. IDs that aren't in it are skipped.",
-    pathParams: threadParams,
-    body: z.object({ itemIds: itemIdsSchema.min(1) }),
-    responses: {
-      200: z.object({
+    )
+    .errors({ not_uploader: { status: 403 }, not_found: { status: 404 } }),
+  removeItems: oc
+    .route({
+      method: 'POST',
+      path: '/{threadId}/items/remove',
+      description:
+        "Takes items out of the thread. They aren't deleted. IDs that aren't in it are skipped.",
+    })
+    .input(
+      z.object({
+        params: threadParams,
+        body: z.object({ itemIds: itemIdsSchema.min(1) }),
+      }),
+    )
+    .output(
+      z.object({
         /** How many of them were in the thread, and aren't now. */
         removed: z.number().int(),
       }),
-      404: albumErrorSchema,
-    },
-  },
-  arrangeItems: {
-    method: 'PUT',
-    path: '/:threadId/items/order',
-    description:
-      "Puts the thread's items in this order, each with the role it's listed under, so one can change role too. IDs that aren't in the thread are skipped. Any it has that aren't listed (added meanwhile, or still being processed) keep their role, and go after the ones that are.",
-    pathParams: threadParams,
-    body: z.object({ screenshots: itemIdsSchema, context: itemIdsSchema }),
-    responses: { 200: threadSchema, 404: albumErrorSchema },
-  },
-});
+    )
+    .errors({ not_found: { status: 404 } }),
+  arrangeItems: oc
+    .route({
+      method: 'PUT',
+      path: '/{threadId}/items/order',
+      description:
+        "Puts the thread's items in this order, each with the role it's listed under, so one can change role too. IDs that aren't in the thread are skipped. Any it has that aren't listed (added meanwhile, or still being processed) keep their role, and go after the ones that are.",
+    })
+    .input(
+      z.object({
+        params: threadParams,
+        body: z.object({ screenshots: itemIdsSchema, context: itemIdsSchema }),
+      }),
+    )
+    .output(threadSchema)
+    .errors({ not_found: { status: 404 } }),
+};

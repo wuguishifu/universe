@@ -1,5 +1,5 @@
 import { Controller, Inject, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 import { type Queue } from 'bullmq';
 
 import { randomUUID } from 'crypto';
@@ -23,29 +23,35 @@ export class BackupsController {
     private readonly queue: RetryBackupsQueue,
   ) {}
 
-  @TsRestHandler(memoriesRootRouter.backups.retry)
+  @Implement(memoriesRootRouter.backups.retry)
   public retry() {
-    return tsRestHandler(memoriesRootRouter.backups.retry, async ({ body }) => {
-      const job = await this.queue.add(
-        PHOTOS_LIBRARY_QUEUE_CONFIG.retryBackups.jobName,
-        { selector: body },
-        // Unique per request: two in the same millisecond mustn't collapse into one job.
-        { jobId: `retry-backups-${Date.now()}-${randomUUID().slice(0, 8)}` },
-      );
-      return { status: 202, body: { retryId: job.id } };
-    });
+    return implement(memoriesRootRouter.backups.retry).handler(
+      async ({ input: { body } }) => {
+        const job = await this.queue.add(
+          PHOTOS_LIBRARY_QUEUE_CONFIG.retryBackups.jobName,
+          { selector: body },
+          // Unique per request: two in the same millisecond mustn't collapse into one job.
+          { jobId: `retry-backups-${Date.now()}-${randomUUID().slice(0, 8)}` },
+        );
+        return { retryId: job.id };
+      },
+    );
   }
 
-  @TsRestHandler(memoriesRootRouter.backups.retryStatus)
+  @Implement(memoriesRootRouter.backups.retryStatus)
   public retryStatus() {
-    return tsRestHandler(
-      memoriesRootRouter.backups.retryStatus,
-      async ({ params: { id } }) => {
+    return implement(memoriesRootRouter.backups.retryStatus).handler(
+      async ({
+        input: {
+          params: { id },
+        },
+        errors,
+      }) => {
         const job = await this.queue.getJob(id);
         if (!job) {
-          return { status: 404, body: { message: `No backup retry ${id}` } };
+          throw errors.NOT_FOUND({ message: `No backup retry ${id}` });
         }
-        return { status: 200, body: await jobStatus(job) };
+        return jobStatus(job);
       },
     );
   }
