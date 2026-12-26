@@ -104,12 +104,18 @@ export class DescribeCutProcessor
     }
 
     const claim = await this.store.save(cutId, attempt, described);
+    if (!claim) {
+      this.logger.debug(
+        `Cut ${cutId}: attempt ${attempt}'s description isn't needed any more ($${cost.toFixed(4)})`,
+      );
+      return;
+    }
     this.logger.log(`Cut ${cutId}: described for $${cost.toFixed(4)}`);
     this.trackingService.trackEvent({
       name: 'clipper_cut-described',
       properties: { cutId, model: described.model },
       extra: { costUsd: cost, length: described.text.length },
     });
-    if (claim) await this.descriptions.embed(claim);
+    await this.descriptions.embed(claim);
   }
 }

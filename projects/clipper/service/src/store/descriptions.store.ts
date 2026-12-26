@@ -141,7 +141,10 @@ export class DescriptionsStore {
       .values({ cutId, costUsd });
   }
 
-  /** Saves a description, if it's the latest queued, and queues its embedding with it. */
+  /**
+   * Saves a description and queues its embedding with it. Null, and nothing saved, if a newer one
+   * has been queued since or a stalled job's twin already saved this one.
+   */
   async save(
     cutId: string,
     attempt: number,
@@ -150,6 +153,7 @@ export class DescriptionsStore {
     return await this.db.transaction(async (tx) => {
       const row = await lock(tx, cutId);
       if (row?.attempt !== attempt) return null;
+      if (row.queuedAt === null && row.failedAt === null) return null;
       await tx
         .update(d)
         .set({
