@@ -21,7 +21,8 @@ jobs:
   review:
     name: Claude review
     # Anyone can comment on a public repo, so only the owner's comments start a review. PRs from
-    # forks don't get the secret, so there's no point starting one for them.
+    # forks aren't reviewed. A comment's event doesn't say whether its PR is from one, so the first
+    # step checks that.
     if: >-
       (github.event_name == 'pull_request'
         && !github.event.pull_request.draft
@@ -30,7 +31,8 @@ jobs:
         && github.event.issue.pull_request
         && github.event.issue.state == 'open'
         && github.event.comment.user.login == github.repository_owner
-        && startsWith(github.event.comment.body, '@claude review'))
+        && (github.event.comment.body == '@claude review'
+          || startsWith(github.event.comment.body, '@claude review ')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Set on the job, not the workflow, so that comments which don't start a review can't cancel one.
@@ -51,7 +53,12 @@ jobs:
           CONTEXT_DIR: ${{ runner.temp }}/review
         run: |
           mkdir -p "$CONTEXT_DIR"
-          gh pr view "$PR" --json number,title,body,baseRefName,headRefOid > "$CONTEXT_DIR/pr.json"
+          gh pr view "$PR" --json number,title,body,baseRefName,headRefOid,isCrossRepository > "$CONTEXT_DIR/pr.json"
+          # A comment's run has the secret, so a fork's code mustn't be checked out for Claude to read.
+          if [ "$(jq -r .isCrossRepository "$CONTEXT_DIR/pr.json")" != false ]; then
+            echo "::error::PRs from forks aren't reviewed"
+            exit 1
+          fi
           gh api --paginate "repos/$GH_REPO/pulls/$PR/comments" \
             | jq -c --arg owner "$OWNER" '.[]
                 | select(.user.type == "Bot" or .user.login == $owner)
