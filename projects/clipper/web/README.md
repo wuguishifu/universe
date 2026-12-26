@@ -3,11 +3,11 @@
 Where people watch the clips [clipper-service](../service/README.md) cuts from their recordings,
 and share them. Each cut has a share page whose link plays inline in Discord.
 
-- **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest
-  recording first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category
-  (`?category=`) or all of them. A search (`?q=`) shows the 15 that best match
-  it by title or by what happens in them instead. Needs a `clipper` grant (shared invite-only Convex Auth from
-  [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
+- **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest recording
+  first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category (`?category=`) or all of
+  them. A search (`?q=`) shows the 15 that best match it by title or by what happens in them
+  instead, each marked by how well it matches. Needs a `clipper` grant (shared invite-only Convex
+  Auth from [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **A user's clips** (`/users/<userId>/clips`): another user's public clips, with the library's
   pages, filters, order and search (the same query string), under their display name. Only public
   clips, even on your own. Nothing links here yet. Needs a `clipper` grant, like the library.
@@ -35,7 +35,7 @@ and share them. Each cut has a share page whose link plays inline in Discord.
 - **Share page** (`/clips/<cutId>`): public. A public cut shows to anyone with the link; a private
   one only to its owner, and to everyone else it looks like a cut that doesn't exist ("This clip is
   private"). The owner can rename it, make it public or private, and copy its link. Copying never
-  changes who can see it.
+  changes who can see it. Only the owner sees its description, which they can rewrite.
 - **Link previews** read the page's Open Graph tags ([metadata.ts](src/modules/share/metadata.ts)).
   The video is the cut's small 720p embed copy (or the cut itself for a cut without one), served
   by [media-embed-service](../../../platform/media/embed-service/README.md) at

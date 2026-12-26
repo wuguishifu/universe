@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 /** Goes up when the prompt or its options change, so `describe-cuts` describes every cut again. */
 export const DESCRIPTION_VERSION = 2;
 
+/** The same as MAX_CUT_DESCRIPTION_LENGTH, which limits what a cut's owner writes. */
 export const MAX_DESCRIPTION_LENGTH = 2000;
 
 export const DESCRIBE_INSTRUCTION = `You watch short video game clips and describe them so the player can find them again by searching.

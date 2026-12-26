@@ -75,7 +75,7 @@ export function useShare(cutId: string) {
 }
 
 /**
- * Renames the cut, or makes it public or private. The cut's page shows the change at once, and the
+ * Renames the cut, rewrites its description, or makes it public or private. The cut's page shows the change at once, and the
  * library (whose cards show both) loads again.
  */
 export function useUpdateCut(cutId: string) {

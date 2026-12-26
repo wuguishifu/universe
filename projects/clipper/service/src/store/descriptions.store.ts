@@ -65,7 +65,8 @@ export class DescriptionsStore {
 
   /**
    * Queues these cuts' descriptions, for those that need one: none yet, failed, or from before
-   * DESCRIPTION_VERSION. One already queued is skipped unless `requeue`, for jobs that were lost.
+   * DESCRIPTION_VERSION. One its owner wrote never does. One already queued is skipped unless
+   * `requeue`, for jobs that were lost.
    */
   async claim(
     cutIds: string[],
@@ -73,7 +74,7 @@ export class DescriptionsStore {
   ): Promise<DescribeClaim[]> {
     const ids = cutIds.filter(isUuid);
     if (ids.length === 0) return [];
-    const needsOne = sql`(${d.failedAt} is not null or ${d.version} is null or ${d.version} < ${DESCRIPTION_VERSION})`;
+    const needsOne = sql`(${d.editedAt} is null and (${d.failedAt} is not null or ${d.version} is null or ${d.version} < ${DESCRIPTION_VERSION}))`;
     return await this.db
       .insert(d)
       .values(ids.map((cutId) => ({ cutId, attempt: 1, queuedAt: new Date() })))
@@ -318,7 +319,8 @@ export class DescriptionsStore {
           description !== null &&
           description.text !== null &&
           description.failedAt === null &&
-          (description.version ?? 0) >= DESCRIPTION_VERSION;
+          (description.editedAt !== null ||
+            (description.version ?? 0) >= DESCRIPTION_VERSION);
         return {
           cutId,
           game,
@@ -406,4 +408,34 @@ async function claimEmbedding(
     .where(eq(d.cutId, cutId))
     .returning({ attempt: d.embedAttempt });
   return claimed ? { cutId, attempt: claimed.attempt, ...text } : null;
+}
+
+/**
+ * Sets a cut's description to what its owner wrote (`text`; undefined leaves it), and returns what
+ * it is now. The attempt goes up, so one that's being written by Gemini is dropped when it's done.
+ */
+export async function updateDescription(
+  tx: Tx,
+  cutId: string,
+  text: string | undefined,
+): Promise<{ text: string | null; changed: boolean }> {
+  const row = await lock(tx, cutId);
+  if (text === undefined || text === row?.text) {
+    return { text: row?.text ?? null, changed: false };
+  }
+  const edited = {
+    text,
+    editedAt: new Date(),
+    queuedAt: null,
+    failedAt: null,
+    error: null,
+  };
+  await tx
+    .insert(d)
+    .values({ cutId, ...edited })
+    .onConflictDoUpdate({
+      target: d.cutId,
+      set: { ...edited, attempt: sql`${d.attempt} + 1` },
+    });
+  return { text, changed: true };
 }

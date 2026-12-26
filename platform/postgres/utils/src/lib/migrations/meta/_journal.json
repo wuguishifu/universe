@@ -239,6 +239,13 @@
       "when": 1798258077142,
       "tag": "0033_clipper_cut_descriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798267178362,
+      "tag": "0034_clipper_cut_description_edits",
+      "breakpoints": true
     }
   ]
 }

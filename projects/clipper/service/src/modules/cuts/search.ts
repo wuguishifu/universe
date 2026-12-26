@@ -1,4 +1,5 @@
-// Pure, with no imports, so `node --test` can load it on Node's type stripping.
+// Only type imports, so `node --test` can load it on Node's type stripping.
+import type { SearchMatch } from '@projects/clipper-contracts';
 
 /**
  * Reciprocal rank fusion's constant: a result's score from one list is 1 / (RRF_K + rank). The
@@ -12,6 +13,31 @@ export const CANDIDATES_PER_RESULT = 2;
 /** The instruction every search query is embedded with; cuts are embedded without one. */
 export const SEARCH_INSTRUCTION =
   'Given a search query, retrieve gameplay clips whose description matches it';
+
+/**
+ * How near in meaning (cosine distance) a match has to be to be called strong or good. Real
+ * searches found the right cut from 0.27 to 0.49 away, and mostly wrong ones past 0.5.
+ */
+const STRONG_DISTANCE = 0.4;
+const GOOD_DISTANCE = 0.5;
+
+/** What to tell whoever's searching about a result, from how it was found. */
+export function matchOf({
+  inTitle,
+  byWords,
+  distance,
+}: {
+  /** Its title has the search in it as typed. */
+  inTitle: boolean;
+  /** Its title and description have the search's words. */
+  byWords: boolean;
+  /** How far in meaning it is; undefined if it wasn't among the nearest. */
+  distance: number | undefined;
+}): SearchMatch {
+  if (inTitle || (distance ?? Infinity) <= STRONG_DISTANCE) return 'strong';
+  if (byWords || (distance ?? Infinity) <= GOOD_DISTANCE) return 'good';
+  return 'possible';
+}
 
 /** Whether a search has anything to embed: one of only punctuation is near everything. */
 export function hasWords(q: string): boolean {

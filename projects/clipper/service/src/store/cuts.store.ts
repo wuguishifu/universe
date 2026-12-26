@@ -19,6 +19,7 @@ import type {
   LibraryFilter,
   LibraryFilters,
   LibraryOrder,
+  SearchMatch,
   UpdateCut,
 } from '@projects/clipper-contracts';
 import {
@@ -33,10 +34,12 @@ import {
   CANDIDATES_PER_RESULT,
   containsPattern,
   fuseRankings,
+  matchOf,
   toVectorLiteral,
 } from '../modules/cuts/search';
 
 import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
+import { updateDescription } from './descriptions.store';
 
 /**
  * Whose cuts a library lists: all of a user's (their own library), or only their public ones (as
@@ -120,7 +123,7 @@ export class CutsStore {
       model: string;
       limit: number;
     },
-  ): Promise<CutWith[]> {
+  ): Promise<(CutWith & { match: SearchMatch })[]> {
     const where = filtered(scope, filter);
     const candidates = limit * CANDIDATES_PER_RESULT;
     const inTitle = await this.joined()
@@ -164,7 +167,19 @@ export class CutsStore {
     if (ids.length === 0) return [];
     const rows = await this.joined().where(inArray(clipperCuts.id, ids));
     const byId = new Map(rows.map((row) => [row.cut.id, row]));
-    return ids.flatMap((id) => byId.get(id) ?? []);
+    const titles = new Set(inTitle.map((row) => row.cut.id));
+    const words = new Set(byWords.map((row) => row.id));
+    const distances = new Map(byMeaning.map((r) => [r.cutId, r.distance]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      const match = matchOf({
+        inTitle: titles.has(id),
+        byWords: words.has(id),
+        distance: distances.get(id),
+      });
+      return [{ ...row, match }];
+    });
   }
 
   /** The user's cuts nearest to `vector`, with how far, for `try-search`. */
@@ -250,7 +265,7 @@ export class CutsStore {
   }
 
   /**
-   * Renames the user's cut, or makes it public or private. A visibility change moves
+   * Renames the user's cut, rewrites its description, or makes it public or private. A visibility change moves
    * `visibilityVersion` on, so a link copied afterwards is new to link previews. Null for a cut
    * that isn't theirs, the same as one that doesn't exist.
    */
@@ -262,8 +277,9 @@ export class CutsStore {
     title: string;
     visibility: CutVisibility;
     visibilityVersion: number;
-    /** Whether the title changed, which is part of what search embeds. */
-    renamed: boolean;
+    description: string | null;
+    /** Whether what search embeds changed: the title or the description. */
+    searchChanged: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -279,6 +295,7 @@ export class CutsStore {
         .from(clipperClips)
         .where(eq(clipperClips.id, cut.clipId));
       if (clip?.userId !== userId) return null;
+      const described = await updateDescription(tx, cut.id, change.description);
       const changes = {
         ...(change.title !== undefined &&
           change.title !== cut.title && { title: change.title }),
@@ -291,7 +308,13 @@ export class CutsStore {
       // Asking for what it already is (making a public cut public) changes nothing.
       if (Object.keys(changes).length === 0) {
         const { title, visibility, visibilityVersion } = cut;
-        return { title, visibility, visibilityVersion, renamed: false };
+        return {
+          title,
+          visibility,
+          visibilityVersion,
+          description: described.text,
+          searchChanged: described.changed,
+        };
       }
       const [updated] = await tx
         .update(clipperCuts)
@@ -302,7 +325,12 @@ export class CutsStore {
           visibility: clipperCuts.visibility,
           visibilityVersion: clipperCuts.visibilityVersion,
         });
-      return updated ? { ...updated, renamed: 'title' in changes } : null;
+      if (!updated) return null;
+      return {
+        ...updated,
+        description: described.text,
+        searchChanged: described.changed || 'title' in changes,
+      };
     });
   }
 

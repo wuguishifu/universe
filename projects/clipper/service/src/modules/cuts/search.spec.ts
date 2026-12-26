@@ -6,6 +6,7 @@ import {
   containsPattern,
   fuseRankings,
   hasWords,
+  matchOf,
   toVectorLiteral,
 } from './search.ts';
 
@@ -62,5 +63,21 @@ describe('hasWords', () => {
   it('needs a letter or a number, in any script', () => {
     for (const q of ['ace', '1v5', '乌龟']) assert.equal(hasWords(q), true, q);
     for (const q of ['%', '" "', '?!']) assert.equal(hasWords(q), false, q);
+  });
+});
+
+describe('matchOf', () => {
+  const found = { inTitle: false, byWords: false, distance: undefined };
+
+  it('goes by the title or the words before the distance', () => {
+    assert.equal(matchOf({ ...found, inTitle: true, distance: 0.9 }), 'strong');
+    assert.equal(matchOf({ ...found, byWords: true, distance: 0.9 }), 'good');
+    assert.equal(matchOf({ ...found, byWords: true, distance: 0.3 }), 'strong');
+  });
+
+  it('goes by the distance alone when only the meaning matches', () => {
+    assert.equal(matchOf({ ...found, distance: 0.27 }), 'strong');
+    assert.equal(matchOf({ ...found, distance: 0.49 }), 'good');
+    assert.equal(matchOf({ ...found, distance: 0.63 }), 'possible');
   });
 });

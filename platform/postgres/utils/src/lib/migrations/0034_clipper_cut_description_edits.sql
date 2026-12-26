@@ -1,0 +1,1 @@
+ALTER TABLE "clipper"."cut_descriptions" ADD COLUMN "edited_at" timestamp with time zone;

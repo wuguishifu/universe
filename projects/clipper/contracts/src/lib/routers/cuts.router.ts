@@ -37,7 +37,7 @@ export const cutsRouter = c.router(
       method: 'PATCH',
       path: '/:cutId',
       description:
-        "Renames the signed-in user's cut, or makes it public or private. A visibility change moves `visibilityVersion` on, so a link copied afterwards is new to link previews.",
+        "Renames the signed-in user's cut, rewrites its description, or makes it public or private. A visibility change moves `visibilityVersion` on, so a link copied afterwards is new to link previews.",
       pathParams: cutParams,
       body: updateCutSchema,
       responses: {
@@ -45,6 +45,7 @@ export const cutsRouter = c.router(
           title: z.string(),
           visibility: cutVisibilitySchema,
           visibilityVersion: z.number().int(),
+          description: z.string().nullable(),
         }),
         403: errorSchema,
         404: errorSchema,
