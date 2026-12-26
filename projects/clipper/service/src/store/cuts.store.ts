@@ -292,8 +292,8 @@ export class CutsStore {
     visibility: CutVisibility;
     visibilityVersion: number;
     description: string | null;
-    /** Whether what search embeds changed: the title or the description. */
-    searchChanged: boolean;
+    /** Whether to embed it for search again, as its title or description changed. */
+    needsEmbedding: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -327,7 +327,7 @@ export class CutsStore {
           visibility,
           visibilityVersion,
           description: described.text,
-          searchChanged: described.changed,
+          needsEmbedding: described.needsEmbedding,
         };
       }
       const [updated] = await tx
@@ -343,7 +343,7 @@ export class CutsStore {
       return {
         ...updated,
         description: described.text,
-        searchChanged: described.changed || 'title' in changes,
+        needsEmbedding: described.needsEmbedding || 'title' in changes,
       };
     });
   }

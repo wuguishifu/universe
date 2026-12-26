@@ -257,8 +257,8 @@ export class CutsService {
   async update(userId: string, cutId: string, change: UpdateCut) {
     const updated = await this.cuts.update(userId, cutId, change);
     if (!updated) return null;
-    const { searchChanged, ...cut } = updated;
-    if (searchChanged) await this.reembed(cutId);
+    const { needsEmbedding, ...cut } = updated;
+    if (needsEmbedding) await this.reembed(cutId);
     return cut;
   }
 
