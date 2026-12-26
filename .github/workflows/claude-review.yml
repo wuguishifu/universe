@@ -77,7 +77,7 @@ jobs:
       # The PR's own head rather than GitHub's merge of it into the base, so that line numbers match
       # the ones inline comments use. The diff needs the history back to where the PR branched off.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 0

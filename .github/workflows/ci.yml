@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -38,9 +38,10 @@ jobs:
         uses: ./.github/actions/setup-packages
 
       # The Go services' lint (gofmt, go vet) and test targets. Each go.mod's own `go` line still
-      # decides the toolchain: Go downloads a newer one when a module asks for it.
+      # decides the toolchain: Go downloads a newer one when a module asks for it. setup-go turns that
+      # off by exporting GOTOOLCHAIN=local, so the steps that run Go set it back to auto.
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache-dependency-path: '**/go.sum'
@@ -48,7 +49,7 @@ jobs:
       # Lint and typecheck results are cached by nx, so a later push to the same PR only redoes
       # the projects it changes.
       - name: Restore nx cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .nx/cache
           key: nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -63,10 +64,14 @@ jobs:
       # Each check step runs even if one before it failed, so one run reports every failure.
       - name: Lint, typecheck and circular deps
         if: ${{ !cancelled() }}
+        env:
+          GOTOOLCHAIN: auto
         run: pnpm exec nx affected -t lint,typecheck,circular-deps --base=HEAD^1 --head=HEAD --parallel=4
 
       - name: Test
         if: ${{ !cancelled() }}
+        env:
+          GOTOOLCHAIN: auto
         run: pnpm exec nx affected -t test --base=HEAD^1 --head=HEAD --parallel=4 --exclude="$NATIVE_TEST_PROJECTS"
 
   # Finds which of NATIVE_TEST_PROJECTS need testing, alongside the checks job rather than after it.
@@ -79,7 +84,7 @@ jobs:
       sapphire-vault: ${{ steps.affected.outputs.sapphire-vault }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -108,7 +113,7 @@ jobs:
         working-directory: projects/clipper/desktop
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -142,7 +147,7 @@ jobs:
         working-directory: projects/sapphire/vault
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 

@@ -31,7 +31,7 @@ jobs:
       apps: ${{ steps.apps.outputs.mobile }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # nx affected needs the history between the base and head commits
           fetch-depth: 0
@@ -42,7 +42,7 @@ jobs:
       # Base is the commit of the last successful run of this workflow on main, so apps from a
       # failed run get rebuilt on the next merge instead of being skipped.
       - name: Derive base and head SHAs
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
         with:
           main-branch-name: main
 
@@ -77,7 +77,7 @@ jobs:
         app: ${{ fromJson(needs.plan.outputs.apps) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 

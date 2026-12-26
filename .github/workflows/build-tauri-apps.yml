@@ -74,7 +74,7 @@ jobs:
           exit 1
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # nx affected needs the history between the base and head commits
           fetch-depth: 0
@@ -89,7 +89,7 @@ jobs:
       # Only push runs count, so a manual release doesn't move the base.
       - name: Derive base and head SHAs
         if: github.event_name == 'push'
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
         with:
           main-branch-name: main
 
@@ -169,7 +169,7 @@ jobs:
 
       - name: Checkout
         if: matrix.target.built
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -353,7 +353,7 @@ jobs:
 
       - name: Upload build
         if: matrix.target.built
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-app-${{ matrix.target.project }}-${{ matrix.target.platform }}
           path: out/
@@ -395,7 +395,7 @@ jobs:
       # Named apart from the installers, so the release job's pattern for those can't match it.
       - name: Upload update signatures
         if: matrix.target.built && matrix.target.updater
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tauri-update-signatures-${{ matrix.target.project }}-${{ matrix.target.platform }}
           path: updater/
@@ -419,7 +419,7 @@ jobs:
     steps:
       # Writing a stable release's notes fetches the history they need.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -433,7 +433,7 @@ jobs:
           initial-version: 0.0.0
 
       - name: Download builds
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           # The platforms spelled out, since a wildcard would also match another project whose
           # name starts with this one's (e.g. clipper-desktop-admin).
@@ -443,7 +443,7 @@ jobs:
 
       - name: Download update signatures
         if: matrix.app.updater
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: tauri-update-signatures-${{ matrix.app.project }}-{windows,mac,linux}
           path: updater
