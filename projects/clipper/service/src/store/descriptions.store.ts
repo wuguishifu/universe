@@ -104,8 +104,8 @@ export class DescriptionsStore {
       .from(d)
       .innerJoin(clipperCuts, eq(d.cutId, clipperCuts.id))
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
-      .where(eq(d.cutId, cutId));
-    if (!row) return { status: 'skip', reason: 'the cut was deleted' };
+      .where(and(eq(d.cutId, cutId), isNull(clipperCuts.supersededAt)));
+    if (!row) return { status: 'skip', reason: 'the cut is gone or replaced' };
     const { description } = row;
     if (description.attempt !== attempt) {
       return { status: 'skip', reason: `attempt ${attempt} isn't the latest` };
