@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       apps: ${{ steps.apps.outputs.server }}
+      base: ${{ steps.shas.outputs.base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,6 +47,7 @@ jobs:
       # Base is the commit of the last successful run of this workflow on main, so apps from a
       # failed run get rebuilt on the next merge instead of being skipped.
       - name: Derive base and head SHAs
+        id: shas
         uses: nrwl/nx-set-shas@v4
         with:
           main-branch-name: main
@@ -231,3 +233,123 @@ jobs:
         uses: wuguishifu/version-bump-workflow/delete-artifacts@v1
         with:
           prefix: server-app-
+
+  # Side effects of a release, such as telling its PRs which versions they shipped in. Runs even if a
+  # build or publish failed, so the PRs show what didn't ship.
+  finalize:
+    name: Finalize release
+    needs: [plan, build, publish]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.apps != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # nx-set-shas only counts successful runs, so failing here would make the next merge release
+    # all of these apps again.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      # Everything after this commit, up to GITHUB_SHA, is in this release.
+      BASE: ${{ needs.plan.outputs.base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # needs the commits since the base, and every release tag
+          fetch-depth: 0
+
+      # Usually one PR, but more when earlier runs failed, were skipped with "no-deploy" or were
+      # replaced in the queue by a newer merge.
+      - name: Find released PRs
+        id: prs
+        run: |
+          FOUND=""
+          for SHA in $(git rev-list --reverse "$BASE..$GITHUB_SHA"); do
+            # One failed lookup shouldn't stop the other PRs from getting their comment.
+            if ! NUMBERS=$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" \
+              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'); then
+              echo "::warning::couldn't look up the PRs for $SHA"
+              continue
+            fi
+            FOUND+="$NUMBERS"$'\n'
+          done
+          PRS=$(echo "$FOUND" | awk 'NF && !seen[$0]++' | paste -sd ' ' -)
+          echo "PRs: ${PRS:-none}"
+          echo "prs=$PRS" >> "$GITHUB_OUTPUT"
+
+      - name: Summarize versions
+        env:
+          APPS: ${{ needs.plan.outputs.apps }}
+          PRS: ${{ steps.prs.outputs.prs }}
+        run: |
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          ROWS=""
+          MISSING=0
+          for IMAGE_NAME in $(echo "$APPS" | jq -r '.[].imageName'); do
+            # Compared with the base rather than the version just below, since a failed run may have
+            # published some of its apps already.
+            OLD_TAG=$(git tag --merged "$BASE" --list "$IMAGE_NAME-v[0-9]*" --sort=-v:refname | head -n 1)
+            NEW_TAG=$(git tag --points-at "$GITHUB_SHA" --list "$IMAGE_NAME-v[0-9]*" --sort=-v:refname | head -n 1)
+            OLD="${OLD_TAG#"$IMAGE_NAME-"}"
+            NEW="${NEW_TAG#"$IMAGE_NAME-"}"
+            if [ -n "$NEW" ]; then
+              CHANGE="${OLD:-new} → [$NEW]($REPO_URL/releases/tag/$NEW_TAG)"
+            else
+              CHANGE="${OLD:-new} → not released"
+              MISSING=$((MISSING + 1))
+            fi
+            ROWS+="| \`$IMAGE_NAME\` | $CHANGE |"$'\n'
+          done
+
+          {
+            echo "### Server app versions"
+            echo
+            echo "| App | Version |"
+            echo "| --- | --- |"
+            echo "$ROWS"
+            if [ "$MISSING" -gt 0 ]; then
+              echo "**$MISSING not released.** Re-run the failed jobs, or the next merge will include them."
+              echo
+            fi
+            if [[ "$PRS" == *" "* ]]; then
+              echo "Released together: #${PRS// /, #}"
+              echo
+            fi
+            echo "<sub>Built from $GITHUB_SHA in [this run]($REPO_URL/actions/runs/$GITHUB_RUN_ID).</sub>"
+          } > "$RUNNER_TEMP/versions.md"
+          cat "$RUNNER_TEMP/versions.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PRs
+        env:
+          PRS: ${{ steps.prs.outputs.prs }}
+          # Finds this workflow's comment again, so a re-run or a later release updates it.
+          MARKER: '<!-- server-app-versions -->'
+        run: |
+          { echo "$MARKER"; cat "$RUNNER_TEMP/versions.md"; } > "$RUNNER_TEMP/comment.md"
+
+          FAILED=0
+          for PR in $PRS; do
+            # One PR that can't be commented on (e.g. it's locked) shouldn't stop the others.
+            if ! COMMENT_ID=$(gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" \
+              --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id'); then
+              echo "::warning::couldn't read the comments on #$PR"
+              FAILED=1
+              continue
+            fi
+            COMMENT_ID=$(echo "$COMMENT_ID" | head -n 1)
+
+            if [ -n "$COMMENT_ID" ]; then
+              ARGS=(--method PATCH "repos/{owner}/{repo}/issues/comments/$COMMENT_ID")
+            else
+              ARGS=(--method POST "repos/{owner}/{repo}/issues/$PR/comments")
+            fi
+            if gh api "${ARGS[@]}" -F "body=@$RUNNER_TEMP/comment.md" --jq .html_url; then
+              echo "Commented on #$PR"
+            else
+              echo "::warning::couldn't comment on #$PR"
+              FAILED=1
+            fi
+          done
+          exit "$FAILED"
