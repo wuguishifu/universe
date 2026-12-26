@@ -1748,6 +1748,9 @@ importers:
       '@libs/nest-dead-letter':
         specifier: workspace:*
         version: link:../../../libs/nest/dead-letter
+      '@libs/nest-orpc':
+        specifier: workspace:*
+        version: link:../../../libs/nest/orpc
       '@libs/nest-redis-cache':
         specifier: workspace:*
         version: link:../../../libs/nest/redis-cache

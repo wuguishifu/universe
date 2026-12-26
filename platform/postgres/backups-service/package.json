@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "@libs/nest-dead-letter": "workspace:*",
     "@libs/nest-redis-cache": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",

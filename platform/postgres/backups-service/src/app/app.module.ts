@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { DeadLetterModule } from '@libs/nest-dead-letter';
+import { createOrpcModule } from '@libs/nest-orpc';
 import { RedisCacheModule } from '@libs/nest-redis-cache';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { BullRootModule } from '@libs/queue';
@@ -15,6 +16,7 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     BullRootModule.forRootAsync({
       imports: [EnvironmentModule],
       inject: [EnvironmentService],

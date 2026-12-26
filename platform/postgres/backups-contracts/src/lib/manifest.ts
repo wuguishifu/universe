@@ -1,6 +1,6 @@
 // Only imports zod, so specs and the restore script can run this file on Node's type stripping.
 // It's also its own entry point (`@platform/postgres-backups-contracts/manifest`), so the restore
-// script doesn't pull in ts-rest or BullMQ.
+// script doesn't pull in oRPC or BullMQ.
 import { z } from 'zod';
 
 /** The custom-format `pg_dump` archive of a backup. */

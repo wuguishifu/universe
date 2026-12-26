@@ -2,8 +2,6 @@ import { z } from 'zod';
 
 import { backupManifestSchema, backupTriggerSchema } from './manifest';
 
-export const errorSchema = z.object({ message: z.string() });
-
 export const scheduleStatusSchema = z.object({
   name: z.string(),
   cron: z.string(),
