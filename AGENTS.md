@@ -16,7 +16,6 @@
   - Declare the errors a route answers with in `.errors({ NOT_FOUND: {} })` and throw them (`errors.NOT_FOUND({ message })`, or `new ORPCError('NOT_FOUND', ...)` in a helper). Extra fields go in the error's `data`, because clients don't recognize an error body with other top-level fields.
   - What a handler returns is checked against `.output(...)`: fields the schema doesn't have are dropped, and a mismatch is a 500.
   - Call services with `OpenAPILink` from `@orpc/openapi-client/fetch`, never `RPCLink`, so the APIs stay plain HTTP.
-- Older services still use ts-rest, which is no longer maintained. Keep to it when changing one of them, unless the change is to migrate it, and don't use it in anything new.
 
 ## Web
 
