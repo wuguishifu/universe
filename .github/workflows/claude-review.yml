@@ -1,0 +1,135 @@
+name: Claude Review
+
+# Reviews a pull request with Claude Code and posts what it finds as inline comments. It runs once
+# when a PR opens or leaves draft. Later pushes aren't reviewed on their own, because reviews count
+# towards the usage limits of the Claude subscription behind CLAUDE_CODE_OAUTH_TOKEN (made with
+# `claude setup-token`). Comment `@claude review` on the PR to review it again. Anything after those
+# words is passed on, e.g. `@claude review only the SQL`.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  # Runs the default branch's copy of this file, not the PR's.
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  # posts the review comments
+  pull-requests: write
+
+jobs:
+  review:
+    name: Claude review
+    # Anyone can comment on a public repo, so only the owner's comments start a review. PRs from
+    # forks don't get the secret, so there's no point starting one for them.
+    if: >-
+      (github.event_name == 'pull_request'
+        && !github.event.pull_request.draft
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.issue.state == 'open'
+        && github.event.comment.user.login == github.repository_owner
+        && startsWith(github.event.comment.body, '@claude review'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Set on the job, not the workflow, so that comments which don't start a review can't cancel one.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    env:
+      PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+    steps:
+      # Written to files so that Claude needs no general access to the GitHub API. Comments by
+      # anyone but the owner and installed apps are left out, as they could carry instructions.
+      - name: Collect the PR's details and earlier review comments
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          CONTEXT_DIR: ${{ runner.temp }}/review
+        run: |
+          mkdir -p "$CONTEXT_DIR"
+          gh pr view "$PR" --json number,title,body,baseRefName,headRefOid > "$CONTEXT_DIR/pr.json"
+          gh api --paginate "repos/$GH_REPO/pulls/$PR/comments" \
+            | jq -c --arg owner "$OWNER" '.[]
+                | select(.user.type == "Bot" or .user.login == $owner)
+                | {id, in_reply_to_id, author: .user.login, path, line: (.line // .original_line), commit: .original_commit_id, body}' \
+            > "$CONTEXT_DIR/comments.jsonl"
+          echo "base=$(jq -r .baseRefName "$CONTEXT_DIR/pr.json")" >> "$GITHUB_OUTPUT"
+
+      # The PR's own head rather than GitHub's merge of it into the base, so that line numbers match
+      # the ones inline comments use. The diff needs the history back to where the PR branched off.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ env.PR }}/head
+          fetch-depth: 0
+
+      - name: Review
+        id: review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Without this the action needs the Claude GitHub App, which can also push code.
+          github_token: ${{ github.token }}
+          prompt: |
+            Review pull request #${{ env.PR }} in ${{ github.repository }}. Its head is checked out in
+            the current directory, and its base is origin/${{ steps.pr.outputs.base }}.
+
+            The request that started this review, if it was a comment (follow any focus it gives):
+            <request>${{ github.event.comment.body }}</request>
+
+            1. Read ${{ runner.temp }}/review/pr.json (title and description) and
+               ${{ runner.temp }}/review/comments.jsonl (earlier review comments and replies, by you
+               and by others).
+            2. Read the diff, leaving out generated files:
+               git diff origin/${{ steps.pr.outputs.base }}...HEAD -- . ':(exclude)pnpm-lock.yaml' ':(exclude)**/migrations/meta/**' ':(exclude)**/_generated/**'
+            3. Read the code around each change: callers, callees, schemas, and tests. Most real bugs
+               are in how a change meets code that the diff doesn't show.
+
+            Look for problems that this PR adds or makes worse:
+            - Wrong behaviour, including for particular inputs, states, orderings or failures: races
+              between jobs, retries that aren't idempotent, stale caches, null handling.
+            - Security holes and missing authorization checks.
+            - Migrations or API changes that break data or clients already deployed.
+            - Broken rules in CLAUDE.md. Quote the rule.
+
+            Before you report a problem, try to prove yourself wrong by reading the code involved,
+            library code included if it's in the repo. Report it only if you can say exactly what
+            input or state goes wrong and what happens then. Don't report style, naming, missing
+            tests, problems that were there before, or what lint, typecheck and tests catch (CI runs
+            them). Don't repeat an earlier comment, whoever made it, unless its fix is wrong or
+            incomplete. Finding nothing is a fine result.
+
+            Post each problem once with mcp__github_inline_comment__create_inline_comment and
+            confirmed: true, on a line that is in the diff. Start with **P1** (breaks something
+            important, fix before merging) or **P2** (a real but smaller bug) and a short title in
+            bold. Then say what goes wrong, when, and how to fix it, in a few plain sentences. Add a
+            suggestion block only if applying it fixes the whole problem.
+
+            Your final message is posted on the PR as the review's summary, so write only that: the
+            heading "### Claude review", the short SHA you reviewed, and the number of P1s and P2s, or
+            "No problems found". List there any problem that no line in the diff fits. Don't describe
+            what the PR does.
+
+            You only review. Don't edit files, and don't run the code.
+          claude_args: |
+            --model opus
+            --effort high
+            --add-dir "${{ runner.temp }}/review"
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*)"
+            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
+
+      - name: Post the summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          jq -r 'map(select(.type == "result")) | last | .result // empty' "$EXECUTION_FILE" > "$RUNNER_TEMP/summary.md"
+          if [ ! -s "$RUNNER_TEMP/summary.md" ]; then
+            echo "::error::Claude finished without a summary"
+            exit 1
+          fi
+          gh pr comment "$PR" --body-file "$RUNNER_TEMP/summary.md"
