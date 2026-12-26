@@ -1,6 +1,6 @@
 # mcp-service
 
-An MCP server exposing tools for the universe apps, which it calls through their oRPC or ts-rest contracts.
+An MCP server exposing tools for the universe apps, which it calls through their oRPC contracts.
 It's also an OAuth 2.1 authorization server for its clients, and delegates the sign-in itself to
 an upstream OIDC provider.
 
@@ -29,8 +29,7 @@ single use; replaying a spent one revokes its grant. `/mcp` is stateless (`creat
 Each project keeps its tools in its own lib (`projects/<project>/mcp`), exporting a function that
 returns an `McpToolset` from [`@platform/mcp-toolkit`](../toolkit). The toolset builds a client from
 the project's contract, so a contract change that breaks a tool fails the build, and
-`procedureResult` (oRPC) or `toolResult` (ts-rest) turns API errors into `isError` results the model
-can react to.
+`procedureResult` turns API errors into `isError` results the model can react to.
 
 To add a project: create its `mcp` lib, add its toolset to
 [toolsets.ts](src/modules/mcp/toolsets.ts), and add its service URL to the environment. Prefix tool
