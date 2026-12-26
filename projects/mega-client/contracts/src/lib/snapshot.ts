@@ -42,9 +42,6 @@ export const snapshotSchema = z.object({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
-/** A change MEGAcmd refused, with what it said. */
-export const errorSchema = z.object({ message: z.string() });
-
 export const StreamEvent = {
   Snapshot: 'snapshot',
   /** Sent between snapshots so idle proxies keep the connection open. */

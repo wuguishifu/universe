@@ -1,15 +1,11 @@
 import { z } from 'zod';
 
-import { c } from '../contract';
-import { errorSchema, snapshotSchema } from '../snapshot';
+import { change } from '../change';
+import { oc } from '../contract';
 
-const responses = { 200: snapshotSchema, 400: errorSchema };
-
-export const accountRouter = c.router(
-  {
-    login: {
-      method: 'POST',
-      path: '/login',
+export const accountRouter = oc.prefix('/account').router({
+  login: change.route({ method: 'POST', path: '/login' }).input(
+    z.object({
       body: z.object({
         email: z.email(),
         password: z.string().min(1),
@@ -19,14 +15,7 @@ export const accountRouter = c.router(
           .regex(/^\d{6}$/, 'The code is 6 digits')
           .optional(),
       }),
-      responses,
-    },
-    logout: {
-      method: 'POST',
-      path: '/logout',
-      body: c.noBody(),
-      responses,
-    },
-  },
-  { pathPrefix: '/account' },
-);
+    }),
+  ),
+  logout: change.route({ method: 'POST', path: '/logout' }),
+});

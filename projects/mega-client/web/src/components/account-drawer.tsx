@@ -12,7 +12,7 @@ import {
 } from '@libs/web-ui';
 import type { Account } from '@projects/mega-client-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { useApiMutation } from '../lib/use-api-mutation';
 
 export function AccountDrawer({
@@ -54,7 +54,7 @@ function LoggedIn({
   account: Account;
   onDone: () => void;
 }) {
-  const logout = useApiMutation(() => expect(api.account.logout(), 200), {
+  const logout = useApiMutation(() => api.account.logout(), {
     onSuccess: onDone,
   });
   return (
@@ -87,16 +87,13 @@ function LogInForm({ open, onDone }: { open: boolean; onDone: () => void }) {
 
   const login = useApiMutation(
     () =>
-      expect(
-        api.account.login({
-          body: {
-            email: email.trim(),
-            password,
-            ...(authCode.trim() ? { authCode: authCode.trim() } : {}),
-          },
-        }),
-        200,
-      ),
+      api.account.login({
+        body: {
+          email: email.trim(),
+          password,
+          ...(authCode.trim() ? { authCode: authCode.trim() } : {}),
+        },
+      }),
     { onSuccess: onDone },
   );
 

@@ -5,6 +5,7 @@
   "dependencies": {
     "@projects/mega-client-contracts": "workspace:*",
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "tslib": "catalog:"
   }
 }
