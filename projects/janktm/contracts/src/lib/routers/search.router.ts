@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
-import { errorSchema } from '@libs/photos-library-contracts';
-
-import { c } from '../contract';
+import { oc } from '../contract';
 
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_CONTEXT = 10;
@@ -143,47 +141,38 @@ export type SearchChannel = z.infer<typeof searchChannelSchema>;
  * Semantic search over the Discord messages insights indexes. Called on behalf of a signed-in user:
  * `Authorization: Bearer <Convex Auth JWT>`, and a 403 without a `janktm` grant.
  */
-export const searchRouter = c.router(
-  {
-    messages: {
+export const searchRouter = oc.prefix('/search').router({
+  messages: oc
+    .route({
       method: 'GET',
       path: '/messages',
       description:
         'Discord messages closest in meaning to `q`, closest first, each with the messages around it.',
-      query: searchMessagesQuerySchema,
-      responses: {
-        200: z.object({ hits: z.array(searchHitSchema) }),
-        // The embeddings worker didn't answer in time.
-        503: errorSchema,
-      },
-    },
-    images: {
+    })
+    .input(z.object({ query: searchMessagesQuerySchema }))
+    .output(z.object({ hits: z.array(searchHitSchema) }))
+    .errors({
+      // The embeddings worker didn't answer in time.
+      SERVICE_UNAVAILABLE: {},
+    }),
+  images: oc
+    .route({
       method: 'GET',
       path: '/images',
       description:
         'Images posted in Discord that are closest to `q`, closest first, each with its message and the messages around it. An image posted more than once is one result.',
-      query: searchImagesQuerySchema,
-      responses: {
-        200: z.object({ hits: z.array(searchImageHitSchema) }),
-        // The image embeddings worker didn't answer in time.
-        503: errorSchema,
-      },
-    },
-    channels: {
+    })
+    .input(z.object({ query: searchImagesQuerySchema }))
+    .output(z.object({ hits: z.array(searchImageHitSchema) }))
+    .errors({
+      // The image embeddings worker didn't answer in time.
+      SERVICE_UNAVAILABLE: {},
+    }),
+  channels: oc
+    .route({
       method: 'GET',
       path: '/channels',
       description: 'The channels and forums whose messages are searchable.',
-      responses: {
-        200: z.object({ channels: z.array(searchChannelSchema) }),
-      },
-    },
-  },
-  {
-    pathPrefix: '/search',
-    commonResponses: {
-      400: errorSchema,
-      401: errorSchema,
-      403: errorSchema,
-    },
-  },
-);
+    })
+    .output(z.object({ channels: z.array(searchChannelSchema) })),
+});

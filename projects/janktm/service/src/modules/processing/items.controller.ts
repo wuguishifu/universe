@@ -1,5 +1,5 @@
 import { Controller, Inject, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 import { type Queue } from 'bullmq';
 
 import { randomUUID } from 'crypto';
@@ -23,33 +23,39 @@ export class ItemsController {
     private readonly queue: ReprocessQueue,
   ) {}
 
-  @TsRestHandler(janktmRootRouter.items.reprocess)
+  @Implement(janktmRootRouter.items.reprocess)
   public reprocess() {
-    return tsRestHandler(janktmRootRouter.items.reprocess, async ({ body }) => {
-      const { itemIds, album, kind, all, derivatives } = body;
-      const job = await this.queue.add(
-        PHOTOS_LIBRARY_QUEUE_CONFIG.reprocess.jobName,
-        {
-          selector: itemIds ? { itemIds } : { album, kind, all },
-          derivatives,
-        },
-        // Unique per request: two in the same millisecond mustn't collapse into one job.
-        { jobId: `reprocess-${Date.now()}-${randomUUID().slice(0, 8)}` },
-      );
-      return { status: 202, body: { reprocessId: job.id } };
-    });
+    return implement(janktmRootRouter.items.reprocess).handler(
+      async ({ input: { body } }) => {
+        const { itemIds, album, kind, all, derivatives } = body;
+        const job = await this.queue.add(
+          PHOTOS_LIBRARY_QUEUE_CONFIG.reprocess.jobName,
+          {
+            selector: itemIds ? { itemIds } : { album, kind, all },
+            derivatives,
+          },
+          // Unique per request: two in the same millisecond mustn't collapse into one job.
+          { jobId: `reprocess-${Date.now()}-${randomUUID().slice(0, 8)}` },
+        );
+        return { reprocessId: job.id };
+      },
+    );
   }
 
-  @TsRestHandler(janktmRootRouter.items.reprocessStatus)
+  @Implement(janktmRootRouter.items.reprocessStatus)
   public reprocessStatus() {
-    return tsRestHandler(
-      janktmRootRouter.items.reprocessStatus,
-      async ({ params: { id } }) => {
+    return implement(janktmRootRouter.items.reprocessStatus).handler(
+      async ({
+        input: {
+          params: { id },
+        },
+        errors,
+      }) => {
         const job = await this.queue.getJob(id);
         if (!job) {
-          return { status: 404, body: { message: `No reprocess ${id}` } };
+          throw errors.NOT_FOUND({ message: `No reprocess ${id}` });
         }
-        return { status: 200, body: await jobStatus(job) };
+        return jobStatus(job);
       },
     );
   }

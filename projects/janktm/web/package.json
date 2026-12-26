@@ -11,8 +11,10 @@
     "@libs/photos-library-web": "workspace:*",
     "@libs/web-auth": "workspace:*",
     "@libs/web-ui": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
     "@platform/convex-contracts": "workspace:*",
-    "@projects/janktm-contracts": "workspace:*",
-    "@ts-rest/core": "catalog:"
+    "@projects/janktm-contracts": "workspace:*"
   }
 }

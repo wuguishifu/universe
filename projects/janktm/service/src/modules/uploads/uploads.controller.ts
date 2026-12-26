@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { UploadsService } from '@libs/photos-library-core';
@@ -13,53 +13,54 @@ const router = janktmRootRouter.uploads;
 export class UploadsController {
   constructor(private readonly uploadsService: UploadsService) {}
 
-  @TsRestHandler(router.start)
+  @Implement(router.start)
   public start(@UserId() userId: string) {
-    return tsRestHandler(router.start, async ({ body }) => ({
-      status: 201,
-      body: await this.uploadsService.start(userId, body),
-    }));
+    return implement(router.start).handler(({ input: { body } }) =>
+      this.uploadsService.start(userId, body),
+    );
   }
 
-  @TsRestHandler(router.signParts)
+  @Implement(router.signParts)
   public signParts(@UserId() userId: string) {
-    return tsRestHandler(
-      router.signParts,
-      async ({ params: { uploadId }, body }) => ({
-        status: 200,
-        body: await this.uploadsService.signParts(userId, uploadId, body),
-      }),
+    return implement(router.signParts).handler(
+      ({
+        input: {
+          params: { uploadId },
+          body,
+        },
+      }) => this.uploadsService.signParts(userId, uploadId, body),
     );
   }
 
-  @TsRestHandler(router.complete)
+  @Implement(router.complete)
   public complete(@UserId() userId: string) {
-    return tsRestHandler(router.complete, async ({ params: { uploadId } }) => {
-      await this.uploadsService.complete(userId, uploadId);
-      return { status: 204, body: undefined };
-    });
-  }
-
-  @TsRestHandler(router.abort)
-  public abort(@UserId() userId: string) {
-    return tsRestHandler(
-      router.abort,
-      async ({ params: { uploadId }, body }) => ({
-        status: 200,
-        body: await this.uploadsService.abort(
-          userId,
-          uploadId,
-          body.s3UploadId,
-        ),
-      }),
+    return implement(router.complete).handler(
+      async ({
+        input: {
+          params: { uploadId },
+        },
+      }) => {
+        await this.uploadsService.complete(userId, uploadId);
+      },
     );
   }
 
-  @TsRestHandler(router.statuses)
+  @Implement(router.abort)
+  public abort(@UserId() userId: string) {
+    return implement(router.abort).handler(
+      ({
+        input: {
+          params: { uploadId },
+          body,
+        },
+      }) => this.uploadsService.abort(userId, uploadId, body.s3UploadId),
+    );
+  }
+
+  @Implement(router.statuses)
   public statuses(@UserId() userId: string) {
-    return tsRestHandler(router.statuses, async ({ body }) => ({
-      status: 200,
-      body: await this.uploadsService.statuses(userId, body.uploadIds),
-    }));
+    return implement(router.statuses).handler(({ input: { body } }) =>
+      this.uploadsService.statuses(userId, body.uploadIds),
+    );
   }
 }
