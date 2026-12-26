@@ -1,5 +1,5 @@
 {
-  "id": "a04d6c5f-4ada-478f-99cf-fab4fe955f28",
+  "id": "52c70b99-9cb0-47ed-a24c-e1d8308fe491",
   "prevId": "78c8c628-0286-4ad9-a100-0c8dc4578f51",
   "version": "7",
   "dialect": "postgresql",
@@ -672,6 +672,61 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "clipper.cut_description_charges": {
+      "name": "cut_description_charges",
+      "schema": "clipper",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "clipper.uuidv7()"
+        },
+        "cut_id": {
+          "name": "cut_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric(14, 8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cut_description_charges_created_at_idx": {
+          "name": "cut_description_charges_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "clipper.cut_descriptions": {
       "name": "cut_descriptions",
       "schema": "clipper",
@@ -731,19 +786,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost_usd": {
-          "name": "cost_usd",
-          "type": "numeric(14, 8)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "spent_at": {
-          "name": "spent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "embed_attempt": {
           "name": "embed_attempt",
           "type": "integer",
@@ -777,23 +819,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "cut_descriptions_spent_at_idx": {
-          "name": "cut_descriptions_spent_at_idx",
-          "columns": [
-            {
-              "expression": "spent_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "cut_descriptions_cut_id_cuts_id_fk": {
           "name": "cut_descriptions_cut_id_cuts_id_fk",

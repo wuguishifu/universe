@@ -406,11 +406,6 @@ export const clipperCutDescriptions = clipperPgSchema.table(
     /** Unset until the first description is saved. */
     text: text('text'),
     describedAt: timestamp('described_at', { withTimezone: true }),
-    /** What describing it has cost, every call added up, and when the last call was. */
-    costUsd: numeric('cost_usd', { precision: 14, scale: 8, mode: 'number' })
-      .notNull()
-      .default(0),
-    spentAt: timestamp('spent_at', { withTimezone: true }),
     /** The latest embedding queued. */
     embedAttempt: integer('embed_attempt').notNull().default(0),
     /** While an embedding is queued. */
@@ -420,7 +415,27 @@ export const clipperCutDescriptions = clipperPgSchema.table(
     embedError: text('embed_error'),
     createdAt: createdAt(),
   },
-  (table) => [index('cut_descriptions_spent_at_idx').on(table.spentAt)],
+);
+
+/**
+ * What each Gemini call to describe a cut cost, for the daily spend cap. `cutId` has no foreign
+ * key: the money stays spent after its cut is deleted.
+ */
+export const clipperCutDescriptionCharges = clipperPgSchema.table(
+  'cut_description_charges',
+  {
+    id: id(),
+    cutId: uuid('cut_id').notNull(),
+    costUsd: numeric('cost_usd', {
+      precision: 14,
+      scale: 8,
+      mode: 'number',
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('cut_description_charges_created_at_idx').on(table.createdAt),
+  ],
 );
 
 /** Every cut_embeddings vector has this many dimensions; another size needs a migration. */

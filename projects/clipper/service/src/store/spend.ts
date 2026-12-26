@@ -2,7 +2,7 @@ import { gte, sql } from 'drizzle-orm';
 
 import {
   clipperClipJobAttempts,
-  clipperCutDescriptions,
+  clipperCutDescriptionCharges,
 } from '@projects/clipper-db-schema';
 
 import type { Db } from './db';
@@ -15,8 +15,8 @@ export function startOfUtcDay(at: number): number {
 }
 
 /**
- * What Gemini has cost since `since`, for the daily cap: every attempt that ended, and every cut
- * described. A cut's cost counts in full on the day of its last call, so spend is never undercounted.
+ * What Gemini has cost since `since`, for the daily cap: every attempt that ended, and every
+ * call to describe a cut.
  */
 export async function spentSince(db: Db, since: number): Promise<number> {
   const from = new Date(since);
@@ -30,11 +30,11 @@ export async function spentSince(db: Db, since: number): Promise<number> {
     .where(gte(clipperClipJobAttempts.finishedAt, from));
   const [descriptions] = await db
     .select({
-      usd: sql<number>`coalesce(sum(${clipperCutDescriptions.costUsd}), 0)`.mapWith(
+      usd: sql<number>`coalesce(sum(${clipperCutDescriptionCharges.costUsd}), 0)`.mapWith(
         Number,
       ),
     })
-    .from(clipperCutDescriptions)
-    .where(gte(clipperCutDescriptions.spentAt, from));
+    .from(clipperCutDescriptionCharges)
+    .where(gte(clipperCutDescriptionCharges.createdAt, from));
   return (attempts?.usd ?? 0) + (descriptions?.usd ?? 0);
 }

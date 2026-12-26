@@ -59,6 +59,10 @@ export class DescribeCutProcessor
       this.logger.debug(`Skipping cut ${cutId}: ${start.reason}`);
       return;
     }
+    if (start.status === 'described') {
+      await this.descriptions.reembed(cutId);
+      return;
+    }
     if (start.status === 'over_cap') {
       this.logger.warn(
         `Spent $${start.spentUsd.toFixed(2)} today, the limit; cut ${cutId} waits until tomorrow (UTC)`,

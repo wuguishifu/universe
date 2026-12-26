@@ -132,8 +132,8 @@ nx describe-cuts, or a rename (which only embeds again)
 
 - Only `describe-cuts` queues descriptions. `--limit` spreads over every game, and over cuts made
   by hand, so a small run is a fair sample.
-- What they cost is on the cut's row and counts toward `CLIPPER_DAILY_SPEND_LIMIT_USD`. Over it,
-  cuts wait for tomorrow, as clips do.
+- What each call cost is kept in `cut_description_charges`, even after the cut is deleted, and
+  counts toward `CLIPPER_DAILY_SPEND_LIMIT_USD`. Over it, cuts wait for tomorrow, as clips do.
 - A failure is saved on the row, and `describe-cuts` queues it again.
 - `try-search` prints the nearest cuts to a search and how far each is, to judge descriptions and
   set `MAX_DISTANCE` ([search.ts](src/modules/cuts/search.ts)).

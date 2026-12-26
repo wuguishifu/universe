@@ -5,6 +5,7 @@ import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
   clipperClipJobs,
   clipperClips,
+  clipperCutDescriptionCharges,
   clipperCutDescriptions,
   clipperCutEmbeddings,
   clipperCuts,
@@ -39,6 +40,8 @@ export type DescribeStart =
       game: string | null;
       title: string;
     }
+  /** This attempt already saved its description, but was lost before its embedding was queued. */
+  | { status: 'described' }
   | { status: 'skip'; reason: string }
   | { status: 'over_cap'; spentUsd: number; resumeAt: number };
 
@@ -103,8 +106,14 @@ export class DescriptionsStore {
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
       .where(eq(d.cutId, cutId));
     if (!row) return { status: 'skip', reason: 'the cut was deleted' };
-    if (row.description.attempt !== attempt || !row.description.queuedAt) {
-      return { status: 'skip', reason: `attempt ${attempt} isn't waiting` };
+    const { description } = row;
+    if (description.attempt !== attempt) {
+      return { status: 'skip', reason: `attempt ${attempt} isn't the latest` };
+    }
+    if (description.queuedAt === null) {
+      return description.failedAt === null
+        ? { status: 'described' }
+        : { status: 'skip', reason: `attempt ${attempt} already failed` };
     }
     const today = startOfUtcDay(Date.now());
     const spentUsd = await spentSince(this.db, today);
@@ -125,12 +134,11 @@ export class DescriptionsStore {
     };
   }
 
-  /** Adds what a call cost, whether or not its answer could be used. */
+  /** Records what a call cost, whether or not its answer could be used. */
   async addCost(cutId: string, costUsd: number): Promise<void> {
     await this.db
-      .update(d)
-      .set({ costUsd: sql`${d.costUsd} + ${costUsd}`, spentAt: new Date() })
-      .where(eq(d.cutId, cutId));
+      .insert(clipperCutDescriptionCharges)
+      .values({ cutId, costUsd });
   }
 
   /** Saves a description, if it's the latest queued, and queues its embedding with it. */

@@ -9,7 +9,10 @@
  *   nx describe-cuts clipper-service --args="--limit=250 --dry-run"   (only count)
  *   nx describe-cuts clipper-service --args="--limit=250"
  *   nx describe-cuts clipper-service --args="--all --user=<convex user ID>"
- *   nx describe-cuts clipper-service --args="--limit=250 --requeue"   (also lost jobs)
+ *   nx describe-cuts clipper-service --args="--limit=250 --requeue"
+ *
+ * `--requeue` also takes cuts that are already queued, for when their jobs were lost. Any whose job
+ * wasn't lost can be paid for twice.
  *
  * Uses the service's environment (.env.local).
  */
@@ -99,7 +102,7 @@ async function main(): Promise<number> {
     logger.log(`Queued ${described} descriptions and ${embedded} embeddings`);
     return 0;
   } catch (error) {
-    logger.error(`${messageOf(error)} (run again with --requeue)`);
+    logger.error(messageOf(error));
     return 1;
   } finally {
     await app.close();
