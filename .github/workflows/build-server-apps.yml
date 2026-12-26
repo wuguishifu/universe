@@ -39,7 +39,7 @@ jobs:
       prs: ${{ steps.prs.outputs.prs }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # nx affected needs the history between the base and head commits
           fetch-depth: 0
@@ -51,7 +51,7 @@ jobs:
       # failed run get rebuilt on the next merge instead of being skipped.
       - name: Derive base and head SHAs
         id: shas
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
         with:
           main-branch-name: main
 
@@ -103,7 +103,7 @@ jobs:
         app: ${{ fromJson(needs.plan.outputs.apps) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -184,7 +184,7 @@ jobs:
             > out/publish.json
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: server-app-${{ matrix.app.project }}
           path: out/
@@ -205,7 +205,7 @@ jobs:
         app: ${{ fromJson(needs.plan.outputs.apps) }}
     steps:
       - name: Download build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: server-app-${{ matrix.app.project }}
           path: out
@@ -278,13 +278,13 @@ jobs:
       DEPLOY_REPO: ${{ github.repository_owner }}/homelab
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # needs every release tag
           fetch-depth: 0
 
       - name: Checkout deployment repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.DEPLOY_REPO }}
           ref: main
@@ -421,7 +421,7 @@ jobs:
       BASE: ${{ needs.plan.outputs.base }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # needs the commits since the base, and every release tag
           fetch-depth: 0
