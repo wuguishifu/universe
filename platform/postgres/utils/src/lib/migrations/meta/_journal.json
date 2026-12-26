@@ -225,6 +225,13 @@
       "when": 1798255307811,
       "tag": "0031_clipper_cut_index_cascade",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798255715962,
+      "tag": "0032_clipper_drop_cut_index",
+      "breakpoints": true
     }
   ]
 }
