@@ -11,6 +11,8 @@ permissions:
   packages: write
   # nx-set-shas reads past runs of this workflow to find the last successful build
   actions: read
+  # finding the PRs in a release
+  pull-requests: read
 
 concurrency:
   group: build-server-apps
@@ -34,6 +36,7 @@ jobs:
     outputs:
       apps: ${{ steps.apps.outputs.server }}
       base: ${{ steps.shas.outputs.base }}
+      prs: ${{ steps.prs.outputs.prs }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,6 +62,30 @@ jobs:
           type: server
           base: ${{ env.NX_BASE }}
           head: ${{ env.NX_HEAD }}
+
+      # Usually one PR, but more when earlier runs failed, were skipped with "no-deploy" or were
+      # replaced in the queue by a newer merge.
+      - name: Find released PRs
+        id: prs
+        # Only used to describe the release, so it shouldn't stop one.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          FOUND=""
+          for SHA in $(git rev-list --reverse "$NX_BASE..$NX_HEAD"); do
+            # One failed lookup shouldn't stop the other PRs from getting their comment.
+            if ! NUMBERS=$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" \
+              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'); then
+              echo "::warning::couldn't look up the PRs for $SHA"
+              continue
+            fi
+            FOUND+="$NUMBERS"$'\n'
+          done
+          PRS=$(echo "$FOUND" | awk 'NF && !seen[$0]++' | paste -sd ' ' -)
+          echo "PRs: ${PRS:-none}"
+          echo "prs=$PRS" >> "$GITHUB_OUTPUT"
 
   # Builds every app without publishing anything. New images can be picked up as soon as they're
   # pushed, so nothing is pushed until every app has built; otherwise one app could ship against
@@ -234,11 +261,146 @@ jobs:
         with:
           prefix: server-app-
 
+  # Points the deployment repo at the new versions, in one commit for the whole release. Skipped if
+  # any app failed to publish, for the same reason nothing is published until every app has built;
+  # "Re-run failed jobs" then deploys all of them.
+  deploy:
+    name: Deploy
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds the deploy key, and only main can use it.
+    environment: homelab
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_REPO: ${{ github.repository_owner }}/homelab
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # needs every release tag
+          fetch-depth: 0
+
+      - name: Checkout deployment repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DEPLOY_REPO }}
+          ref: main
+          ssh-key: ${{ secrets.HOMELAB_DEPLOY_KEY }}
+          path: deployment
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Look up released images
+        env:
+          APPS: ${{ needs.plan.outputs.apps }}
+        run: |
+          # tab-separated imageName, release tag, digest
+          : > "$RUNNER_TEMP/releases.tsv"
+          for IMAGE_NAME in $(echo "$APPS" | jq -r '.[].imageName'); do
+            TAG=$(git tag --points-at "$GITHUB_SHA" --list "$IMAGE_NAME-v[0-9]*" --sort=-v:refname | head -n 1)
+            NEWEST=$(git tag --list "$IMAGE_NAME-v[0-9]*" --sort=-v:refname | head -n 1)
+            if [ -z "$TAG" ]; then
+              echo "::error::$IMAGE_NAME has no release for $GITHUB_SHA"
+              exit 1
+            fi
+            # Re-running an old release shouldn't roll an app back.
+            if [ "$TAG" != "$NEWEST" ]; then
+              echo "::notice::skipping $TAG: $NEWEST is newer"
+              continue
+            fi
+            DIGEST=$(docker buildx imagetools inspect \
+              "$REGISTRY/$IMAGE_NAMESPACE/$IMAGE_NAME:$TAG-${GITHUB_SHA::8}" --format '{{.Manifest.Digest}}')
+            if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::unexpected digest for $TAG: $DIGEST"
+              exit 1
+            fi
+            printf '%s\t%s\t%s\n' "$IMAGE_NAME" "$TAG" "$DIGEST" >> "$RUNNER_TEMP/releases.tsv"
+          done
+          cat "$RUNNER_TEMP/releases.tsv"
+
+      - name: Commit new versions
+        working-directory: deployment
+        env:
+          PRS: ${{ needs.plan.outputs.prs }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Edits the files that pin each released app, and prints the release tags it deployed.
+          update_pins() {
+            local IMAGE_NAME TAG DIGEST IMAGE FILE FOUND DEPLOYED
+            while IFS=$'\t' read -r IMAGE_NAME TAG DIGEST; do
+              FOUND=false
+              DEPLOYED=false
+              IMAGE="$REGISTRY/$IMAGE_NAMESPACE/$IMAGE_NAME"
+
+              # Containers are pinned by digest.
+              for FILE in $(git grep -lF "$IMAGE@sha256:" -- 'manifests/*/.argocd-source-*.yaml'); do
+                sed -i -E "s|$IMAGE@sha256:[0-9a-f]{64}|$IMAGE@$DIGEST|" "$FILE"
+                FOUND=true
+                DEPLOYED=true
+              done
+
+              # Native services are pinned by release tag. More than one can run the same app.
+              for FILE in $(git grep -lE "^$IMAGE_NAME-v[0-9]" -- 'hosts/*/services/*/release'); do
+                FOUND=true
+                if grep -qE '^AUTO_UPDATE="?false"?[[:space:]]*$' "$(dirname "$FILE")/service.env"; then
+                  echo "::notice::$FILE is pinned, leaving it alone" >&2
+                  continue
+                fi
+                echo "$TAG" > "$FILE"
+                DEPLOYED=true
+              done
+
+              if [ "$DEPLOYED" = true ]; then
+                echo "$TAG"
+              elif [ "$FOUND" = false ]; then
+                echo "::notice::$IMAGE_NAME isn't deployed anywhere" >&2
+              fi
+            done < "$RUNNER_TEMP/releases.tsv"
+          }
+
+          # The full owner/repo#number links the commit to the PR from another repo.
+          SOURCE="$GITHUB_REPOSITORY@${GITHUB_SHA::8}"
+          if [ -n "$PRS" ]; then
+            SOURCE="$GITHUB_REPOSITORY#${PRS// /, $GITHUB_REPOSITORY#}"
+          fi
+
+          # Something else may push first, so start over from the new main when that happens.
+          for TRY in 1 2 3 4 5; do
+            git fetch --quiet --depth 1 origin main
+            git reset --quiet --hard origin/main
+            TAGS=$(update_pins)
+            if git diff --quiet; then
+              echo "Already up to date."
+              exit 0
+            fi
+            git commit --quiet --all -m "build: deploy $SOURCE" -m "$TAGS"
+            if git push --quiet origin HEAD:main; then
+              COMMIT_URL="$GITHUB_SERVER_URL/$DEPLOY_REPO/commit/$(git rev-parse HEAD)"
+              echo "Pushed $COMMIT_URL"
+              echo "Deployed in $COMMIT_URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Push $TRY failed, retrying from the new main"
+            sleep $((TRY * 2))
+          done
+          echo "::error::couldn't push to $DEPLOY_REPO"
+          exit 1
+
   # Side effects of a release, such as telling its PRs which versions they shipped in. Runs even if a
-  # build or publish failed, so the PRs show what didn't ship.
+  # build, publish or deploy failed, so the PRs show what didn't ship.
   finalize:
     name: Finalize release
-    needs: [plan, build, publish]
+    needs: [plan, build, publish, deploy]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.apps != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -260,29 +422,11 @@ jobs:
           # needs the commits since the base, and every release tag
           fetch-depth: 0
 
-      # Usually one PR, but more when earlier runs failed, were skipped with "no-deploy" or were
-      # replaced in the queue by a newer merge.
-      - name: Find released PRs
-        id: prs
-        run: |
-          FOUND=""
-          for SHA in $(git rev-list --reverse "$BASE..$GITHUB_SHA"); do
-            # One failed lookup shouldn't stop the other PRs from getting their comment.
-            if ! NUMBERS=$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" \
-              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'); then
-              echo "::warning::couldn't look up the PRs for $SHA"
-              continue
-            fi
-            FOUND+="$NUMBERS"$'\n'
-          done
-          PRS=$(echo "$FOUND" | awk 'NF && !seen[$0]++' | paste -sd ' ' -)
-          echo "PRs: ${PRS:-none}"
-          echo "prs=$PRS" >> "$GITHUB_OUTPUT"
-
       - name: Summarize versions
         env:
           APPS: ${{ needs.plan.outputs.apps }}
-          PRS: ${{ steps.prs.outputs.prs }}
+          PRS: ${{ needs.plan.outputs.prs }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
         run: |
           REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           ROWS=""
@@ -312,6 +456,9 @@ jobs:
             if [ "$MISSING" -gt 0 ]; then
               echo "**$MISSING not released.** Re-run the failed jobs, or the next merge will include them."
               echo
+            elif [ "$DEPLOY_RESULT" != "success" ]; then
+              echo "**Released, but not deployed.** Re-run the failed jobs, or the next merge will deploy them."
+              echo
             fi
             if [[ "$PRS" == *" "* ]]; then
               echo "Released together: #${PRS// /, #}"
@@ -323,7 +470,7 @@ jobs:
 
       - name: Comment on PRs
         env:
-          PRS: ${{ steps.prs.outputs.prs }}
+          PRS: ${{ needs.plan.outputs.prs }}
           # Finds this workflow's comment again, so a re-run or a later release updates it.
           MARKER: '<!-- server-app-versions -->'
         run: |
