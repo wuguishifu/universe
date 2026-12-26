@@ -31,11 +31,12 @@ export function matchOf({
   inTitle: boolean;
   /** Its title and description have the search's words. */
   byWords: boolean;
-  /** How far in meaning it is; undefined if it wasn't among the nearest. */
-  distance: number | undefined;
+  /** How far in meaning it is; null if it has no vector, or the search doesn't. */
+  distance: number | null;
 }): SearchMatch {
-  if (inTitle || (distance ?? Infinity) <= STRONG_DISTANCE) return 'strong';
-  if (byWords || (distance ?? Infinity) <= GOOD_DISTANCE) return 'good';
+  const away = distance ?? Infinity;
+  if (inTitle || away <= STRONG_DISTANCE) return 'strong';
+  if (byWords || away <= GOOD_DISTANCE) return 'good';
   return 'possible';
 }
 

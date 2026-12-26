@@ -67,7 +67,7 @@ describe('hasWords', () => {
 });
 
 describe('matchOf', () => {
-  const found = { inTitle: false, byWords: false, distance: undefined };
+  const found = { inTitle: false, byWords: false, distance: null };
 
   it('goes by the title or the words before the distance', () => {
     assert.equal(matchOf({ ...found, inTitle: true, distance: 0.9 }), 'strong');

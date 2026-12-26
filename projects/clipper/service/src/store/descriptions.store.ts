@@ -412,7 +412,8 @@ async function claimEmbedding(
 
 /**
  * Sets a cut's description to what its owner wrote (`text`; undefined leaves it), and returns what
- * it is now. The attempt goes up, so one that's being written by Gemini is dropped when it's done.
+ * it is now. Saving the AI's as it is makes it the owner's too. The attempt goes up, so one that's
+ * being written by Gemini is dropped when it's done.
  */
 export async function updateDescription(
   tx: Tx,
@@ -420,8 +421,9 @@ export async function updateDescription(
   text: string | undefined,
 ): Promise<{ text: string | null; changed: boolean }> {
   const row = await lock(tx, cutId);
-  if (text === undefined || text === row?.text) {
-    return { text: row?.text ?? null, changed: false };
+  const before = row?.text ?? null;
+  if (text === undefined || (text === before && row?.editedAt)) {
+    return { text: before, changed: false };
   }
   const edited = {
     text,
@@ -437,5 +439,5 @@ export async function updateDescription(
       target: d.cutId,
       set: { ...edited, attempt: sql`${d.attempt} + 1` },
     });
-  return { text, changed: true };
+  return { text, changed: text !== before };
 }

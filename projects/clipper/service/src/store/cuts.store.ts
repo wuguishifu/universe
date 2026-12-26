@@ -167,18 +167,32 @@ export class CutsStore {
     if (ids.length === 0) return [];
     const rows = await this.joined().where(inArray(clipperCuts.id, ids));
     const byId = new Map(rows.map((row) => [row.cut.id, row]));
-    const titles = new Set(inTitle.map((row) => row.cut.id));
-    const words = new Set(byWords.map((row) => row.id));
-    const distances = new Map(byMeaning.map((r) => [r.cutId, r.distance]));
+    // Asked of the results themselves: one can be past the end of a list it would belong in.
+    const found = await this.db
+      .select({
+        id: clipperCuts.id,
+        inTitle: sql<boolean>`${ilike(clipperCuts.title, containsPattern(q))}`,
+        byWords: sql<boolean>`${document} @@ ${query}`,
+        distance: vector ? distanceTo(vector).mapWith(Number) : sql<null>`null`,
+      })
+      .from(clipperCuts)
+      .leftJoin(
+        clipperCutDescriptions,
+        eq(clipperCutDescriptions.cutId, clipperCuts.id),
+      )
+      .leftJoin(
+        clipperCutEmbeddings,
+        and(
+          eq(clipperCutEmbeddings.cutId, clipperCuts.id),
+          eq(clipperCutEmbeddings.model, model),
+        ),
+      )
+      .where(inArray(clipperCuts.id, ids));
+    const matches = new Map(found.map((row) => [row.id, matchOf(row)]));
     return ids.flatMap((id) => {
       const row = byId.get(id);
-      if (!row) return [];
-      const match = matchOf({
-        inTitle: titles.has(id),
-        byWords: words.has(id),
-        distance: distances.get(id),
-      });
-      return [{ ...row, match }];
+      const match = matches.get(id);
+      return row && match ? [{ ...row, match }] : [];
     });
   }
 
@@ -203,7 +217,7 @@ export class CutsStore {
     model: string,
     limit: number,
   ): Promise<{ cutId: string; distance: number }[]> {
-    const distance = sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
+    const distance = distanceTo(vector);
     return await this.db
       .select({
         cutId: clipperCuts.id,
@@ -388,4 +402,9 @@ function library({ userId, publicOnly }: LibraryScope): SQL | undefined {
     isNull(clipperCuts.supersededAt),
     publicOnly ? eq(clipperCuts.visibility, 'public') : undefined,
   );
+}
+
+/** How far a cut's vector is from `vector` in meaning (cosine distance), in SQL. */
+function distanceTo(vector: number[]) {
+  return sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
 }
