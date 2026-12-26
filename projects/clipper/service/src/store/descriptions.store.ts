@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
@@ -166,12 +166,17 @@ export class DescriptionsStore {
     });
   }
 
-  /** Records that the latest description failed for good. */
+  /**
+   * Records that the latest description failed for good. Only while it's waiting: a stalled job's
+   * late failure mustn't undo what its replacement saved.
+   */
   async fail(cutId: string, attempt: number, error: string): Promise<void> {
     await this.db
       .update(d)
       .set({ queuedAt: null, failedAt: new Date(), error })
-      .where(and(eq(d.cutId, cutId), eq(d.attempt, attempt)));
+      .where(
+        and(eq(d.cutId, cutId), eq(d.attempt, attempt), isNotNull(d.queuedAt)),
+      );
   }
 
   /** Queues a cut's embedding with its text as it is now, or null if it has no description. */
@@ -209,7 +214,7 @@ export class DescriptionsStore {
     });
   }
 
-  /** Records that the latest embedding failed for good. */
+  /** Records that the latest embedding failed for good, while it's waiting, as `fail` does. */
   async failEmbedding(
     cutId: string,
     attempt: number,
@@ -222,7 +227,13 @@ export class DescriptionsStore {
         embedFailedAt: new Date(),
         embedError: error,
       })
-      .where(and(eq(d.cutId, cutId), eq(d.embedAttempt, attempt)));
+      .where(
+        and(
+          eq(d.cutId, cutId),
+          eq(d.embedAttempt, attempt),
+          isNotNull(d.embedQueuedAt),
+        ),
+      );
   }
 
   /** Every current cut, or one user's, newest first, and what it still needs for search. */
