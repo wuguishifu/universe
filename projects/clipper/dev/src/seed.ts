@@ -1,5 +1,8 @@
 import { Crc64Nvme } from '@aws-sdk/checksums/crc';
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -101,7 +104,7 @@ const RECORDINGS: Record<'alice' | 'bob', RecordingSeed[]> = {
   ],
 };
 
-type Client = ReturnType<typeof createClient>;
+type Client = JsonifiedClient<ContractRouterClient<typeof clipperRootRouter>>;
 
 /**
  * Alice and Bob, who can sign in to clipper with their passwords, and their recordings
@@ -179,7 +182,7 @@ async function upload(
   hoursAgo: number,
 ): Promise<string> {
   const { fileName, bytes, durationSec, game } = recording;
-  const created = await client.clips.create({
+  const { clipId, partBytes, partCount } = await client.clips.create({
     body: {
       checksumCrc64nvme: await crc64nvme(bytes),
       sizeBytes: bytes.length,
@@ -189,17 +192,12 @@ async function upload(
       recordedAt: localDateTime(Date.now() - hoursAgo * 60 * 60 * 1000),
     },
   });
-  if (created.status !== 200) throw requestError(`create ${fileName}`, created);
-  const { clipId, partBytes, partCount } = created.body;
 
   const thumbnail = await client.clips.signThumbnail({
     params: { clipId },
     body: { sizeBytes: recording.thumbnail.length },
   });
-  if (thumbnail.status !== 200) {
-    throw requestError(`sign ${fileName}'s thumbnail`, thumbnail);
-  }
-  await put(thumbnail.body, recording.thumbnail, `${fileName}'s thumbnail`);
+  await put(thumbnail, recording.thumbnail, `${fileName}'s thumbnail`);
 
   const parts = Array.from({ length: partCount }, (_, i) =>
     bytes.subarray(i * partBytes, (i + 1) * partBytes),
@@ -215,21 +213,14 @@ async function upload(
       ),
     },
   });
-  if (signed.status !== 200) throw requestError(`sign ${fileName}`, signed);
-  for (const { partNumber, ...target } of signed.body.parts) {
+  for (const { partNumber, ...target } of signed.parts) {
     const part = parts[partNumber - 1];
     if (!part) throw new Error(`${fileName} has no part ${partNumber}`);
     await put(target, part, `${fileName} part ${partNumber}`);
   }
 
-  const completed = await client.clips.complete({ params: { clipId } });
-  if (completed.status !== 200) {
-    throw requestError(`complete ${fileName}`, completed);
-  }
-  const processed = await client.clips.process({ params: { clipId } });
-  if (processed.status !== 200 && processed.status !== 202) {
-    throw requestError(`process ${fileName}`, processed);
-  }
+  await client.clips.complete({ params: { clipId } });
+  await client.clips.process({ params: { clipId } });
   return clipId;
 }
 
@@ -240,7 +231,7 @@ async function cutByHand(
   { spokenAtSec, durationSec }: RecordingSpec,
   cut: NonNullable<RecordingSeed['cut']>,
 ): Promise<void> {
-  const edited = await client.originals.edit({
+  await client.originals.edit({
     params: { clipId },
     body: {
       startSec: Math.max(0, spokenAtSec - 4),
@@ -248,13 +239,8 @@ async function cutByHand(
       ...cut,
     },
   });
-  if (edited.status !== 202) throw requestError(`cut ${cut.title}`, edited);
   await waitFor(`"${cut.title}" to be cut`, async () => {
-    const original = await client.originals.get({ params: { clipId } });
-    if (original.status !== 200) {
-      throw requestError(`get ${cut.title}`, original);
-    }
-    const { edit } = original.body;
+    const { edit } = await client.originals.get({ params: { clipId } });
     if (edit?.state === 'failed') {
       throw new Error(`cutting "${cut.title}" failed: ${edit.error}`);
     }
@@ -264,9 +250,8 @@ async function cutByHand(
 
 async function waitForPipeline(client: Client, clipId: string): Promise<void> {
   await waitFor(`clip ${clipId} to go through the pipeline`, async () => {
-    const clip = await client.clips.get({ params: { clipId } });
-    if (clip.status !== 200) throw requestError(`get ${clipId}`, clip);
-    const { stage = '', error } = clip.body.pipeline ?? {};
+    const { pipeline } = await client.clips.get({ params: { clipId } });
+    const { stage = '', error } = pipeline ?? {};
     if (FAILED_STAGES.includes(stage)) {
       throw new Error(
         `clip ${clipId}'s pipeline ended ${stage}: ${error ?? ''}`,
@@ -280,8 +265,7 @@ async function updateSettings(
   client: Client,
   body: { uploads?: boolean; aiClips?: boolean },
 ): Promise<void> {
-  const updated = await client.settings.update({ body });
-  if (updated.status !== 200) throw requestError('change settings', updated);
+  await client.settings.update({ body });
 }
 
 async function waitFor(
@@ -316,11 +300,13 @@ function localDateTime(ms: number): string {
   return date.toISOString().slice(0, -1);
 }
 
-function createClient(baseUrl: string, token: string) {
-  return initClient(clipperRootRouter, {
-    baseUrl,
-    baseHeaders: { authorization: `Bearer ${token}` },
-  });
+function createClient(url: string, token: string): Client {
+  return createORPCClient(
+    new OpenAPILink(clipperRootRouter, {
+      url,
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
 }
 
 /** base64 of the CRC64NVME, as clipper-service takes it. */
@@ -328,13 +314,4 @@ async function crc64nvme(bytes: Uint8Array): Promise<string> {
   const checksum = new Crc64Nvme();
   checksum.update(bytes);
   return Buffer.from(await checksum.digest()).toString('base64');
-}
-
-function requestError(
-  action: string,
-  response: { status: number; body: unknown },
-): Error {
-  return new Error(
-    `couldn't ${action}: ${response.status} ${JSON.stringify(response.body)}`,
-  );
 }

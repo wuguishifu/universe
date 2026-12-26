@@ -5,6 +5,8 @@
   "type": "module",
   "dependencies": {
     "@libs/web-ui": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/openapi-client": "catalog:",
     "@projects/clipper-contracts": "workspace:*",
     "@projects/clipper-ui": "workspace:*"
   }

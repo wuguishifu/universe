@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { ORPCError } from '@orpc/client';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 
@@ -7,7 +8,6 @@ import type { CutFile, Share } from '@projects/clipper-contracts';
 
 import {
   clipperServiceClient,
-  failure,
   type Result,
   withClipperService,
 } from '../clipper-service/client';
@@ -22,10 +22,15 @@ export const loadShare = cache(async (cutId: string): Promise<Share | null> => {
   const result = await withClipperService(
     'viewer',
     async (client): Promise<Result<{ share: Share | null }>> => {
-      const response = await client.cuts.get({ params: { cutId } });
-      if (response.status === 200) return { ok: true, share: response.body };
-      if (response.status === 404) return { ok: true, share: null };
-      return failure(response);
+      try {
+        const share = await client.cuts.get({ params: { cutId } });
+        return { ok: true, share };
+      } catch (error) {
+        if (error instanceof ORPCError && error.status === 404) {
+          return { ok: true, share: null };
+        }
+        throw error;
+      }
     },
   );
   if (!result.ok) throw new Error(result.message);
@@ -61,21 +66,22 @@ export async function mediaRedirect(
   file: CutFile,
 ): Promise<Response> {
   // Anonymous: these links are for anyone, and cached publicly.
-  const response = await clipperServiceClient(null).cuts.media({
-    params: { cutId, file },
-  });
-  if (response.status !== 200) {
+  try {
+    const { url, maxAgeSec } = await clipperServiceClient(null).cuts.media({
+      params: { cutId, file },
+    });
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: url,
+        'Cache-Control': `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}`,
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof ORPCError)) throw error;
     return new Response('Not found', {
-      status: response.status === 404 ? 404 : 502,
+      status: error.status === 404 ? 404 : 502,
       headers: { 'Cache-Control': 'no-store' },
     });
   }
-  const { url, maxAgeSec } = response.body;
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: url,
-      'Cache-Control': `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}`,
-    },
-  });
 }

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
+import { createOrpcModule } from '@libs/nest-orpc';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
@@ -31,6 +32,7 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     UniverseDbModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: ({ environment }: EnvironmentService) => ({

@@ -1,4 +1,6 @@
-import { c } from '../contract';
+import { z } from 'zod';
+
+import { oc } from '../contract';
 import { gameIconsQuerySchema, gameIconsSchema } from '../games';
 
 /**
@@ -6,16 +8,14 @@ import { gameIconsQuerySchema, gameIconsSchema } from '../games';
  * everyone. (The list recorders detect games with is `GET /api/games`, a plain route; see
  * clipper-service's GamesController.)
  */
-export const gamesRouter = c.router(
-  {
-    icons: {
+export const gamesRouter = oc.prefix('/games').router({
+  icons: oc
+    .route({
       method: 'POST',
       path: '/icons',
       description:
         "Looks up games' icons by name, for game pickers. A POST so a long list of names fits.",
-      body: gameIconsQuerySchema,
-      responses: { 200: gameIconsSchema },
-    },
-  },
-  { pathPrefix: '/games' },
-);
+    })
+    .input(z.object({ body: gameIconsQuerySchema }))
+    .output(gameIconsSchema),
+});

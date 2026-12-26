@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { ORPCError } from '@orpc/client';
 
 /** Why a call to clipper-service didn't give what was asked for, as the UI tells it apart. */
 export type ClipperServiceErrorKind =
@@ -23,14 +23,14 @@ export class ClipperServiceError extends Error {
   }
 }
 
-const errorBodySchema = z.object({ message: z.string() });
-
-/** The error for a response with a status the caller didn't want. */
-export function responseError(response: {
+/** The error for an answer that isn't a success. */
+function responseError({
+  status,
+  message,
+}: {
   status: number;
-  body: unknown;
+  message: string;
 }): ClipperServiceError {
-  const { status } = response;
   if (status === 401) {
     return new ClipperServiceError(
       'signedOut',
@@ -45,17 +45,13 @@ export function responseError(response: {
       status,
     );
   }
-  const body = errorBodySchema.safeParse(response.body);
-  return new ClipperServiceError(
-    'failed',
-    body.success ? body.data.message : `clipper-service returned ${status}`,
-    status,
-  );
+  return new ClipperServiceError('failed', message, status);
 }
 
 /**
- * Makes a call, turning a rejection (no answer) into an `unreachable` error. An abort is rethrown
- * as it is, so react-query sees a cancelled query rather than a failed one.
+ * Makes a call, turning what it fails with into a ClipperServiceError: `unreachable` when there's
+ * no answer. An abort is rethrown as it is, so react-query sees a cancelled query rather than a
+ * failed one.
  */
 export async function reach<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -64,10 +60,30 @@ export async function reach<T>(call: () => Promise<T>): Promise<T> {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw error;
     }
+    if (error instanceof ORPCError) throw responseError(error);
     throw new ClipperServiceError(
       'unreachable',
       "Couldn't reach Clipper. Try again.",
     );
+  }
+}
+
+/** `reach`, but null when the service answers with one of `statuses`. */
+export async function reachUnless<T>(
+  statuses: readonly number[],
+  call: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await reach(call);
+  } catch (error) {
+    if (
+      error instanceof ClipperServiceError &&
+      error.status !== undefined &&
+      statuses.includes(error.status)
+    ) {
+      return null;
+    }
+    throw error;
   }
 }
 

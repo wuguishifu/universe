@@ -1,5 +1,5 @@
 import { Controller, Get, Headers, Logger, Res } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 import type { FastifyReply } from 'fastify';
 
 import { join } from 'node:path';
@@ -13,9 +13,9 @@ const router = clipperRootRouter.games;
 
 /**
  * The games recorders detect: `GET /api/games`, public, since recorders fetch it before anyone
- * signs in. It's a plain route rather than a ts-rest one because it answers with pre-gzipped bytes
- * and 304s, which ts-rest's JSON responses can't. And the games' icons, for the apps' game
- * pickers, also public: they're the same for everyone.
+ * signs in. It's a plain route rather than one of the contract's because it answers with pre-gzipped
+ * bytes and 304s. And the games' icons, for the apps' game pickers, also public: they're the same
+ * for everyone.
  */
 @Controller()
 export class GamesController {
@@ -52,13 +52,14 @@ export class GamesController {
     reply.status(status).headers(headers).send(body);
   }
 
-  @TsRestHandler(router.icons)
+  @Implement(router.icons)
   public gameIcons() {
-    return tsRestHandler(router.icons, ({ body: { names } }) =>
-      Promise.resolve({
-        status: 200 as const,
-        body: { icons: lookUpGameIcons(this.icons, names) },
-      }),
+    return implement(router.icons).handler(
+      ({
+        input: {
+          body: { names },
+        },
+      }) => ({ icons: lookUpGameIcons(this.icons, names) }),
     );
   }
 }

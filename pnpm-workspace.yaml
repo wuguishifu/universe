@@ -94,8 +94,6 @@ catalog:
   '@tauri-apps/cli': '^2.12.4'
   '@tauri-apps/plugin-opener': '^2.7.3'
   '@tauri-apps/plugin-store': '^2.5.0'
-  '@ts-rest/core': 3.53.0-rc.1
-  '@ts-rest/nest': 3.53.0-rc.1
   '@types/node': '^24.1.0'
   '@types/pg': '^8.23.1'
   '@types/react': '~19.3.0'

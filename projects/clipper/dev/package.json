@@ -6,8 +6,10 @@
   "dependencies": {
     "@aws-sdk/checksums": "catalog:",
     "@libs/stack": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
     "@platform/stack-constructs": "workspace:*",
-    "@projects/clipper-contracts": "workspace:*",
-    "@ts-rest/core": "catalog:"
+    "@projects/clipper-contracts": "workspace:*"
   }
 }

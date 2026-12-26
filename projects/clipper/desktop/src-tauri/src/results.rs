@@ -194,7 +194,7 @@ mod tests {
             status: 400,
             body: ErrorBody {
                 message: "bad".into(),
-                missing_parts: vec![],
+                data: None,
             },
         });
         assert!(matches!(read(rejected), Results::Unavailable { .. }));

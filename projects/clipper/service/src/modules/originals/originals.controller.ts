@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
+import { ORPCError } from '@orpc/server';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { clipperRootRouter } from '@projects/clipper-contracts';
@@ -9,7 +10,7 @@ import { OriginalsService } from './originals.service';
 const router = clipperRootRouter.originals;
 
 const notFound = (clipId: string) =>
-  ({ status: 404, body: { message: `No original ${clipId}` } }) as const;
+  new ORPCError('NOT_FOUND', { message: `No original ${clipId}` });
 
 /** The signed-in user's originals, and the editor that cuts one by hand. */
 @UseGuards(ConvexJwtGuard)
@@ -17,94 +18,121 @@ const notFound = (clipId: string) =>
 export class OriginalsController {
   constructor(private readonly originalsService: OriginalsService) {}
 
-  @TsRestHandler(router.page)
+  @Implement(router.page)
   public page(@UserId() userId: string) {
-    return tsRestHandler(router.page, async ({ query }) => ({
-      status: 200,
-      body: await this.originalsService.page(userId, query),
-    }));
+    return implement(router.page).handler(({ input: { query } }) =>
+      this.originalsService.page(userId, query),
+    );
   }
 
-  @TsRestHandler(router.games)
+  @Implement(router.games)
   public games(@UserId() userId: string) {
-    return tsRestHandler(router.games, async () => ({
-      status: 200,
-      body: await this.originalsService.games(userId),
-    }));
+    return implement(router.games).handler(() =>
+      this.originalsService.games(userId),
+    );
   }
 
-  @TsRestHandler(router.get)
+  @Implement(router.get)
   public get(@UserId() userId: string) {
-    return tsRestHandler(router.get, async ({ params: { clipId } }) => {
-      const original = await this.originalsService.get(userId, clipId);
-      return original ? { status: 200, body: original } : notFound(clipId);
-    });
-  }
-
-  @TsRestHandler(router.url)
-  public url(@UserId() userId: string) {
-    return tsRestHandler(
-      router.url,
-      async ({ params: { clipId }, query: { download } }) => {
-        const url = await this.originalsService.url(userId, clipId, download);
-        if (url === 'not_found') return notFound(clipId);
-        if (url === 'deleted') {
-          return {
-            status: 409,
-            body: { message: `Original ${clipId} has been deleted` },
-          };
-        }
-        return { status: 200, body: url };
+    return implement(router.get).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+      }) => {
+        const original = await this.originalsService.get(userId, clipId);
+        if (!original) throw notFound(clipId);
+        return original;
       },
     );
   }
 
-  @TsRestHandler(router.edit)
+  @Implement(router.url)
+  public url(@UserId() userId: string) {
+    return implement(router.url).handler(
+      async ({
+        input: {
+          params: { clipId },
+          query: { download },
+        },
+        errors,
+      }) => {
+        const url = await this.originalsService.url(userId, clipId, download);
+        if (url === 'not_found') throw notFound(clipId);
+        if (url === 'deleted') {
+          throw errors.CONFLICT({
+            message: `Original ${clipId} has been deleted`,
+          });
+        }
+        return url;
+      },
+    );
+  }
+
+  @Implement(router.edit)
   public edit(@UserId() userId: string) {
-    return tsRestHandler(router.edit, async ({ params: { clipId }, body }) => {
-      const result = await this.originalsService.edit(userId, clipId, body);
-      switch (result.kind) {
-        case 'not_found':
-          return notFound(clipId);
-        case 'refused':
-          return { status: 409, body: { message: result.message } };
-        case 'out_of_range':
-          return { status: 400, body: { message: result.message } };
-        case 'ok':
-          return { status: 202, body: result.original };
-      }
-    });
+    return implement(router.edit).handler(
+      async ({
+        input: {
+          params: { clipId },
+          body,
+        },
+        errors,
+      }) => {
+        const result = await this.originalsService.edit(userId, clipId, body);
+        switch (result.kind) {
+          case 'not_found':
+            throw notFound(clipId);
+          case 'refused':
+            throw errors.CONFLICT({ message: result.message });
+          case 'out_of_range':
+            throw errors.BAD_REQUEST({ message: result.message });
+          case 'ok':
+            return result.original;
+        }
+      },
+    );
   }
 
-  @TsRestHandler(router.detect)
+  @Implement(router.detect)
   public detect(@UserId() userId: string) {
-    return tsRestHandler(router.detect, async ({ params: { clipId } }) => {
-      const result = await this.originalsService.detect(userId, clipId);
-      switch (result.kind) {
-        case 'not_found':
-          return notFound(clipId);
-        case 'refused':
-          return { status: 409, body: { message: result.message } };
-        case 'ok':
-          return { status: 202, body: result.original };
-      }
-    });
+    return implement(router.detect).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
+        const result = await this.originalsService.detect(userId, clipId);
+        switch (result.kind) {
+          case 'not_found':
+            throw notFound(clipId);
+          case 'refused':
+            throw errors.CONFLICT({ message: result.message });
+          case 'ok':
+            return result.original;
+        }
+      },
+    );
   }
 
-  @TsRestHandler(router.delete)
+  @Implement(router.delete)
   public delete(@UserId() userId: string) {
-    return tsRestHandler(router.delete, async ({ params: { clipId } }) => {
-      const result = await this.originalsService.delete(userId, clipId);
-      if (result === 'not_found') return notFound(clipId);
-      if (result === 'busy') {
-        return {
-          status: 409,
-          body: {
+    return implement(router.delete).handler(
+      async ({
+        input: {
+          params: { clipId },
+        },
+        errors,
+      }) => {
+        const result = await this.originalsService.delete(userId, clipId);
+        if (result === 'not_found') throw notFound(clipId);
+        if (result === 'busy') {
+          throw errors.CONFLICT({
             message: `Original ${clipId} is in the pipeline, being auto detected or being cut; delete it once that's done`,
-          },
-        };
-      }
-      return { status: 204, body: undefined };
-    });
+          });
+        }
+      },
+    );
   }
 }

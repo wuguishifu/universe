@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { clipperRootRouter } from '@projects/clipper-contracts';
@@ -14,19 +14,15 @@ const router = clipperRootRouter.settings;
 export class SettingsController {
   constructor(private readonly settings: SettingsStore) {}
 
-  @TsRestHandler(router.get)
+  @Implement(router.get)
   public get(@UserId() userId: string) {
-    return tsRestHandler(router.get, async () => ({
-      status: 200,
-      body: await this.settings.get(userId),
-    }));
+    return implement(router.get).handler(() => this.settings.get(userId));
   }
 
-  @TsRestHandler(router.update)
+  @Implement(router.update)
   public update(@UserId() userId: string) {
-    return tsRestHandler(router.update, async ({ body }) => ({
-      status: 200,
-      body: await this.settings.update(userId, body),
-    }));
+    return implement(router.update).handler(({ input: { body } }) =>
+      this.settings.update(userId, body),
+    );
   }
 }

@@ -194,11 +194,16 @@ export const completedProxySchema = z.object({
 });
 export type CompletedProxy = z.infer<typeof completedProxySchema>;
 
-/** Every error's body. */
+/** POST /api/clips/:clipId/complete's 409 when the upload is missing parts. */
+export const missingPartsSchema = z.object({
+  /** The parts S3 doesn't have yet. */
+  missingParts: z.number().int().array().optional(),
+});
+
+/** Every error's body, as far as the desktop app reads it. */
 export const errorSchema = z.object({
   message: z.string(),
-  /** From POST /api/clips/:clipId/complete: the parts S3 doesn't have yet. */
-  missingParts: z.number().int().array().optional(),
+  data: missingPartsSchema.optional(),
 });
 export type ErrorBody = z.infer<typeof errorSchema>;
 

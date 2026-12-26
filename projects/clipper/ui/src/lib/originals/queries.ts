@@ -18,7 +18,7 @@ import {
   type ClipperClient,
   useClipperClient,
 } from '../providers/clipper-service-provider';
-import { ClipperServiceError, reach, responseError } from '../service/errors';
+import { ClipperServiceError, reach, reachUnless } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 import type { OriginalsView } from './view';
@@ -36,11 +36,7 @@ export function originalsPageQuery(client: ClipperClient, view: OriginalsView) {
   return queryOptions({
     queryKey: clipperKeys.originals._ctx.page(query).queryKey,
     queryFn: async ({ signal }): Promise<OriginalsPage> => {
-      const response = await reach(() =>
-        client.originals.page({ query, fetchOptions: { signal } }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.originals.page({ query }, { signal }));
     },
   });
 }
@@ -72,11 +68,7 @@ export function useOriginalGames() {
   return useQuery({
     queryKey: clipperKeys.originals._ctx.games.queryKey,
     queryFn: async ({ signal }): Promise<OriginalGames> => {
-      const response = await reach(() =>
-        client.originals.games({ fetchOptions: { signal } }),
-      );
-      if (response.status === 200) return response.body;
-      throw responseError(response);
+      return await reach(() => client.originals.games(undefined, { signal }));
     },
   });
 }
@@ -86,12 +78,9 @@ export function originalQuery(client: ClipperClient, clipId: string) {
   return queryOptions({
     queryKey: clipperKeys.originals._ctx.detail(clipId).queryKey,
     queryFn: async ({ signal }): Promise<OriginalDetail | null> => {
-      const response = await reach(() =>
-        client.originals.get({ params: { clipId }, fetchOptions: { signal } }),
+      return await reachUnless([404], () =>
+        client.originals.get({ params: { clipId } }, { signal }),
       );
-      if (response.status === 200) return response.body;
-      if (response.status === 404) return null;
-      throw responseError(response);
     },
   });
 }
@@ -124,16 +113,15 @@ export function useOriginalUrl(clipId: string, enabled: boolean) {
   return useQuery({
     queryKey: clipperKeys.originalUrl(clipId).queryKey,
     queryFn: async ({ signal }): Promise<OriginalUrl | null> => {
-      const response = await reach(() =>
-        client.originals.url({
-          params: { clipId },
-          query: { download: 'false' },
-          fetchOptions: { signal },
-        }),
+      return await reachUnless([404, 409], () =>
+        client.originals.url(
+          {
+            params: { clipId },
+            query: { download: 'false' },
+          },
+          { signal },
+        ),
       );
-      if (response.status === 200) return response.body;
-      if (response.status === 404 || response.status === 409) return null;
-      throw responseError(response);
     },
     enabled,
     staleTime: Infinity,
@@ -166,21 +154,16 @@ async function downloadUrl(
   client: ClipperClient,
   clipId: string,
 ): Promise<string> {
-  const response = await reach(() =>
+  const signed = await reachUnless([404, 409], () =>
     client.originals.url({
       params: { clipId },
       query: { download: 'true' },
     }),
   );
-  if (response.status === 200) return response.body.url;
-  if (response.status === 404 || response.status === 409) {
-    throw new ClipperServiceError(
-      'failed',
-      'This original has been deleted.',
-      response.status,
-    );
+  if (!signed) {
+    throw new ClipperServiceError('failed', 'This original has been deleted.');
   }
-  throw responseError(response);
+  return signed.url;
 }
 
 /**
@@ -192,11 +175,9 @@ export function useEditOriginal(clipId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (edit: CreateEdit) => {
-      const response = await reach(() =>
+      return await reach(() =>
         client.originals.edit({ params: { clipId }, body: edit }),
       );
-      if (response.status === 202) return response.body;
-      throw responseError(response);
     },
     onSuccess: (original) => {
       queryClient.setQueryData(
@@ -219,11 +200,7 @@ export function useDetectOriginal(clipId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const response = await reach(() =>
-        client.originals.detect({ params: { clipId } }),
-      );
-      if (response.status === 202) return response.body;
-      throw responseError(response);
+      return await reach(() => client.originals.detect({ params: { clipId } }));
     },
     onSuccess: (original) => {
       queryClient.setQueryData(
@@ -246,11 +223,9 @@ export function useDeleteOriginal(clipId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const response = await reach(() =>
+      await reachUnless([404], () =>
         client.originals.delete({ params: { clipId } }),
       );
-      if (response.status === 204 || response.status === 404) return;
-      throw responseError(response);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({

@@ -32,7 +32,7 @@ export class AppModule {}
 @UseGuards(ConvexJwtGuard)
 @Controller()
 export class MyController {
-  @TsRestHandler(contract.route)
+  @Implement(contract.route)
   public route(@UserId() userId: Id<'users'>) { ... }
 }
 ```

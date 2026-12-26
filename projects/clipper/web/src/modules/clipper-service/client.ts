@@ -1,12 +1,11 @@
 import 'server-only';
 
 import { convexAuthNextjsToken } from '@convex-dev/auth/nextjs/server';
-import { initClient } from '@ts-rest/core';
-import { z } from 'zod';
+import { createORPCClient, ORPCError } from '@orpc/client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 
 import { clipperRootRouter } from '@projects/clipper-contracts';
-
-export type ClipperServiceClient = ReturnType<typeof clipperServiceClient>;
+import type { ClipperClient } from '@projects/clipper-ui';
 
 /**
  * What a call to clipper-service gives back. Errors are returned rather than thrown, because Next
@@ -22,7 +21,7 @@ export type Result<T extends object = object> =
  */
 export async function withClipperService<T extends object>(
   as: 'user' | 'viewer',
-  call: (client: ClipperServiceClient) => Promise<Result<T>>,
+  call: (client: ClipperClient) => Promise<Result<T>>,
 ): Promise<Result<T>> {
   const token = (await convexAuthNextjsToken()) ?? null;
   if (as === 'user' && !token) {
@@ -31,6 +30,7 @@ export async function withClipperService<T extends object>(
   try {
     return await call(clipperServiceClient(token));
   } catch (error) {
+    if (error instanceof ORPCError) return failure(error);
     // Only the message: the error can carry the request's headers, tokens included.
     // eslint-disable-next-line no-console
     console.error(
@@ -42,11 +42,15 @@ export async function withClipperService<T extends object>(
 }
 
 /** A client for clipper-service, as the user `convexToken` belongs to, or anonymous. */
-export function clipperServiceClient(convexToken: string | null) {
-  return initClient(clipperRootRouter, {
-    baseUrl: clipperServiceUrl(),
-    baseHeaders: serviceHeaders(convexToken),
-  });
+export function clipperServiceClient(
+  convexToken: string | null,
+): ClipperClient {
+  return createORPCClient(
+    new OpenAPILink(clipperRootRouter, {
+      url: clipperServiceUrl(),
+      headers: serviceHeaders(convexToken),
+    }),
+  );
 }
 
 /** clipper-service's base URL (`CLIPPER_SERVICE_URL`), without a trailing slash. */
@@ -71,25 +75,17 @@ export function serviceHeaders(
   };
 }
 
-const errorBodySchema = z.object({ message: z.string() });
-
-export function failure(response: { status: number; body: unknown }): {
+function failure({ status, message }: { status: number; message: string }): {
   ok: false;
   message: string;
 } {
-  if (response.status === 401) {
+  if (status === 401) {
     return { ok: false, message: 'Your session expired. Sign in again.' };
   }
-  if (response.status === 403) {
+  if (status === 403) {
     return { ok: false, message: "This account doesn't have access to Clips." };
   }
-  const body = errorBodySchema.safeParse(response.body);
-  return {
-    ok: false,
-    message: body.success
-      ? body.data.message
-      : `clipper-service returned ${response.status}`,
-  };
+  return { ok: false, message };
 }
 
 /**

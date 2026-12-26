@@ -1,7 +1,7 @@
 // Checks for the proxy route (app/api/clipper/[...path]/route.ts). No imports, so Node's test
 // runner can load it.
 
-/** Where the browser's ts-rest client sends requests; the rest of the path is clipper-service's. */
+/** Where the browser's client sends requests; the rest of the path is clipper-service's. */
 export const PROXY_PATH = '/api/clipper';
 
 /**

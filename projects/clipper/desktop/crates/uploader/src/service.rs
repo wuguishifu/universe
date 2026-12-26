@@ -31,6 +31,13 @@ impl std::fmt::Display for ServiceError {
     }
 }
 
+/// The parts S3 doesn't have yet, from `complete`'s 409.
+pub fn missing_parts(body: &ErrorBody) -> &[i64] {
+    body.data
+        .as_ref()
+        .map_or(&[], |data| data.missing_parts.as_slice())
+}
+
 #[derive(Clone)]
 pub struct Service {
     http: reqwest::Client,
@@ -133,7 +140,7 @@ impl Service {
         .await
     }
 
-    /// 409 with `missingParts` if some aren't uploaded; 422 if they don't add up to the clip's
+    /// 409 with `missing_parts` if some aren't uploaded; 422 if they don't add up to the clip's
     /// checksum, in which case the upload is discarded.
     pub async fn complete(&self, token: &str, clip_id: &str) -> Result<CreatedClip, ServiceError> {
         self.call::<(), _>(Method::POST, &format!("/{clip_id}/complete"), token, None)
@@ -182,7 +189,7 @@ impl Service {
                 status: status.as_u16(),
                 body: ErrorBody {
                     message,
-                    missing_parts: vec![],
+                    data: None,
                 },
             })
         }
@@ -220,7 +227,7 @@ impl Service {
         }
         let body = serde_json::from_str::<ErrorBody>(&text).unwrap_or_else(|_| ErrorBody {
             message: format!("clipper-service said {status}"),
-            missing_parts: vec![],
+            data: None,
         });
         Err(match status {
             StatusCode::UNAUTHORIZED => ServiceError::Unauthorized {

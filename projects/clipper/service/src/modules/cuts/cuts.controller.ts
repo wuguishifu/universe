@@ -1,5 +1,6 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
+import { ORPCError } from '@orpc/server';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
 import { clipperRootRouter } from '@projects/clipper-contracts';
@@ -15,62 +16,104 @@ import { CutsService } from './cuts.service';
 const router = clipperRootRouter.cuts;
 
 const notFound = (cutId: string) =>
-  ({ status: 404, body: { message: `No cut ${cutId}` } }) as const;
+  new ORPCError('NOT_FOUND', { message: `No cut ${cutId}` });
 
 @Controller()
 export class CutsController {
   constructor(private readonly cutsService: CutsService) {}
 
   @UseGuards(OptionalUserGuard)
-  @TsRestHandler(router.get)
+  @Implement(router.get)
   public get(@OptionalUserId() viewerId: string | null) {
-    return tsRestHandler(router.get, async ({ params: { cutId } }) => {
-      const share = await this.cutsService.share(cutId, viewerId);
-      return share ? { status: 200, body: share } : notFound(cutId);
-    });
+    return implement(router.get).handler(
+      async ({
+        input: {
+          params: { cutId },
+        },
+      }) => {
+        const share = await this.cutsService.share(cutId, viewerId);
+        if (!share) throw notFound(cutId);
+        return share;
+      },
+    );
   }
 
   @UseGuards(OptionalUserGuard)
-  @TsRestHandler(router.download)
+  @Implement(router.download)
   public download(@OptionalUserId() viewerId: string | null) {
-    return tsRestHandler(router.download, async ({ params: { cutId } }) => {
-      const download = await this.cutsService.download(cutId, viewerId);
-      return download ? { status: 200, body: download } : notFound(cutId);
-    });
+    return implement(router.download).handler(
+      async ({
+        input: {
+          params: { cutId },
+        },
+      }) => {
+        const download = await this.cutsService.download(cutId, viewerId);
+        if (!download) throw notFound(cutId);
+        return download;
+      },
+    );
   }
 
   @UseGuards(ConvexJwtGuard)
-  @TsRestHandler(router.update)
+  @Implement(router.update)
   public update(@UserId() userId: string) {
-    return tsRestHandler(router.update, async ({ params: { cutId }, body }) => {
-      const updated = await this.cutsService.update(userId, cutId, body);
-      return updated ? { status: 200, body: updated } : notFound(cutId);
-    });
+    return implement(router.update).handler(
+      async ({
+        input: {
+          params: { cutId },
+          body,
+        },
+      }) => {
+        const updated = await this.cutsService.update(userId, cutId, body);
+        if (!updated) throw notFound(cutId);
+        return updated;
+      },
+    );
   }
 
   @UseGuards(ConvexJwtGuard)
-  @TsRestHandler(router.delete)
+  @Implement(router.delete)
   public delete(@UserId() userId: string) {
-    return tsRestHandler(router.delete, async ({ params: { cutId } }) => {
-      const deleted = await this.cutsService.delete(userId, cutId);
-      return deleted ? { status: 204, body: undefined } : notFound(cutId);
-    });
+    return implement(router.delete).handler(
+      async ({
+        input: {
+          params: { cutId },
+        },
+      }) => {
+        const deleted = await this.cutsService.delete(userId, cutId);
+        if (!deleted) throw notFound(cutId);
+      },
+    );
   }
 
-  @TsRestHandler(router.media)
+  @Implement(router.media)
   public media() {
-    return tsRestHandler(router.media, async ({ params: { cutId, file } }) => {
-      const media = await this.cutsService.media(cutId, file);
-      return media ? { status: 200, body: media } : notFound(cutId);
-    });
+    return implement(router.media).handler(
+      async ({
+        input: {
+          params: { cutId, file },
+        },
+      }) => {
+        const media = await this.cutsService.media(cutId, file);
+        if (!media) throw notFound(cutId);
+        return media;
+      },
+    );
   }
 
   @UseGuards(TokenAuthGuard)
-  @TsRestHandler(router.embedObject)
+  @Implement(router.embedObject)
   public embedObject() {
-    return tsRestHandler(router.embedObject, async ({ params: { cutId } }) => {
-      const object = await this.cutsService.embedObject(cutId);
-      return object ? { status: 200, body: object } : notFound(cutId);
-    });
+    return implement(router.embedObject).handler(
+      async ({
+        input: {
+          params: { cutId },
+        },
+      }) => {
+        const object = await this.cutsService.embedObject(cutId);
+        if (!object) throw notFound(cutId);
+        return object;
+      },
+    );
   }
 }

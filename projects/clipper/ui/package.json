@@ -21,6 +21,9 @@
   },
   "dependencies": {
     "@libs/web-ui": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
     "@projects/clipper-contracts": "workspace:*"
   }
 }

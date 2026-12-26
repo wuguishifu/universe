@@ -54,6 +54,31 @@ mod tests {
     }
 
     #[test]
+    fn reads_an_errors_missing_parts() {
+        let missing: ErrorBody = serde_json::from_value(serde_json::json!({
+            "defined": true, "code": "CONFLICT", "status": 409,
+            "message": "Clip c1 is missing 2 parts",
+            "data": { "missingParts": [2, 5] }
+        }))
+        .unwrap();
+        assert_eq!(missing.data.unwrap().missing_parts, [2, 5]);
+
+        // A request that didn't validate has other data.
+        let invalid: ErrorBody = serde_json::from_value(serde_json::json!({
+            "defined": false, "code": "BAD_REQUEST", "status": 400, "message": "Too big",
+            "data": { "issues": [{ "message": "Too big", "path": ["body", "sizeBytes"] }] }
+        }))
+        .unwrap();
+        assert!(invalid.data.unwrap().missing_parts.is_empty());
+
+        let plain: ErrorBody = serde_json::from_value(serde_json::json!({
+            "defined": true, "code": "NOT_FOUND", "status": 404, "message": "No clip c1"
+        }))
+        .unwrap();
+        assert!(plain.data.is_none());
+    }
+
+    #[test]
     fn checks_a_checksum_before_sending_it() {
         let clip = serde_json::json!({
             "checksumCrc64nvme": "not base64",

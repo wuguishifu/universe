@@ -1,17 +1,18 @@
 'use client';
 
-import type { ClientArgs, InitClientReturn } from '@ts-rest/core';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
 import { createContext, type ReactNode, useContext } from 'react';
 
 import type { clipperRootRouter } from '@projects/clipper-contracts';
 
 /**
- * A ts-rest client for clipper-service, as whoever the app is signed in as. Each app makes its own,
- * since each reaches the service differently.
+ * A client for clipper-service, as whoever the app is signed in as. Each app makes its own, since
+ * each reaches the service differently. A call answers with the route's output, and an answer that
+ * isn't a success is thrown as an ORPCError.
  */
-export type ClipperClient = InitClientReturn<
-  typeof clipperRootRouter,
-  ClientArgs
+export type ClipperClient = JsonifiedClient<
+  ContractRouterClient<typeof clipperRootRouter>
 >;
 
 const ClipperServiceContext = createContext<ClipperClient | null>(null);

@@ -356,12 +356,6 @@ catalogs:
     '@tauri-apps/plugin-store':
       specifier: ^2.5.0
       version: 2.5.0
-    '@ts-rest/core':
-      specifier: 3.53.0-rc.1
-      version: 3.53.0-rc.1
-    '@ts-rest/nest':
-      specifier: 3.53.0-rc.1
-      version: 3.53.0-rc.1
     '@types/node':
       specifier: ^24.1.0
       version: 24.19.1
@@ -826,12 +820,6 @@ importers:
       '@tauri-apps/plugin-store':
         specifier: 'catalog:'
         version: 2.5.0
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
-      '@ts-rest/nest':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(@ts-rest/core@3.53.0-rc.1(@types/node@24.19.1))(rxjs@7.8.2)
       '@xterm/addon-fit':
         specifier: 'catalog:'
         version: 0.11.0
@@ -1918,6 +1906,12 @@ importers:
       '@libs/web-ui':
         specifier: workspace:*
         version: link:../../../libs/web/ui
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1933,15 +1927,21 @@ importers:
       '@libs/stack':
         specifier: workspace:*
         version: link:../../../libs/stack
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@platform/stack-constructs':
         specifier: workspace:*
         version: link:../../../platform/stack/constructs
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ts-rest/core':
-        specifier: 'catalog:'
-        version: 3.53.0-rc.1(@types/node@24.19.1)
 
   projects/clipper/service:
     dependencies:
@@ -1951,6 +1951,9 @@ importers:
       '@libs/nest-core':
         specifier: workspace:*
         version: link:../../../libs/nest/core
+      '@libs/nest-orpc':
+        specifier: workspace:*
+        version: link:../../../libs/nest/orpc
       '@libs/nest-s3':
         specifier: workspace:*
         version: link:../../../libs/nest/s3
@@ -1990,6 +1993,15 @@ importers:
       '@libs/web-ui':
         specifier: workspace:*
         version: link:../../../libs/web/ui
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@projects/clipper-contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2005,6 +2017,12 @@ importers:
       '@libs/web-ui':
         specifier: workspace:*
         version: link:../../../libs/web/ui
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
@@ -8250,22 +8268,6 @@ packages:
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
 
-  '@ts-rest/core@3.53.0-rc.1':
-    resolution: {integrity: sha512-hDMXqKHSys6w+kXFW1Q6EvN8QgRvtXKXJ2TpYByKI4TquaPjiTOv99aLD26X4LNRzdna8Ci1PVyzr0jYZv0oNQ==}
-    peerDependencies:
-      '@types/node': ^18.18.7 || >=20.8.4
-    peerDependenciesMeta:
-      '@types/node':
-        optional: true
-
-  '@ts-rest/nest@3.53.0-rc.1':
-    resolution: {integrity: sha512-tiuxTwXElFrAGFiUpqn78HmGgVY848D5s+uz/wCQwzRgPsfEneeZwOnEtxvXyrAp6tS5VtbVIxrI/kD+yR2zjw==}
-    peerDependencies:
-      '@nestjs/common': ^9.0.0 || ^10.0.0 || ^11.0.0
-      '@nestjs/core': ^9.0.0 || ^10.0.0 || ^11.0.0
-      '@ts-rest/core': 3.53.0-rc.1
-      rxjs: ^7.1.0
-
   '@tsconfig/node10@1.0.13':
     resolution: {integrity: sha512-gcLdvR9HO1ZJBypsOGqaP6TFEzb6vIta0KSTLt9NAQ6pXQO3cRgSVyCN6pzYqI9DlJgY71XKO0dpDhCf08b3pg==}
 
@@ -8410,9 +8412,6 @@ packages:
 
   '@types/react-test-renderer@19.3.0':
     resolution: {integrity: sha512-TX4p2D4Z2oigM3SXU7+QyLSUnSR0vR1S1Pfxm/qFL9nHQ3jclgi6ioGoWQmlIr1DeKRVmPJrmNlhgM0JlWlLUg==}
-
-  '@types/react@19.2.18':
-    resolution: {integrity: sha512-AnzbBERsrLKtk2XSfTbYRLjQPdy116Sty4q+T+Bp3IC4l6jNBvreVPAHmpq9qhXQM7CXZPjLVmGMw9sy+hxQ3w==}
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
@@ -22465,17 +22464,6 @@ snapshots:
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
-  '@ts-rest/core@3.53.0-rc.1(@types/node@24.19.1)':
-    optionalDependencies:
-      '@types/node': 24.19.1
-
-  '@ts-rest/nest@3.53.0-rc.1(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.7)(@ts-rest/core@3.53.0-rc.1(@types/node@24.19.1))(rxjs@7.8.2)':
-    dependencies:
-      '@nestjs/common': 11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
-      '@nestjs/core': 11.2.7(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/platform-express@11.2.7)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@ts-rest/core': 3.53.0-rc.1(@types/node@24.19.1)
-      rxjs: 7.8.2
-
   '@tsconfig/node10@1.0.13': {}
 
   '@tsconfig/node12@1.0.11': {}
@@ -22634,11 +22622,7 @@ snapshots:
 
   '@types/react-test-renderer@19.3.0':
     dependencies:
-      '@types/react': 19.2.18
-
-  '@types/react@19.2.18':
-    dependencies:
-      csstype: 3.2.3
+      '@types/react': 19.3.4
 
   '@types/react@19.3.4':
     dependencies:

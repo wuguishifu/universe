@@ -16,7 +16,7 @@ import {
   type ClipperClient,
   useClipperClient,
 } from '../providers/clipper-service-provider';
-import { ClipperServiceError, reach, responseError } from '../service/errors';
+import { ClipperServiceError, reachUnless } from '../service/errors';
 import { clipperKeys } from '../service/keys';
 
 /**
@@ -27,12 +27,9 @@ export function shareQuery(client: ClipperClient, cutId: string) {
   return queryOptions({
     queryKey: clipperKeys.share(cutId).queryKey,
     queryFn: async ({ signal }): Promise<Share | null> => {
-      const response = await reach(() =>
-        client.cuts.get({ params: { cutId }, fetchOptions: { signal } }),
+      return await reachUnless([404], () =>
+        client.cuts.get({ params: { cutId } }, { signal }),
       );
-      if (response.status === 200) return response.body;
-      if (response.status === 404) return null;
-      throw responseError(response);
     },
   });
 }
@@ -49,19 +46,18 @@ export function useDownloadCut(
   const client = useClipperClient();
   return useMutation({
     mutationFn: async () => {
-      const response = await reach(() =>
+      const signed = await reachUnless([404], () =>
         client.cuts.download({ params: { cutId } }),
       );
-      if (response.status === 404) {
+      if (!signed) {
         throw new ClipperServiceError(
           'failed',
           "This clip can't be downloaded anymore.",
-          response.status,
+          404,
         );
       }
-      if (response.status !== 200) throw responseError(response);
       try {
-        await open(response.body.url);
+        await open(signed.url);
       } catch {
         throw new ClipperServiceError('failed', "Couldn't open the download.");
       }
@@ -83,18 +79,17 @@ export function useUpdateCut(cutId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (change: UpdateCut) => {
-      const response = await reach(() =>
+      const updated = await reachUnless([404], () =>
         client.cuts.update({ params: { cutId }, body: change }),
       );
-      if (response.status === 200) return response.body;
-      if (response.status === 404) {
+      if (!updated) {
         throw new ClipperServiceError(
           'failed',
           "This clip is gone or isn't yours anymore.",
           404,
         );
       }
-      throw responseError(response);
+      return updated;
     },
     onSuccess: (updated) => {
       queryClient.setQueryData<Share | null>(
@@ -118,12 +113,8 @@ export function useDeleteCut(cutId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const response = await reach(() =>
-        client.cuts.delete({ params: { cutId } }),
-      );
       // Already gone (deleted in another window, say) is what was asked for.
-      if (response.status === 204 || response.status === 404) return;
-      throw responseError(response);
+      await reachUnless([404], () => client.cuts.delete({ params: { cutId } }));
     },
     onSuccess: () => {
       queryClient.setQueriesData<OriginalDetail | null>(

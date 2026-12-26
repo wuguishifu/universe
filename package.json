@@ -106,8 +106,6 @@
     "@tauri-apps/api": "catalog:",
     "@tauri-apps/plugin-opener": "catalog:",
     "@tauri-apps/plugin-store": "catalog:",
-    "@ts-rest/core": "catalog:",
-    "@ts-rest/nest": "catalog:",
     "@xterm/addon-fit": "catalog:",
     "@xterm/xterm": "catalog:",
     "aws4fetch": "catalog:",
