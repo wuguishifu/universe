@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { notificationsRootRouter } from '@platform/notifications-contracts';
 
@@ -13,20 +13,16 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
-  @TsRestHandler(notificationsRootRouter.notifications.send)
+  @Implement(notificationsRootRouter.notifications.send)
   public send() {
-    return tsRestHandler(
-      notificationsRootRouter.notifications.send,
-      async ({ body: { idempotencyKey, ...data } }) => {
-        const jobId = await this.notificationsService.enqueue(
-          data,
-          idempotencyKey,
-        );
-        return {
-          status: 202,
-          body: { jobId },
-        };
-      },
+    return implement(notificationsRootRouter.notifications.send).handler(
+      async ({
+        input: {
+          body: { idempotencyKey, ...data },
+        },
+      }) => ({
+        jobId: await this.notificationsService.enqueue(data, idempotencyKey),
+      }),
     );
   }
 }

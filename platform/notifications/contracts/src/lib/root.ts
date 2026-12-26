@@ -1,12 +1,6 @@
-import { c } from './contract';
+import { oc } from './contract';
 import { notificationsRouter } from './routers/notifications.router';
 
-export const notificationsRootRouter = c.router(
-  {
-    notifications: notificationsRouter,
-  },
-  {
-    pathPrefix: '/api',
-    strictStatusCodes: true,
-  },
-);
+export const notificationsRootRouter = oc.prefix('/api').router({
+  notifications: notificationsRouter,
+});

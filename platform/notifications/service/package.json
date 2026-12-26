@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "@libs/queue": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
     "@platform/notifications-contracts": "workspace:*",
