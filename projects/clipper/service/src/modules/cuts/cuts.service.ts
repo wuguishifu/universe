@@ -2,6 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { S3Service } from '@libs/nest-s3';
 import {
+  EmbeddingRequestError,
+  EmbeddingsClient,
+  EmbeddingTimeoutError,
+} from '@platform/embeddings-client-nest';
+import {
   type CutFile,
   type LibraryCut,
   LIBRARY_PAGE_SIZE,
@@ -14,6 +19,7 @@ import {
   type UserProfile,
 } from '@projects/clipper-contracts';
 
+import { EnvironmentService } from '../../config/environment';
 import {
   type CutWith,
   CutsStore,
@@ -25,8 +31,11 @@ import {
   MediaSigner,
   secondsLeftInWindow,
 } from '../common/media-signer.service';
+import { messageOf } from '../common/message-of';
+import { DescriptionsService } from '../descriptions/descriptions.service';
 
 import { canDownloadCut, cutFilename } from './download';
+import { hasWords, SEARCH_INSTRUCTION } from './search';
 
 /**
  * Cuts as people see them: the owner's library, other users' public cuts, and share pages. A public cut is anyone's to see
@@ -42,11 +51,14 @@ export class CutsService {
     private readonly signer: MediaSigner,
     private readonly users: ConvexUsersService,
     private readonly s3: S3Service,
+    private readonly embeddings: EmbeddingsClient,
+    private readonly descriptions: DescriptionsService,
+    private readonly environmentService: EnvironmentService,
   ) {}
 
   /**
-   * A page of the scope's library (a user's own, or their public cuts), or with `q`, the newest
-   * cuts with it in their title (one page).
+   * A page of the scope's library (a user's own, or their public cuts), or with `q`, the cuts that
+   * best match it (one page), by their titles and descriptions.
    */
   async libraryPage(
     scope: LibraryScope,
@@ -65,6 +77,8 @@ export class CutsService {
       const cuts = await this.cuts.search(scope, {
         filter,
         q,
+        vector: await this.queryVector(q),
+        model: this.environmentService.environment.clipperEmbeddingModel,
         limit: LIBRARY_SEARCH_LIMIT,
       });
       return {
@@ -84,6 +98,35 @@ export class CutsService {
       pageCount: Math.ceil(total / LIBRARY_PAGE_SIZE),
       cuts: await this.libraryCuts(cuts),
     };
+  }
+
+  /**
+   * The search's vector, from the model the cuts were embedded with. Without one (the worker is
+   * slow or down, or runs another model), the search goes on by its words alone.
+   */
+  private async queryVector(q: string): Promise<number[] | null> {
+    if (!hasWords(q)) return null;
+    const expected = this.environmentService.environment.clipperEmbeddingModel;
+    try {
+      const { vector, model } = await this.embeddings.embedQuery(q, {
+        instruction: SEARCH_INSTRUCTION,
+      });
+      if (model === expected) return vector;
+      this.logger.warn(
+        `The embeddings worker runs ${model}, but cuts are searched with ${expected}: searching by words only`,
+      );
+    } catch (error) {
+      if (
+        !(error instanceof EmbeddingTimeoutError) &&
+        !(error instanceof EmbeddingRequestError)
+      ) {
+        throw error;
+      }
+      this.logger.warn(
+        `Couldn't embed a search (${messageOf(error)}): searching by words only`,
+      );
+    }
+    return null;
   }
 
   private async libraryCuts(cuts: CutWith[]): Promise<LibraryCut[]> {
@@ -203,7 +246,22 @@ export class CutsService {
   }
 
   async update(userId: string, cutId: string, change: UpdateCut) {
-    return await this.cuts.update(userId, cutId, change);
+    const updated = await this.cuts.update(userId, cutId, change);
+    if (!updated) return null;
+    const { renamed, ...cut } = updated;
+    if (renamed) await this.reembed(cutId);
+    return cut;
+  }
+
+  /** Search embeds the title, so a renamed cut is embedded again. A rename never fails on it. */
+  private async reembed(cutId: string): Promise<void> {
+    try {
+      await this.descriptions.reembed(cutId);
+    } catch (error) {
+      this.logger.warn(
+        `Couldn't queue renamed cut ${cutId}'s embedding: ${messageOf(error)}`,
+      );
+    }
   }
 
   /**

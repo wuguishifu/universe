@@ -118,6 +118,28 @@ the original uploads.
   `FFPROBE_PATH`, which a name without `ffmpeg` in it needs. Without it, every recorder's
   proxy is refused, and clips go through the ffmpeg step.
 
+## Descriptions
+
+What cuts are searched by, besides their titles: a few sentences on what happens in each, written
+by Gemini ([describe-prompt.ts](src/modules/descriptions/describe-prompt.ts)).
+
+```plaintext
+nx describe-cuts, or a rename (which only embeds again)
+  1. describeCut (clipper)          a small copy of the cut ─► Gemini ─► cut_descriptions
+  2. embeddings-worker: embed       the cut's game, title and description
+     storeCutEmbedding (clipper)    saves the vector to cut_embeddings, per model
+```
+
+- Only `describe-cuts` queues descriptions. `--limit` spreads over every game, and over cuts made
+  by hand, so a small run is a fair sample.
+- What each call cost is kept in `cut_description_charges`, even after the cut is deleted, and
+  counts toward `CLIPPER_DAILY_SPEND_LIMIT_USD`. Over it, cuts wait for tomorrow, as clips do.
+- A failure is saved on the row, and `describe-cuts` queues it again.
+- `try-search` prints the nearest cuts to a search and how far each is, to judge descriptions and
+  set `MAX_DISTANCE` ([search.ts](src/modules/cuts/search.ts)).
+
+Not built yet: describing new cuts as they're made.
+
 ## Runs
 
 ```plaintext
@@ -162,8 +184,7 @@ clips, other options)
 clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and
                                                  the total
-  GET  /api/library?q&game&category           ─► the 50 newest current cuts with a search in
-                                                 their title
+  GET  /api/library?q&game&category           ─► the 50 current cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
   GET  /api/users/:userId/cuts?…              ─► the same as /api/library, of the user's public cuts
@@ -183,8 +204,11 @@ media-embed-service (API_TOKEN)
   `ORDER BY`. A user's public cuts are the same query with `visibility = 'public'` added, so other
   users can filter, sort and search them as the owner does their library. They're only the public
   ones even to their owner, and a user ID that isn't anyone's looks like a user with none.
-- A search (`q`) finds the cuts with it in their title as typed, in any case, even inside a word
-  (`ILIKE '%…%'`), the newest first.
+- A search (`q`) ranks the cuts three ways and fuses the rankings (reciprocal rank fusion,
+  [search.ts](src/modules/cuts/search.ts)): with it in their title as typed, even inside a word; by
+  its words in titles and descriptions (Postgres full-text search); and by meaning, the cuts whose
+  vector is within `MAX_DISTANCE` of the search's. If the search can't be embedded (the embeddings
+  worker is slow or down), it goes on without the last.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
@@ -301,7 +325,9 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service and the ffmpeg worker can read and
    write.
 3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
-4. The games list: the build fetches it (`nx fetch clipper-games`, see
+4. The [embeddings worker](../../../platform/embeddings/worker) (text role) on the same Redis, for
+   search. `CLIPPER_EMBEDDING_MODEL` has to match its `EMBEDDING_MODEL`.
+5. The games list: the build fetches it (`nx fetch clipper-games`, see
    [tools/build-assets](../../../tools/build-assets)) and goes on without it if it can't.
 
 ```sh
@@ -310,6 +336,8 @@ pnpm nx test clipper-service     # the ffmpeg requests, the games list, the edit
 pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
+pnpm nx describe-cuts clipper-service --args="--limit=250 --dry-run"   # what it would describe
+pnpm nx try-search clipper-service --args="--user=<id> 'last one alive'"   # the nearest cuts
 pnpm nx thumbnail-originals clipper-service --args="--dry-run"   # list originals without a thumbnail;
                                                                  # --limit=<n>, --no-hwaccel; without
                                                                  # --dry-run, make them

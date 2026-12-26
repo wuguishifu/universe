@@ -6,6 +6,8 @@ import {
   desc,
   eq,
   ilike,
+  inArray,
+  lte,
   isNotNull,
   isNull,
   type SQL,
@@ -22,11 +24,19 @@ import type {
 } from '@projects/clipper-contracts';
 import {
   clipperClips,
+  clipperCutDescriptions,
+  clipperCutEmbeddings,
   clipperCuts,
   clipperSegments,
 } from '@projects/clipper-db-schema';
 
-import { containsPattern } from '../modules/cuts/search';
+import {
+  CANDIDATES_PER_RESULT,
+  containsPattern,
+  fuseRankings,
+  MAX_DISTANCE,
+  toVectorLiteral,
+} from '../modules/cuts/search';
 
 import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
 
@@ -90,24 +100,113 @@ export class CutsStore {
   }
 
   /**
-   * The scope's current cuts (in `filter`) with `q` in their title, as typed in any case, even
-   * inside a word (`ILIKE '%q%'`), newest first.
+   * The scope's current cuts (in `filter`) that best match `q`, best first, fused from three
+   * rankings: `q` in the title as typed, even inside a word; its words in the title or description
+   * (full-text search, English stemming, titles weighted higher); and with `vector`, by meaning,
+   * the described cuts within MAX_DISTANCE of it (exact cosine distance to `model`'s vectors).
    */
   async search(
     scope: LibraryScope,
-    { filter, q, limit }: { filter: LibraryFilter; q: string; limit: number },
+    {
+      filter,
+      q,
+      vector,
+      model,
+      limit,
+    }: {
+      filter: LibraryFilter;
+      q: string;
+      vector: number[] | null;
+      model: string;
+      limit: number;
+    },
   ): Promise<CutWith[]> {
-    return await this.joined()
-      .where(
-        and(
-          filtered(scope, filter),
-          ilike(clipperCuts.title, containsPattern(q)),
-        ),
-      )
+    const where = filtered(scope, filter);
+    const candidates = limit * CANDIDATES_PER_RESULT;
+    const inTitle = await this.joined()
+      .where(and(where, ilike(clipperCuts.title, containsPattern(q))))
       .orderBy(
         sql`${clipperClips.recordedAt} desc nulls last`,
         desc(clipperCuts.id),
       )
+      .limit(candidates);
+
+    const query = sql`websearch_to_tsquery('english', ${q})`;
+    const document = sql`(setweight(to_tsvector('english', ${clipperCuts.title}), 'A') || setweight(to_tsvector('english', coalesce(${clipperCutDescriptions.text}, '')), 'B'))`;
+    const byWords = await this.db
+      .select({ id: clipperCuts.id })
+      .from(clipperCuts)
+      .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
+      .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .leftJoin(
+        clipperCutDescriptions,
+        eq(clipperCutDescriptions.cutId, clipperCuts.id),
+      )
+      .where(and(where, sql`${document} @@ ${query}`))
+      .orderBy(
+        sql`ts_rank_cd(${document}, ${query}) desc`,
+        desc(clipperCuts.id),
+      )
+      .limit(candidates);
+
+    const byMeaning = vector
+      ? await this.nearest(where, vector, model, candidates, MAX_DISTANCE)
+      : [];
+
+    const ids = fuseRankings(
+      [
+        inTitle.map((row) => row.cut.id),
+        byWords.map((row) => row.id),
+        byMeaning.map((row) => row.cutId),
+      ],
+      limit,
+    );
+    if (ids.length === 0) return [];
+    const rows = await this.joined().where(inArray(clipperCuts.id, ids));
+    const byId = new Map(rows.map((row) => [row.cut.id, row]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+
+  /** The user's cuts nearest to `vector`, however far, with how far: for setting MAX_DISTANCE. */
+  async distances(
+    userId: string,
+    vector: number[],
+    model: string,
+    limit: number,
+  ): Promise<{ cutId: string; distance: number }[]> {
+    return await this.nearest(
+      library({ userId, publicOnly: false }),
+      vector,
+      model,
+      limit,
+    );
+  }
+
+  private async nearest(
+    where: SQL | undefined,
+    vector: number[],
+    model: string,
+    limit: number,
+    maxDistance?: number,
+  ): Promise<{ cutId: string; distance: number }[]> {
+    const distance = sql<number>`${clipperCutEmbeddings.embedding} <=> ${toVectorLiteral(vector)}::halfvec`;
+    return await this.db
+      .select({
+        cutId: clipperCuts.id,
+        distance: distance.mapWith(Number).as('distance'),
+      })
+      .from(clipperCutEmbeddings)
+      .innerJoin(clipperCuts, eq(clipperCutEmbeddings.cutId, clipperCuts.id))
+      .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
+      .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .where(
+        and(
+          where,
+          eq(clipperCutEmbeddings.model, model),
+          maxDistance !== undefined ? lte(distance, maxDistance) : undefined,
+        ),
+      )
+      .orderBy(distance)
       .limit(limit);
   }
 
@@ -170,6 +269,8 @@ export class CutsStore {
     title: string;
     visibility: CutVisibility;
     visibilityVersion: number;
+    /** Whether the title changed, which is part of what search embeds. */
+    renamed: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -197,7 +298,7 @@ export class CutsStore {
       // Asking for what it already is (making a public cut public) changes nothing.
       if (Object.keys(changes).length === 0) {
         const { title, visibility, visibilityVersion } = cut;
-        return { title, visibility, visibilityVersion };
+        return { title, visibility, visibilityVersion, renamed: false };
       }
       const [updated] = await tx
         .update(clipperCuts)
@@ -208,7 +309,7 @@ export class CutsStore {
           visibility: clipperCuts.visibility,
           visibilityVersion: clipperCuts.visibilityVersion,
         });
-      return updated ?? null;
+      return updated ? { ...updated, renamed: 'title' in changes } : null;
     });
   }
 

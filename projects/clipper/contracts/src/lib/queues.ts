@@ -88,6 +88,32 @@ export const CLIPPER_QUEUE_CONFIG = {
     jobName: 'finalize-detect',
     jobSchema: z.object({ clipJobId: z.string() }),
   },
+  /**
+   * Has Gemini describe a cut for search, saves it, then queues its embedding. Job ID:
+   * `<cutId>-describe-<attempt>`.
+   */
+  describeCut: {
+    queueName: 'describe-cut',
+    jobName: 'describe-cut',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+    }),
+  },
+  /**
+   * Saves a described cut's vector (from the embeddings worker, its child). Job ID:
+   * `<cutId>-embed-<attempt>`.
+   */
+  storeCutEmbedding: {
+    queueName: 'store-cut-embedding',
+    jobName: 'store-cut-embedding',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+      /** The embedded text's hash, saved with the vector. */
+      inputHash: z.string(),
+    }),
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type ClipperQueueConfig = typeof CLIPPER_QUEUE_CONFIG;
@@ -137,6 +163,20 @@ export const CLIPPER_JOB_OPTIONS = {
   },
   // Only Postgres can fail it.
   finalizeDetect: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Retries cover Gemini rate limits and outages, S3 and Postgres, as analyze's do.
+  describeCut: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 15_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Only Postgres can fail it. A failed embedding doesn't: it's saved on the cut's row.
+  storeCutEmbedding: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },

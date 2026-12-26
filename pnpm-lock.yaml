@@ -1903,6 +1903,9 @@ importers:
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts
+      '@platform/embeddings-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/embeddings/client-nest
       '@platform/ffmpeg-client-nest':
         specifier: workspace:*
         version: link:../../../platform/ffmpeg/client-nest

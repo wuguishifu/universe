@@ -19,7 +19,12 @@ import {
 
 import { GeminiError, GeminiService } from './gemini.service';
 import { MediaService } from './media.service';
-import { clipContext, retryPrompt, systemInstruction } from './prompt';
+import {
+  clipContext,
+  MODEL_OUTPUT_JSON_SCHEMA,
+  retryPrompt,
+  systemInstruction,
+} from './prompt';
 
 /** An invalid answer gets asked for once more (saying what was wrong), then the clip job fails. */
 const MAX_CALLS = 2;
@@ -132,6 +137,7 @@ export class AnalysisService {
             options,
             media: { data, mimeType: media.mimeType },
             systemInstruction: system,
+            answerSchema: MODEL_OUTPUT_JSON_SCHEMA,
             context,
             retry,
             signal,

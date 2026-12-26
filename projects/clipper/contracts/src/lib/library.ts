@@ -10,7 +10,7 @@ export type CutVisibility = z.infer<typeof cutVisibilitySchema>;
 /** How many cuts a page of the library holds. */
 export const LIBRARY_PAGE_SIZE = 48;
 
-/** How many cuts a search returns, newest first. A search has one page. */
+/** How many cuts a search returns, best first. A search has one page. */
 export const LIBRARY_SEARCH_LIMIT = 50;
 
 /** The longest search the library takes. */
@@ -33,9 +33,9 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   order: libraryOrderSchema.default('desc'),
   /**
-   * Text to find in the cuts' titles, as typed in any case, even inside a word ("bri" finds
-   * "bridge"). With it, the cuts come newest first (`order` and `page` are ignored), at most
-   * LIBRARY_SEARCH_LIMIT of them.
+   * What to search the cuts for: text in their titles, and words and meaning in what's described
+   * as happening in them. With it, the cuts come best match first (`order` and `page` are ignored),
+   * at most LIBRARY_SEARCH_LIMIT of them.
    */
   q: z.string().trim().min(1).max(MAX_LIBRARY_SEARCH_LENGTH).optional(),
 });

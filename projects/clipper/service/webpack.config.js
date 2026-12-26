@@ -15,8 +15,13 @@ module.exports = {
       target: 'node',
       compiler: 'tsc',
       main: './src/main.ts',
-      // Run locally with `nx thumbnail-originals clipper-service`; it ships in the image too.
+      // Run locally with `nx describe-cuts clipper-service` (and so on); they ship in the image too.
       additionalEntryPoints: [
+        {
+          entryName: 'describe-cuts',
+          entryPath: './src/scripts/describe-cuts.ts',
+        },
+        { entryName: 'try-search', entryPath: './src/scripts/try-search.ts' },
         {
           entryName: 'thumbnail-originals',
           entryPath: './src/scripts/thumbnail-originals.ts',

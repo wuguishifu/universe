@@ -13,8 +13,6 @@ import { type RunOptions, type TokenUsage } from '@projects/clipper-contracts';
 
 import { EnvironmentService } from '../../config/environment';
 
-import { MODEL_OUTPUT_JSON_SCHEMA } from './prompt';
-
 /** A 2-minute clip at low thinking takes well under a minute; this catches a hung request. */
 const REQUEST_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -79,6 +77,7 @@ export class GeminiService {
     options,
     media,
     systemInstruction,
+    answerSchema,
     context,
     retry,
     signal,
@@ -86,6 +85,8 @@ export class GeminiService {
     options: RunOptions;
     media: { data: Buffer; mimeType: string };
     systemInstruction: string;
+    /** The answer's shape, as JSON Schema. */
+    answerSchema: object;
     context: string;
     retry?: { answer: string; prompt: string };
     signal: AbortSignal;
@@ -119,7 +120,7 @@ export class GeminiService {
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
-          responseJsonSchema: MODEL_OUTPUT_JSON_SCHEMA,
+          responseJsonSchema: answerSchema,
           ...(isVideo && {
             mediaResolution: MEDIA_RESOLUTION[options.mediaResolution],
           }),

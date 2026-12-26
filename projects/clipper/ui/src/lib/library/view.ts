@@ -9,7 +9,7 @@ export type LibraryOrder = 'asc' | 'desc';
 
 /**
  * What the library shows: a page (from 1) of the cuts of one game and/or category, in an order; or
- * with `q`, the newest with it in their title, on one page.
+ * with `q`, the ones that best match it, best first, on one page.
  */
 export type LibraryView = {
   page: number;
