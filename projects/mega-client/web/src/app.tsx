@@ -18,7 +18,7 @@ import { AccountDrawer } from './components/account-drawer';
 import { ConfirmCancelDialog } from './components/confirm-cancel-dialog';
 import { QueueForm } from './components/queue-form';
 import { TransferCard } from './components/transfer-card';
-import { api, expect } from './lib/api';
+import { api } from './lib/api';
 import { useApiMutation } from './lib/use-api-mutation';
 import { useLiveSnapshot } from './lib/use-live-snapshot';
 
@@ -32,15 +32,12 @@ export function App() {
   const { snapshot, connection, error } = useLiveSnapshot();
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const pauseAll = useApiMutation(() => expect(api.transfers.pauseAll(), 200));
-  const resumeAll = useApiMutation(() =>
-    expect(api.transfers.resumeAll(), 200),
-  );
+  const pauseAll = useApiMutation(() => api.transfers.pauseAll());
+  const resumeAll = useApiMutation(() => api.transfers.resumeAll());
   const [confirmingCancelAll, setConfirmingCancelAll] = useState(false);
-  const cancelAll = useApiMutation(
-    () => expect(api.transfers.cancelAll(), 200),
-    { onSuccess: () => setConfirmingCancelAll(false) },
-  );
+  const cancelAll = useApiMutation(() => api.transfers.cancelAll(), {
+    onSuccess: () => setConfirmingCancelAll(false),
+  });
 
   if (!snapshot) {
     return (

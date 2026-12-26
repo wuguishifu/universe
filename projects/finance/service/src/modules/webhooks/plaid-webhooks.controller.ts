@@ -5,7 +5,7 @@ import {
   type RawBodyRequest,
   Req,
 } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import type { IncomingHttpHeaders } from 'http';
 
@@ -25,38 +25,37 @@ export class PlaidWebhooksController {
 
   constructor(private readonly webhooks: PlaidWebhooksService) {}
 
-  @TsRestHandler(financeWebhooksRouter.plaid)
+  @Implement(financeWebhooksRouter.plaid)
   public plaid(@Req() request: WebhookRequest) {
-    return tsRestHandler(financeWebhooksRouter.plaid, async ({ body }) => {
-      // The signature covers the exact bytes Plaid sent (needs `rawBody: true` in main.ts).
-      if (!request.rawBody) {
-        throw new InternalServerErrorException('No raw body to verify');
-      }
-      const token = request.headers['plaid-verification'];
-      try {
-        await this.webhooks.verify(
-          typeof token === 'string' ? token : undefined,
-          request.rawBody,
-        );
-      } catch (error) {
-        if (error instanceof WebhookVerificationError) {
-          this.logger.warn(`Rejected a Plaid webhook: ${error.message}`);
-          return {
-            status: 401,
-            body: { message: 'Invalid signature', code: 'INVALID_SIGNATURE' },
-          };
+    return implement(financeWebhooksRouter.plaid).handler(
+      async ({ input: { body }, errors }) => {
+        // The signature covers the exact bytes Plaid sent (needs `rawBody: true` in main.ts).
+        if (!request.rawBody) {
+          throw new InternalServerErrorException('No raw body to verify');
         }
-        // Couldn't get Plaid's key: a 500, so Plaid retries. Never the error itself, which can
-        // carry the request's headers, secret included.
-        this.logger.error(
-          `Couldn't verify a Plaid webhook: ${formatPlaidError(error)}`,
-        );
-        throw new InternalServerErrorException();
-      }
+        const token = request.headers['plaid-verification'];
+        try {
+          await this.webhooks.verify(
+            typeof token === 'string' ? token : undefined,
+            request.rawBody,
+          );
+        } catch (error) {
+          if (error instanceof WebhookVerificationError) {
+            this.logger.warn(`Rejected a Plaid webhook: ${error.message}`);
+            throw errors.INVALID_SIGNATURE();
+          }
+          // Couldn't get Plaid's key: a 500, so Plaid retries. Never the error itself, which can
+          // carry the request's headers, secret included.
+          this.logger.error(
+            `Couldn't verify a Plaid webhook: ${formatPlaidError(error)}`,
+          );
+          throw new InternalServerErrorException();
+        }
 
-      // Plaid only waits 10 seconds, and a first transactions sync can take longer.
-      void this.webhooks.handle(body);
-      return { status: 200, body: { received: true } };
-    });
+        // Plaid only waits 10 seconds, and a first transactions sync can take longer.
+        void this.webhooks.handle(body);
+        return { received: true };
+      },
+    );
   }
 }

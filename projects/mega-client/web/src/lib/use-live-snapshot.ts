@@ -11,7 +11,7 @@ import {
   StreamEvent,
 } from '@projects/mega-client-contracts';
 
-import { api, expect } from './api';
+import { api } from './api';
 
 export const SNAPSHOT_KEY = ['snapshot'] as const;
 
@@ -49,7 +49,7 @@ export function useLiveSnapshot(): {
     queryFn: async () =>
       newer(
         queryClient.getQueryData<Snapshot>(SNAPSHOT_KEY),
-        await expect(api.snapshot(), 200),
+        await api.snapshot(),
       ),
     staleTime: Infinity,
     refetchOnWindowFocus: false,

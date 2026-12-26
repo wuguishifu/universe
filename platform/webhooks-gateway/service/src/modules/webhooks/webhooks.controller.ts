@@ -14,7 +14,7 @@ import { WebhooksService } from './webhooks.service';
 
 /**
  * Receives `/webhooks/<service>/<endpoint>` with any method, body and headers, and queues it for
- * every registered instance of `<service>`. Plain decorators instead of ts-rest: the endpoint is a
+ * every registered instance of `<service>`. Plain decorators instead of oRPC: the endpoint is a
  * wildcard and the body is never parsed (see body-parsers.ts), so there's nothing for a contract
  * to describe.
  *

@@ -1,7 +1,10 @@
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import { z } from 'zod';
 
-import { type McpToolset, toolResult } from '@platform/mcp-toolkit';
+import { type McpToolset, procedureResult } from '@platform/mcp-toolkit';
 import {
   isMegaLink,
   megaRootRouter,
@@ -23,7 +26,8 @@ const tag = z
 
 /** mega-client's MEGA downloads, through its API. */
 export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
-  const api = initClient(megaRootRouter, { baseUrl });
+  const api: JsonifiedClient<ContractRouterClient<typeof megaRootRouter>> =
+    createORPCClient(new OpenAPILink(megaRootRouter, { url: baseUrl }));
 
   return {
     name: 'mega-client',
@@ -51,7 +55,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
             'Call this again to follow a download: there are no notifications.',
           annotations: { readOnlyHint: true },
         },
-        () => toolResult(api.snapshot(), 200),
+        () => procedureResult(api.snapshot()),
       );
 
       server.registerTool(
@@ -71,7 +75,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
               .describe('Full links, including the key after `#`.'),
           }),
         },
-        ({ urls }) => toolResult(api.transfers.queue({ body: { urls } }), 200),
+        ({ urls }) => procedureResult(api.transfers.queue({ body: { urls } })),
       );
 
       server.registerTool(
@@ -82,7 +86,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
           inputSchema: z.object({ tag }),
           annotations: { idempotentHint: true },
         },
-        ({ tag }) => toolResult(api.transfers.pause({ params: { tag } }), 200),
+        ({ tag }) => procedureResult(api.transfers.pause({ params: { tag } })),
       );
 
       server.registerTool(
@@ -95,7 +99,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
           inputSchema: z.object({ tag }),
           annotations: { idempotentHint: true },
         },
-        ({ tag }) => toolResult(api.transfers.resume({ params: { tag } }), 200),
+        ({ tag }) => procedureResult(api.transfers.resume({ params: { tag } })),
       );
 
       server.registerTool(
@@ -108,7 +112,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
           inputSchema: z.object({ tag }),
           annotations: { destructiveHint: true, idempotentHint: true },
         },
-        ({ tag }) => toolResult(api.transfers.cancel({ params: { tag } }), 200),
+        ({ tag }) => procedureResult(api.transfers.cancel({ params: { tag } })),
       );
 
       server.registerTool(
@@ -120,7 +124,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
             `States stay ACTIVE or QUEUED, with \`heldByQueue\` set. ${SNAPSHOT}`,
           annotations: { idempotentHint: true },
         },
-        () => toolResult(api.transfers.pauseAll(), 200),
+        () => procedureResult(api.transfers.pauseAll()),
       );
 
       server.registerTool(
@@ -132,7 +136,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
             SNAPSHOT,
           annotations: { idempotentHint: true },
         },
-        () => toolResult(api.transfers.resumeAll(), 200),
+        () => procedureResult(api.transfers.resumeAll()),
       );
 
       server.registerTool(
@@ -144,7 +148,7 @@ export function createMegaToolset({ baseUrl }: MegaToolsetOptions): McpToolset {
             `left alone. ${SNAPSHOT}`,
           annotations: { destructiveHint: true, idempotentHint: true },
         },
-        () => toolResult(api.transfers.cancelAll(), 200),
+        () => procedureResult(api.transfers.cancelAll()),
       );
     },
   };

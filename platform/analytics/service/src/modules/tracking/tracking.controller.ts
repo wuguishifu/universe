@@ -1,5 +1,5 @@
 import { Controller, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { analyticsRootRouter } from '@platform/analytics-contracts';
 
@@ -12,30 +12,22 @@ import { TrackingService } from './tracking.service';
 export class TrackingController {
   constructor(private readonly trackingService: TrackingService) {}
 
-  @TsRestHandler(analyticsRootRouter.tracking.trackEvent)
+  @Implement(analyticsRootRouter.tracking.trackEvent)
   public trackEvent() {
-    return tsRestHandler(
-      analyticsRootRouter.tracking.trackEvent,
-      async ({ body }) => {
+    return implement(analyticsRootRouter.tracking.trackEvent).handler(
+      async ({ input: { body } }) => {
         await this.trackingService.trackEvent(body);
-        return {
-          status: 200,
-          body: { status: 'ok' },
-        };
+        return { status: 'ok' };
       },
     );
   }
 
-  @TsRestHandler(analyticsRootRouter.tracking.trackEventBatch)
+  @Implement(analyticsRootRouter.tracking.trackEventBatch)
   public trackEventBatch() {
-    return tsRestHandler(
-      analyticsRootRouter.tracking.trackEventBatch,
-      async ({ body }) => {
+    return implement(analyticsRootRouter.tracking.trackEventBatch).handler(
+      async ({ input: { body } }) => {
         await this.trackingService.trackEventBatch(body);
-        return {
-          status: 200,
-          body: { status: 'ok' },
-        };
+        return { status: 'ok' };
       },
     );
   }

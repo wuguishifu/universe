@@ -19,7 +19,7 @@ import {
   TransferType,
 } from '@projects/mega-client-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { formatBytes, formatEta, formatSpeed } from '../lib/format';
 import { useApiMutation } from '../lib/use-api-mutation';
 
@@ -61,14 +61,12 @@ export function TransferCard({ transfer }: { transfer: Transfer }) {
     transfer;
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
-  const pause = useApiMutation(() =>
-    expect(api.transfers.pause({ params: { tag } }), 200),
-  );
+  const pause = useApiMutation(() => api.transfers.pause({ params: { tag } }));
   const resume = useApiMutation(() =>
-    expect(api.transfers.resume({ params: { tag } }), 200),
+    api.transfers.resume({ params: { tag } }),
   );
   const cancel = useApiMutation(
-    () => expect(api.transfers.cancel({ params: { tag } }), 200),
+    () => api.transfers.cancel({ params: { tag } }),
     { onSuccess: () => setConfirmingCancel(false) },
   );
   const busy = pause.isPending || resume.isPending || cancel.isPending;

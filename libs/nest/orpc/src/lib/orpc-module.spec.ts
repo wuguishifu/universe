@@ -1,9 +1,13 @@
 import {
+  type CanActivate,
   Controller,
+  type ExecutionContext,
   HttpException,
   Logger,
   Module,
   NotFoundException,
+  ServiceUnavailableException,
+  UseGuards,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
@@ -46,10 +50,19 @@ const contract = base.prefix('/api').router({
     album_full: { status: 409, data: z.object({ limit: z.number() }) },
   }),
   crash: post('/crash'),
+  guarded: post('/guarded').errors({ SERVICE_UNAVAILABLE: {} }),
   badOutput: post('/bad-output').output(
     z.object({ count: z.number().max(10) }),
   ),
 });
+
+class TestGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const { url } = context.switchToHttp().getRequest<{ url: string }>();
+    if (url !== '/api/guarded') return true;
+    throw new ServiceUnavailableException('Try again shortly');
+  }
+}
 
 class TestController {
   routes() {
@@ -72,6 +85,7 @@ class TestController {
       crash: implement(contract.crash).handler(() => {
         throw new Error('secret detail');
       }),
+      guarded: implement(contract.guarded).handler(() => undefined),
       badOutput: implement(contract.badOutput).handler(() => ({
         count: 4242,
       })),
@@ -86,6 +100,7 @@ const routes = Object.getOwnPropertyDescriptor(
 assert(routes);
 Implement(contract)(TestController.prototype, 'routes', routes);
 Controller()(TestController);
+UseGuards(TestGuard)(TestController);
 
 class AppModule {}
 Module({ imports: [createOrpcModule()], controllers: [TestController] })(
@@ -153,6 +168,16 @@ describe('createOrpcModule', () => {
     assert.equal(error.status, 409);
     assert.equal(error.message, 'Full');
     assert.deepEqual(error.data, { limit: 5 });
+  });
+
+  it("sends a guard's exception like a handler's", async () => {
+    const { error } = await safe(client.guarded());
+    assert(isDefinedError(error) === false && error instanceof ORPCError);
+    assert.partialDeepStrictEqual(error.toJSON(), {
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Try again shortly',
+    });
   });
 
   it('logs an unexpected error and only sends a 500', async () => {

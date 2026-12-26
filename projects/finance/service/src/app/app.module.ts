@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { baseEnvironmentSchema, readEnvironment } from '@libs/nest-core';
+import { createOrpcModule } from '@libs/nest-orpc';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import {
   WebhooksGatewayClientModule,
@@ -33,6 +34,7 @@ const developmentImports =
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     UniverseDbModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (env: EnvironmentService) => ({

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ORPCError } from '@orpc/nest';
 import {
   BehaviorSubject,
   distinctUntilChanged,
@@ -141,15 +142,15 @@ export class LiveService {
    * Runs a change, then publishes and answers with the snapshot it led to. A change MEGAcmd
    * refused goes back as a 400 with what it said.
    */
-  public async afterChange(change: () => Promise<unknown>) {
+  public async afterChange(change: () => Promise<unknown>): Promise<Snapshot> {
     try {
       await change();
     } catch (error) {
       if (error instanceof MegaCliError) {
-        return { status: 400, body: { message: error.message } } as const;
+        throw new ORPCError('BAD_REQUEST', { message: error.message });
       }
       throw error;
     }
-    return { status: 200, body: await this.publish() } as const;
+    return await this.publish();
   }
 }

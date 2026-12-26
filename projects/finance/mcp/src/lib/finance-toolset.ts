@@ -1,7 +1,10 @@
-import { initClient } from '@ts-rest/core';
+import { createORPCClient } from '@orpc/client';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { JsonifiedClient } from '@orpc/openapi-client';
+import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import { z } from 'zod';
 
-import { type McpToolset, toolResult } from '@platform/mcp-toolkit';
+import { type McpToolset, procedureResult } from '@platform/mcp-toolkit';
 import {
   ACTING_USER_HEADER,
   financeRootRouter,
@@ -84,13 +87,17 @@ export function createFinanceToolset({
       const userId = users.get(subject);
       if (!userId) return;
 
-      const api = initClient(financeRootRouter, {
-        baseUrl,
-        baseHeaders: {
-          authorization: `Bearer ${apiToken}`,
-          [ACTING_USER_HEADER]: userId,
-        },
-      });
+      const api: JsonifiedClient<
+        ContractRouterClient<typeof financeRootRouter>
+      > = createORPCClient(
+        new OpenAPILink(financeRootRouter, {
+          url: baseUrl,
+          headers: {
+            authorization: `Bearer ${apiToken}`,
+            [ACTING_USER_HEADER]: userId,
+          },
+        }),
+      );
 
       server.registerTool(
         'finance_get_spending',
@@ -132,7 +139,7 @@ export function createFinanceToolset({
           }),
           annotations: { readOnlyHint: true },
         },
-        (query) => toolResult(api.getSpending({ query }), 200),
+        (query) => procedureResult(api.getSpending({ query })),
       );
 
       server.registerTool(
@@ -158,17 +165,7 @@ export function createFinanceToolset({
           annotations: { readOnlyHint: true },
         },
         (query) =>
-          toolResult(
-            api.getTransactions({ query }).then((response) =>
-              response.status === 200
-                ? {
-                    status: response.status,
-                    body: toModelPage(response.body),
-                  }
-                : response,
-            ),
-            200,
-          ),
+          procedureResult(api.getTransactions({ query }).then(toModelPage)),
       );
 
       server.registerTool(
@@ -183,7 +180,7 @@ export function createFinanceToolset({
             "isn't ok has stopped updating, and only the user can reconnect it, in the finance web app.",
           annotations: { readOnlyHint: true },
         },
-        () => toolResult(api.getOverview(), 200),
+        () => procedureResult(api.getOverview()),
       );
     },
   };

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Button, Textarea } from '@libs/web-ui';
 import { parseMegaLinks } from '@projects/mega-client-contracts';
 
-import { api, expect } from '../lib/api';
+import { api } from '../lib/api';
 import { useApiMutation } from '../lib/use-api-mutation';
 
 /** Reading the clipboard needs a secure context: HTTPS, or localhost. Over plain HTTP, no button. */
@@ -18,7 +18,7 @@ export function QueueForm() {
 
   const queue = useApiMutation(
     ({ urls }: { text: string; urls: string[] }) =>
-      expect(api.transfers.queue({ body: { urls } }), 200),
+      api.transfers.queue({ body: { urls } }),
     {
       onSuccess: ({ text: queued, urls }) => {
         // More links may already be in there.

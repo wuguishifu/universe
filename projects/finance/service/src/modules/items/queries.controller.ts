@@ -1,5 +1,5 @@
 import { Controller, Logger, UseGuards } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { UserId } from '@libs/nest-convex-auth';
 import type { Id } from '@platform/convex-contracts';
@@ -21,33 +21,30 @@ export class QueriesController {
 
   constructor(private readonly store: FinanceStoreService) {}
 
-  @TsRestHandler(financeRootRouter.getOverview)
+  @Implement(financeRootRouter.getOverview)
   public getOverview(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getOverview, () =>
-      respond(this.logger, 'getOverview', async () => ({
-        status: 200,
-        body: await this.store.getOverview(userId),
-      })),
+    return implement(financeRootRouter.getOverview).handler(() =>
+      respond(this.logger, 'getOverview', () => this.store.getOverview(userId)),
     );
   }
 
-  @TsRestHandler(financeRootRouter.getTransactions)
+  @Implement(financeRootRouter.getTransactions)
   public getTransactions(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getTransactions, ({ query }) =>
-      respond(this.logger, 'getTransactions', async () => ({
-        status: 200,
-        body: await this.store.listTransactions(userId, query),
-      })),
+    return implement(financeRootRouter.getTransactions).handler(
+      ({ input: { query } }) =>
+        respond(this.logger, 'getTransactions', () =>
+          this.store.listTransactions(userId, query),
+        ),
     );
   }
 
-  @TsRestHandler(financeRootRouter.getSpending)
+  @Implement(financeRootRouter.getSpending)
   public getSpending(@UserId() userId: Id<'users'>) {
-    return tsRestHandler(financeRootRouter.getSpending, ({ query }) =>
-      respond(this.logger, 'getSpending', async () => ({
-        status: 200,
-        body: await this.store.getSpending(userId, query),
-      })),
+    return implement(financeRootRouter.getSpending).handler(
+      ({ input: { query } }) =>
+        respond(this.logger, 'getSpending', () =>
+          this.store.getSpending(userId, query),
+        ),
     );
   }
 }

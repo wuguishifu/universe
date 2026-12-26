@@ -132,17 +132,20 @@ if (!response.ok) {
 const { jobId } = JSON.parse(text);
 console.log(`Queued "${title}" on ${values.channel} (job ${jobId})`);
 
-/** ts-rest's validation errors, as one line per issue; anything else as it came. */
+/** Validation errors as one line per issue, or else the API's message; anything else as it came. */
 function formatError(text) {
   try {
-    const { bodyResult } = JSON.parse(text);
-    if (bodyResult?.issues) {
-      return bodyResult.issues
+    const { data, message: summary } = JSON.parse(text);
+    if (Array.isArray(data?.issues)) {
+      return data.issues
         .map(
-          ({ path, message }) => `  ${path.join('.') || '(body)'}: ${message}`,
+          ({ path, message }) =>
+            // Every path starts with the part of the request it's in: `body`.
+            `  ${path?.slice(1).join('.') || '(body)'}: ${message}`,
         )
         .join('\n');
     }
+    if (summary) return summary;
   } catch {
     // not JSON
   }

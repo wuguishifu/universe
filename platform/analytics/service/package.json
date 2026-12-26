@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "@libs/nest-core": "workspace:*",
+    "@libs/nest-orpc": "workspace:*",
     "@libs/nest-universe-db": "workspace:*",
     "@platform/analytics-contracts": "workspace:*",
     "@platform/analytics-db-schema": "workspace:*",

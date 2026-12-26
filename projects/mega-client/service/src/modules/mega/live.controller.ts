@@ -1,5 +1,5 @@
 import { Controller, type MessageEvent, Sse } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 import { interval, map, merge, type Observable } from 'rxjs';
 
 import { megaRootRouter, StreamEvent } from '@projects/mega-client-contracts';
@@ -13,12 +13,11 @@ const PING_INTERVAL_MS = 25_000;
 export class LiveController {
   constructor(private readonly liveService: LiveService) {}
 
-  @TsRestHandler(megaRootRouter.snapshot)
+  @Implement(megaRootRouter.snapshot)
   public snapshot() {
-    return tsRestHandler(megaRootRouter.snapshot, async () => ({
-      status: 200,
-      body: await this.liveService.build(),
-    }));
+    return implement(megaRootRouter.snapshot).handler(() =>
+      this.liveService.build(),
+    );
   }
 
   /**

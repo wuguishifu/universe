@@ -2,19 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { api, expect } from './api';
+import { api } from './api';
 
 export const useOverview = () =>
   useQuery({
     queryKey: ['overview'],
-    queryFn: () => expect(api.overview(), 200),
+    queryFn: () => api.overview(),
     refetchInterval: 15_000,
   });
 
 export const useRuns = () =>
   useQuery({
     queryKey: ['runs'],
-    queryFn: async () => (await expect(api.runs(), 200)).runs,
+    queryFn: async () => (await api.runs()).runs,
     // Faster while something's running, so it's seen finishing.
     refetchInterval: ({ state }) =>
       state.data?.some(
@@ -27,22 +27,21 @@ export const useRuns = () =>
 export const useBackups = () =>
   useQuery({
     queryKey: ['backups'],
-    queryFn: async () => (await expect(api.backups(), 200)).backups,
+    queryFn: async () => (await api.backups()).backups,
     refetchInterval: 30_000,
   });
 
 export const useTables = () =>
   useQuery({
     queryKey: ['tables'],
-    queryFn: () => expect(api.tables(), 200),
+    queryFn: () => api.tables(),
     refetchInterval: 60_000,
   });
 
 export function useStartRun() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (schedule: string) =>
-      expect(api.startRun({ body: { schedule } }), 202),
+    mutationFn: (schedule: string) => api.startRun({ body: { schedule } }),
     onSuccess: (_result, schedule) => {
       toast.success(`Queued a ${schedule} backup`);
       return queryClient.invalidateQueries({ queryKey: ['runs'] });

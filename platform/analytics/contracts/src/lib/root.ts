@@ -1,12 +1,6 @@
-import { c } from './contract';
+import { oc } from './contract';
 import { trackingRouter } from './routers/tracking.router';
 
-export const analyticsRootRouter = c.router(
-  {
-    tracking: trackingRouter,
-  },
-  {
-    pathPrefix: '/api',
-    strictStatusCodes: true,
-  },
-);
+export const analyticsRootRouter = oc.prefix('/api').router({
+  tracking: trackingRouter,
+});

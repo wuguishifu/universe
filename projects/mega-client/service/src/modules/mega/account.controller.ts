@@ -1,5 +1,5 @@
 import { Controller } from '@nestjs/common';
-import { tsRestHandler, TsRestHandler } from '@ts-rest/nest';
+import { Implement, implement } from '@orpc/nest';
 
 import { megaRootRouter } from '@projects/mega-client-contracts';
 
@@ -13,16 +13,17 @@ export class AccountController {
     private readonly liveService: LiveService,
   ) {}
 
-  @TsRestHandler(megaRootRouter.account.login)
+  @Implement(megaRootRouter.account.login)
   public login() {
-    return tsRestHandler(megaRootRouter.account.login, ({ body }) =>
-      this.liveService.afterChange(() => this.accountService.login(body)),
+    return implement(megaRootRouter.account.login).handler(
+      ({ input: { body } }) =>
+        this.liveService.afterChange(() => this.accountService.login(body)),
     );
   }
 
-  @TsRestHandler(megaRootRouter.account.logout)
+  @Implement(megaRootRouter.account.logout)
   public logout() {
-    return tsRestHandler(megaRootRouter.account.logout, () =>
+    return implement(megaRootRouter.account.logout).handler(() =>
       this.liveService.afterChange(() => this.accountService.logout()),
     );
   }

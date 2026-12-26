@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { createOrpcModule } from '@libs/nest-orpc';
 import { BullRootModule } from '@libs/queue';
 import { NOTIFICATIONS_QUEUE_PREFIX } from '@platform/notifications-contracts';
 
@@ -12,6 +13,7 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     EnvironmentModule,
+    createOrpcModule(),
     BullRootModule.forRootAsync({
       imports: [EnvironmentModule],
       inject: [EnvironmentService],

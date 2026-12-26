@@ -1,34 +1,25 @@
 import z from 'zod';
 
-import { c } from '../contract';
+import { oc } from '../contract';
 import { trackingEventSchema } from '../types/tracking-event';
 
-export const trackingRouter = c.router(
-  {
-    trackEvent: {
+const okSchema = z.object({ status: z.literal('ok') });
+
+export const trackingRouter = oc.prefix('/tracking').router({
+  trackEvent: oc
+    .route({
       method: 'POST',
       path: '/events',
       description: 'Track an analytics event',
-      body: trackingEventSchema,
-      responses: {
-        200: z.object({
-          status: z.literal('ok'),
-        }),
-      },
-    },
-    trackEventBatch: {
+    })
+    .input(z.object({ body: trackingEventSchema }))
+    .output(okSchema),
+  trackEventBatch: oc
+    .route({
       method: 'POST',
       path: '/events/batch',
       description: 'Track a batch of analytics events',
-      body: z.array(trackingEventSchema),
-      responses: {
-        200: z.object({
-          status: z.literal('ok'),
-        }),
-      },
-    },
-  },
-  {
-    pathPrefix: '/tracking',
-  },
-);
+    })
+    .input(z.object({ body: z.array(trackingEventSchema) }))
+    .output(okSchema),
+});

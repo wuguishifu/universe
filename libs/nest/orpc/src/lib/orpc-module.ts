@@ -1,9 +1,12 @@
 import {
+  type ArgumentsHost,
+  Catch,
   type DynamicModule,
   HttpException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { APP_FILTER, BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 import { ValidationError } from '@orpc/contract';
 import { ORPCError, ORPCModule } from '@orpc/nest';
 
@@ -20,10 +23,11 @@ const logger = new Logger('oRPC');
  *   only sees a 500.
  * - Input that doesn't match the contract says what's wrong with it. The issues are in `data`.
  *
- * Only handlers are covered: what a guard throws is still sent by Nest, in its own format.
+ * An HttpException thrown outside a handler, by a guard for example, is sent in the same format, so
+ * clients get its message too. That goes for the app's plain Nest routes as well.
  */
 export function createOrpcModule(): DynamicModule {
-  return ORPCModule.forRoot({
+  const orpcModule = ORPCModule.forRoot({
     interceptors: [
       async ({ next }) => {
         try {
@@ -34,7 +38,29 @@ export function createOrpcModule(): DynamicModule {
       },
     ],
   });
+  return {
+    ...orpcModule,
+    providers: [
+      ...(orpcModule.providers ?? []),
+      {
+        provide: APP_FILTER,
+        inject: [HttpAdapterHost],
+        useFactory: ({ httpAdapter }: HttpAdapterHost) =>
+          new HttpExceptionFilter(httpAdapter),
+      },
+    ],
+  };
 }
+
+/** oRPC clients only read an error's message from oRPC's own error format, not from Nest's. */
+class HttpExceptionFilter extends BaseExceptionFilter {
+  public override catch(exception: HttpException, host: ArgumentsHost): void {
+    const error = fromHttpException(exception);
+    super.catch(new HttpException(error.toJSON(), error.status), host);
+  }
+}
+// Not `@Catch`: the spec runs this file on Node's type stripping, which can't do decorators.
+Catch(HttpException)(HttpExceptionFilter);
 
 function toCallerError(error: unknown): unknown {
   if (error instanceof HttpException) return fromHttpException(error);
