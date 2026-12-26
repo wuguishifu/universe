@@ -15,6 +15,7 @@ tables:
   # shows as unclassified on the page and is alerted on, so a new table isn't missed silently.
   exclude:
     - insights.*_embeddings
+    - clipper.cut_embeddings
     - queue.*
     - public.events
 

@@ -125,7 +125,7 @@ export function ClipGrid({
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {searching
             ? library.total >= LIBRARY_SEARCH_LIMIT
-              ? `Newest ${LIBRARY_SEARCH_LIMIT} matches`
+              ? `Best ${LIBRARY_SEARCH_LIMIT} matches`
               : `${library.total} ${library.total === 1 ? 'match' : 'matches'}`
             : `${total.toLocaleString()} ${total === 1 ? 'clip' : 'clips'}`}
         </span>
@@ -152,7 +152,7 @@ export function ClipGrid({
                 <EmptyDescription>
                   {!searching
                     ? `None of ${copy.whose} are in this game and category.`
-                    : `None of ${copy.whose} here have this in their title.`}
+                    : `None of ${copy.whose} match this search here.`}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
@@ -232,7 +232,7 @@ const ALL = '__all__';
 
 /**
  * The search, and pickers for the game, the category and the order the library shows. A search
- * comes newest first, so it has no order to pick.
+ * comes best match first, so it has no order to pick.
  */
 function LibraryToolbar({
   view,

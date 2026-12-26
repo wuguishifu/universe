@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gte, lt, max, sql } from 'drizzle-orm';
+import { and, eq, lt, max, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type {
@@ -15,7 +15,7 @@ import {
 } from '@projects/clipper-db-schema';
 
 import type { S3Object } from './clips.store';
-import { type Db, isUuid, type Tx } from './db';
+import { isUuid, type Tx } from './db';
 import { rawOf } from './pipeline.store';
 import {
   lockClipJob,
@@ -24,8 +24,8 @@ import {
   type RunSummary,
   setPipelineStage,
 } from './shared';
+import { DAY_MS, spentSince, startOfUtcDay } from './spend';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * An attempt takes a few minutes at most (two Gemini calls with a 3-minute timeout each), so a clip
  * job processing for longer than this has lost its worker: see failStuck.
@@ -290,24 +290,6 @@ export class ClipJobsStore {
     }
     return failed;
   }
-}
-
-/** The start of the UTC day `at` is in. */
-export function startOfUtcDay(at: number): number {
-  return Math.floor(at / DAY_MS) * DAY_MS;
-}
-
-/** What every attempt that ended since `since` cost: today's spend, for the daily cap. */
-async function spentSince(db: Db, since: number): Promise<number> {
-  const [row] = await db
-    .select({
-      usd: sql<number>`coalesce(sum(${clipperClipJobAttempts.costUsd}), 0)`.mapWith(
-        Number,
-      ),
-    })
-    .from(clipperClipJobAttempts)
-    .where(gte(clipperClipJobAttempts.finishedAt, new Date(since)));
-  return row?.usd ?? 0;
 }
 
 /**

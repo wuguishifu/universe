@@ -4,11 +4,13 @@ import {
   bigint,
   boolean,
   doublePrecision,
+  halfvec,
   index,
   integer,
   jsonb,
   numeric,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -379,3 +381,69 @@ export const clipperSettings = clipperPgSchema.table('settings', {
    */
   aiClips: boolean('ai_clips').notNull().default(false),
 });
+
+/**
+ * What Gemini says happens in a cut, for search. A row is made when the first description is
+ * queued. Every time something is queued its attempt goes up and is part of the job's ID, so
+ * asking again makes a new job, and a result for an attempt that isn't the latest is dropped.
+ */
+export const clipperCutDescriptions = clipperPgSchema.table(
+  'cut_descriptions',
+  {
+    cutId: uuid('cut_id')
+      .primaryKey()
+      .references(() => clipperCuts.id, { onDelete: 'cascade' }),
+    /** The latest description queued. */
+    attempt: integer('attempt').notNull().default(0),
+    /** While a description is queued. */
+    queuedAt: timestamp('queued_at', { withTimezone: true }),
+    /** When the latest description failed for good, and why. */
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    error: text('error'),
+    /** clipper-service's DESCRIPTION_VERSION when this was written; a lower one is stale. */
+    version: integer('version'),
+    model: text('model'),
+    /** Unset until the first description is saved. */
+    text: text('text'),
+    describedAt: timestamp('described_at', { withTimezone: true }),
+    /** What describing it has cost, every call added up, and when the last call was. */
+    costUsd: numeric('cost_usd', { precision: 14, scale: 8, mode: 'number' })
+      .notNull()
+      .default(0),
+    spentAt: timestamp('spent_at', { withTimezone: true }),
+    /** The latest embedding queued. */
+    embedAttempt: integer('embed_attempt').notNull().default(0),
+    /** While an embedding is queued. */
+    embedQueuedAt: timestamp('embed_queued_at', { withTimezone: true }),
+    /** When the latest embedding failed for good, and why. */
+    embedFailedAt: timestamp('embed_failed_at', { withTimezone: true }),
+    embedError: text('embed_error'),
+    createdAt: createdAt(),
+  },
+  (table) => [index('cut_descriptions_spent_at_idx').on(table.spentAt)],
+);
+
+/** Every cut_embeddings vector has this many dimensions; another size needs a migration. */
+export const CLIPPER_EMBEDDING_DIMENSIONS = 1024;
+
+/**
+ * A cut's vector for semantic search, of its game, title and description. One per model, since
+ * vectors from different models can't be compared. There's no HNSW index: a user's few thousand
+ * cuts are searched exactly, which is fast at that size and never hides a match behind a filter.
+ */
+export const clipperCutEmbeddings = clipperPgSchema.table(
+  'cut_embeddings',
+  {
+    cutId: uuid('cut_id')
+      .notNull()
+      .references(() => clipperCuts.id, { onDelete: 'cascade' }),
+    model: text('model').notNull(),
+    /** The embedded text's hash; when the cut's text hashes to something else, this is stale. */
+    inputHash: text('input_hash').notNull(),
+    embedding: halfvec('embedding', {
+      dimensions: CLIPPER_EMBEDDING_DIMENSIONS,
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.cutId, table.model] })],
+);

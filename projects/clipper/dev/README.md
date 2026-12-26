@@ -1,7 +1,7 @@
 # clipper-dev
 
-The clipper [stack](../../../libs/stack): clipper-service with ffmpeg-worker and analytics-service, clipper-web, and Convex
-for sign-in, on a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and
+The clipper [stack](../../../libs/stack): clipper-service with ffmpeg-worker, the text
+embeddings-worker and analytics-service, clipper-web, and Convex for sign-in, on a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and
 deletes its data.
 
 ## What's in it
@@ -23,7 +23,7 @@ Not built yet: clipper-desktop, whose recorder needs Windows.
 
 ## Requirements
 
-ffmpeg.
+ffmpeg, and the text embedding model (`tools/scripts/embeddings/setup-embedder.sh`).
 
 ## Commands
 

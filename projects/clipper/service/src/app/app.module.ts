@@ -5,6 +5,7 @@ import { ConvexAuthModule } from '@libs/nest-convex-auth';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
+import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
 import {
@@ -16,6 +17,7 @@ import { AnalysisModule } from '../modules/analysis/analysis.module';
 import { ClipsModule } from '../modules/clips/clips.module';
 import { CommonModule } from '../modules/common/common.module';
 import { CutsModule } from '../modules/cuts/cuts.module';
+import { DescriptionsWorkersModule } from '../modules/descriptions/descriptions-workers.module';
 import { GamesModule } from '../modules/games/games.module';
 import { OriginalsModule } from '../modules/originals/originals.module';
 import { PipelineModule } from '../modules/pipeline/pipeline.module';
@@ -39,6 +41,8 @@ import { AppController } from './app.controller';
     QueueModule,
     // Pipeline flows: the ffmpeg worker's jobs as children of clipper's.
     FfmpegClientModule.forRoot(),
+    // Descriptions' vectors, and searches'.
+    EmbeddingsClientModule.forRoot(),
     TrackingModule.forRootAsync({
       inject: [EnvironmentService],
       useFactory: (environmentService: EnvironmentService) => ({
@@ -79,6 +83,7 @@ import { AppController } from './app.controller';
     OriginalsModule,
     SettingsModule,
     GamesModule,
+    DescriptionsWorkersModule,
   ],
   controllers: [AppController],
 })

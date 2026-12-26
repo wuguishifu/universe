@@ -14,5 +14,6 @@ import { StuckClipJobsService } from './stuck-clip-jobs.service';
     MediaService,
     StuckClipJobsService,
   ],
+  exports: [GeminiService],
 })
 export class AnalysisModule {}

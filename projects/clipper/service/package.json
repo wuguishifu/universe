@@ -10,6 +10,7 @@
     "@libs/queue": "workspace:*",
     "@platform/analytics-client-nest": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
+    "@platform/embeddings-client-nest": "workspace:*",
     "@platform/ffmpeg-client-nest": "workspace:*",
     "@platform/ffmpeg-contracts": "workspace:*",
     "@projects/clipper-contracts": "workspace:*",

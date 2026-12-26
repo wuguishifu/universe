@@ -3,6 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { ClipJobsStore } from './clip-jobs.store';
 import { ClipsStore } from './clips.store';
 import { CutsStore } from './cuts.store';
+import { DescriptionsStore } from './descriptions.store';
 import { OriginalsStore } from './originals.store';
 import { PipelineStore } from './pipeline.store';
 import { RunsStore } from './runs.store';
@@ -18,6 +19,7 @@ import { SettingsStore } from './settings.store';
     RunsStore,
     SettingsStore,
     CutsStore,
+    DescriptionsStore,
     OriginalsStore,
   ],
   exports: [
@@ -27,6 +29,7 @@ import { SettingsStore } from './settings.store';
     RunsStore,
     SettingsStore,
     CutsStore,
+    DescriptionsStore,
     OriginalsStore,
   ],
 })

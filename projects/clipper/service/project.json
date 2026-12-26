@@ -45,6 +45,22 @@
         "cwd": "projects/clipper/service"
       }
     },
+    "describe-cuts": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/clipper/service/describe-cuts.js"
+      }
+    },
+    "try-search": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/projects/clipper/service/try-search.js"
+      }
+    },
     "thumbnail-originals": {
       "cache": false,
       "executor": "nx:run-commands",
