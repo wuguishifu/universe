@@ -23,7 +23,6 @@ export function libraryQueryOf(view: ValidLibraryView) {
     game: view.game,
     category: view.category,
     q: view.q,
-    mode: view.q !== undefined && view.exact ? ('words' as const) : undefined,
   };
 }
 

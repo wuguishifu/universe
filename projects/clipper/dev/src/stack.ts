@@ -4,10 +4,8 @@ import {
   convexDeploymentEnv,
   convexFunctions,
   convexLogs,
-  embeddingsWorker,
   ffmpegWorker,
   migrations,
-  transcriptionWorker,
 } from '@platform/stack-constructs';
 
 import { CLIPPER_BUCKET, clipperService } from './clipper-service';
@@ -15,8 +13,7 @@ import { clipperWeb } from './clipper-web';
 import { ALICE, BOB, seedClipper } from './seed';
 
 /**
- * clipper on fresh stores: clipper-service with the workers its pipeline and indexing need,
- * clipper-web, and Convex for sign-in. Seeded with two accounts and their recordings, mostly cut by
+ * clipper on fresh stores: clipper-service with the worker its pipeline needs, clipper-web, and Convex for sign-in. Seeded with two accounts and their recordings, mostly cut by
  * hand. The pipeline's AI analysis needs a Gemini key of your own.
  */
 export default defineStack('clipper', (s) => {
@@ -40,9 +37,6 @@ export default defineStack('clipper', (s) => {
 
   // cuts, proxies and thumbnails
   ffmpegWorker(s, { redis, s3 });
-  // indexing: each cut's transcript, then its vector
-  transcriptionWorker(s, { redis, s3 });
-  const embeddings = embeddingsWorker(s, { redis, s3, role: 'text' });
 
   const analytics = analyticsService(s, { postgres });
 
@@ -52,7 +46,6 @@ export default defineStack('clipper', (s) => {
     s3,
     analytics,
     convex,
-    embeddingModel: embeddings.model,
     gemini,
   });
   clipperWeb(s, {

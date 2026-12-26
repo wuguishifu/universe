@@ -5,11 +5,8 @@ and share them. Each cut has a share page whose link plays inline in Discord.
 
 - **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest
   recording first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category
-  (`?category=`) or all of them. A search (`?q=`) shows the 50 that best match it instead, each
-  with the line of its transcript where the words were said, which opens the cut there (`?t=`).
-  Exact words (`?exact=1`) finds the search as typed, even inside a word, like find-in-page,
-  and leaves out cuts that only match by meaning.
-  Cards show cuts that aren't indexed for search yet. Needs a `clipper` grant (shared invite-only Convex Auth from
+  (`?category=`) or all of them. A search (`?q=`) shows the 50 newest with it in
+  their title instead. Needs a `clipper` grant (shared invite-only Convex Auth from
   [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **A user's clips** (`/users/<userId>/clips`): another user's public clips, with the library's
   pages, filters, order and search (the same query string), under their display name. Only public
@@ -19,8 +16,8 @@ and share them. Each cut has a share page whose link plays inline in Discord.
   open in the editor (`/originals/<clipId>`), which makes one cut of it by hand, optionally from a
   moment auto detect suggested. The original is deleted once
   that cut is uploaded. Needs a `clipper` grant, like the library.
-- **Settings** (`/settings`, in the account menu): finding clips with AI, indexing for search, and
-  what new cuts start as, saved on clipper-service (clipper-ui's `ClipperSettingsView`, the same
+- **Settings** (`/settings`, in the account menu): finding clips with AI, and what new cuts
+  start as, saved on clipper-service (clipper-ui's `ClipperSettingsView`, the same
   as clipper-desktop's Settings → Cloud). Needs a `clipper` grant.
 - **Downloads** (`/downloads`, linked from the header): clipper-desktop's installers, listed from
   its GitHub releases (tags `clipper-desktop-vX.Y.Z`) with the newest version marked as the latest,

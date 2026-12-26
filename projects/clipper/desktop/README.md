@@ -386,7 +386,7 @@ token. The JWT stays in memory and is refreshed a minute before it expires; the 
 session with Convex too. Errors are worded as @libs/web-auth's sign-in form words them.
 
 Settings → Cloud holds the account's settings on clipper-service (finding clips with AI,
-indexing for search, what new cuts start as): clipper-ui's `ClipperSettingsView`, the same as
+what new cuts start as): clipper-ui's `ClipperSettingsView`, the same as
 clipper-web's settings page. They're saved on the service, not in `preferences.json`.
 
 ## Calling clipper-service from the UI

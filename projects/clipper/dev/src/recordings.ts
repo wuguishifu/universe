@@ -9,7 +9,7 @@ const run = promisify(execFile);
 export interface RecordingSpec {
   game: string;
   durationSec: number;
-  /** Said once, starting `spokenAtSec` in, so the cut around it has something to transcribe. */
+  /** Said once, starting `spokenAtSec` in, so the cut around it has something to hear. */
   line: string;
   spokenAtSec: number;
 }

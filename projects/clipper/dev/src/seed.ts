@@ -106,8 +106,7 @@ type Client = ReturnType<typeof createClient>;
 /**
  * Alice and Bob, who can sign in to clipper with their passwords, and their recordings
  * (`RECORDINGS`), uploaded as clipper-desktop uploads them. Most are cut by hand, so their cuts are
- * in the library, transcribed and embedded for search. With a Gemini key, Alice's go through the
- * pipeline instead, and the AI cuts them.
+ * in the library. With a Gemini key, Alice's go through the pipeline instead, and the AI cuts them.
  */
 export function seedClipper(
   convex: Convex,
@@ -142,14 +141,6 @@ export function seedClipper(
     );
     log(
       `bob: ${bobRecordings.length} recordings, ${describeCuts(RECORDINGS.bob)}`,
-    );
-
-    const indexed = await Promise.all([
-      waitUntilIndexed(alice),
-      waitUntilIndexed(bob),
-    ]);
-    log(
-      `${indexed.reduce((sum, count) => sum + count, 0)} cuts transcribed and embedded`,
     );
   };
 }
@@ -283,27 +274,6 @@ async function waitForPipeline(client: Client, clipId: string): Promise<void> {
     }
     return DONE_STAGES.includes(stage);
   });
-}
-
-/**
- * Waits until every cut in the library is transcribed and embedded, so search finds them, and
- * returns how many there are: none, when the pipeline found nothing to cut.
- */
-async function waitUntilIndexed(client: Client): Promise<number> {
-  let count = 0;
-  await waitFor('the cuts to be indexed', async () => {
-    const library = await client.library.page({ query: {} });
-    if (library.status !== 200) throw requestError('list cuts', library);
-    const failed = library.body.cuts.filter((cut) => cut.index === 'failed');
-    if (failed.length > 0) {
-      throw new Error(
-        `indexing failed for ${failed.map((cut) => cut.title).join(', ')}`,
-      );
-    }
-    count = library.body.cuts.length;
-    return library.body.cuts.every((cut) => cut.index === 'ready');
-  });
-  return count;
 }
 
 async function updateSettings(

@@ -63,7 +63,7 @@ export function SearchBox({
       </InputGroupAddon>
       <InputGroupInput
         type="search"
-        placeholder="Search titles and what's said"
+        placeholder="Search titles"
         aria-label="Search your clips"
         maxLength={MAX_LIBRARY_SEARCH_LENGTH}
         value={text}

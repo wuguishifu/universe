@@ -10,8 +10,6 @@ import {
 } from '@projects/clipper-contracts';
 
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
-import { SettingsStore } from '../../store/settings.store';
-import { IndexingService, messageOf } from '../indexing/indexing.service';
 
 import { cutFilesOf } from './cut-files';
 
@@ -26,8 +24,6 @@ export class FinalizeClipProcessor extends WorkerHost {
   constructor(
     private readonly ffmpeg: FfmpegClient,
     private readonly pipelineStore: PipelineStore,
-    private readonly indexing: IndexingService,
-    private readonly settings: SettingsStore,
     private readonly trackingService: TrackingService,
   ) {
     super();
@@ -67,37 +63,6 @@ export class FinalizeClipProcessor extends WorkerHost {
         durationMs: Date.now() - job.timestamp,
         ...(result.kind === 'failed' && { error: result.error }),
       },
-    });
-    if (finished.stage !== 'ready' || finished.userId === null) return;
-    // Owners who turned indexing off keep what's already indexed, and their new cuts aren't.
-    if (!(await this.settings.get(finished.userId)).indexing) {
-      this.logger.debug(`Clip job ${clipJobId}: its owner has indexing off`);
-      return;
-    }
-    await this.index(clipJobId);
-  }
-
-  /**
-   * Queues the new cuts' indexing for search. They're already viewable and shareable, so this
-   * never fails the job: a cut it couldn't queue is left for `index-cuts`. A retried finalize
-   * queues only what isn't queued yet.
-   */
-  private async index(clipJobId: string): Promise<void> {
-    let error: string | undefined;
-    try {
-      const { failed } = await this.indexing.indexClipJob(clipJobId);
-      if (failed > 0) error = `${failed} cut(s) couldn't be queued`;
-    } catch (caught) {
-      error = messageOf(caught);
-    }
-    if (error === undefined) return;
-    this.logger.error(
-      `Clip job ${clipJobId}: couldn't queue its cuts' indexing: ${error}`,
-    );
-    this.trackingService.trackEvent({
-      name: 'clipper_index-enqueue-failed',
-      properties: { clipJobId },
-      extra: { error },
     });
   }
 }

@@ -17,7 +17,7 @@ export const libraryRouter = c.router(
       method: 'GET',
       path: '',
       description:
-        'A page of the current cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search.',
+        'A page of the current cuts, or of those of one game and/or category, by recording time; or with `q`, the newest with it in their title.',
       query: libraryQuerySchema,
       responses: { 200: libraryPageSchema, 403: errorSchema },
     },

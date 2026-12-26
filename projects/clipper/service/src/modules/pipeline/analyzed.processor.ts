@@ -10,7 +10,7 @@ import {
 } from '@projects/clipper-contracts';
 
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
-import { messageOf } from '../indexing/indexing.service';
+import { messageOf } from '../common/message-of';
 
 import { PipelineService } from './pipeline.service';
 

@@ -15,11 +15,6 @@ export const clipperSettingsSchema = z.object({
    * `uploads` on.
    */
   aiClips: z.boolean(),
-  /**
-   * Whether new cuts are transcribed and embedded for search. Turning it off keeps what's already
-   * indexed.
-   */
-  indexing: z.boolean(),
   /** What new cuts start as. */
   defaultCutVisibility: cutVisibilitySchema,
 });
@@ -29,7 +24,6 @@ export type ClipperSettings = z.infer<typeof clipperSettingsSchema>;
 export const DEFAULT_CLIPPER_SETTINGS: ClipperSettings = {
   uploads: false,
   aiClips: false,
-  indexing: true,
   defaultCutVisibility: 'private',
 };
 

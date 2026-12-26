@@ -22,7 +22,7 @@ export const settingsRouter = c.router(
       method: 'PATCH',
       path: '',
       description:
-        "Changes some of the signed-in user's settings, and returns all of them. Each applies from then on: turning AI clips or indexing off leaves what they already made.",
+        "Changes some of the signed-in user's settings, and returns all of them. Each applies from then on: turning AI clips off leaves what they already made.",
       body: updateClipperSettingsSchema,
       responses: { 200: clipperSettingsSchema, 403: errorSchema },
     },

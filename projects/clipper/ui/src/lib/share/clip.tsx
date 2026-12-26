@@ -12,8 +12,7 @@ import { useShare } from './queries';
 
 /**
  * A cut's page, loaded as whoever's looking: `notFound` when they can't see it (it's private and
- * not theirs, or doesn't exist, which look the same). `?t=` (seconds) starts the video there, as a
- * search's line links to it.
+ * not theirs, or doesn't exist, which look the same). `?t=` (seconds) starts the video there.
  */
 export function Clip({
   cutId,

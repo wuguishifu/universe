@@ -10,7 +10,6 @@ import { persistVolume } from '../player/use-volume';
 
 import { DownloadCutButton } from './cut-actions';
 import { OwnerControls } from './owner-controls';
-import { TranscriptPanel } from './transcript-panel';
 
 /** A cut: its video and what's known about it, and for its owner, what they can change (see Clip). */
 export function ClipView({
@@ -53,13 +52,6 @@ export function ClipView({
   // Where to put the video once it has loaded: `startAtSec` the first time, then where it was when
   // a fresh URL replaced one that failed.
   const resumeAt = useRef<number | undefined>(startAtSec);
-  const [currentTimeSec, setCurrentTimeSec] = useState(startAtSec ?? 0);
-  const seek = (timeSec: number) => {
-    const player = video.current;
-    if (!player) return;
-    player.currentTime = timeSec;
-    void player.play().catch(() => undefined);
-  };
 
   const retry = async (url: string) => {
     const fresh = await onExpired();
@@ -87,9 +79,6 @@ export function ClipView({
           void retry(media.video);
         }}
         onPlaying={() => reloaded.current.clear()}
-        onTimeUpdate={(event) =>
-          setCurrentTimeSec(event.currentTarget.currentTime)
-        }
         onLoadedMetadata={(event) => {
           if (resumeAt.current === undefined) return;
           event.currentTarget.currentTime = resumeAt.current;
@@ -130,13 +119,6 @@ export function ClipView({
           </Badge>
         </div>
       </div>
-      {share.isOwner && (
-        <TranscriptPanel
-          cutId={share.cutId}
-          currentTimeSec={currentTimeSec}
-          onSeek={seek}
-        />
-      )}
       {share.isOwner && share.superseded && (
         <p className="text-sm text-muted-foreground">
           This clip went through Clipper again since, so it isn&apos;t in your

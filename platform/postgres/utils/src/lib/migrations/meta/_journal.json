@@ -218,6 +218,13 @@
       "when": 1798013657708,
       "tag": "0030_finance_transactions_synced_at",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798255307811,
+      "tag": "0031_clipper_cut_index_cascade",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { c } from '../contract';
 import {
   cutFileSchema,
-  cutTranscriptSchema,
   cutVisibilitySchema,
   shareSchema,
   updateCutSchema,
@@ -55,22 +54,10 @@ export const cutsRouter = c.router(
       method: 'DELETE',
       path: '/:cutId',
       description:
-        "Deletes the signed-in user's cut for good: its video, thumbnail and embed, its transcript and its vectors. What it cost to find stays in its clip job. Its share link is a 404 from then on. If it fails partway, asking again finishes it.",
+        "Deletes the signed-in user's cut for good: its video, thumbnail and embed. What it cost to find stays in its clip job. Its share link is a 404 from then on. If it fails partway, asking again finishes it.",
       pathParams: cutParams,
       body: c.noBody(),
       responses: { 204: c.noBody(), 403: errorSchema, 404: errorSchema },
-    },
-    transcript: {
-      method: 'GET',
-      path: '/:cutId/transcript',
-      description:
-        "What's said in the signed-in user's cut, line by line, and where indexing it for search is. Anyone else's cut is a 404.",
-      pathParams: cutParams,
-      responses: {
-        200: cutTranscriptSchema,
-        403: errorSchema,
-        404: errorSchema,
-      },
     },
     media: {
       method: 'GET',

@@ -118,38 +118,6 @@ the original uploads.
   `FFPROBE_PATH`, which a name without `ffmpeg` in it needs. Without it, every recorder's
   proxy is refused, and clips go through the ffmpeg step.
 
-## Indexing
-
-Once a clip is ready, finalize queues its cuts' indexing for search, which never holds up viewing
-or sharing them, unless their owner has indexing off (Settings: `indexing`, on by default).
-Turning it off keeps what's already transcribed and embedded; nothing new of theirs is queued,
-including by `index-cuts` and renames. Each cut gets two pipes, one after the other
-([indexing.service.ts](src/modules/indexing/indexing.service.ts)):
-
-```plaintext
-1. transcription-worker: transcribe   the cut, with word timings and the game's name as the prompt
-   storeTranscript (clipper)          saves it to cut_transcripts, then queues 2
-2. embeddings-worker: embed           the cut's game, title, analysis reasoning and transcript
-   storeEmbedding (clipper)           saves the vector to cut_embeddings, per model
-```
-
-- Whisper hears the cut's first audio track, the recorder's mix of every source.
-- `cut_transcripts` also holds where indexing is: a cut without a row hasn't been queued. The
-  library shows it as `index`: `not_indexed`, `transcribing`, `indexing`, `ready` or `failed`.
-- Every time a cut is queued its attempt goes up, and its jobs' IDs end with it, so queueing it
-  again makes new jobs. A result from an attempt that isn't the latest is dropped.
-- A failed transcription or embedding is saved on the cut's row (`failed_at`, `error`). A store
-  job that fails for good (Postgres or Redis down) is kept in `queue.dead_letter_jobs`, with a
-  notification.
-- Renaming a cut embeds it again, since its title is part of the embedded text.
-- Cut by hand, a cut's indexing is queued the same way (see Originals), and skipped the same way.
-- `index-cuts` queues whatever needs it: cuts never indexed, failed ones, transcripts from before
-  `TRANSCRIPT_VERSION` ([index-document.ts](src/modules/indexing/index-document.ts)), and vectors
-  that are missing for `CLIPPER_EMBEDDING_MODEL` or whose text has changed. Something already
-  queued is left alone unless `--requeue`, for jobs that were lost (e.g. finalize couldn't reach
-  Redis). Transcription shares its worker with everything else that uses it, so run a big
-  backlog when nothing else needs it.
-
 ## Runs
 
 ```plaintext
@@ -181,8 +149,7 @@ clips, other options)
   `clipper_run-finished`, `clipper_spend_cap-hit`, `clipper_pipeline-finished`) keep the history
   for comparing cost and results over time. The editor sends `clipper_edit-started`,
   `clipper_edit-finished`, `clipper_detect-started`, `clipper_detect-finished` and
-  `clipper_original-deleted`. Indexing sends `clipper_cut-transcribed`,
-  `clipper_cut-embedded`, `clipper_index-failed` and `clipper_index-enqueue-failed`.
+  `clipper_original-deleted`.
 - A run's options are stored with every default filled in, plus the prompt version
   (`PROMPT_VERSION` in [prompt.ts](src/modules/analysis/prompt.ts)), so runs can be compared.
 - Each clip is analyzed once per run; adding it again is a no-op, so requests are safe to retry.
@@ -193,9 +160,10 @@ clips, other options)
 
 ```plaintext
 clipper-web (as the signed-in user, or anonymous on share pages)
-  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), each with
-                                                 its index status, and the total
-  GET  /api/library?q&mode&game&category      ─► the 50 current cuts that best match a search
+  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and
+                                                 the total
+  GET  /api/library?q&game&category           ─► the 50 newest current cuts with a search in
+                                                 their title
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
   GET  /api/users/:userId/cuts?…              ─► the same as /api/library, of the user's public cuts
@@ -203,10 +171,8 @@ clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/cuts/:cutId                       ─► a share page: public cuts for anyone, private ones
                                                  for their owner (404 to anyone else)
   PATCH /api/cuts/:cutId                      ─► the owner renames it, or makes it public or private
-  DELETE /api/cuts/:cutId                     ─► the owner deletes it for good: its files, transcript
-                                                 and vectors (its segment and costs stay)
-  GET  /api/cuts/:cutId/transcript            ─► the owner's cut's transcript, line by line, and
-                                                 its index status
+  DELETE /api/cuts/:cutId                     ─► the owner deletes it for good, with its files (its
+                                                 segment and costs stay)
   GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
 media-embed-service (API_TOKEN)
   GET  /api/cuts/:cutId/embed-object          ─► where a public cut's embed is stored
@@ -217,15 +183,8 @@ media-embed-service (API_TOKEN)
   `ORDER BY`. A user's public cuts are the same query with `visibility = 'public'` added, so other
   users can filter, sort and search them as the owner does their library. They're only the public
   ones even to their owner, and a user ID that isn't anyone's looks like a user with none.
-- A search (`q`) ranks the cuts twice and fuses the rankings (reciprocal rank fusion,
-  [search.ts](src/modules/cuts/search.ts)): by its words, with Postgres full-text search over
-  titles and transcripts (English stemming, titles weighted higher), and by meaning, by cosine
-  distance from the search's vector to the cuts' (`CLIPPER_EMBEDDING_MODEL`'s, searched exactly).
-  A cut whose transcript has the words comes with the line that matches best. If the search
-  can't be embedded (the embeddings worker is slow or down), it goes on by its words alone.
-- `mode=words` is find-in-page instead: the cuts whose title or transcript has the search in it as
-  typed, in any case, even inside a word (`ILIKE '%…%'`), title matches first, then the newest,
-  each with the first line that has it.
+- A search (`q`) finds the cuts with it in their title as typed, in any case, even inside a word
+  (`ILIKE '%…%'`), the newest first.
 - Media URLs are presigned GETs against `S3_PUBLIC_ENDPOINT`, signed as of the start of a 6-hour
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
@@ -241,12 +200,11 @@ Each user's settings are a `settings` row; a user without one has `DEFAULT_CLIPP
 
 ```plaintext
 clipper-web or clipper-desktop (as the signed-in user)
-  GET   /api/settings   ─► aiClips, indexing, defaultCutVisibility
+  GET   /api/settings   ─► aiClips, defaultCutVisibility
   PATCH /api/settings   ─► changes some of them, and returns all of them
 ```
 
 - `aiClips` (off): whether `process` sends uploads through the pipeline (see The pipeline).
-- `indexing` (on): whether new cuts are transcribed and embedded (see Indexing).
 - `defaultCutVisibility` (private): what new cuts start as, from the pipeline or the editor.
 
 Each applies from then on: turning one off leaves what it already made.
@@ -274,7 +232,7 @@ clipper-web or clipper-desktop (as the signed-in user)
 
          1. ffmpeg-worker: cut     original ─► the cut, its embed and its thumbnail, no padding
          2. finalizeEdit (clipper) checks each file is in S3 at its uploaded size, saves the cut,
-                                   queues its indexing, then deletes the original
+                                   then deletes the original
 
   POST   /api/originals/:clipId/detect   ─► ask where its moments are, without cutting, as a pipe:
 
@@ -343,20 +301,15 @@ third of that, and `tailSeconds: 45` cuts it by about 60%.
 2. An S3 bucket `clipper` (or `CLIPPER_S3_BUCKET`) the service and the ffmpeg worker can read and
    write.
 3. ffmpeg with libx264 and aac at `FFMPEG_PATH`, checked on startup.
-4. The [transcription worker](../../../platform/transcription/worker) and the
-   [embeddings worker](../../../platform/embeddings/worker) (text role) on the same Redis, for
-   indexing. `CLIPPER_EMBEDDING_MODEL` has to match the embeddings worker's `EMBEDDING_MODEL`.
-5. The games list: the build fetches it (`nx fetch clipper-games`, see
+4. The games list: the build fetches it (`nx fetch clipper-games`, see
    [tools/build-assets](../../../tools/build-assets)) and goes on without it if it can't.
 
 ```sh
 pnpm nx serve clipper-service
-pnpm nx test clipper-service     # the ffmpeg requests, what indexing embeds and queues, the editor's rules
+pnpm nx test clipper-service     # the ffmpeg requests, the games list, the editor's rules
 pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
-pnpm nx index-cuts clipper-service --args="--dry-run"   # count what needs indexing; --limit=<n>,
-                                                        # --user=<id>, --requeue; without --dry-run, queue it
 pnpm nx thumbnail-originals clipper-service --args="--dry-run"   # list originals without a thumbnail;
                                                                  # --limit=<n>, --no-hwaccel; without
                                                                  # --dry-run, make them

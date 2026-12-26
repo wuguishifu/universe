@@ -29,7 +29,6 @@ export const clipperKeys = createQueryKeys('clipper', {
     },
   }),
   share: (cutId: string) => [cutId],
-  transcript: (cutId: string) => [cutId],
   originals: {
     queryKey: null,
     contextQueries: {

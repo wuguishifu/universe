@@ -265,12 +265,7 @@ export class PipelineStore {
     result: FinishResult,
     /** Ends it only if it's still at this stage, checked under its lock. */
     onlyAt?: PipelineStage,
-  ): Promise<{
-    stage: PipelineStage | null;
-    superseded: boolean;
-    /** The clip's owner. */
-    userId: string | null;
-  }> {
+  ): Promise<{ stage: PipelineStage | null; superseded: boolean }> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
@@ -282,17 +277,13 @@ export class PipelineStore {
         .for('no key update');
       if (!clip || clip.pipelineClipJobId !== job.id || !clip.pipelineStage) {
         // Sent through again since; that time's finalize job will end it.
-        return { stage: null, superseded: true, userId: clip?.userId ?? null };
+        return { stage: null, superseded: true };
       }
       if (
         FINAL_STAGES.includes(clip.pipelineStage) ||
         (onlyAt !== undefined && clip.pipelineStage !== onlyAt)
       ) {
-        return {
-          stage: clip.pipelineStage,
-          superseded: false,
-          userId: clip.userId,
-        };
+        return { stage: clip.pipelineStage, superseded: false };
       }
 
       let finished: {
@@ -349,7 +340,7 @@ export class PipelineStore {
           pipelineUpdatedAt: new Date(),
         })
         .where(eq(clipperClips.id, clip.id));
-      return { stage: finished.stage, superseded: false, userId: clip.userId };
+      return { stage: finished.stage, superseded: false };
     });
   }
 
