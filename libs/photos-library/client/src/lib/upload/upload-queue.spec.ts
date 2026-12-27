@@ -576,6 +576,32 @@ describe('XMP sidecars', () => {
     assert.equal(calls.start[0]?.motion?.fileName, 'IMG_1.MOV');
   });
 
+  it("goes with neither half of a pair that isn't a Live Photo", async () => {
+    const platform = sidecarPlatform();
+    platform.contentIdentifier = (file) => Promise.resolve(file.contentId);
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.MOV', size: 300 },
+      { name: 'IMG_1.xmp', size: 200, takenAt: 42 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.map(({ name, phase, size }) => ({ name, phase, size })),
+      [
+        { name: 'IMG_1.JPG', phase: 'uploaded', size: 1000 },
+        { name: 'IMG_1.MOV', phase: 'uploaded', size: 300 },
+        { name: 'IMG_1.xmp', phase: 'failed', size: 200 },
+      ],
+    );
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', undefined],
+      ['IMG_1.MOV', undefined],
+    ]);
+  });
+
   it("sends the file anyway when its sidecar can't be read", async () => {
     const { api, calls } = fakeApi(single);
     const queue = new UploadQueue(api, sidecarPlatform());

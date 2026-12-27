@@ -304,7 +304,7 @@ export class UploadQueue<F> {
               ? {}
               : {
                   error: isSidecar(name)
-                    ? 'No single photo or video with this name'
+                    ? UNMATCHED_SIDECAR
                     : unsupportedReason(size),
                 }),
           },
@@ -412,16 +412,18 @@ export class UploadQueue<F> {
         entry.motion && (await this.isLivePhoto(entry.file, entry.motion.file))
           ? entry.motion
           : undefined;
-      // An unreadable one is only a date lost: the file still has its own clues.
+      // Canceled while reading: the video mustn't go up on its own.
+      throwIfAborted(signal);
+      const split = entry.motion !== undefined && motion === undefined;
+      if (split) this.unpair(key);
+      // Two files after all, so the sidecar could be about either. An unreadable one is only a date
+      // lost: the file still has its own clues.
       const sidecarTakenAt =
-        entry.sidecar === undefined
+        entry.sidecar === undefined || split
           ? undefined
           : await platform.sidecars
               ?.takenAt(entry.sidecar)
               .catch(() => undefined);
-      // Canceled while reading: the video mustn't go up on its own.
-      throwIfAborted(signal);
-      if (entry.motion && !motion) this.unpair(key);
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =
         size <= MULTIPART_THRESHOLD_BYTES
@@ -567,7 +569,27 @@ export class UploadQueue<F> {
     return stillId !== undefined && stillId === videoId;
   }
 
-  /** Sends a still and video that turned out not to be a Live Photo as two files. */
+  /** The tray's entry for a sidecar that lost its file, beside `from`. */
+  private unmatchedSidecar(from: UploadEntry<F>, file: F): UploadEntry<F> {
+    const { name, size } = this.platform.describe(file);
+    return {
+      key: String(++this.added),
+      batch: from.batch,
+      album: from.album,
+      ...(from.purpose ? { purpose: from.purpose } : {}),
+      file,
+      name,
+      size,
+      loaded: 0,
+      phase: 'failed',
+      error: UNMATCHED_SIDECAR,
+    };
+  }
+
+  /**
+   * Sends a still and video that turned out not to be a Live Photo as two files. Their sidecar goes
+   * with neither, since it doesn't say which it's about.
+   */
   private unpair(key: string): void {
     const entry = this.find(key);
     const motion = entry?.motion;
@@ -575,7 +597,12 @@ export class UploadQueue<F> {
     this.entries = this.entries.flatMap((e) =>
       e.key === key
         ? [
-            { ...e, motion: undefined, size: e.size - motion.size },
+            {
+              ...e,
+              motion: undefined,
+              sidecar: undefined,
+              size: e.size - motion.size,
+            },
             {
               key: String(++this.added),
               batch: e.batch,
@@ -587,6 +614,9 @@ export class UploadQueue<F> {
               loaded: 0,
               phase: 'queued' as const,
             },
+            ...(e.sidecar === undefined
+              ? []
+              : [this.unmatchedSidecar(e, e.sidecar)]),
           ]
         : [e],
     );
@@ -977,6 +1007,8 @@ function describeError(error: unknown): string {
   }
   return 'Upload failed';
 }
+
+const UNMATCHED_SIDECAR = 'No single photo or video with this name';
 
 function unsupportedReason(size: number): string {
   return size === 0

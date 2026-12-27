@@ -21,7 +21,7 @@ export function isSidecar(name: string): boolean {
 export function readSidecarDate(xmp: string): number | undefined {
   for (const property of DATE_PROPERTIES) {
     const match = new RegExp(
-      `<${property}>\\s*([^<]+?)\\s*</|\\s${property}\\s*=\\s*["']\\s*([^"']+?)\\s*["']`,
+      `<${property}(?:\\s[^>]*)?>\\s*([^<]+?)\\s*</|\\s${property}\\s*=\\s*["']\\s*([^"']+?)\\s*["']`,
     ).exec(xmp);
     const at = parseXmpDate(match?.[1] ?? match?.[2] ?? '');
     if (at !== undefined) return at;

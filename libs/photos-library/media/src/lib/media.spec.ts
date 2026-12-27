@@ -382,6 +382,13 @@ describe('readSidecarDate', () => {
     assert.equal(readSidecarDate(xmp), at);
   });
 
+  it('reads an element that has attributes of its own', () => {
+    const xmp = sidecar(
+      '<photoshop:DateCreated xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">2021-10-24T10:28:38Z</photoshop:DateCreated>',
+    );
+    assert.equal(readSidecarDate(xmp), at);
+  });
+
   it('reads the date as an attribute', () => {
     const xmp = sidecar('', 'photoshop:DateCreated="2021-10-24T10:28:38Z"');
     assert.equal(readSidecarDate(xmp), at);
