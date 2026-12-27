@@ -10,11 +10,13 @@ user's Convex token. Everything needs a `memories` grant.
 - **Albums** are at `/albums`: someone sees the albums they made or were added to. The pages are
   the library's (album list, grid, viewer, uploads), styled with shadcn's neutral palette, light or
   dark with the system setting.
+- **Deleting an album** is its owner's, from its header. Nothing in it is deleted: each item stays in its
+  uploader's library, and in any other albums and threads.
 - **Sharing** is memories' own: **Share** in an album's header lists who it's shared with. Its owner
   adds anyone with a `memories` grant (Convex's `memories.people.list`, since members are kept by
   user ID) and removes them; a member can leave. Its queries and rules are
   [`@projects/memories-client`](../client/README.md)'s, which the phone app shares.
-- **Library** is at `/library`: everything the signed-in user uploaded, newest first, by month, or
+- **Library** is at `/library`, where the app opens: everything the signed-in user uploaded, newest first, by month, or
   only what's in no album or thread (`?unfiled=1`). Only they see it. Uploading there puts files in no album,
   and an item opened there links to the albums and threads it's in. It's memories' own page, made of the photos
   library's grid, viewer and upload queue; all the sections share a layout, so uploads keep going

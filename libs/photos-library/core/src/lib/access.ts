@@ -16,8 +16,8 @@ export type AlbumAccess = {
   visibleTo(userId: string): SQL | undefined;
   /**
    * A condition on the library's `albums` table that holds for the albums `userId` owns, where they
-   * can take out anyone's items (but not delete them). Without it nobody owns any, and people only
-   * take out their own.
+   * can take out anyone's items (but not delete them), and delete the album itself. Without it nobody
+   * owns any: people only take out their own, and no album can be deleted.
    */
   ownedBy?(userId: string): SQL;
   /**

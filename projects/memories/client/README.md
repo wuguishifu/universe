@@ -26,6 +26,8 @@ with, changing its items, and the user's own library and threads. It doesn't use
 - **Adding and removing items:** `useAddItems` adds a batch to an album, and `useRemoveItems` takes one
   out without deleting it. `describeAddition`, `describeNotAdded` and `describeRemoval` say what that
   would do, or did, by who may: whoever uploaded an item, and for removing, the album's owner too.
+- **Deleting an album:** `useDeleteAlbum` deletes one and leaves its items, which `describeAlbumDeletion`
+  says to confirm it. Only its owner can.
 - **Deleting items:** `useDeleteItems` deletes a batch from an album or the library, and `describeDeletion` says
   what that would do to confirm it: it deletes them from every album, and only whoever added one can,
   so it leaves what someone else did.

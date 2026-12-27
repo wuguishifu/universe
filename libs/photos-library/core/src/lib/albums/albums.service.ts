@@ -96,6 +96,29 @@ export class AlbumsService {
     return await this.get(albumId, viewer);
   }
 
+  /**
+   * Deletes an album for everyone who sees it, and none of its items: they stay in any other albums
+   * they're in, and stay their uploader's. Only its owner can.
+   */
+  public async delete(albumId: string, viewer: string): Promise<void> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    const result = await this.albums.delete(albumId, viewer);
+    if (result === 'not_found') throw notFound(`No album ${albumId}`);
+    if (result === 'not_owner') {
+      throw new AlbumApiError(
+        403,
+        'not_owner',
+        "Only the album's owner can delete it",
+      );
+    }
+    this.itemsChanged([albumId]);
+    for (const uploaderId of result.uploaderIds) {
+      this.events.uploadsChanged(uploaderId);
+    }
+  }
+
   public async itemsPage(
     albumId: string,
     { page, pageSize }: { page: number; pageSize: number },

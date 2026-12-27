@@ -15,6 +15,15 @@ export type SelectedItems = {
   onRemoved: (count: number) => void;
 };
 
+/** An album's page, for an app's `albumActions`. */
+export type AlbumPage = {
+  /**
+   * Say so before deleting or leaving the album, and take it back if that fails: until the next page
+   * shows, this one then waits instead of saying there's no album.
+   */
+  setLeaving: (leaving: boolean) => void;
+};
+
 export type PhotosLibraryConfig = {
   /** The app's service, from `useServiceClient` with its own router. */
   service: PhotosLibraryService;
@@ -28,7 +37,7 @@ export type PhotosLibraryConfig = {
   /** The app's mark, for empty states and albums without a cover. Strokes with `currentColor`. */
   Mark: ComponentType<{ className?: string }>;
   /** More buttons for an album's header, before its date and Upload. */
-  albumActions?: (album: Album) => ReactNode;
+  albumActions?: (album: Album, page: AlbumPage) => ReactNode;
   /** Buttons for what can be done with selected items. Without it items can't be selected. */
   selectionActions?: (selected: SelectedItems) => ReactNode;
 };

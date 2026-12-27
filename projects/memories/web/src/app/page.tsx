@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation';
 
-/** The albums are the whole app. */
+import { LIBRARY_PATH } from '../modules/library/paths';
+
+/** The app opens on the library. */
 export default function Home() {
-  redirect('/albums');
+  redirect(LIBRARY_PATH);
 }

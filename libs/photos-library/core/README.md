@@ -21,7 +21,7 @@ tables, buckets and queues, and keeps its own controllers.
   [`@libs/photos-library-contracts`](../contracts/README.md)' routes.
 - **Access:** `forRootAsync`'s optional `access` (`AlbumAccess`) says which albums each signed-in
   user can see, as a condition on `albums`, and can give an album's maker access in the transaction
-  that makes it. Its `ownedBy` says who owns an album: they can take out any of its items, and
+  that makes it. Its `ownedBy` says who owns an album: they can delete it, or take out any of its items, and
   anyone else only what they uploaded. Every user-facing method takes the viewer's ID; admin routes and
   jobs see everything. The default, `EVERY_ALBUM`, lets everyone see every album. Live events are
   the app's: check `AlbumsService.canSee` before subscribing someone to an album's topic.
@@ -47,6 +47,9 @@ tables, buckets and queues, and keeps its own controllers.
   them to the album's members. They stay in any others.
 - **Taking items out** of an album (`AlbumsService.removeItems`) leaves them in any others, and
   leaves them their uploader's.
+- **Deleting an album** (`AlbumsService.delete`) is for its owner (`ownedBy`), and deletes none of its
+  items: they stay in any others, and stay their uploader's. An upload still going into it ends up in
+  its uploader's library.
 - **Deleting items** (`AlbumsService.deleteItems`, or `LibraryService.deleteItems` for ones in any album
   or none) is for whoever uploaded them, and takes them out of
   every album. It removes their rows at once, and puts their files
@@ -61,7 +64,7 @@ tables, buckets and queues, and keeps its own controllers.
   chosen cover leaves it goes back to its first item's.
 - **Locks:** anything that changes what's in an album locks the items first, then the albums, each in
   order by ID ([`album-items.ts`](src/lib/store/album-items.ts)), so changes take turns and can't
-  deadlock.
+  deadlock. An unfinished upload is locked before either, and a finished one after its item.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

@@ -1,4 +1,5 @@
 export * from './lib/add-items';
+export * from './lib/delete-album';
 export * from './lib/delete-items';
 export * from './lib/library';
 export * from './lib/member-errors';

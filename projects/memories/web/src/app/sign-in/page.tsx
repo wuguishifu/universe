@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 
 import { REDIRECT_PARAM, safeRedirectPath, SignInForm } from '@libs/web-auth';
 
+import { LIBRARY_PATH } from '../../modules/library/paths';
+
 export const metadata: Metadata = { title: 'Sign in · Memories' };
 
 export default async function SignInPage({
@@ -11,7 +13,7 @@ export default async function SignInPage({
 }) {
   const redirectTo = safeRedirectPath(
     (await searchParams)[REDIRECT_PARAM],
-    '/albums',
+    LIBRARY_PATH,
   );
   return (
     <main className="flex min-h-svh items-center justify-center p-6">

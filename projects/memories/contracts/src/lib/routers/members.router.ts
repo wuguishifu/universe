@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { oc } from '../contract';
 
 /**
- * - `owner`: made the album; adds and removes its members, and can delete any of its items.
+ * - `owner`: made the album; adds and removes its members, takes out any of its items, and deletes it.
  * - `member`: sees the album, uploads into it, edits it, and deletes the items they uploaded.
  */
 export const ALBUM_ROLES = ['owner', 'member'] as const;
