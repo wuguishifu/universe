@@ -15,6 +15,7 @@ const UPLOAD_FORMATS: Record<
   '.heif': { kind: 'photo', contentType: 'image/heif' },
   '.png': { kind: 'photo', contentType: 'image/png' },
   '.gif': { kind: 'photo', contentType: 'image/gif' },
+  '.bmp': { kind: 'photo', contentType: 'image/bmp' },
   '.mov': { kind: 'video', contentType: 'video/quicktime' },
   '.mp4': { kind: 'video', contentType: 'video/mp4' },
 };

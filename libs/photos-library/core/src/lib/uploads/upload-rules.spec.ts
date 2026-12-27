@@ -30,6 +30,10 @@ describe('uploadFormat', () => {
       kind: 'photo',
       contentType: 'image/heic',
     });
+    assert.deepEqual(uploadFormat('scan.BMP'), {
+      kind: 'photo',
+      contentType: 'image/bmp',
+    });
     assert.deepEqual(uploadFormat('clip.Mov'), {
       kind: 'video',
       contentType: 'video/quicktime',

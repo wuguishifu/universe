@@ -79,8 +79,8 @@ export class MetadataService {
       } catch (error) {
         warnings.push(`moov: ${messageOf(error)}`);
       }
-    } else if (file.format !== 'gif') {
-      // exifr reads JPEG, HEIC and PNG; a GIF has no EXIF.
+    } else if (file.format !== 'gif' && file.format !== 'bmp') {
+      // exifr reads JPEG, HEIC, and PNG; GIFs and BMPs have no EXIF.
       try {
         const url = await this.s3.getSignedUrl(file.original);
         const photo = await readPhotoMetadata(url);

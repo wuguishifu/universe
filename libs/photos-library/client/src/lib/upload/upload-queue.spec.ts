@@ -11,6 +11,7 @@ import {
   type ByteRange,
   crc64nvme,
   HttpError,
+  isUploadable,
   livePhotoCandidates,
   type UploadEntry,
   UploadQueue,
@@ -28,6 +29,15 @@ type FakeFile = {
 
 const MiB = 1024 ** 2;
 const ALBUM = { id: 'album-1', title: 'Trip' };
+
+describe('isUploadable', () => {
+  it('goes by the extension, whatever its case', () => {
+    assert.equal(isUploadable('scan.BMP'), true);
+    assert.equal(isUploadable('IMG_1.heic'), true);
+    assert.equal(isUploadable('notes.txt'), false);
+    assert.equal(isUploadable('.bmp'), false);
+  });
+});
 
 type FakePlatform = UploadPlatform<FakeFile> & {
   puts: { url: string; range: ByteRange; headers: Record<string, string> }[];
