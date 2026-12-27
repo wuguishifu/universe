@@ -40,6 +40,16 @@ export async function scan(roots: string[]): Promise<Scan> {
   const skipped = new Map<string, Set<string>>();
   const libraries = new Set<string>();
 
+  const skip = (reason: string, file: string) =>
+    skipped.set(reason, (skipped.get(reason) ?? new Set()).add(file));
+  /** For what's in the folders: one that can't be read, or is gone since, doesn't stop the rest. */
+  const orSkip = async (file: string, add: (file: string) => Promise<void>) => {
+    try {
+      await add(file);
+    } catch {
+      skip('unreadable', file);
+    }
+  };
   const addFile = async (file: string) => {
     const name = path.basename(file);
     const { size, mtimeMs } = await stat(file);
@@ -47,7 +57,7 @@ export async function scan(roots: string[]): Promise<Scan> {
     if (reason === undefined) {
       found.set(file, { path: file, name, size, mtimeMs });
     } else {
-      skipped.set(reason, (skipped.get(reason) ?? new Set()).add(file));
+      skip(reason, file);
     }
   };
   const addFolder = async (folder: string) => {
@@ -58,8 +68,8 @@ export async function scan(roots: string[]): Promise<Scan> {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue;
       const child = path.join(folder, entry.name);
-      if (entry.isDirectory()) await addFolder(child);
-      else if (entry.isFile()) await addFile(child);
+      if (entry.isDirectory()) await orSkip(child, addFolder);
+      else if (entry.isFile()) await orSkip(child, addFile);
     }
   };
 

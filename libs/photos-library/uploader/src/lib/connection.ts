@@ -1,7 +1,10 @@
+import { ORPCError } from '@orpc/client';
+
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_EVERY_MS = 5_000;
+const RETRIES = 3;
 
 /**
  * Whether the service and the storage can be reached. After a failed request, `check` asks them
@@ -55,6 +58,27 @@ export class Connection {
       await Promise.race([this.back, aborted]);
     } finally {
       if (stop) signal.removeEventListener('abort', stop);
+    }
+  }
+
+  /**
+   * Makes a request that's safe to send again, waiting out an outage, and trying a few times if the
+   * failure was the request's own.
+   */
+  async retry<T>(request: () => Promise<T>): Promise<T> {
+    for (let failures = 0; ;) {
+      try {
+        return await request();
+      } catch (error) {
+        if (error instanceof ORPCError && error.status < 500) throw error;
+        if (this.back) {
+          await this.back;
+          continue;
+        }
+        failures++;
+        if (failures > RETRIES) throw error;
+        await sleep(this.probeEveryMs / 5);
+      }
     }
   }
 

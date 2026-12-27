@@ -3,6 +3,7 @@ import {
   type UploadStatus,
 } from '@libs/photos-library-contracts';
 
+import type { Connection } from './connection';
 import { type Journal, type JournalRecord, settle } from './journal';
 import type { Service } from './service';
 
@@ -20,6 +21,7 @@ export type Summary = {
  */
 export async function checkSent(
   service: Service,
+  connection: Connection,
   journal: Journal,
   { save }: { save: boolean },
 ): Promise<Summary> {
@@ -35,7 +37,9 @@ export async function checkSent(
   const statuses = new Map<string, UploadStatus>();
   for (let i = 0; i < ids.length; i += MAX_UPLOAD_STATUS_IDS) {
     const uploadIds = ids.slice(i, i + MAX_UPLOAD_STATUS_IDS);
-    const page = await service.uploads.statuses({ body: { uploadIds } });
+    const page = await connection.retry(() =>
+      service.uploads.statuses({ body: { uploadIds } }),
+    );
     for (const status of page) statuses.set(status.uploadId, status);
   }
 

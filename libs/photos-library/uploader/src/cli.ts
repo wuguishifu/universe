@@ -165,28 +165,29 @@ async function upload(
     ),
   );
   const service = createService(options.serviceUrl, session, connection);
-  let album = await albumOf(service, options);
-  if (album === undefined) {
-    const title = options.album ?? '';
-    if (!options.create) {
-      throw new Error(`No album "${title}". Use --create to make it.`);
-    }
-    if (options.dryRun) {
-      print(
-        `"${title}" would be made: ${count(files.length)} files to send (${gigabytes(sizeOf(files))} GB)\n`,
-      );
-      return 0;
-    }
-    // By title, so running the same command again finds this one.
-    album = await service.albums.create({ body: { title } });
-  }
+  // Before looking for the album, so two runs don't both make it.
   const release = options.dryRun
     ? () => undefined
-    : lock(path.join(STATE_DIR, 'upload.lock'));
+    : lock(path.join(STATE_DIR, 'uploading'));
   try {
+    let album = await albumOf(service, connection, options);
+    if (album === undefined) {
+      const title = options.album ?? '';
+      if (!options.create) {
+        throw new Error(`No album "${title}". Use --create to make it.`);
+      }
+      if (options.dryRun) {
+        print(
+          `"${title}" would be made: ${count(files.length)} files to send (${gigabytes(sizeOf(files))} GB)\n`,
+        );
+        return 0;
+      }
+      // By title, so running the same command again finds this one.
+      album = await service.albums.create({ body: { title } });
+    }
     const journal = new Journal(journalFile(options, session, album));
     // Anything the service failed since the last run goes again.
-    await checkSent(service, journal, { save: !options.dryRun });
+    await checkSent(service, connection, journal, { save: !options.dryRun });
     const toSend = units.flatMap(
       (unit) => unsentOf(unit, (file) => journal.has(file)) ?? [],
     );
@@ -236,7 +237,7 @@ async function upload(
     ui.start(() =>
       progress.line(sender.active.reduce((sum, { loaded }) => sum + loaded, 0)),
     );
-    onInterrupt(sender, ui);
+    onInterrupt(sender, ui, release);
 
     let { failed, stopped } = await sender.send(toSend);
     if (failed.length > 0 && stopped === undefined) {
@@ -245,8 +246,10 @@ async function upload(
     }
     ui.stop();
     if (stopped !== undefined) print(`Stopped: ${stopped}\n`);
-    if (!session.signedOut) {
-      report(await checkSent(service, journal, { save: true }));
+    if (connection.offline) {
+      print('Offline: use `status` later to see what became of the files.\n');
+    } else if (!session.signedOut) {
+      report(await checkSent(service, connection, journal, { save: true }));
     }
     return failed.length > 0 || stopped !== undefined ? 1 : 0;
   } finally {
@@ -257,15 +260,15 @@ async function upload(
 
 async function status(options: Options, session: Session): Promise<number> {
   if (!session.exists) await login(session);
-  const service = createService(
-    options.serviceUrl,
-    session,
-    new Connection(options.serviceUrl),
-  );
-  const album = await albumOf(service, options);
+  const connection = new Connection(options.serviceUrl, (offline) => {
+    if (offline)
+      print("Can't reach the service. Waiting for it to come back.\n");
+  });
+  const service = createService(options.serviceUrl, session, connection);
+  const album = await albumOf(service, connection, options);
   if (album === undefined) throw new Error(`No album "${options.album}".`);
   const journal = new Journal(journalFile(options, session, album));
-  report(await checkSent(service, journal, { save: false }));
+  report(await checkSent(service, connection, journal, { save: false }));
   return 0;
 }
 
@@ -359,9 +362,15 @@ class Ui {
   }
 }
 
-function onInterrupt(sender: Sender, ui: Ui): void {
+function onInterrupt(sender: Sender, ui: Ui, release: () => void): void {
   let interrupted = false;
   const onSignal = () => {
+    if (sender.idle) {
+      // Everything's sent, and only the report is left, which `status` gives too.
+      ui.stop();
+      release();
+      process.exit(130);
+    }
     if (interrupted) {
       sender.cancel('canceled');
       return;
@@ -385,10 +394,11 @@ function keepAwake(): void {
 /** The album asked for: null for none, only the library, and undefined if it doesn't exist. */
 async function albumOf(
   service: Service,
+  connection: Connection,
   { album }: Options,
 ): Promise<{ id: string; title: string } | null | undefined> {
   if (album === undefined) return null;
-  return (await findAlbum(service, album)) ?? undefined;
+  return (await findAlbum(service, connection, album)) ?? undefined;
 }
 
 /** Each person's library, and each album, has its own. */

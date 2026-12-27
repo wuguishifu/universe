@@ -29,6 +29,7 @@ export class Sender {
   private failuresInARow = 0;
   private stopReason: string | undefined;
   private scheduled = false;
+  private sending = false;
   private finish: (() => void) | undefined;
 
   constructor(
@@ -51,7 +52,13 @@ export class Sender {
     return this.queue.getSnapshot();
   }
 
+  /** Whether there's nothing to stop: it hasn't begun, or it's done. */
+  get idle(): boolean {
+    return !this.sending;
+  }
+
   async send(units: Unit[]): Promise<SendResult> {
+    this.sending = true;
     this.pending = [...units].reverse();
     this.failed = [];
     this.failuresInARow = 0;
@@ -62,6 +69,7 @@ export class Sender {
         this.step();
       });
     } finally {
+      this.sending = false;
       unsubscribe();
     }
     return {

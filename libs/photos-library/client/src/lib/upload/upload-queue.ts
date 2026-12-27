@@ -123,6 +123,8 @@ export type UploadPlatform<F> = {
     onProgress: (loaded: number) => void,
     signal: AbortSignal,
   ): Promise<{ etag: string | null }>;
+  /** Makes the other requests to storage (default: the global `fetch`). It fails like that does. */
+  fetch?(url: string, init: RequestInit): Promise<Response>;
   /** Whether the app is hidden (a background tab, or a phone app that's not in front). */
   isHidden(): boolean;
   /** Resolves once it isn't hidden (at once if it isn't now), or rejects when `signal` aborts. */
@@ -525,7 +527,7 @@ export class UploadQueue<F> {
       } else {
         const { createUrl, createHeaders } = started;
         const created = await withRetries(platform, signal, () =>
-          createMultipart(createUrl, createHeaders, signal),
+          createMultipart(platform, createUrl, createHeaders, signal),
         );
         s3UploadId = created;
         const multipart = { uploadId: startedId, s3UploadId: created };
@@ -552,7 +554,7 @@ export class UploadQueue<F> {
                 )
               ).completeUrl;
         await withRetries(platform, signal, () =>
-          completeMultipart(url, parts, signal),
+          completeMultipart(platform, url, parts, signal),
         );
       }
       await withRetries(platform, signal, () => this.api.complete(startedId));
@@ -812,15 +814,20 @@ export class HttpError extends Error {
 /** A request that never got an answer. */
 export class NetworkError extends Error {}
 
+type StorageFetch = Pick<UploadPlatform<unknown>, 'fetch'>;
+
 /** A fetch whose failures are HttpError or NetworkError (or the abort), like `put`'s. */
 async function request(
+  platform: StorageFetch,
   url: string,
   init: RequestInit,
   signal: AbortSignal,
 ): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal });
+    res = await (platform.fetch
+      ? platform.fetch(url, { ...init, signal })
+      : fetch(url, { ...init, signal }));
   } catch (error) {
     if (signal.aborted) throw abortReason(signal);
     throw new NetworkError(
@@ -837,23 +844,31 @@ async function request(
 
 /** Starts a multipart upload on its presigned URL; returns S3's upload ID. */
 async function createMultipart(
+  platform: StorageFetch,
   url: string,
   headers: Record<string, string>,
   signal: AbortSignal,
 ): Promise<string> {
-  const body = await request(url, { method: 'POST', headers }, signal);
+  const body = await request(
+    platform,
+    url,
+    { method: 'POST', headers },
+    signal,
+  );
   const uploadId = xmlValue(body, 'UploadId');
   if (!uploadId) throw new Error('Storage gave no upload ID');
   return uploadId;
 }
 
 async function completeMultipart(
+  platform: StorageFetch,
   url: string,
   parts: { partNumber: number; etag: string }[],
   signal: AbortSignal,
 ): Promise<void> {
   try {
     await request(
+      platform,
       url,
       { method: 'POST', body: completeMultipartBody(parts) },
       signal,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { statSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -23,11 +23,13 @@ describe('Session', () => {
   let calls: string[] = [];
   /** What Convex's `auth:signIn` answers each call with. */
   let answers: (string | null)[] = [];
+  let onCall: (() => void) | undefined;
   const server = http.createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
       calls.push(body);
+      onCall?.();
       const token = answers.shift();
       const value = {
         tokens: token ? { token, refreshToken: `r${calls.length}` } : null,
@@ -39,6 +41,7 @@ describe('Session', () => {
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'uploader-session-'));
     calls = [];
+    onCall = undefined;
     await new Promise<void>((resolve) =>
       server.listen(0, '127.0.0.1', resolve),
     );
@@ -70,6 +73,25 @@ describe('Session', () => {
     assert.deepEqual(tokens, [fresh, fresh]);
     assert.equal(calls.length, 2);
     assert.match(calls[1] ?? '', /"refreshToken":"r1"/);
+  });
+
+  it('uses what another command saved, if that used the refresh token first', async () => {
+    const file = path.join(dir, 'session.json');
+    const session = new Session(file, url);
+    answers = [jwt('a', 60_000)];
+    await session.signIn('alice@example.com', 'secret');
+    const theirs = jwt('b', HOUR_MS);
+    const saved = JSON.stringify({
+      token: theirs,
+      refreshToken: 'theirs',
+      convexUrl: url,
+    });
+    // Saved while this one's refresh is on its way, to be refused.
+    onCall = () => writeFileSync(file, saved);
+    answers = [null];
+    assert.equal(await session.token(), theirs);
+    assert.equal(session.signedOut, false);
+    assert.equal(session.exists, true);
   });
 
   it('says so when the session is over', async () => {

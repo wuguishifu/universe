@@ -5,13 +5,15 @@ const WINDOW_MS = 30_000;
 export class Progress {
   files = 0;
   private settledBytes = 0;
-  private samples: { at: number; sent: number }[] = [];
+  private samples: { at: number; sent: number }[];
   private sent = 0;
 
   constructor(
     private readonly total: { files: number; bytes: number },
     private readonly startedAt = Date.now(),
-  ) {}
+  ) {
+    this.samples = [{ at: startedAt, sent: 0 }];
+  }
 
   /** Bytes on the wire, retries included. */
   onSent(bytes: number): void {
@@ -28,7 +30,10 @@ export class Progress {
   line(activeBytes: number, now = Date.now()): string {
     const done = this.settledBytes + activeBytes;
     this.samples.push({ at: now, sent: this.sent });
-    this.samples = this.samples.filter(({ at }) => at >= now - WINDOW_MS);
+    // One from before the window is kept: when this is called less often, it's all there is.
+    while ((this.samples[1]?.at ?? Infinity) <= now - WINDOW_MS) {
+      this.samples.shift();
+    }
     const first = this.samples[0];
     const ms = first ? now - first.at : 0;
     const mbps =

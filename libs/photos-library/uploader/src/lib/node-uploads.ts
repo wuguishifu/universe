@@ -68,6 +68,17 @@ export function nodeUploads(
         throw error;
       }
     },
+    fetch: async (url, init) => {
+      connection.usesStorage(url);
+      try {
+        const response = await fetch(url, init);
+        if (response.status >= 500) await connection.check();
+        return response;
+      } catch (error) {
+        if (!init.signal?.aborted) await connection.check();
+        throw error;
+      }
+    },
     isHidden: () => connection.offline,
     whenVisible: (signal) => connection.whenOnline(signal),
     sidecars: {

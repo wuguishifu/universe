@@ -94,6 +94,9 @@ export class Session {
   private async refresh(refreshToken: string): Promise<string> {
     const tokens = await this.call({ refreshToken });
     if (!tokens) {
+      // Another command may have used it first, and saved the next one.
+      const saved = this.read();
+      if (saved && saved.refreshToken !== refreshToken) return saved.token;
       this.signedOut = true;
       this.signOut();
       throw new SignedOutError();

@@ -1,25 +1,28 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
- * Keeps two uploads from running at once, which would send the same files twice. A lock whose
- * process has died is taken over. Returns what releases it.
+ * Keeps two uploads from running at once, which would send the same files twice. Each writes a file
+ * named for its process into `folder`, then looks for others'. So of two that start together, at
+ * least one sees the other (both may, and then neither runs), and nobody has to take over a file
+ * that someone else may be taking too. Returns what releases it.
  */
-export function lock(file: string): () => void {
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  for (;;) {
-    try {
-      writeFileSync(file, String(process.pid), { flag: 'wx' });
-      return () => rmSync(file, { force: true });
-    } catch (error) {
-      if (!hasCode(error, 'EEXIST')) throw error;
-    }
-    const pid = Number(readFileSync(file, 'utf8'));
+export function lock(folder: string): () => void {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const own = path.join(folder, String(process.pid));
+  writeFileSync(own, '');
+  const release = () => rmSync(own, { force: true });
+  for (const name of readdirSync(folder)) {
+    const pid = Number(name);
+    if (pid === process.pid) continue;
     if (isRunning(pid)) {
+      release();
       throw new Error(`Another upload is running (process ${pid}).`);
     }
-    rmSync(file, { force: true });
+    // Its process died without releasing it.
+    rmSync(path.join(folder, name), { force: true });
   }
+  return release;
 }
 
 function isRunning(pid: number): boolean {
@@ -29,10 +32,6 @@ function isRunning(pid: number): boolean {
     return true;
   } catch (error) {
     // Someone else's process.
-    return hasCode(error, 'EPERM');
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
   }
-}
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code;
 }

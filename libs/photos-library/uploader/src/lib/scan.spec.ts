@@ -1,6 +1,13 @@
 // Run with `nx test photos-uploader` (Node's built-in test runner, with SWC).
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -68,6 +75,26 @@ describe('scan', () => {
     assert.deepEqual(files, []);
     assert.deepEqual([...skipped], [['over 16 GiB', [big]]]);
     await rm(path.dirname(big), { recursive: true });
+  });
+
+  it("goes on past a folder it can't read, but not one it was asked for", async () => {
+    const secret = path.join(root, 'c/secret');
+    await mkdir(secret, { recursive: true });
+    await writeFile(path.join(root, 'c/1.jpg'), 'x');
+    await chmod(secret, 0o000);
+    try {
+      const { files, skipped } = await scan([path.join(root, 'c')]);
+      assert.deepEqual(
+        files.map(({ name }) => name),
+        ['1.jpg'],
+      );
+      assert.deepEqual([...skipped], [['unreadable', [secret]]]);
+      await assert.rejects(scan([secret]));
+      await assert.rejects(scan([path.join(root, 'nowhere')]));
+    } finally {
+      await chmod(secret, 0o700);
+      await rm(path.join(root, 'c'), { recursive: true });
+    }
   });
 
   it('pairs Live Photos within a folder only', async () => {

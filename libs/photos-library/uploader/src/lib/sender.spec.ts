@@ -23,7 +23,13 @@ class FakeServer {
   readonly lengths: (string | undefined)[] = [];
   up = true;
   refuse = false;
+  /** Goes down when this path is asked for. */
+  downAt = '';
   private readonly server = http.createServer((request, response) => {
+    if (this.downAt !== '' && request.url === this.downAt) {
+      this.up = false;
+      this.downAt = '';
+    }
     if (!this.up) {
       response.writeHead(502).end();
       return;
@@ -222,6 +228,20 @@ describe('Sender', () => {
     server.up = true;
     assert.deepEqual(await sending, { failed: [] });
     assert.equal(server.bodies.size, 30);
+  });
+
+  it('waits out an outage before a big file is started or finished', async () => {
+    await writeFile(path.join(dir, 'big.mov'), Buffer.alloc(2 * PART + 1));
+    for (const step of ['/create', '/complete']) {
+      const { sender, settled, connection } = setUp();
+      server.downAt = step;
+      const sending = sender.send(await units());
+      while (!connection.offline) await new Promise((r) => setTimeout(r, 5));
+      assert.deepEqual(settled, []);
+      server.up = true;
+      assert.deepEqual(await sending, { failed: [] });
+      assert.deepEqual(settled, ['big.mov uploaded']);
+    }
   });
 
   it('stops when every file fails', async () => {
