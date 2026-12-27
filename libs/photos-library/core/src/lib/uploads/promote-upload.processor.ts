@@ -147,6 +147,7 @@ export class PromoteUploadProcessor extends WorkerHost {
         original: stored,
         ...(motion ? { motion } : {}),
         lastModified: upload.lastModified?.getTime(),
+        sidecarTakenAt: upload.sidecarTakenAt?.getTime(),
       });
     if (warning) this.logger.warn(`Upload ${uploadId} metadata: ${warning}`);
     if (motion) {

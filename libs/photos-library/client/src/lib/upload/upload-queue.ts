@@ -68,7 +68,9 @@ export type UploadEntry<F> = {
   /** Bytes it sends: the file's, and its Live Photo video's. */
   size: number;
   /** A Live Photo's video, sent with its still (`file`). */
-  motion?: { file: F; name: string; size: number };
+  motion?: { file: F; name: string; size: number; sidecar?: F };
+  /** Its XMP sidecar, read for its date and not sent. */
+  sidecar?: F;
   /** Bytes sent so far. */
   loaded: number;
   phase: UploadPhase;
@@ -130,6 +132,15 @@ export type UploadPlatform<F> = {
    * @libs/photos-library-media). Without this, Live Photos' halves go up as two files.
    */
   contentIdentifier?(file: F): Promise<string | undefined>;
+  /**
+   * XMP sidecars, picked with the files they're about: which files are one, and when it says its
+   * photo was taken, in ms (`isSidecar` and `readSidecarDate` in @libs/photos-library-media).
+   * Without this, they're files the album doesn't take.
+   */
+  sidecars?: {
+    is(name: string): boolean;
+    takenAt(file: F): Promise<number | undefined>;
+  };
 };
 
 /** Files sent at once, and parts of one big file. */
@@ -200,6 +211,56 @@ export function livePhotoCandidates(
   return pairs;
 }
 
+/** A file's name without its last extension, for comparing. */
+function stemOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+}
+
+/** Whether a sidecar has its file's whole name, like `IMG_1.JPG.xmp` for `IMG_1.JPG`. */
+function namesInFull(sidecar: string, file: string): boolean {
+  return stemOf(sidecar) === file.toLowerCase();
+}
+
+/**
+ * Which file each XMP sidecar is about, by index: file to sidecar. A sidecar is named for its file
+ * in full (`IMG_1.JPG.xmp`) or without its extension (`IMG_1.xmp`), ignoring case, and the full name
+ * wins. One that more than one file could go with is left out, since it doesn't say which it's about,
+ * and so are several that could go with the same file.
+ */
+export function sidecarsOf(
+  files: readonly { name: string }[],
+  isSidecar: (name: string) => boolean,
+  /** Live Photos' videos, which only a sidecar with their full name goes with. */
+  videos: ReadonlySet<number>,
+): Map<number, number> {
+  const byName = new Map<string, number[]>();
+  const byStem = new Map<string, number[]>();
+  const push = <K>(map: Map<K, number[]>, key: K, i: number) =>
+    map.set(key, [...(map.get(key) ?? []), i]);
+  files.forEach(({ name }, i) => {
+    if (!isUploadable(name)) return;
+    push(byName, name.toLowerCase(), i);
+    if (!videos.has(i)) push(byStem, stemOf(name), i);
+  });
+  const inFull = new Map<number, number[]>();
+  const inPart = new Map<number, number[]>();
+  files.forEach(({ name }, i) => {
+    if (!isSidecar(name)) return;
+    const stem = stemOf(name);
+    const named = byName.get(stem);
+    const [file, ...others] = named ?? byStem.get(stem) ?? [];
+    if (file === undefined || others.length > 0) return;
+    push(named ? inFull : inPart, file, i);
+  });
+  const pairs = new Map<number, number>();
+  for (const [file, sidecars] of new Map([...inPart, ...inFull])) {
+    const [sidecar, ...others] = sidecars;
+    if (sidecar !== undefined && others.length === 0) pairs.set(file, sidecar);
+  }
+  return pairs;
+}
+
 export class UploadQueue<F> {
   private entries: readonly UploadEntry<F>[] = [];
   private readonly listeners = new Set<() => void>();
@@ -231,15 +292,24 @@ export class UploadQueue<F> {
       ? livePhotoCandidates(described)
       : new Map<number, number>();
     const videos = new Set(motionOf.values());
+    const { sidecars } = this.platform;
+    const isSidecar = (name: string) => sidecars?.is(name) ?? false;
+    const sidecarOf = sidecarsOf(described, isSidecar, videos);
+    const sidecarFor = (i: number | undefined) => {
+      const sidecar = described[sidecarOf.get(i ?? -1) ?? -1]?.file;
+      return sidecar === undefined ? {} : { sidecar };
+    };
+    const paired = new Set(sidecarOf.values());
     const added = described.flatMap(
       ({ file, name, size }, i): UploadEntry<F>[] => {
-        // Goes with its still.
-        if (videos.has(i)) return [];
+        // Goes with its still, or is read for its file's date.
+        if (videos.has(i) || paired.has(i)) return [];
         const video = described[motionOf.get(i) ?? -1];
         const motion = video && {
           file: video.file,
           name: video.name,
           size: video.size,
+          ...sidecarFor(motionOf.get(i)),
         };
         const uploadable = isUploadable(name) && size > 0;
         return [
@@ -252,9 +322,16 @@ export class UploadQueue<F> {
             name,
             size: size + (motion?.size ?? 0),
             ...(motion ? { motion } : {}),
+            ...sidecarFor(i),
             loaded: 0,
             phase: uploadable ? 'queued' : 'failed',
-            ...(uploadable ? {} : { error: unsupportedReason(size) }),
+            ...(uploadable
+              ? {}
+              : {
+                  error: isSidecar(name)
+                    ? UNMATCHED_SIDECAR
+                    : unsupportedReason(size),
+                }),
           },
         ];
       },
@@ -363,6 +440,13 @@ export class UploadQueue<F> {
       // Canceled while reading: the video mustn't go up on its own.
       throwIfAborted(signal);
       if (entry.motion && !motion) this.unpair(key);
+      // As it is now: unpairing can take its sidecar. A Live Photo's video was taken with its still.
+      const sidecar = (this.find(key) ?? entry).sidecar ?? motion?.sidecar;
+      // An unreadable one is only a date lost: the file still has its own clues.
+      const sidecarTakenAt =
+        sidecar === undefined
+          ? undefined
+          : await platform.sidecars?.takenAt(sidecar).catch(() => undefined);
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =
         size <= MULTIPART_THRESHOLD_BYTES
@@ -387,6 +471,7 @@ export class UploadQueue<F> {
             fileName: entry.name,
             sizeBytes: size,
             lastModified: lastModified || undefined,
+            ...(sidecarTakenAt === undefined ? {} : { sidecarTakenAt }),
             checksumCrc64nvme,
             ...(motion && motionChecksum
               ? {
@@ -507,15 +592,44 @@ export class UploadQueue<F> {
     return stillId !== undefined && stillId === videoId;
   }
 
-  /** Sends a still and video that turned out not to be a Live Photo as two files. */
+  /** The tray's entry for a sidecar that lost its file, beside `from`. */
+  private unmatchedSidecar(from: UploadEntry<F>, file: F): UploadEntry<F> {
+    const { name, size } = this.platform.describe(file);
+    return {
+      key: String(++this.added),
+      batch: from.batch,
+      album: from.album,
+      ...(from.purpose ? { purpose: from.purpose } : {}),
+      file,
+      name,
+      size,
+      loaded: 0,
+      phase: 'failed',
+      error: UNMATCHED_SIDECAR,
+    };
+  }
+
+  /**
+   * Sends a still and video that turned out not to be a Live Photo as two files. A sidecar goes with
+   * neither unless it has one's full name, since it doesn't say which it's about.
+   */
   private unpair(key: string): void {
     const entry = this.find(key);
     const motion = entry?.motion;
     if (!entry || !motion) return;
+    const { sidecar } = entry;
+    const unclear =
+      sidecar !== undefined &&
+      !namesInFull(this.platform.describe(sidecar).name, entry.name);
     this.entries = this.entries.flatMap((e) =>
       e.key === key
         ? [
-            { ...e, motion: undefined, size: e.size - motion.size },
+            {
+              ...e,
+              motion: undefined,
+              sidecar: unclear ? undefined : sidecar,
+              size: e.size - motion.size,
+            },
             {
               key: String(++this.added),
               batch: e.batch,
@@ -524,9 +638,13 @@ export class UploadQueue<F> {
               file: motion.file,
               name: motion.name,
               size: motion.size,
+              ...(motion.sidecar === undefined
+                ? {}
+                : { sidecar: motion.sidecar }),
               loaded: 0,
               phase: 'queued' as const,
             },
+            ...(unclear ? [this.unmatchedSidecar(e, sidecar)] : []),
           ]
         : [e],
     );
@@ -917,6 +1035,8 @@ function describeError(error: unknown): string {
   }
   return 'Upload failed';
 }
+
+const UNMATCHED_SIDECAR = 'No single photo or video with this name';
 
 function unsupportedReason(size: number): string {
   return size === 0

@@ -25,6 +25,8 @@ type FakeFile = {
   size: number;
   lastModified?: number;
   contentId?: string;
+  /** The date in it, for an XMP sidecar. */
+  takenAt?: number;
 };
 
 const MiB = 1024 ** 2;
@@ -509,5 +511,201 @@ describe('crc64nvme', () => {
     // CRC-64/NVME's check value, 0xAE8B14860A799888, big-endian and base64.
     assert.equal(checksum, 'rosUhgp5mIg=');
     assert.deepEqual(reads, [[0, 9]]);
+  });
+});
+
+describe('XMP sidecars', () => {
+  const single: Started = {
+    mode: 'single',
+    url: 'https://s3/single',
+    headers: {},
+  };
+  function sidecarPlatform(): FakePlatform {
+    const platform = fakePlatform();
+    platform.sidecars = {
+      is: (name) => name.endsWith('.xmp'),
+      takenAt: (file) =>
+        file.takenAt === undefined
+          ? Promise.reject(new Error('unreadable'))
+          : Promise.resolve(file.takenAt),
+    };
+    return platform;
+  }
+  /** By name: files are sent at once, so they start in any order. */
+  const dates = (starts: StartUploadBody[]) =>
+    starts
+      .map(({ fileName, sidecarTakenAt }) => [fileName, sidecarTakenAt])
+      .sort(([a], [b]) => String(a).localeCompare(String(b)));
+
+  it("sends a file with its sidecar's date, and not the sidecar", async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, sidecarPlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.xmp', size: 300, takenAt: 42 },
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_2.JPG', size: 1000 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.map(({ name, phase, size }) => ({ name, phase, size })),
+      [
+        { name: 'IMG_1.JPG', phase: 'uploaded', size: 1000 },
+        { name: 'IMG_2.JPG', phase: 'uploaded', size: 1000 },
+      ],
+    );
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', 42],
+      ['IMG_2.JPG', undefined],
+    ]);
+  });
+
+  it("goes with a Live Photo's still", async () => {
+    const platform = sidecarPlatform();
+    platform.contentIdentifier = (file) => Promise.resolve(file.contentId);
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      { name: 'IMG_1.HEIC', size: 1000, contentId: 'live-1' },
+      { name: 'IMG_1.MOV', size: 300, contentId: 'live-1' },
+      { name: 'IMG_1.xmp', size: 300, takenAt: 42 },
+    ]);
+
+    assert.equal((await settled(queue)).length, 1);
+    assert.deepEqual(dates(calls.start), [['IMG_1.HEIC', 42]]);
+    assert.equal(calls.start[0]?.motion?.fileName, 'IMG_1.MOV');
+  });
+
+  it("goes with neither half of a pair that isn't a Live Photo", async () => {
+    const platform = sidecarPlatform();
+    platform.contentIdentifier = (file) => Promise.resolve(file.contentId);
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.MOV', size: 300 },
+      { name: 'IMG_1.xmp', size: 200, takenAt: 42 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.map(({ name, phase, size }) => ({ name, phase, size })),
+      [
+        { name: 'IMG_1.JPG', phase: 'uploaded', size: 1000 },
+        { name: 'IMG_1.MOV', phase: 'uploaded', size: 300 },
+        { name: 'IMG_1.xmp', phase: 'failed', size: 200 },
+      ],
+    );
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', undefined],
+      ['IMG_1.MOV', undefined],
+    ]);
+  });
+
+  it('takes a sidecar with the full name of its file', async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, sidecarPlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.PNG', size: 1000 },
+      { name: 'img_1.jpg.xmp', size: 200, takenAt: 1 },
+      { name: 'IMG_1.PNG.xmp', size: 200, takenAt: 2 },
+    ]);
+
+    assert.equal((await settled(queue)).length, 2);
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', 1],
+      ['IMG_1.PNG', 2],
+    ]);
+  });
+
+  it('prefers the full name, and takes neither of two alike', async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, sidecarPlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.JPG.xmp', size: 200, takenAt: 1 },
+      { name: 'IMG_1.xmp', size: 200, takenAt: 2 },
+      { name: 'IMG_2.JPG', size: 1000 },
+      { name: 'IMG_2.xmp', size: 200, takenAt: 3 },
+      { name: 'img_2.xmp', size: 200, takenAt: 4 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.filter(({ error }) => error).map(({ name }) => name),
+      ['IMG_1.xmp', 'IMG_2.xmp', 'img_2.xmp'],
+    );
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', 1],
+      ['IMG_2.JPG', undefined],
+    ]);
+  });
+
+  it('keeps full names with their halves, paired or not', async () => {
+    const files = (videoId: string) => [
+      { name: 'IMG_1.HEIC', size: 1000, contentId: 'live-1' },
+      { name: 'IMG_1.MOV', size: 300, contentId: videoId },
+      { name: 'IMG_1.HEIC.xmp', size: 200, takenAt: 1 },
+      { name: 'IMG_1.MOV.xmp', size: 200, takenAt: 2 },
+    ];
+    const send = async (picked: FakeFile[]) => {
+      const platform = sidecarPlatform();
+      platform.contentIdentifier = (file) => Promise.resolve(file.contentId);
+      const { api, calls } = fakeApi(single);
+      const queue = new UploadQueue(api, platform);
+      queue.add(ALBUM, picked);
+      const entries = await settled(queue);
+      assert.ok(entries.every(({ phase }) => phase === 'uploaded'));
+      return dates(calls.start);
+    };
+
+    assert.deepEqual(await send(files('live-1')), [['IMG_1.HEIC', 1]]);
+    assert.deepEqual(await send(files('live-2')), [
+      ['IMG_1.HEIC', 1],
+      ['IMG_1.MOV', 2],
+    ]);
+    // A Live Photo with only its video's.
+    const videoOnly = files('live-1').filter(
+      ({ name }) => name !== 'IMG_1.HEIC.xmp',
+    );
+    assert.deepEqual(await send(videoOnly), [['IMG_1.HEIC', 2]]);
+  });
+
+  it("sends the file anyway when its sidecar can't be read", async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, sidecarPlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.xmp', size: 300 },
+    ]);
+
+    const [entry] = await settled(queue);
+    assert.equal(entry?.phase, 'uploaded');
+    assert.deepEqual(dates(calls.start), [['IMG_1.JPG', undefined]]);
+  });
+
+  it("doesn't guess which file a sidecar is about", async () => {
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, sidecarPlatform());
+    queue.add(ALBUM, [
+      { name: 'IMG_1.JPG', size: 1000 },
+      { name: 'IMG_1.PNG', size: 1000 },
+      { name: 'IMG_1.xmp', size: 300, takenAt: 42 },
+      { name: 'IMG_9.xmp', size: 300, takenAt: 42 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.flatMap(({ name, error }) => (error ? [[name, error]] : [])),
+      [
+        ['IMG_1.xmp', 'No single photo or video with this name'],
+        ['IMG_9.xmp', 'No single photo or video with this name'],
+      ],
+    );
+    assert.deepEqual(dates(calls.start), [
+      ['IMG_1.JPG', undefined],
+      ['IMG_1.PNG', undefined],
+    ]);
   });
 });

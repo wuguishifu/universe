@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { readContentIdentifier } from './content-identifier';
 import { readMovieInfo } from './movie-info';
 import { appleContentIdentifier, readPhotoMetadata } from './photo-metadata';
+import { isSidecar, readSidecarDate } from './sidecar-date';
 
 const LIVE_ID = 'A9C39DCE-68F8-44D7-8938-BB906A0DC209';
 
@@ -354,6 +355,66 @@ describe('readContentIdentifier', () => {
         undefined,
         name,
       );
+    }
+  });
+});
+
+// MARK: sidecars
+
+describe('isSidecar', () => {
+  it('goes by the extension, whatever its case', () => {
+    assert.equal(isSidecar('IMG_1.xmp'), true);
+    assert.equal(isSidecar('IMG_1.XMP'), true);
+    assert.equal(isSidecar('IMG_1.jpg'), false);
+    assert.equal(isSidecar('.xmp'), false);
+  });
+});
+
+describe('readSidecarDate', () => {
+  const sidecar = (inner: string, attributes = '') =>
+    `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description rdf:about="" ${attributes}>${inner}</rdf:Description></rdf:RDF></x:xmpmeta>`;
+  const at = Date.UTC(2021, 9, 24, 10, 28, 38);
+
+  it('reads the date as an element', () => {
+    const xmp = sidecar(
+      '<photoshop:DateCreated>2021-10-24T03:28:38-07:00</photoshop:DateCreated>',
+    );
+    assert.equal(readSidecarDate(xmp), at);
+  });
+
+  it('reads an element that has attributes of its own', () => {
+    const xmp = sidecar(
+      '<photoshop:DateCreated xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">2021-10-24T10:28:38Z</photoshop:DateCreated>',
+    );
+    assert.equal(readSidecarDate(xmp), at);
+  });
+
+  it('reads the date as an attribute', () => {
+    const xmp = sidecar('', 'photoshop:DateCreated="2021-10-24T10:28:38Z"');
+    assert.equal(readSidecarDate(xmp), at);
+  });
+
+  it('prefers when it was taken to when the file was made', () => {
+    const xmp = sidecar(
+      '<xmp:CreateDate>2024-02-06T00:00:00Z</xmp:CreateDate>' +
+        '<exif:DateTimeOriginal>2021-10-24T03:28:38-07:00</exif:DateTimeOriginal>',
+    );
+    assert.equal(readSidecarDate(xmp), at);
+  });
+
+  it('gives nothing without a date and time', () => {
+    assert.equal(readSidecarDate(''), undefined);
+    assert.equal(readSidecarDate(sidecar('')), undefined);
+    for (const value of [
+      '2021-10-24',
+      'yesterday',
+      '2021-13-45T99:00:00Z',
+      '2021-02-30T10:00:00Z',
+    ]) {
+      const xmp = sidecar(
+        `<photoshop:DateCreated>${value}</photoshop:DateCreated>`,
+      );
+      assert.equal(readSidecarDate(xmp), undefined);
     }
   });
 });
