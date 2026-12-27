@@ -143,7 +143,7 @@ export type UploadPlatform<F> = {
   };
 };
 
-/** Files sent at once, and parts of one big file. */
+/** Files sent at once (unless the queue's told otherwise), and parts of one big file. */
 const FILE_CONCURRENCY = 3;
 const PART_CONCURRENCY = 2;
 /** Part URLs signed per `signParts`; URLs are re-signed once they're this old (they last an hour). */
@@ -218,7 +218,7 @@ function stemOf(name: string): string {
 }
 
 /** Whether a sidecar has its file's whole name, like `IMG_1.JPG.xmp` for `IMG_1.JPG`. */
-function namesInFull(sidecar: string, file: string): boolean {
+export function namesInFull(sidecar: string, file: string): boolean {
   return stemOf(sidecar) === file.toLowerCase();
 }
 
@@ -273,6 +273,7 @@ export class UploadQueue<F> {
   constructor(
     private readonly api: UploadsApi,
     private readonly platform: UploadPlatform<F>,
+    private readonly fileConcurrency = FILE_CONCURRENCY,
   ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -404,7 +405,7 @@ export class UploadQueue<F> {
   }
 
   private pump(): void {
-    while (this.running.size < FILE_CONCURRENCY) {
+    while (this.running.size < this.fileConcurrency) {
       const next = this.entries.find(
         (entry) => entry.phase === 'queued' && !this.running.has(entry.key),
       );

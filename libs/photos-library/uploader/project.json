@@ -1,0 +1,19 @@
+{
+  "name": "photos-uploader",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/photos-library/uploader/src",
+  "projectType": "application",
+  "tags": ["scope:private"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --import @swc-node/register/esm-register --test \"src/**/*.spec.ts\"",
+        "cwd": "libs/photos-library/uploader",
+        "env": {
+          "SWC_NODE_PROJECT": "./tsconfig.app.json"
+        }
+      }
+    }
+  }
+}

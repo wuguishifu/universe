@@ -1432,6 +1432,36 @@ importers:
         specifier: 'catalog:'
         version: 1.17.4
 
+  libs/photos-library/uploader:
+    dependencies:
+      '@libs/photos-library-client':
+        specifier: workspace:*
+        version: link:../client
+      '@libs/photos-library-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@libs/photos-library-media':
+        specifier: workspace:*
+        version: link:../media
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.4
+      '@swc-node/register':
+        specifier: 'catalog:'
+        version: 1.11.1(@swc/core@1.15.8(@swc/helpers@0.5.21))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3)
+      convex:
+        specifier: 'catalog:'
+        version: 1.51.1(react@19.3.0)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+
   libs/photos-library/web:
     dependencies:
       '@libs/live-events-web':

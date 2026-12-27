@@ -332,6 +332,9 @@
     },
     {
       "path": "./libs/nest/orpc"
+    },
+    {
+      "path": "./libs/photos-library/uploader"
     }
   ],
   "compilerOptions": {
