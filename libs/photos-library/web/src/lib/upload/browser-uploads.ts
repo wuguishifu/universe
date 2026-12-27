@@ -4,10 +4,14 @@ import {
   NetworkError,
   type UploadPlatform,
 } from '@libs/photos-library-client';
-import { readContentIdentifier } from '@libs/photos-library-media';
+import {
+  isSidecar,
+  readContentIdentifier,
+  readSidecarDate,
+} from '@libs/photos-library-media';
 
-/** The file input's `accept`: what `isUploadable` takes. */
-export const UPLOAD_ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4';
+/** The file input's `accept`: what `isUploadable` takes, and XMP sidecars for their dates. */
+export const UPLOAD_ACCEPT = 'image/*,video/*,.heic,.heif,.mov,.mp4,.xmp';
 
 /** The upload queue in a browser: `File`s, sent with XHR, paused while the page is hidden. */
 export const browserUploads: UploadPlatform<File> = {
@@ -27,6 +31,10 @@ export const browserUploads: UploadPlatform<File> = {
     ),
   put: (url, file, { start, end }, headers, onProgress, signal) =>
     put(url, file.slice(start, end), headers, onProgress, signal),
+  sidecars: {
+    is: isSidecar,
+    takenAt: async (file) => readSidecarDate(await file.text()),
+  },
   isHidden: () => document.hidden,
   whenVisible,
   // So a Live Photo's HEIC and MOV go up as one.

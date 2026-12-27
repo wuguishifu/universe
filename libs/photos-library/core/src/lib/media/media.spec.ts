@@ -50,6 +50,22 @@ describe('captureTime', () => {
     lastModified: Date.UTC(2026, 0, 1),
   };
 
+  it('uses the sidecar over everything else', () => {
+    const sidecarTakenAt = Date.UTC(2021, 9, 24, 10, 28, 38);
+    assert.deepEqual(
+      captureTime(
+        {
+          ...base,
+          sidecarTakenAt,
+          exifDateTime: '2022:06:12 15:30:12',
+          exifOffset: '-07:00',
+        },
+        LA,
+      ),
+      { takenAt: sidecarTakenAt, source: 'sidecar' },
+    );
+  });
+
   it('uses EXIF with its offset', () => {
     const { takenAt, source } = captureTime(
       { ...base, exifDateTime: '2022:06:12 15:30:12', exifOffset: '-07:00' },

@@ -29,6 +29,8 @@ export type UploadedFile = {
   motion?: S3File;
   /** The file's last-modified time as the browser had it. */
   lastModified?: number;
+  /** When its XMP sidecar says it was taken, in ms. */
+  sidecarTakenAt?: number;
 };
 
 type S3File = { bucket: string; key: string; sizeBytes: number };
@@ -59,6 +61,7 @@ export class MetadataService {
       fileName: file.fileName,
       albumName: file.albumName,
       lastModified: file.lastModified,
+      sidecarTakenAt: file.sidecarTakenAt,
     };
     let media: MediaInfo = {};
     const warnings: string[] = [];

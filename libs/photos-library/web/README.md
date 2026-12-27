@@ -19,7 +19,8 @@ service client, queries, and the upload queue) are
   selected), and `otherPaths` for the app's own pages under the same provider. It holds the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
   put `UploadTray` inside it. The browser reads each file's Live Photo ID (with
   [`@libs/photos-library-media`](../media/README.md)), so a Live Photo exported as a HEIC or JPEG
-  and a MOV goes up as one.
+  and a MOV goes up as one. It also reads XMP sidecars picked along with the files, for their dates:
+  a browser can't see when a file was created, only when it was modified.
 - **Pages are the app's:** Next routes have to live in the app, so each page renders one component
   from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the

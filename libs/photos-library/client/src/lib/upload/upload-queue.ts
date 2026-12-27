@@ -69,6 +69,8 @@ export type UploadEntry<F> = {
   size: number;
   /** A Live Photo's video, sent with its still (`file`). */
   motion?: { file: F; name: string; size: number };
+  /** Its XMP sidecar, read for its date and not sent. */
+  sidecar?: F;
   /** Bytes sent so far. */
   loaded: number;
   phase: UploadPhase;
@@ -130,6 +132,15 @@ export type UploadPlatform<F> = {
    * @libs/photos-library-media). Without this, Live Photos' halves go up as two files.
    */
   contentIdentifier?(file: F): Promise<string | undefined>;
+  /**
+   * XMP sidecars, picked with the files they're about: which files are one, and when it says its
+   * photo was taken, in ms (`isSidecar` and `readSidecarDate` in @libs/photos-library-media).
+   * Without this, they're files the album doesn't take.
+   */
+  sidecars?: {
+    is(name: string): boolean;
+    takenAt(file: F): Promise<number | undefined>;
+  };
 };
 
 /** Files sent at once, and parts of one big file. */
@@ -200,6 +211,35 @@ export function livePhotoCandidates(
   return pairs;
 }
 
+/**
+ * Which file each XMP sidecar is about, by index: file to sidecar. They go together when their names
+ * differ only in extension (ignoring case). A sidecar that more than one file could go with is left
+ * out, since it doesn't say which it's about.
+ */
+export function sidecarsOf(
+  files: readonly { name: string }[],
+  isSidecar: (name: string) => boolean,
+  /** Files that aren't uploads of their own, like a Live Photo's video. */
+  skip: ReadonlySet<number>,
+): Map<number, number> {
+  const base = (name: string) => {
+    const dot = name.lastIndexOf('.');
+    return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+  };
+  const byName = new Map<string, number[]>();
+  files.forEach(({ name }, i) => {
+    if (skip.has(i) || !isUploadable(name)) return;
+    byName.set(base(name), [...(byName.get(base(name)) ?? []), i]);
+  });
+  const pairs = new Map<number, number>();
+  files.forEach(({ name }, i) => {
+    if (!isSidecar(name)) return;
+    const [file, ...others] = byName.get(base(name)) ?? [];
+    if (file !== undefined && others.length === 0) pairs.set(file, i);
+  });
+  return pairs;
+}
+
 export class UploadQueue<F> {
   private entries: readonly UploadEntry<F>[] = [];
   private readonly listeners = new Set<() => void>();
@@ -231,16 +271,21 @@ export class UploadQueue<F> {
       ? livePhotoCandidates(described)
       : new Map<number, number>();
     const videos = new Set(motionOf.values());
+    const { sidecars } = this.platform;
+    const isSidecar = (name: string) => sidecars?.is(name) ?? false;
+    const sidecarOf = sidecarsOf(described, isSidecar, videos);
+    const paired = new Set(sidecarOf.values());
     const added = described.flatMap(
       ({ file, name, size }, i): UploadEntry<F>[] => {
-        // Goes with its still.
-        if (videos.has(i)) return [];
+        // Goes with its still, or is read for its file's date.
+        if (videos.has(i) || paired.has(i)) return [];
         const video = described[motionOf.get(i) ?? -1];
         const motion = video && {
           file: video.file,
           name: video.name,
           size: video.size,
         };
+        const sidecar = described[sidecarOf.get(i) ?? -1]?.file;
         const uploadable = isUploadable(name) && size > 0;
         return [
           {
@@ -252,9 +297,16 @@ export class UploadQueue<F> {
             name,
             size: size + (motion?.size ?? 0),
             ...(motion ? { motion } : {}),
+            ...(sidecar === undefined ? {} : { sidecar }),
             loaded: 0,
             phase: uploadable ? 'queued' : 'failed',
-            ...(uploadable ? {} : { error: unsupportedReason(size) }),
+            ...(uploadable
+              ? {}
+              : {
+                  error: isSidecar(name)
+                    ? 'No single photo or video with this name'
+                    : unsupportedReason(size),
+                }),
           },
         ];
       },
@@ -360,6 +412,13 @@ export class UploadQueue<F> {
         entry.motion && (await this.isLivePhoto(entry.file, entry.motion.file))
           ? entry.motion
           : undefined;
+      // An unreadable one is only a date lost: the file still has its own clues.
+      const sidecarTakenAt =
+        entry.sidecar === undefined
+          ? undefined
+          : await platform.sidecars
+              ?.takenAt(entry.sidecar)
+              .catch(() => undefined);
       // Canceled while reading: the video mustn't go up on its own.
       throwIfAborted(signal);
       if (entry.motion && !motion) this.unpair(key);
@@ -387,6 +446,7 @@ export class UploadQueue<F> {
             fileName: entry.name,
             sizeBytes: size,
             lastModified: lastModified || undefined,
+            ...(sidecarTakenAt === undefined ? {} : { sidecarTakenAt }),
             checksumCrc64nvme,
             ...(motion && motionChecksum
               ? {

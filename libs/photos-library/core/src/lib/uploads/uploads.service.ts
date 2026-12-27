@@ -127,6 +127,7 @@ export class UploadsService {
       contentType,
       sizeBytes: body.sizeBytes,
       lastModified: plausibleTime(body.lastModified),
+      sidecarTakenAt: plausibleTime(body.sidecarTakenAt),
       incomingBucket: this.storage.bucket,
       incomingKey: key,
       partCount,
@@ -430,7 +431,7 @@ function checkMotion(
   return { fileName, sizeBytes, checksumCrc64nvme };
 }
 
-/** A browser's last-modified time, if it's a time at all (after 1990, and not in the future). */
+/** A time the browser sent, if it's a time at all (after 1990, and not in the future). */
 function plausibleTime(time: number | undefined): Date | null {
   if (time === undefined || !Number.isFinite(time)) return null;
   return time > Date.UTC(1990, 0, 1) && time < Date.now() + 24 * 60 * 60 * 1000

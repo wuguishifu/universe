@@ -135,6 +135,8 @@ export const startUploadBodySchema = z.object({
   sizeBytes: z.number(),
   /** `File.lastModified`. */
   lastModified: z.number().optional(),
+  /** When the XMP sidecar picked with the file says it was taken, in ms. */
+  sidecarTakenAt: z.number().optional(),
   /** The file's CRC64NVME, base64. A single PUT needs it; a part's goes to `signParts`. */
   checksumCrc64nvme: z.string().optional(),
   /**

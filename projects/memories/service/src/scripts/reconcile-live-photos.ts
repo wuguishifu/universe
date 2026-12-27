@@ -368,7 +368,9 @@ async function merge(sql: postgres.Sql, pair: Checked): Promise<boolean> {
     }
     // The video's creationdate has the offset a photo's EXIF can lack.
     const takeVideoTime =
-      video.takenAtSource === 'metadata' && photo.takenAtSource !== 'metadata';
+      video.takenAtSource === 'metadata' &&
+      photo.takenAtSource !== 'metadata' &&
+      photo.takenAtSource !== 'sidecar';
 
     await tx`
       insert into ${pendingDeletes} (bucket, key)

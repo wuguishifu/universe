@@ -54,6 +54,8 @@ export type PhotosLibraryItemStatus =
 
 /** Which capture time source won, best first. */
 export const PHOTOS_LIBRARY_TAKEN_AT_SOURCES = [
+  /** The XMP sidecar uploaded with the file. */
+  'sidecar',
   /** EXIF DateTimeOriginal with OffsetTimeOriginal, or Apple's QuickTime creationdate. */
   'metadata',
   /** EXIF DateTimeOriginal without an offset, read in the service's default time zone. */
@@ -350,6 +352,8 @@ function baseUploadsColumns(
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     /** The file's last-modified time as the browser has it, a last resort for `taken_at`. */
     lastModified: timestamp('last_modified', { withTimezone: true }),
+    /** When the XMP sidecar picked with the file says it was taken, the best clue for `taken_at`. */
+    sidecarTakenAt: timestamp('sidecar_taken_at', { withTimezone: true }),
     incomingBucket: text('incoming_bucket').notNull(),
     incomingKey: text('incoming_key').notNull(),
     /** For a multipart upload, how many parts it has; null for a single PUT. */

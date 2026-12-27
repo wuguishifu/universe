@@ -14,6 +14,8 @@ neither side has to download a whole file.
 - **`readContentIdentifier`** gives a file's Live Photo ID, read from its first 256 KB for a still,
   or its `moov` for a MOV. A Live Photo's still and video have the same one, so this is what pairs
   them on upload.
+- **`readSidecarDate`** gives when an XMP sidecar says its photo or video was taken. Photo apps export
+  these beside files that have no date of their own.
 
 ## Commands
 

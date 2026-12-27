@@ -253,6 +253,13 @@
       "when": 1798349259926,
       "tag": "0035_photos_library_delete_album",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798352664930,
+      "tag": "0036_photos_library_sidecar_taken_at",
+      "breakpoints": true
     }
   ]
 }

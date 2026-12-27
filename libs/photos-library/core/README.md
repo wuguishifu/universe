@@ -41,6 +41,9 @@ tables, buckets and queues, and keeps its own controllers.
   brings its MOV (`motion`) in the same upload; promoting fails it unless Apple gave both the same
   content identifier, and the item gets a hover loop of the video and a full-size copy with its
   sound (`preview`) to play in the viewer.
+- **Capture times** come from the best clue a file has (`captureTime`): the date in the XMP sidecar
+  picked with it, then its own metadata, a date in its name or its album's, and last when it was
+  modified.
 - **Analytics:** each item processed (or reprocessed) sends `album_item-processed`, with its
   original's size and how long the ffmpeg job waited, downloaded, ran each step and uploaded.
 - **Adding items** to an album (`AlbumsService.addItems`) is for whoever uploaded them, since it shows

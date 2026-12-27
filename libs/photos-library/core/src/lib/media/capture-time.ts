@@ -2,6 +2,7 @@
 
 /** Mirrors PHOTOS_LIBRARY_TAKEN_AT_SOURCES in @libs/photos-library-db-schema. */
 export type TakenAtSource =
+  | 'sidecar'
   | 'metadata'
   | 'metadataLocal'
   | 'mvhd'
@@ -11,6 +12,8 @@ export type TakenAtSource =
 
 /** Everything the service might know about when a file was taken. */
 export type CaptureClues = {
+  /** When the XMP sidecar uploaded with it says it was taken, in ms. */
+  sidecarTakenAt?: number;
   /** EXIF DateTimeOriginal (or CreateDate), "YYYY:MM:DD HH:MM:SS", local time. */
   exifDateTime?: string;
   /** EXIF OffsetTimeOriginal (or OffsetTime), e.g. "-07:00". */
@@ -30,12 +33,13 @@ const EARLIEST = Date.UTC(1990, 0, 1);
 
 /**
  * When the file was taken, from the best clue it has:
- * 1. EXIF with an offset, or Apple's QuickTime creation date (also with one).
- * 2. EXIF without an offset, as local time in `timeZone`.
- * 3. A movie's mvhd creation time.
- * 4. A date (and maybe time) in the file name, as local time in `timeZone`.
- * 5. The date the album's name starts with, at noon in `timeZone`.
- * 6. When it was uploaded.
+ * 1. Its XMP sidecar, which has any date set by hand in the app that exported it.
+ * 2. EXIF with an offset, or Apple's QuickTime creation date (also with one).
+ * 3. EXIF without an offset, as local time in `timeZone`.
+ * 4. A movie's mvhd creation time.
+ * 5. A date (and maybe time) in the file name, as local time in `timeZone`.
+ * 6. The date the album's name starts with, at noon in `timeZone`.
+ * 7. When the file was last modified, or else when it was uploaded.
  */
 export function captureTime(
   clues: CaptureClues,
@@ -48,6 +52,9 @@ export function captureTime(
     at >= EARLIEST &&
     at <= now + 86_400_000;
 
+  if (plausible(clues.sidecarTakenAt)) {
+    return { takenAt: clues.sidecarTakenAt, source: 'sidecar' };
+  }
   const exif = clues.exifDateTime
     ? parseExifDateTime(clues.exifDateTime)
     : null;
