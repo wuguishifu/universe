@@ -25,10 +25,19 @@ class FakeServer {
   refuse = false;
   /** Goes down when this path is asked for. */
   downAt = '';
+  /** Drops the connection halfway through its next answer for this path. */
+  cutOffAt = '';
   private readonly server = http.createServer((request, response) => {
     if (this.downAt !== '' && request.url === this.downAt) {
       this.up = false;
       this.downAt = '';
+    }
+    if (this.cutOffAt !== '' && request.url === this.cutOffAt) {
+      this.cutOffAt = '';
+      response.writeHead(200, { 'content-length': '100' });
+      response.write('<UploadId>');
+      setTimeout(() => response.destroy(), 20);
+      return;
     }
     if (!this.up) {
       response.writeHead(502).end();
@@ -242,6 +251,15 @@ describe('Sender', () => {
       assert.deepEqual(await sending, { failed: [] });
       assert.deepEqual(settled, ['big.mov uploaded']);
     }
+  });
+
+  it('tries again when the answer is cut off', async () => {
+    await writeFile(path.join(dir, 'big.mov'), Buffer.alloc(2 * PART + 1));
+    const { sender, settled } = setUp();
+    server.cutOffAt = '/create';
+    assert.deepEqual(await sender.send(await units()), { failed: [] });
+    assert.equal(server.cutOffAt, '');
+    assert.deepEqual(settled, ['big.mov uploaded']);
   });
 
   it('stops when every file fails', async () => {

@@ -3,10 +3,10 @@ import { makeFunctionReference } from 'convex/server';
 import { z } from 'zod';
 
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -69,6 +69,7 @@ export class Session {
 
   signOut(): void {
     rmSync(this.file, { force: true });
+    rmSync(this.refusedFile, { force: true });
   }
 
   /** A token that's good for a few minutes at least. `rejected` is one the service refused. */
@@ -94,11 +95,12 @@ export class Session {
   private async refresh(refreshToken: string): Promise<string> {
     const tokens = await this.call({ refreshToken });
     if (!tokens) {
-      // Another command may have used it first, and saved the next one.
+      // The session isn't deleted: another command may have used the token first, and be saving the
+      // next one. This only says that this one's over.
+      this.save(this.refusedFile, refreshToken);
       const saved = this.read();
-      if (saved && saved.refreshToken !== refreshToken) return saved.token;
+      if (saved) return saved.token;
       this.signedOut = true;
-      this.signOut();
       throw new SignedOutError();
     }
     this.write(tokens);
@@ -117,21 +119,35 @@ export class Session {
       const session = sessionSchema.parse(
         JSON.parse(readFileSync(this.file, 'utf8')),
       );
-      return session.convexUrl === this.convexUrl ? session : null;
+      const isOver =
+        existsSync(this.refusedFile) &&
+        readFileSync(this.refusedFile, 'utf8') === session.refreshToken;
+      return session.convexUrl === this.convexUrl && !isOver ? session : null;
     } catch {
       return null;
     }
   }
 
   private write(tokens: Tokens): void {
-    mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    writeFileSync(
+    this.save(
       this.file,
       JSON.stringify({ ...tokens, convexUrl: this.convexUrl }),
-      { mode: 0o600 },
     );
+  }
+
+  /** The last refresh token that was refused. */
+  private get refusedFile(): string {
+    return `${this.file}.refused`;
+  }
+
+  /** Writes a file all at once, so another command never reads half of it. */
+  private save(file: string, text: string): void {
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const partial = `${file}.${process.pid}`;
     // `mode` only counts for a new file.
-    chmodSync(this.file, 0o600);
+    rmSync(partial, { force: true });
+    writeFileSync(partial, text, { mode: 0o600 });
+    renameSync(partial, file);
   }
 }
 

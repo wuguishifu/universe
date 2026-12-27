@@ -824,17 +824,19 @@ async function request(
   signal: AbortSignal,
 ): Promise<string> {
   let res: Response;
+  let body: string;
   try {
     res = await (platform.fetch
       ? platform.fetch(url, { ...init, signal })
       : fetch(url, { ...init, signal }));
+    // The connection can still be lost before all of it's here.
+    body = await res.text();
   } catch (error) {
     if (signal.aborted) throw abortReason(signal);
     throw new NetworkError(
       error instanceof Error ? error.message : 'Lost connection',
     );
   }
-  const body = await res.text();
   // CompleteMultipartUpload can fail with a 200 whose body is an <Error>: S3 says to retry it.
   if (!res.ok || body.includes('<Error>')) {
     throw new HttpError(res.ok ? 500 : res.status, xmlValue(body, 'Code'));

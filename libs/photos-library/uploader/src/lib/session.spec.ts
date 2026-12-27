@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -64,6 +64,18 @@ describe('Session', () => {
     assert.equal(calls.length, 1);
   });
 
+  it('signs in again after the session is over, and leaves nothing behind', async () => {
+    const session = new Session(path.join(dir, 'session.json'), url);
+    const token = jwt('b', HOUR_MS);
+    answers = [jwt('a', 60_000), null, token];
+    await session.signIn('alice@example.com', 'secret');
+    await assert.rejects(session.token(), SignedOutError);
+    await session.signIn('alice@example.com', 'secret');
+    assert.equal(await session.token(), token);
+    session.signOut();
+    assert.deepEqual(readdirSync(dir), []);
+  });
+
   it('refreshes once for everyone who asks, with the latest refresh token', async () => {
     const session = new Session(path.join(dir, 'session.json'), url);
     const fresh = jwt('b', HOUR_MS);
@@ -101,5 +113,18 @@ describe('Session', () => {
     await assert.rejects(session.token(), SignedOutError);
     assert.equal(session.signedOut, true);
     assert.equal(session.exists, false);
+    assert.equal(
+      new Session(path.join(dir, 'session.json'), url).exists,
+      false,
+    );
+
+    // Never deleted, since another command may have just saved the next one there.
+    assert.ok(existsSync(path.join(dir, 'session.json')));
+    const theirs = jwt('b', HOUR_MS);
+    writeFileSync(
+      path.join(dir, 'session.json'),
+      JSON.stringify({ token: theirs, refreshToken: 'next', convexUrl: url }),
+    );
+    assert.equal(await session.token(), theirs);
   });
 });

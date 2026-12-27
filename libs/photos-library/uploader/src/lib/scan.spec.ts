@@ -77,25 +77,31 @@ describe('scan', () => {
     await rm(path.dirname(big), { recursive: true });
   });
 
-  it("goes on past a folder it can't read, but not one it was asked for", async () => {
-    const secret = path.join(root, 'c/secret');
-    await mkdir(secret, { recursive: true });
-    await writeFile(path.join(root, 'c/1.jpg'), 'x');
-    await chmod(secret, 0o000);
-    try {
-      const { files, skipped } = await scan([path.join(root, 'c')]);
-      assert.deepEqual(
-        files.map(({ name }) => name),
-        ['1.jpg'],
-      );
-      assert.deepEqual([...skipped], [['unreadable', [secret]]]);
-      await assert.rejects(scan([secret]));
-      await assert.rejects(scan([path.join(root, 'nowhere')]));
-    } finally {
-      await chmod(secret, 0o700);
-      await rm(path.join(root, 'c'), { recursive: true });
-    }
-  });
+  // Root can read anything.
+  const skip = process.getuid?.() === 0;
+  it(
+    "goes on past a folder it can't read, but not one it was asked for",
+    { skip },
+    async () => {
+      const secret = path.join(root, 'c/secret');
+      await mkdir(secret, { recursive: true });
+      await writeFile(path.join(root, 'c/1.jpg'), 'x');
+      await chmod(secret, 0o000);
+      try {
+        const { files, skipped } = await scan([path.join(root, 'c')]);
+        assert.deepEqual(
+          files.map(({ name }) => name),
+          ['1.jpg'],
+        );
+        assert.deepEqual([...skipped], [['unreadable', [secret]]]);
+        await assert.rejects(scan([secret]));
+        await assert.rejects(scan([path.join(root, 'nowhere')]));
+      } finally {
+        await chmod(secret, 0o700);
+        await rm(path.join(root, 'c'), { recursive: true });
+      }
+    },
+  );
 
   it('pairs Live Photos within a folder only', async () => {
     assert.deepEqual(
