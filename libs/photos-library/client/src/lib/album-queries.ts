@@ -1,6 +1,5 @@
 'use client';
 
-import { ORPCError } from '@orpc/client';
 import {
   type InfiniteData,
   keepPreviousData,
@@ -17,6 +16,7 @@ import {
   type AlbumItemsPage,
 } from '@libs/photos-library-contracts';
 
+import { isNotFound } from './errors';
 import { usePhotosLibraryService } from './photos-library-service';
 import { useSigningWindow } from './use-signing-window';
 
@@ -229,9 +229,7 @@ async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
   try {
     return await load();
   } catch (error) {
-    if (error instanceof ORPCError && error.status === 404) {
-      return null;
-    }
+    if (isNotFound(error)) return null;
     throw error;
   }
 }

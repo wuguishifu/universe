@@ -47,7 +47,7 @@ export const {
 } = memoriesSchema;
 
 /**
- * - `owner`: made the album; can add and remove its members, and take out any of its items.
+ * - `owner`: made the album; can add and remove its members, take out any of its items, and delete it.
  * - `member`: can see the album, upload into it, edit it, and take out the items they uploaded.
  *
  * Either can only delete the items they uploaded.

@@ -187,7 +187,9 @@ function baseItemsColumns(
      * Unused: `album_items` says which albums an item is in. Older rows still have it, and the
      * `items_mirror_album` trigger copies anything written to it there.
      */
-    albumId: uuid('album_id').references(albumsIdRef),
+    albumId: uuid('album_id').references(albumsIdRef, {
+      onDelete: 'set null',
+    }),
     /** For display and downloads, e.g. "IMG_5974.HEIC". */
     fileName: text('file_name').notNull(),
     kind: enums.itemKind('kind').notNull(),
@@ -331,8 +333,13 @@ function baseUploadsColumns(
 ) {
   return {
     id: uuidv7Id(schema),
-    /** The album it's for, if it isn't just for the uploader's library. */
-    albumId: uuid('album_id').references(albumsIdRef),
+    /**
+     * The album it's for, if it isn't just for the uploader's library. An upload still going when its
+     * album is deleted ends up in the library.
+     */
+    albumId: uuid('album_id').references(albumsIdRef, {
+      onDelete: 'set null',
+    }),
     uploaderId: text('uploader_id').notNull(),
     /** Cleaned, for the item and its download. */
     fileName: text('file_name').notNull(),

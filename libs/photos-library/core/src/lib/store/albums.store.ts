@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 
@@ -127,6 +127,57 @@ export class AlbumsStore {
       .where(and(eq(albums.id, albumId), this.access.visibleTo(viewer)))
       .returning({ id: albums.id });
     return updated.length > 0;
+  }
+
+  /**
+   * Deletes the album, and none of its items: they stay in any others, and stay their uploader's. An
+   * upload still going into it ends up in its uploader's library. Returns whose items it had.
+   *
+   * Null, with nothing deleted, if `viewer` doesn't own it.
+   */
+  public async delete(
+    albumId: string,
+    viewer: string,
+  ): Promise<{ uploaderIds: string[] } | null> {
+    const owned = this.access.ownedBy?.(viewer);
+    if (!owned || !isUuid(albumId)) return null;
+    const { albums, albumItems, items, uploads } = this.t;
+    return await this.db.transaction(async (tx) => {
+      const [album] = await tx
+        .select({ id: albums.id })
+        .from(albums)
+        .where(and(eq(albums.id, albumId), owned));
+      if (!album) return null;
+      // Deleting it clears `album_id` on these. They're locked before it is, in the order promoting an
+      // upload takes them, so the two can't deadlock.
+      await tx
+        .select({ id: uploads.id })
+        .from(uploads)
+        .where(eq(uploads.albumId, albumId))
+        .orderBy(asc(uploads.id))
+        .for('update');
+      const rows = await tx
+        .select({ uploadedBy: items.uploadedBy })
+        .from(items)
+        .where(
+          or(
+            eq(items.albumId, albumId),
+            inArray(
+              items.id,
+              tx
+                .select({ itemId: albumItems.itemId })
+                .from(albumItems)
+                .where(eq(albumItems.albumId, albumId)),
+            ),
+          ),
+        )
+        .orderBy(asc(items.id))
+        .for('update');
+      await tx.delete(albums).where(eq(albums.id, albumId));
+      return {
+        uploaderIds: [...new Set(rows.flatMap((row) => row.uploadedBy ?? []))],
+      };
+    });
   }
 
   private async select(where?: SQL, order: SQL[] = []): Promise<AlbumRecord[]> {

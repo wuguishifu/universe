@@ -7,6 +7,7 @@ import { displayTitle } from '@libs/photos-library-client';
 import { albumHref, ItemLightbox } from '@libs/photos-library-web';
 import { threadTitle, useLibraryItem } from '@projects/memories-client';
 
+import { ALBUMS_PATH } from '../albums/paths';
 import { threadHref } from '../threads/paths';
 
 import { libraryHref, libraryItemHref } from './paths';
@@ -28,7 +29,7 @@ export function LibraryItemViewer({
     ? [
         ...item.albums.map((album) => ({
           id: album.id,
-          href: albumHref('/albums', album.slug),
+          href: albumHref(ALBUMS_PATH, album.slug),
           title: displayTitle(album.title),
         })),
         ...item.threads.map((thread) => ({

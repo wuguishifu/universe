@@ -57,6 +57,8 @@ describe('createPhotosLibrarySchema', () => {
     assert.equal(itemsConfig.schema, 'family_album');
     assert.equal(itemsConfig.name, 'items');
     assert.equal(itemsConfig.foreignKeys.length, 1);
+    // Deleting an album leaves its items, and its uploads.
+    assert.equal(itemsConfig.foreignKeys[0]?.onDelete, 'set null');
     assert.equal(
       itemsConfig.foreignKeys[0]?.reference().foreignTable,
       family.albums,
@@ -107,6 +109,11 @@ describe('createPhotosLibrarySchema', () => {
 
     const uploadsConfig = getTableConfig(family.uploads);
     assert.equal(uploadsConfig.foreignKeys.length, 3);
+    assert.ok(
+      uploadsConfig.foreignKeys.every(
+        ({ onDelete }) => onDelete === 'set null',
+      ),
+    );
     assert.equal(uploadsConfig.indexes.length, 4);
 
     assert.equal(family.itemKind.schema, 'family_album');

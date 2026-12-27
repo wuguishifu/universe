@@ -59,6 +59,19 @@ export class AlbumsController {
     );
   }
 
+  @Implement(albums.delete)
+  public delete(@UserId() userId: string) {
+    return implement(albums.delete).handler(
+      async ({
+        input: {
+          params: { albumId },
+        },
+      }) => {
+        await this.albumsService.delete(albumId, userId);
+      },
+    );
+  }
+
   @Implement(albums.items)
   public items(@UserId() userId: string) {
     return implement(albums.items).handler(

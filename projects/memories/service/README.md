@@ -14,7 +14,8 @@ processing and backups work as they do in janktm-service.
 - **Shared albums:** someone sees the albums they own or were added to (`album_members`,
   [`album-access.ts`](src/modules/albums/album-access.ts)). Making an album makes you its owner;
   only the owner adds and removes members, and a member can leave. The owner can take
-  any item out of the album, and a member only those they uploaded.
+  any item out of the album, and a member only those they uploaded. Only the owner can delete the
+  album, which leaves its items in their uploaders' libraries.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
   which takes it out of every album, or add or move it to another.
 - **Library** (`/api/library`): everything the signed-in user uploaded, newest first, or only what's in

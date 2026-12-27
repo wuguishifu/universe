@@ -8,6 +8,11 @@ const MESSAGES: Partial<Record<string, string>> = {
   UNAUTHORIZED: "You're signed out.",
 };
 
+/** Whether what was asked for is gone, or was never there for this user. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ORPCError && error.status === 404;
+}
+
 /** What went wrong with an album edit (`create`, `update`), for a form to show. */
 export function describeAlbumError(error: unknown): string {
   if (error instanceof ORPCError) {

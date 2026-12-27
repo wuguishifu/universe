@@ -3,12 +3,13 @@
 import { ArrowLeftIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 
 import {
   displayTitle,
   formatCount,
   formatDateRange,
+  isNotFound,
   useAlbum,
   useAlbumItems,
   useItemSelection,
@@ -45,11 +46,13 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
   const items = useAlbumItems(album?.id, page);
   const selection = useItemSelection();
   const [changingPage, startChangingPage] = useTransition();
+  const [leaving, setLeaving] = useState(false);
 
   // album/error.tsx offers to try again.
   if (error) throw error;
-  if (items.error) throw items.error;
-  if (album === undefined) {
+  // Its items are gone when the album is, which its own query is about to say.
+  if (items.error && !isNotFound(items.error)) throw items.error;
+  if (album === undefined || (album === null && leaving)) {
     return (
       <div className="flex justify-center py-24">
         <Spinner className="size-6 text-muted-foreground" />
@@ -111,7 +114,7 @@ export function AlbumItems({ slug, page }: { slug: string; page: number }) {
             {selectionActions && album.itemCount > 0 && (
               <SelectButton selection={selection} />
             )}
-            {albumActions?.(album)}
+            {albumActions?.(album, { setLeaving })}
             <AlbumDateButton album={album} />
             <UploadButton
               album={{ id: album.id, title: displayTitle(album.title) }}

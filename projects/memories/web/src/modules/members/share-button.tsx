@@ -42,6 +42,8 @@ import {
 } from '@projects/memories-client';
 import type { Album } from '@projects/memories-contracts';
 
+import { ALBUMS_PATH } from '../albums/paths';
+
 /** Opens who the album is shared with: its owner adds and removes people, a member can leave. */
 export function ShareButton({ album }: { album: Album }) {
   const [open, setOpen] = useState(false);
@@ -92,7 +94,7 @@ function SharePanel({ album, onClose }: { album: Album; onClose: () => void }) {
       if (!userId) return;
       await remove.mutateAsync(userId);
       onClose();
-      router.push('/albums');
+      router.push(ALBUMS_PATH);
     });
 
   return (
