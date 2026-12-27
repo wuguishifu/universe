@@ -90,8 +90,14 @@ const movieInfo = (file: Uint8Array) =>
 
 async function add(file: Uint8Array): Promise<Uint8Array> {
   const before = file.slice();
-  const dated = await addCaptureDate(file, AT, LA);
-  assert.deepEqual(file, before, 'the file it was given is left alone');
+  // As S3 gives it: a Buffer's `slice` doesn't copy.
+  const given = Buffer.from(file);
+  const dated = await addCaptureDate(given, AT, LA);
+  assert.deepEqual(
+    new Uint8Array(given),
+    before,
+    'the file it was given is left alone',
+  );
   assert.ok(dated);
   return dated;
 }
@@ -170,6 +176,18 @@ describe('addCaptureDate', () => {
     }
   });
 
+  it("dates an old MOV, which doesn't start with ftyp", async () => {
+    const file = movie(0);
+    const old = file.slice(box('ftyp', bytes('qt  ')).length);
+    assert.equal((await movieInfo(await add(old))).creationTime, AT);
+  });
+
+  it("replaces an unset clock's date", async () => {
+    const unset = await addCaptureDate(jpeg(), Date.UTC(1980, 0, 2), LA);
+    assert.ok(unset);
+    assert.deepEqual(await readPhotoMetadata(await add(unset)), DATED);
+  });
+
   it('leaves alone a file that has a date', async () => {
     assert.equal(await addCaptureDate(await add(jpeg()), 0, LA), undefined);
     const dated = await add(movie(0));
@@ -185,6 +203,10 @@ describe('addCaptureDate', () => {
 
   it("doesn't grow EXIF past what a JPEG can hold", async () => {
     const full = bytes(tiff(), new Uint8Array(0xffff - 8 - tiff().length));
-    assert.equal(await addCaptureDate(jpeg(full), AT, LA), undefined);
+    const file = Buffer.from(jpeg(full));
+    const before = new Uint8Array(file);
+    assert.equal(await addCaptureDate(file, AT, LA), undefined);
+    // It's downloaded as it was.
+    assert.deepEqual(new Uint8Array(file), before);
   });
 });

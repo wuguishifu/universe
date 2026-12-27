@@ -17,8 +17,8 @@ neither side has to download a whole file.
 - **`readSidecarDate`** gives when an XMP sidecar says its photo or video was taken. Photo apps export
   these beside files that have no date of their own.
 - **`addCaptureDate`** puts when it was taken into a JPEG, PNG, MOV, or MP4 that has no date, without
-  touching the picture or video: EXIF for a photo, and the creation time for a movie. Any date the file
-  has is kept.
+  touching the picture or video: EXIF for a photo, and the creation time for a movie. A date the file
+  has is kept, unless it's an unset clock's (before 1990).
 
 ## Commands
 

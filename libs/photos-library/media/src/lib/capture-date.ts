@@ -6,7 +6,8 @@ const EARLIEST = Date.UTC(1990, 0, 1);
 
 /**
  * A JPEG, PNG, MOV or MP4 with when it was taken (`takenAt`, in ms) added to its own metadata, for a
- * file that has no date in it. Undefined if there's nothing to add: it has a date already, or it's a
+ * file that has no date in it, or only an unset clock's (before 1990). Undefined if there's nothing to
+ * add: it has a date already, or it's a
  * kind of file this can't add one to. It's told by its bytes, since its name may be wrong.
  *
  * Only metadata changes. The picture or video, and any metadata it has, are copied as they are.
@@ -29,8 +30,8 @@ export async function addCaptureDate(
     if (exifDateTime && isRealExifDate(exifDateTime)) return undefined;
     return insert(file, exifDate(takenAt, timeZone));
   }
-  // A HEIC is made of boxes too, but has no movie in it.
-  const at = ascii(file, 4, 4) === 'ftyp' ? mvhdOffset(file) : undefined;
+  // Not told by its first box: old MOVs don't start with `ftyp`, and HEICs, which aren't movies, do.
+  const at = mvhdOffset(file);
   if (at === undefined) return undefined;
   const info = await readMovieInfo(file.length, (start, end) =>
     Promise.resolve(file.subarray(start, end + 1)),
@@ -236,7 +237,7 @@ class Appender {
   private length: number;
 
   constructor(start: Uint8Array) {
-    this.start = start.slice();
+    this.start = copyOf(start);
     this.parts = [this.start];
     this.length = start.length;
   }
@@ -372,7 +373,7 @@ function addToMovie(
   at: number,
   takenAt: number,
 ): Uint8Array {
-  const out = file.slice();
+  const out = copyOf(file);
   const view = dataView(out);
   const seconds = Math.floor(takenAt / 1000) + QUICKTIME_EPOCH_OFFSET_S;
   // version/flags (4), then the creation time: 64 bits in version 1, else 32.
@@ -404,6 +405,11 @@ function concat(...parts: Uint8Array[]): Uint8Array {
     at += part.length;
   }
   return out;
+}
+
+/** Not `slice`, which for a Node `Buffer` is a view of the same bytes. */
+function copyOf(bytes: Uint8Array): Uint8Array {
+  return new Uint8Array(bytes);
 }
 
 function uint32(value: number): Uint8Array {
