@@ -155,6 +155,7 @@ const EXTENSIONS = new Set([
   '.heif',
   '.png',
   '.gif',
+  '.bmp',
   '.mov',
   '.mp4',
 ]);

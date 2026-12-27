@@ -34,6 +34,7 @@ describe('mediaFormat', () => {
   it('knows the album formats, in any case', () => {
     assert.equal(mediaFormat('a/IMG_1.JPG'), 'jpeg');
     assert.equal(mediaFormat('a/IMG_1.heif'), 'heic');
+    assert.equal(mediaFormat('a/scan.BMP'), 'bmp');
     assert.equal(mediaFormat('a/clip.Mp4'), 'mp4');
     assert.equal(mediaFormat('a/raw.NEF'), undefined);
     assert.equal(mediaFormat('a.dir/noext'), undefined);
@@ -236,6 +237,15 @@ describe('buildItemRequest', () => {
     const built = build({ format: 'gif' });
     assert.equal(built.request.steps.length, 2);
     assert.ok(built.request.steps[1]?.args.includes('-loop'));
+  });
+
+  it('makes a BMP into stills in one step', () => {
+    const built = build({
+      format: 'bmp',
+      original: { bucket: 'o', key: 'A/scan.bmp' },
+    });
+    assert.equal(built.request.steps.length, 1);
+    assert.deepEqual(Object.keys(built.outputs), ['thumb', 'display']);
   });
 
   it("makes a Live Photo's hover loop from its motion, tone mapped if HDR", () => {
