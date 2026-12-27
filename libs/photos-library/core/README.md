@@ -64,7 +64,7 @@ tables, buckets and queues, and keeps its own controllers.
   chosen cover leaves it goes back to its first item's.
 - **Locks:** anything that changes what's in an album locks the items first, then the albums, each in
   order by ID ([`album-items.ts`](src/lib/store/album-items.ts)), so changes take turns and can't
-  deadlock.
+  deadlock. An unfinished upload is locked before either, and a finished one after its item.
 - **Extra columns:** the stores read and return only the library's own columns
   (`LibraryTables.columns`), so a project's extra ones (an embedding, say) are never loaded by
   accident. The app reads those with its own queries.

@@ -10,15 +10,17 @@ const owner: AlbumMember = { userId: 'alice', role: 'owner', addedAt: 0 };
 const member: AlbumMember = { userId: 'bob', role: 'member', addedAt: 0 };
 
 describe('describeAlbumDeletion', () => {
-  it("says the owner's items stay in their library", () => {
+  it("says each item stays its uploader's, who may have left the album", () => {
     const body = describeAlbumDeletion({ itemCount: 3 }, [owner]);
-    assert.match(body, /^What's in it isn't deleted: .* your library/);
+    assert.match(
+      body,
+      /^What's in it isn't deleted: .* library of whoever uploaded it/,
+    );
   });
 
-  it("says a shared album goes for everyone, and each item stays its uploader's", () => {
+  it('says a shared album goes for everyone', () => {
     const body = describeAlbumDeletion({ itemCount: 3 }, [owner, member]);
     assert.match(body, /^It'll be gone for everyone it's shared with\. /);
-    assert.match(body, /the library of whoever uploaded it/);
   });
 
   it('says when there is nothing in it', () => {

@@ -131,29 +131,38 @@ export class AlbumsStore {
 
   /**
    * Deletes the album, and none of its items: they stay in any others, and stay their uploader's. An
-   * upload still going into it ends up in its uploader's library. Returns whose items it had.
-   *
-   * Null, with nothing deleted, if `viewer` doesn't own it.
+   * upload still going into it ends up in its uploader's library. Returns whose items it had, or why
+   * nothing was deleted: there's no such album, or `viewer` doesn't own it.
    */
   public async delete(
     albumId: string,
     viewer: string,
-  ): Promise<{ uploaderIds: string[] } | null> {
+  ): Promise<{ uploaderIds: string[] } | 'not_found' | 'not_owner'> {
+    if (!isUuid(albumId)) return 'not_found';
     const owned = this.access.ownedBy?.(viewer);
-    if (!owned || !isUuid(albumId)) return null;
+    if (!owned) return 'not_owner';
     const { albums, albumItems, items, uploads } = this.t;
     return await this.db.transaction(async (tx) => {
-      const [album] = await tx
-        .select({ id: albums.id })
-        .from(albums)
-        .where(and(eq(albums.id, albumId), owned));
-      if (!album) return null;
-      // Deleting it clears `album_id` on these. They're locked before it is, in the order promoting an
-      // upload takes them, so the two can't deadlock.
+      const find = (condition?: SQL) =>
+        tx
+          .select({ id: albums.id })
+          .from(albums)
+          .where(and(eq(albums.id, albumId), condition));
+      if ((await find(owned)).length === 0) {
+        return (await find()).length === 0 ? 'not_found' : 'not_owner';
+      }
+      // Deleting it clears `album_id` on its uploads and items, so they're locked before it is, in the
+      // order everything else takes them. Promoting an upload locks it, then its item. Deleting an item
+      // locks that, then the finished uploads it came from: so those aren't locked here.
       await tx
         .select({ id: uploads.id })
         .from(uploads)
-        .where(eq(uploads.albumId, albumId))
+        .where(
+          and(
+            eq(uploads.albumId, albumId),
+            inArray(uploads.status, ['uploading', 'uploaded']),
+          ),
+        )
         .orderBy(asc(uploads.id))
         .for('update');
       const rows = await tx

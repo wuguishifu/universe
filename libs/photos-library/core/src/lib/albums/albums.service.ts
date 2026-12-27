@@ -105,7 +105,8 @@ export class AlbumsService {
       throw notFound(`No album ${albumId}`);
     }
     const result = await this.albums.delete(albumId, viewer);
-    if (!result) {
+    if (result === 'not_found') throw notFound(`No album ${albumId}`);
+    if (result === 'not_owner') {
       throw new AlbumApiError(
         403,
         'not_owner',
