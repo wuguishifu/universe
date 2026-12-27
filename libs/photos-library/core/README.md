@@ -44,6 +44,10 @@ tables, buckets and queues, and keeps its own controllers.
 - **Capture times** come from the best clue a file has (`captureTime`): the date in the XMP sidecar
   picked with it, then its own metadata, a date in its name or its album's, and last when it was
   modified.
+- **Downloads** go straight to S3 on presigned URLs, except originals that may not say when they were
+  taken (`mayLackDate`: the item's date came from a sidecar or the file's name). `OriginalsService`
+  reads those, up to 64 MB, and adds the date on the way out, for the app's `items.original` route. The
+  stored original never changes, and a date guessed from the album or the upload is never added.
 - **Analytics:** each item processed (or reprocessed) sends `album_item-processed`, with its
   original's size and how long the ffmpeg job waited, downloaded, ran each step and uploaded.
 - **Adding items** to an album (`AlbumsService.addItems`) is for whoever uploaded them, since it shows

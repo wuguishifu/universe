@@ -2,7 +2,7 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
-import { AlbumsService } from '@libs/photos-library-core';
+import { AlbumsService, OriginalsService } from '@libs/photos-library-core';
 import { memoriesRootRouter } from '@projects/memories-contracts';
 
 import { MembersService } from './members.service';
@@ -20,6 +20,7 @@ export class AlbumsController {
   constructor(
     private readonly albumsService: AlbumsService,
     private readonly membersService: MembersService,
+    private readonly originals: OriginalsService,
   ) {}
 
   @Implement(albums.list)
@@ -168,6 +169,17 @@ export class AlbumsController {
           query,
         },
       }) => this.albumsService.item(itemId, userId, query.album),
+    );
+  }
+
+  @Implement(items.original)
+  public original(@UserId() userId: string) {
+    return implement(items.original).handler(
+      ({
+        input: {
+          params: { itemId },
+        },
+      }) => this.originals.dated(itemId, userId),
     );
   }
 }

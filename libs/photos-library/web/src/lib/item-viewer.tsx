@@ -1,26 +1,18 @@
 'use client';
 
 import { cn } from 'cn';
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  DownloadIcon,
-  XIcon,
-} from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
-import {
-  formatBytes,
-  formatTakenAt,
-  useAlbumItem,
-} from '@libs/photos-library-client';
+import { formatTakenAt, useAlbumItem } from '@libs/photos-library-client';
 import type { AlbumItem } from '@libs/photos-library-contracts';
 import { Button, buttonVariants, Spinner } from '@libs/web-ui';
 
 import { useWatchAlbum } from './album-live';
+import { DownloadButton } from './download-button';
 import { LiveBadge } from './item-grid';
 import { albumHref, itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
@@ -166,19 +158,7 @@ export function ItemLightbox({
             </>
           )}
         </div>
-        {item && (
-          <a
-            href={item.original.url}
-            download={item.name}
-            className={buttonVariants({ variant: 'outline' })}
-          >
-            <DownloadIcon />
-            <span className="hidden sm:inline">Original</span>
-            <span className="text-muted-foreground">
-              {formatBytes(item.original.sizeBytes)}
-            </span>
-          </a>
-        )}
+        {item && <DownloadButton key={item.id} item={item} />}
       </header>
 
       <div

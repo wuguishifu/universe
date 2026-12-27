@@ -44,7 +44,8 @@ same `memories` grant.
 - **Moving:** the menu's Move to Album opens a sheet of the other albums over the grid
   ([`move.tsx`](<src/app/(library)/albums/[slug]/move.tsx>)); picking one moves what's selected there.
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
-  only to add to the library, never to read it.
+  only to add to the library, never to read it. An original with no date of its own comes from
+  memories-service, which puts it in, so Photos files it under the right day.
 
 ## Releases
 

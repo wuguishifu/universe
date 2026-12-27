@@ -83,6 +83,14 @@ export function parseMoov(moov: Uint8Array): MovieInfo {
   return info;
 }
 
+/** Where the contents of a movie's `mvhd` box start in the whole file, or undefined if it has none. */
+export function mvhdOffset(file: Uint8Array): number | undefined {
+  const moov = children(file).find((box) => box.type === 'moov');
+  const mvhd = moov && children(moov.body).find((box) => box.type === 'mvhd');
+  // Boxes are views of the file's own bytes.
+  return mvhd && mvhd.body.byteOffset - file.byteOffset;
+}
+
 type Box = { type: string; body: Uint8Array };
 
 /** The boxes inside `data`, which must be a sequence of whole boxes. */

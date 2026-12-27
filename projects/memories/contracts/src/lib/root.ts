@@ -20,7 +20,7 @@ import { threadsRoutes } from './routers/threads.router';
  * `albums.removeItems`, `albums.moveItems`), everything the caller uploaded (`library`), and the
  * chats they've kept (`threads`).
  *
- * `albums`, `library`, `threads`, `uploads` and `items.get` are called on behalf of a signed-in user with a `memories`
+ * `albums`, `library`, `threads`, `uploads`, `items.get` and `items.original` are called on behalf of a signed-in user with a `memories`
  * grant, who only sees the albums they own or were added to. `backups` and the rest of `items` are
  * admin routes, behind the service's API token. Live events come from `GET /api/events`, an event
  * stream the contract doesn't describe (see `MEMORIES_LIVE_TOPICS`).

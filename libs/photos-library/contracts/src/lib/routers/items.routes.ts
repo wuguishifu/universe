@@ -26,7 +26,7 @@ export const reprocessBodySchema = z
 export type ReprocessBody = z.infer<typeof reprocessBodySchema>;
 
 /**
- * `get` is for a signed-in user; `reprocess` and `reprocessStatus` are admin routes. Unprefixed: an
+ * `get` and `original` are for a signed-in user; `reprocess` and `reprocessStatus` are admin routes. Unprefixed: an
  * app mounts it (at `/items`), and can add its own item routes next to these.
  */
 export const itemsRoutes = {
@@ -45,6 +45,16 @@ export const itemsRoutes = {
     )
     .output(albumItemSchema)
     .errors({ not_found: { status: 404 } }),
+  original: oc
+    .route({
+      method: 'GET',
+      path: '/{itemId}/original',
+      description:
+        "An item's original file, with when it was taken added to its metadata if it has no date of its own. Only needed when the item's `original.mayLackDate` is set: `original.url` is the file as it was uploaded, straight from storage. For a signed-in user.",
+    })
+    .input(z.object({ params: z.object({ itemId: z.string() }) }))
+    .output(z.file())
+    .errors({ not_found: { status: 404 }, too_large: { status: 413 } }),
   reprocess: oc
     .route({
       method: 'POST',

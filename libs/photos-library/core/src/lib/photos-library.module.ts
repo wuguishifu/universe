@@ -24,6 +24,7 @@ import {
 import { DeleteObjectProcessor } from './deletes/delete-object.processor';
 import { DeletesService } from './deletes/deletes.service';
 import { LibraryService } from './library/library.service';
+import { OriginalsService } from './originals/originals.service';
 import { CompleteItemProcessor } from './processing/complete-item.processor';
 import { ProcessingService } from './processing/processing.service';
 import { ReprocessProcessor } from './processing/reprocess.processor';
@@ -73,6 +74,7 @@ const exported = [
   ItemPresenter,
   AlbumsService,
   LibraryService,
+  OriginalsService,
   UploadsService,
   ProcessingService,
   BackupService,

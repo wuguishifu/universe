@@ -2,7 +2,11 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { Implement, implement } from '@orpc/nest';
 
 import { ConvexJwtGuard, UserId } from '@libs/nest-convex-auth';
-import { AlbumApiError, AlbumsService } from '@libs/photos-library-core';
+import {
+  AlbumApiError,
+  AlbumsService,
+  OriginalsService,
+} from '@libs/photos-library-core';
 import { janktmRootRouter } from '@projects/janktm-contracts';
 
 import { LegacyItemsStore } from './legacy-items.store';
@@ -16,6 +20,7 @@ const items = janktmRootRouter.items;
 export class AlbumsController {
   constructor(
     private readonly albumsService: AlbumsService,
+    private readonly originals: OriginalsService,
     private readonly legacyItems: LegacyItemsStore,
   ) {}
 
@@ -77,6 +82,17 @@ export class AlbumsController {
           query,
         },
       }) => this.albumsService.item(itemId, userId, query.album),
+    );
+  }
+
+  @Implement(items.original)
+  public original(@UserId() userId: string) {
+    return implement(items.original).handler(
+      ({
+        input: {
+          params: { itemId },
+        },
+      }) => this.originals.dated(itemId, userId),
     );
   }
 
