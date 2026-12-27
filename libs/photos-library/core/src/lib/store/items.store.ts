@@ -5,10 +5,12 @@ import {
   count,
   desc,
   eq,
+  exists,
   gt,
   inArray,
   not,
   notExists,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -515,6 +517,35 @@ export class ItemsStore {
       .from(albums)
       .where(and(eq(albums.id, albumId), owned));
     return album !== undefined;
+  }
+
+  /** A listed item, if `viewer` uploaded it or it's in an album they can see. */
+  public async visible(
+    itemId: string,
+    viewer: string,
+  ): Promise<ItemRow | null> {
+    if (!isUuid(itemId)) return null;
+    const { items, albums, albumItems, columns } = this.t;
+    const inVisibleAlbum = exists(
+      this.db
+        .select({ itemId: albumItems.itemId })
+        .from(albumItems)
+        .innerJoin(albums, eq(albums.id, albumItems.albumId))
+        .where(
+          and(eq(albumItems.itemId, items.id), this.access.visibleTo(viewer)),
+        ),
+    );
+    const [item] = await this.db
+      .select(columns.items)
+      .from(items)
+      .where(
+        and(
+          eq(items.id, itemId),
+          this.listed(),
+          or(eq(items.uploadedBy, viewer), inVisibleAlbum),
+        ),
+      );
+    return item ?? null;
   }
 
   /** These of `uploader`'s items that are listed, by ID. */

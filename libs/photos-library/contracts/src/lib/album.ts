@@ -101,7 +101,12 @@ export const itemMediaSchema = albumItemSummarySchema.extend({
   /** A web-playable copy of a video, or a Live Photo's motion at full size with its sound. */
   preview: signedMediaSchema.nullable(),
   /** A download of the original file. */
-  original: z.object({ url: z.string(), sizeBytes: z.number() }),
+  original: z.object({
+    url: z.string(),
+    sizeBytes: z.number(),
+    /** Whether that file may not say when it was taken. `items.original` has it with the date in. */
+    mayLackDate: z.boolean(),
+  }),
 });
 export type ItemMedia = z.infer<typeof itemMediaSchema>;
 

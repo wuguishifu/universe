@@ -8,6 +8,8 @@ import {
   type ItemMedia,
 } from '@libs/photos-library-contracts';
 
+import { mediaFormat } from '../media/media-format';
+import { mayLackDate } from '../originals/dated-original';
 import { ms } from '../store/db';
 import type { ItemRecord, PlacedItem } from '../store/items.store';
 
@@ -81,7 +83,15 @@ export class ItemPresenter {
       ...summary,
       display,
       preview,
-      original: { url: originalUrl, sizeBytes: item.originalSizeBytes },
+      original: {
+        url: originalUrl,
+        sizeBytes: item.originalSizeBytes,
+        mayLackDate: mayLackDate({
+          takenAtSource: item.takenAtSource,
+          format: mediaFormat(item.originalKey),
+          sizeBytes: item.originalSizeBytes,
+        }),
+      },
     };
   }
 

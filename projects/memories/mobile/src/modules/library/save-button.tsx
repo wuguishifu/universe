@@ -5,7 +5,12 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable } from 'react-native';
 
-import { useAlbumItem } from '@libs/photos-library-client';
+import {
+  type PhotosLibraryService,
+  useAlbumItem,
+  usePhotosLibraryService,
+} from '@libs/photos-library-client';
+import type { AlbumItem } from '@libs/photos-library-contracts';
 
 /** Originals are downloaded here, then handed to Photos and deleted. */
 const originalsDirectory = new Directory(Paths.cache, 'originals');
@@ -15,6 +20,7 @@ const originalsDirectory = new Directory(Paths.cache, 'originals');
  * add to Photos, never to read it.
  */
 export function SaveButton({ itemId }: { itemId: string }) {
+  const service = usePhotosLibraryService();
   const { data: item } = useAlbumItem(itemId);
   const [saving, setSaving] = useState(false);
 
@@ -39,9 +45,8 @@ export function SaveButton({ itemId }: { itemId: string }) {
     let downloaded = false;
     try {
       originalsDirectory.create({ idempotent: true, intermediates: true });
-      await File.downloadFileAsync(item.original.url, file, {
-        idempotent: true,
-      });
+      const { url, headers } = downloadOf(item, service);
+      await File.downloadFileAsync(url, file, { idempotent: true, headers });
       downloaded = true;
       await MediaLibrary.Asset.create(file.uri);
       Burnt.toast({
@@ -74,4 +79,20 @@ export function SaveButton({ itemId }: { itemId: string }) {
       <SymbolView name="square.and.arrow.down" size={22} tintColor="#ffffff" />
     </Pressable>
   );
+}
+
+/**
+ * Where to get the item's original: straight from storage, or if it may not say when it was taken,
+ * from the service (`items.original`), which puts that in. Without it, Photos would add the item as
+ * taken today.
+ */
+function downloadOf(
+  { id, original }: AlbumItem,
+  { baseUrl, getToken }: PhotosLibraryService,
+): { url: string; headers?: Record<string, string> } {
+  if (!original.mayLackDate) return { url: original.url };
+  return {
+    url: `${baseUrl}/api/items/${id}/original`,
+    headers: { authorization: `Bearer ${getToken() ?? ''}` },
+  };
 }
