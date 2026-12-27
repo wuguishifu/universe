@@ -405,7 +405,12 @@ describe('readSidecarDate', () => {
   it('gives nothing without a date and time', () => {
     assert.equal(readSidecarDate(''), undefined);
     assert.equal(readSidecarDate(sidecar('')), undefined);
-    for (const value of ['2021-10-24', 'yesterday', '2021-13-45T99:00:00Z']) {
+    for (const value of [
+      '2021-10-24',
+      'yesterday',
+      '2021-13-45T99:00:00Z',
+      '2021-02-30T10:00:00Z',
+    ]) {
       const xmp = sidecar(
         `<photoshop:DateCreated>${value}</photoshop:DateCreated>`,
       );

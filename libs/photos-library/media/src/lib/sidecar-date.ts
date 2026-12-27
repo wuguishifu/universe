@@ -33,8 +33,12 @@ export function readSidecarDate(xmp: string): number | undefined {
 function parseXmpDate(value: string): number | undefined {
   // Only with a time: a bare date would be midnight UTC, often the day before.
   const pattern =
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
-  if (!pattern.test(value)) return undefined;
+    /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+  const [, year, month, day] = pattern.exec(value) ?? [];
+  if (!year || !month || !day) return undefined;
+  // `Date.parse` rolls the 30th of February over into March.
+  const daysInMonth = new Date(Date.UTC(+year, +month, 0)).getUTCDate();
+  if (+day > daysInMonth) return undefined;
   const at = Date.parse(value);
   return Number.isNaN(at) ? undefined : at;
 }

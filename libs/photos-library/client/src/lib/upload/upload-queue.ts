@@ -68,7 +68,7 @@ export type UploadEntry<F> = {
   /** Bytes it sends: the file's, and its Live Photo video's. */
   size: number;
   /** A Live Photo's video, sent with its still (`file`). */
-  motion?: { file: F; name: string; size: number };
+  motion?: { file: F; name: string; size: number; sidecar?: F };
   /** Its XMP sidecar, read for its date and not sent. */
   sidecar?: F;
   /** Bytes sent so far. */
@@ -211,32 +211,53 @@ export function livePhotoCandidates(
   return pairs;
 }
 
+/** A file's name without its last extension, for comparing. */
+function stemOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+}
+
+/** Whether a sidecar has its file's whole name, like `IMG_1.JPG.xmp` for `IMG_1.JPG`. */
+function namesInFull(sidecar: string, file: string): boolean {
+  return stemOf(sidecar) === file.toLowerCase();
+}
+
 /**
- * Which file each XMP sidecar is about, by index: file to sidecar. They go together when their names
- * differ only in extension (ignoring case). A sidecar that more than one file could go with is left
- * out, since it doesn't say which it's about.
+ * Which file each XMP sidecar is about, by index: file to sidecar. A sidecar is named for its file
+ * in full (`IMG_1.JPG.xmp`) or without its extension (`IMG_1.xmp`), ignoring case, and the full name
+ * wins. One that more than one file could go with is left out, since it doesn't say which it's about,
+ * and so are several that could go with the same file.
  */
 export function sidecarsOf(
   files: readonly { name: string }[],
   isSidecar: (name: string) => boolean,
-  /** Files that aren't uploads of their own, like a Live Photo's video. */
-  skip: ReadonlySet<number>,
+  /** Live Photos' videos, which only a sidecar with their full name goes with. */
+  videos: ReadonlySet<number>,
 ): Map<number, number> {
-  const base = (name: string) => {
-    const dot = name.lastIndexOf('.');
-    return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
-  };
   const byName = new Map<string, number[]>();
+  const byStem = new Map<string, number[]>();
+  const push = <K>(map: Map<K, number[]>, key: K, i: number) =>
+    map.set(key, [...(map.get(key) ?? []), i]);
   files.forEach(({ name }, i) => {
-    if (skip.has(i) || !isUploadable(name)) return;
-    byName.set(base(name), [...(byName.get(base(name)) ?? []), i]);
+    if (!isUploadable(name)) return;
+    push(byName, name.toLowerCase(), i);
+    if (!videos.has(i)) push(byStem, stemOf(name), i);
   });
-  const pairs = new Map<number, number>();
+  const inFull = new Map<number, number[]>();
+  const inPart = new Map<number, number[]>();
   files.forEach(({ name }, i) => {
     if (!isSidecar(name)) return;
-    const [file, ...others] = byName.get(base(name)) ?? [];
-    if (file !== undefined && others.length === 0) pairs.set(file, i);
+    const stem = stemOf(name);
+    const named = byName.get(stem);
+    const [file, ...others] = named ?? byStem.get(stem) ?? [];
+    if (file === undefined || others.length > 0) return;
+    push(named ? inFull : inPart, file, i);
   });
+  const pairs = new Map<number, number>();
+  for (const [file, sidecars] of new Map([...inPart, ...inFull])) {
+    const [sidecar, ...others] = sidecars;
+    if (sidecar !== undefined && others.length === 0) pairs.set(file, sidecar);
+  }
   return pairs;
 }
 
@@ -274,6 +295,10 @@ export class UploadQueue<F> {
     const { sidecars } = this.platform;
     const isSidecar = (name: string) => sidecars?.is(name) ?? false;
     const sidecarOf = sidecarsOf(described, isSidecar, videos);
+    const sidecarFor = (i: number | undefined) => {
+      const sidecar = described[sidecarOf.get(i ?? -1) ?? -1]?.file;
+      return sidecar === undefined ? {} : { sidecar };
+    };
     const paired = new Set(sidecarOf.values());
     const added = described.flatMap(
       ({ file, name, size }, i): UploadEntry<F>[] => {
@@ -284,8 +309,8 @@ export class UploadQueue<F> {
           file: video.file,
           name: video.name,
           size: video.size,
+          ...sidecarFor(motionOf.get(i)),
         };
-        const sidecar = described[sidecarOf.get(i) ?? -1]?.file;
         const uploadable = isUploadable(name) && size > 0;
         return [
           {
@@ -297,7 +322,7 @@ export class UploadQueue<F> {
             name,
             size: size + (motion?.size ?? 0),
             ...(motion ? { motion } : {}),
-            ...(sidecar === undefined ? {} : { sidecar }),
+            ...sidecarFor(i),
             loaded: 0,
             phase: uploadable ? 'queued' : 'failed',
             ...(uploadable
@@ -414,16 +439,14 @@ export class UploadQueue<F> {
           : undefined;
       // Canceled while reading: the video mustn't go up on its own.
       throwIfAborted(signal);
-      const split = entry.motion !== undefined && motion === undefined;
-      if (split) this.unpair(key);
-      // Two files after all, so the sidecar could be about either. An unreadable one is only a date
-      // lost: the file still has its own clues.
+      if (entry.motion && !motion) this.unpair(key);
+      // As it is now: unpairing can take its sidecar. A Live Photo's video was taken with its still.
+      const sidecar = (this.find(key) ?? entry).sidecar ?? motion?.sidecar;
+      // An unreadable one is only a date lost: the file still has its own clues.
       const sidecarTakenAt =
-        entry.sidecar === undefined || split
+        sidecar === undefined
           ? undefined
-          : await platform.sidecars
-              ?.takenAt(entry.sidecar)
-              .catch(() => undefined);
+          : await platform.sidecars?.takenAt(sidecar).catch(() => undefined);
       // A single PUT is signed with the whole file's checksum; parts get theirs as they're signed.
       const checksumCrc64nvme =
         size <= MULTIPART_THRESHOLD_BYTES
@@ -587,20 +610,24 @@ export class UploadQueue<F> {
   }
 
   /**
-   * Sends a still and video that turned out not to be a Live Photo as two files. Their sidecar goes
-   * with neither, since it doesn't say which it's about.
+   * Sends a still and video that turned out not to be a Live Photo as two files. A sidecar goes with
+   * neither unless it has one's full name, since it doesn't say which it's about.
    */
   private unpair(key: string): void {
     const entry = this.find(key);
     const motion = entry?.motion;
     if (!entry || !motion) return;
+    const { sidecar } = entry;
+    const unclear =
+      sidecar !== undefined &&
+      !namesInFull(this.platform.describe(sidecar).name, entry.name);
     this.entries = this.entries.flatMap((e) =>
       e.key === key
         ? [
             {
               ...e,
               motion: undefined,
-              sidecar: undefined,
+              sidecar: unclear ? undefined : sidecar,
               size: e.size - motion.size,
             },
             {
@@ -611,12 +638,13 @@ export class UploadQueue<F> {
               file: motion.file,
               name: motion.name,
               size: motion.size,
+              ...(motion.sidecar === undefined
+                ? {}
+                : { sidecar: motion.sidecar }),
               loaded: 0,
               phase: 'queued' as const,
             },
-            ...(e.sidecar === undefined
-              ? []
-              : [this.unmatchedSidecar(e, e.sidecar)]),
+            ...(unclear ? [this.unmatchedSidecar(e, sidecar)] : []),
           ]
         : [e],
     );
