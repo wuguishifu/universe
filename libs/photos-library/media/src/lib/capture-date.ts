@@ -43,7 +43,11 @@ function isRealExifDate(value: string): boolean {
   const [, year, month, day] =
     /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(value) ?? [];
   if (!year || !month || !day) return false;
-  return Date.UTC(+year, +month - 1, +day) >= EARLIEST;
+  const date = new Date(Date.UTC(+year, +month - 1, +day));
+  // A month 13 would roll over into the next year.
+  const exists =
+    date.getUTCMonth() === +month - 1 && date.getUTCDate() === +day;
+  return exists && date.getTime() >= EARLIEST;
 }
 
 function hasMovieDate({ appleCreationDate, creationTime }: MovieInfo): boolean {
@@ -366,16 +370,20 @@ function crc32(bytes: Uint8Array): number {
 /** Seconds between 1904-01-01 (QuickTime's epoch) and 1970-01-01. */
 const QUICKTIME_EPOCH_OFFSET_S = 2_082_844_800;
 
-/** Sets the movie's creation time, which every movie has a place for. */
+/**
+ * Sets the movie's creation time, which every movie has a place for. Undefined if the date doesn't fit
+ * there: 32 bits end in 2040.
+ */
 function addToMovie(
   file: Uint8Array,
   /** Where its `mvhd` box's contents start. */
   at: number,
   takenAt: number,
-): Uint8Array {
+): Uint8Array | undefined {
+  const seconds = Math.floor(takenAt / 1000) + QUICKTIME_EPOCH_OFFSET_S;
+  if (seconds < 0 || (file[at] !== 1 && seconds > 0xffffffff)) return undefined;
   const out = copyOf(file);
   const view = dataView(out);
-  const seconds = Math.floor(takenAt / 1000) + QUICKTIME_EPOCH_OFFSET_S;
   // version/flags (4), then the creation time: 64 bits in version 1, else 32.
   if (out[at] === 1) view.setBigUint64(at + 4, BigInt(seconds));
   else view.setUint32(at + 4, seconds);

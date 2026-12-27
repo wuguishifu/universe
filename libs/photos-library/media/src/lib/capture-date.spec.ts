@@ -188,6 +188,25 @@ describe('addCaptureDate', () => {
     assert.deepEqual(await readPhotoMetadata(await add(unset)), DATED);
   });
 
+  it("replaces a date that isn't on the calendar", async () => {
+    const dated = await add(jpeg());
+    const text = (value: string) => Buffer.from(value, 'latin1');
+    const at = Buffer.from(dated).indexOf(text('2021:10:24'));
+    for (const wrong of ['2024:13:01', '2023:02:29', '2024:00:10']) {
+      const file = dated.slice();
+      file.set(text(wrong), at);
+      assert.deepEqual(await readPhotoMetadata(await add(file)), DATED);
+    }
+  });
+
+  it("leaves alone a movie whose creation time can't hold the date", async () => {
+    const late = Date.UTC(2041, 0, 1);
+    assert.equal(await addCaptureDate(movie(0), late, LA), undefined);
+    const dated = await addCaptureDate(movie(0, 1), late, LA);
+    assert.ok(dated);
+    assert.equal((await movieInfo(dated)).creationTime, late);
+  });
+
   it('leaves alone a file that has a date', async () => {
     assert.equal(await addCaptureDate(await add(jpeg()), 0, LA), undefined);
     const dated = await add(movie(0));
