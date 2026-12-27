@@ -62,9 +62,6 @@ export function cleanFileName(name: string): string | null {
   return kept.trimEnd() + extension;
 }
 
-/** Largest file taken. 1024 parts of `PART_BYTES`. */
-export const MAX_UPLOAD_BYTES = 16 * 1024 ** 3;
-
 /**
  * Files up to this size go up in one PUT; bigger ones in parts. A PUT has to finish within the
  * public S3 endpoint's read timeout (assumed 10 minutes), so this is ~7 minutes at 640 kbps.

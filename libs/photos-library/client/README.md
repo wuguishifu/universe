@@ -28,6 +28,7 @@ the DOM.
   paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
   match. One that can read XMP sidecars (`sidecars`) gets a file's date from the sidecar added with
   it under the same name (`IMG_1.xmp` or `IMG_1.JPG.xmp` for `IMG_1.JPG`). The sidecar itself isn't sent.
+  It sends three files at once unless it's told otherwise.
 - **An upload's `purpose`:** something of the app's own that files are for besides an album, which the
   library doesn't know about. Entries carry it, so the app can follow them and act once they're items
   (`statuses` gives each its `itemId`), and the tray shows its title.

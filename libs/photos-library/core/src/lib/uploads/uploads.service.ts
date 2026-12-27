@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   MAX_MOTION_BYTES,
+  MAX_UPLOAD_BYTES,
   type StartedUpload,
   type StartUploadBody,
   type UploadStatus,
@@ -24,7 +25,6 @@ import { type UploadWithItem, UploadsStore } from '../store/uploads.store';
 import {
   cleanFileName,
   isCrc64nvme,
-  MAX_UPLOAD_BYTES,
   PART_BYTES,
   partBytes,
   partCountFor,

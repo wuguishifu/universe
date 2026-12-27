@@ -121,6 +121,8 @@ export type AlbumItem = z.infer<typeof albumItemSchema>;
 
 // MARK: uploads
 
+/** Largest file taken: 1024 parts of 16 MiB. */
+export const MAX_UPLOAD_BYTES = 16 * 1024 ** 3;
 /** Most uploads one `statuses` call takes. */
 export const MAX_UPLOAD_STATUS_IDS = 500;
 /** Most parts one `signParts` call signs. */

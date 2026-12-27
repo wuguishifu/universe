@@ -87,7 +87,7 @@ export function createServiceQueryClient({
 }
 
 /** A Convex Auth token's subject is `<userId>|<sessionId>`. */
-function userIdOf(token: string): string | null {
+export function userIdOf(token: string): string | null {
   try {
     const payload: unknown = JSON.parse(
       atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')),
