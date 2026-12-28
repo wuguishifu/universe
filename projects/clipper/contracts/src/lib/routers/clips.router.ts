@@ -179,7 +179,7 @@ export const clipsRouter = oc.prefix('/clips').router({
       path: '/{clipId}/process',
       outputStructure: 'detailed',
       description:
-        'Send a clip whose original is uploaded through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; each clip is only sent once. When its owner has AI clips off, or has auto detected it already, nothing is sent (200, `ai_disabled`) and the original stays, to cut by hand.',
+        'Send a clip whose original is uploaded through the pipeline: proxy, analyze, cut. Follow it with get. Safe to retry; each clip is only sent once, and one sent before answers with its current stage (202), even a failed one. When its owner has AI clips off, or auto detected it before it was ever sent, nothing is sent (200, `ai_disabled`) and the original stays, to cut by hand.',
     })
     .input(z.object({ params: clipParams }))
     .output(

@@ -57,8 +57,9 @@ client (e.g. clipper-desktop)
 - Users choose whether their uploads go through the pipeline (Settings: `aiClips`, off by
   default). With it off, `process` answers 200 `{ status: 'ai_disabled' }` once the original is
   uploaded and matches, and saves nothing: the original stays `ready` in the user's originals, to
-  cut by hand. It answers the same for one its owner has already auto detected. Otherwise it's 202
-  `{ status: 'processing', ... }`.
+  cut by hand. It answers the same for one its owner auto detected before it was ever sent.
+  Otherwise it's 202 `{ status: 'processing', stage, ... }`; one sent before gets the stage it's at,
+  even a failed one.
 - A clip's status has `original`, where its original is for the editor (see Originals).
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → (`awaiting_original` →) `cutting` →

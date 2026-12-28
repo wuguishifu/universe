@@ -53,8 +53,8 @@ export type Processed = {
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
   /**
-   * Its original is uploaded and matches, but its owner has AI clips off, or has auto detected it
-   * already: nothing's saved, and the original stays to cut by hand.
+   * Its original is uploaded and matches, but its owner has AI clips off, or auto detected it
+   * before it was ever sent: nothing's saved, and the original stays to cut by hand.
    */
   | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }

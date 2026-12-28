@@ -124,8 +124,8 @@ export const processingClipSchema = z.object({
 
 /**
  * POST /api/clips/:clipId/process didn't send the clip through the pipeline, since its owner has
- * AI clips off, or has auto detected it already (200). Its original stays uploaded, for its owner to
- * cut by hand.
+ * AI clips off, or auto detected it before it was ever sent (200). Its original stays uploaded, for
+ * its owner to cut by hand.
  */
 export const aiDisabledClipSchema = z.object({
   status: z.literal('ai_disabled'),
