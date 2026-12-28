@@ -214,6 +214,7 @@ fn apply_settings(
 ) {
     updates.settings_changed(&settings.updates);
     sync_startup(&app, settings.general.startup);
+    app.set_theme(settings.general.theme.for_app());
     let mut current = state.settings.lock().unwrap();
     *current = settings;
     apply_capture(&state, &current, true);
@@ -887,6 +888,8 @@ pub fn run() {
             let at_startup = startup::launched_at_startup();
             tracing::info!(library = ?library::folders(&default_library, &settings), ?settings, ?variant, at_startup, "starting Clipper");
             sync_startup(app.handle(), settings.general.startup);
+            // Before the window's made, so it opens in it.
+            app.set_theme(settings.general.theme.for_app());
             let open_window = startup::opens_window(settings.general.startup, at_startup);
 
             // Only release builds have the updater's config (see src/updater.rs).

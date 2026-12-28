@@ -12,6 +12,9 @@ export type VoiceIsolation = 'off' | 'auto' | 'fixed';
  */
 export type Startup = 'off' | 'open' | 'minimized';
 
+/** Light or dark, or whichever Windows is set to. Mirrors `Theme` in src-tauri/src/settings.rs. */
+export type Theme = 'system' | 'light' | 'dark';
+
 /**
  * The fixed strengths offered, strongest first: the most noise is turned down by, in dB.
  * Mirrors `STRENGTHS_DB` in crates/capture/src/voice.rs.
@@ -84,6 +87,8 @@ export type SettingsState = {
     keepWindowLoaded: boolean;
     /** Launch at startup: see `Startup` (and src-tauri/src/startup.rs). */
     startup: Startup;
+    /** Rust applies it to the window, and the UI follows (see main.tsx). */
+    theme: Theme;
   };
   games: {
     /**
@@ -155,7 +160,7 @@ const initialState: SettingsState = {
   },
   video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
-  general: { keepWindowLoaded: false, startup: 'off' },
+  general: { keepWindowLoaded: false, startup: 'off', theme: 'system' },
   games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
@@ -215,6 +220,9 @@ export const settingsSlice = createSlice({
     setStartup(state, action: PayloadAction<Startup>) {
       state.general.startup = action.payload;
     },
+    setTheme(state, action: PayloadAction<Theme>) {
+      state.general.theme = action.payload;
+    },
     /**
      * Records a program whenever it's running, or never records it (`mode`), replacing any choice
      * already made for its executable.
@@ -271,6 +279,7 @@ export const {
   setUploadsEnabled,
   setKeepWindowLoaded,
   setStartup,
+  setTheme,
   addGame,
   removeGame,
   renameGame,

@@ -132,6 +132,30 @@ pub struct GeneralSettings {
     /// Whether Clipper starts when the user signs in to Windows, and if so whether it opens its
     /// window or stays in the tray (see crate::startup).
     pub startup: Startup,
+    pub theme: Theme,
+}
+
+/// "Appearance": light or dark, or whichever Windows is set to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// The theme for Tauri to use; `None` follows Windows. Set on the app rather than the main
+    /// window: its windows' webviews share one color scheme, so the recording notice opening with
+    /// another would change the main window's too.
+    pub fn for_app(self) -> Option<tauri::Theme> {
+        match self {
+            Theme::System => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        }
+    }
 }
 
 /// "Launch at startup": not at all, opening the window, or in the tray.
@@ -446,6 +470,10 @@ mod tests {
         assert_eq!(old.general.startup, Startup::Off);
         let startup = from_store(Some(json!({ "general": { "startup": "minimized" } })));
         assert_eq!(startup.general.startup, Startup::Minimized);
+        // The theme is Windows' until one's picked.
+        assert_eq!(old.general.theme.for_app(), None);
+        let dark = from_store(Some(json!({ "general": { "theme": "dark" } })));
+        assert_eq!(dark.general.theme.for_app(), Some(tauri::Theme::Dark));
         // Updates download by themselves, from stable releases only.
         assert!(old.updates.auto_download && !old.updates.prereleases);
         let updates = from_store(Some(json!({
