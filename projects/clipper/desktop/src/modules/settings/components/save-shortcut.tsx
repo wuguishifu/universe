@@ -35,11 +35,12 @@ export function SaveShortcut() {
       event.stopImmediatePropagation();
       if (event.repeat) return;
       if (event.code === 'Escape') {
-        setError(undefined);
-        setPicking(false);
+        stop();
         return;
       }
       const read = readShortcut(event);
+      // A modifier pressed after the key doesn't change what was picked.
+      if (read.kind === 'incomplete') return;
       picked =
         read.kind === 'valid'
           ? { code: event.code, shortcut: read.shortcut }
@@ -59,7 +60,10 @@ export function SaveShortcut() {
         () => dispatch(setSaveShortcut(shortcut)),
         (e: unknown) => setError(String(e)),
       );
-    const stop = () => setPicking(false);
+    const stop = () => {
+      setError(undefined);
+      setPicking(false);
+    };
 
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
@@ -115,7 +119,12 @@ export function SaveShortcut() {
               setError(undefined);
               setPicking(true);
             }}
-            onBlur={() => setPicking(false)}
+            onBlur={() => {
+              // Only what was said while picking: why one was turned down stays.
+              if (!picking) return;
+              setError(undefined);
+              setPicking(false);
+            }}
           >
             {picking ? 'Press a shortcut…' : <Kbd>{status.shortcut}</Kbd>}
           </Button>
