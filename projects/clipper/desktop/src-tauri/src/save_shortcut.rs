@@ -38,15 +38,29 @@ struct Modifiers {
     win: bool,
 }
 
-impl Modifiers {
+/// The modifier keys that are down, left and right apart: letting go of one Ctrl leaves the other
+/// held. In the order of `KEYS`.
+#[derive(Clone, Copy, Debug, Default)]
+struct HeldKeys([bool; 8]);
+
+impl HeldKeys {
+    /// The virtual key codes of Shift, Ctrl, Alt and Windows, the left then the right of each.
+    const KEYS: [u16; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
+
     /// Follows a key that went down or up, if it's one of them.
     fn follow(&mut self, key: u16, down: bool) {
-        match key {
-            0x10 => self.shift = down,
-            0x11 => self.ctrl = down,
-            0x12 => self.alt = down,
-            0x5B | 0x5C => self.win = down,
-            _ => {}
+        if let Some(at) = Self::KEYS.iter().position(|&k| k == key) {
+            self.0[at] = down;
+        }
+    }
+
+    fn modifiers(self) -> Modifiers {
+        let [l_shift, r_shift, l_ctrl, r_ctrl, l_alt, r_alt, l_win, r_win] = self.0;
+        Modifiers {
+            ctrl: l_ctrl || r_ctrl,
+            alt: l_alt || r_alt,
+            shift: l_shift || r_shift,
+            win: l_win || r_win,
         }
     }
 }
@@ -314,7 +328,8 @@ mod win {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey,
-        UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+        UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU,
+        VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT,
     };
     use windows::Win32::UI::Input::{
         GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT,
@@ -322,12 +337,12 @@ mod win {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-        PM_NOREMOVE, PeekMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
-        WM_INPUT, WNDCLASSW,
+        PM_NOREMOVE, PeekMessageW, RI_KEY_BREAK, RI_KEY_E0, RegisterClassW, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_INPUT, WNDCLASSW,
     };
     use windows::core::{Result, w};
 
-    use super::{Modifiers, Shortcut};
+    use super::{HeldKeys, Modifiers, Shortcut};
 
     /// Whether another app has registered `shortcut`, found by registering it for a moment.
     pub fn taken(shortcut: &Shortcut) -> bool {
@@ -388,7 +403,7 @@ mod win {
             };
             RegisterRawInputDevices(&[keyboard], size_of::<RAWINPUTDEVICE>() as u32)?;
 
-            let mut held = Modifiers::default();
+            let mut held = HeldKeys::default();
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
                 if message.message == WM_INPUT
@@ -399,11 +414,11 @@ mod win {
                     // Otherwise it's what the keys so far add up to, which can miss one let go of
                     // without Clipper being told, so it's put right whenever there's a chance.
                     // Read before looking, so that a key let go of in between is seen waiting.
-                    let now = modifiers();
+                    let now = held_now();
                     if !key_waiting() {
                         held = now;
                     }
-                    on_key(key, down, held);
+                    on_key(key, down, held.modifiers());
                 }
                 DispatchMessageW(&message);
             }
@@ -421,6 +436,9 @@ mod win {
         unsafe { DefWindowProcW(window, message, w, l) }
     }
 
+    /// The scan code of the right Shift key.
+    const RIGHT_SHIFT: u16 = 0x36;
+
     fn read_key(input: HRAWINPUT) -> Option<(u16, bool)> {
         let mut data = RAWINPUT::default();
         let mut size = size_of::<RAWINPUT>() as u32;
@@ -437,7 +455,19 @@ mod win {
             return None;
         }
         let keyboard = unsafe { data.data.keyboard };
-        Some((keyboard.VKey, u32::from(keyboard.Flags) & RI_KEY_BREAK == 0))
+        let flags = u32::from(keyboard.Flags);
+        // Raw Input doesn't say left or right in the key code, only in these.
+        let right = flags & RI_KEY_E0 != 0;
+        let key = match VIRTUAL_KEY(keyboard.VKey) {
+            VK_SHIFT if keyboard.MakeCode == RIGHT_SHIFT => VK_RSHIFT,
+            VK_SHIFT => VK_LSHIFT,
+            VK_CONTROL if right => VK_RCONTROL,
+            VK_CONTROL => VK_LCONTROL,
+            VK_MENU if right => VK_RMENU,
+            VK_MENU => VK_LMENU,
+            key => key,
+        };
+        Some((key.0, flags & RI_KEY_BREAK == 0))
     }
 
     fn key_waiting() -> bool {
@@ -445,16 +475,9 @@ mod win {
         unsafe { PeekMessageW(&mut message, None, WM_INPUT, WM_INPUT, PM_NOREMOVE) }.as_bool()
     }
 
-    /// The modifiers held right now.
-    fn modifiers() -> Modifiers {
+    fn held_now() -> HeldKeys {
         // The top bit is whether it's down now.
-        let held = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
-        Modifiers {
-            ctrl: held(VK_CONTROL),
-            alt: held(VK_MENU),
-            shift: held(VK_SHIFT),
-            win: held(VK_LWIN) || held(VK_RWIN),
-        }
+        HeldKeys(HeldKeys::KEYS.map(|key| unsafe { GetAsyncKeyState(key.into()) } < 0))
     }
 }
 
@@ -523,13 +546,19 @@ mod tests {
     }
 
     #[test]
-    fn follows_the_modifiers() {
-        let mut held = Modifiers::default();
-        held.follow(0x12, true);
-        held.follow(F9, true);
-        assert_eq!(held, ALT);
-        held.follow(0x12, false);
-        assert_eq!(held, NONE);
+    fn follows_left_and_right_modifiers_apart() {
+        const LEFT_ALT: u16 = 0xA4;
+        const RIGHT_ALT: u16 = 0xA5;
+        let mut held = HeldKeys::default();
+        let mut follow = |key, down| {
+            held.follow(key, down);
+            held.modifiers()
+        };
+        assert_eq!(follow(LEFT_ALT, true), ALT);
+        assert_eq!(follow(RIGHT_ALT, true), ALT);
+        assert_eq!(follow(F9, true), ALT);
+        assert_eq!(follow(LEFT_ALT, false), ALT);
+        assert_eq!(follow(RIGHT_ALT, false), NONE);
     }
 
     #[test]
