@@ -3,8 +3,8 @@
 Finds the part of a gameplay clip (1-2 minutes) worth posting. Each clip goes to Gemini, which
 returns where the moment is (start and end, in seconds), a title, a category, a confidence and its
 reasoning. Clips come in through the **pipeline**: a recorder uploads the original and gets the
-moments back, cut. Each original is analyzed once, by the pipeline or by auto detect (see
-Originals). Each clip job belongs to a **run**, which holds the options it was analyzed with.
+moments back, cut. Each original is analyzed once, by the pipeline or by auto detect, unless that
+failed or was cancelled (see Originals). Each clip job belongs to a **run**, which holds the options it was analyzed with.
 
 ## The pipeline
 
