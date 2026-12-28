@@ -1,4 +1,8 @@
-import { HeadObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  S3ServiceException,
+} from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
 
 import { type Readable } from 'stream';
@@ -7,6 +11,7 @@ import { InjectS3, S3Service } from '@libs/nest-s3';
 
 import { EnvironmentService } from '../../config/environment';
 
+import { NotDeletedError } from './errors';
 import { partSizeFor } from './parts';
 import { type Uploaded, uploadWithChecksum, type UploadTarget } from './upload';
 
@@ -21,7 +26,7 @@ export type StoredCopy = {
   storageClass: string;
 };
 
-/** The backup store (AWS): what's there, and uploading to it. */
+/** The backup store (AWS): what's there, uploading to it and deleting from it. */
 @Injectable()
 export class BackupStore {
   constructor(
@@ -60,6 +65,27 @@ export class BackupStore {
         error.$metadata.httpStatusCode === 404
       ) {
         return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Deletes what's at `key`; nothing being there is fine.
+   *
+   * @throws NotDeletedError if the bucket is versioned. A delete there only hides the object behind
+   * a marker, and it's stored and billed as before.
+   */
+  public async delete(bucket: string, key: string): Promise<void> {
+    try {
+      const { DeleteMarker: hidden } = await this.s3.s3Client.send(
+        new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (hidden) throw new NotDeletedError(bucket, key);
+    } catch (error) {
+      // S3 counts a key that isn't there as deleted; other stores may not.
+      if (error instanceof S3ServiceException && error.name === 'NoSuchKey') {
+        return;
       }
       throw error;
     }

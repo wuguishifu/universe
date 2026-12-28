@@ -7,7 +7,12 @@ import {
   type QueueConfig,
 } from '@libs/queue';
 
-import { backupRequestSchema, backupResultSchema } from './job';
+import {
+  backupDeleteRequestSchema,
+  backupDeleteResultSchema,
+  backupRequestSchema,
+  backupResultSchema,
+} from './job';
 
 export const BACKUPS_QUEUE_PREFIX = 'backups-worker-queue';
 
@@ -17,6 +22,12 @@ export const BACKUPS_QUEUE_CONFIG = {
     jobName: 'backup-object',
     jobSchema: backupRequestSchema,
     resultsSchema: backupResultSchema,
+  },
+  delete: {
+    queueName: 'backup-delete-queue',
+    jobName: 'delete-backup',
+    jobSchema: backupDeleteRequestSchema,
+    resultsSchema: backupDeleteResultSchema,
   },
 } satisfies Record<string, QueueConfig>;
 

@@ -45,6 +45,11 @@ export const environmentSchema = baseEnvironmentSchema
     backupS3ForcePathStyle: z.stringbool().default(false),
     /** The only buckets jobs may write to, e.g. "janktm-album-backups". */
     backupBuckets: commaSeparated.pipe(z.array(z.string()).min(1)),
+    /**
+     * The only buckets jobs may delete backups from, each one of `backupBuckets` too. Unset, the
+     * worker deletes nothing.
+     */
+    backupDeleteBuckets: commaSeparated.default([]),
     /** What backups are written as. Not every store has every class (Garage ignores it). */
     backupStorageClass: z.enum(BACKUP_STORAGE_CLASSES).default('DEEP_ARCHIVE'),
 
@@ -61,6 +66,14 @@ export const environmentSchema = baseEnvironmentSchema
     /** Parts each job uploads at once. */
     backupPartConcurrency: z.coerce.number().int().min(1).default(4),
   })
+  .refine(
+    ({ backupBuckets, backupDeleteBuckets }) =>
+      backupDeleteBuckets.every((bucket) => backupBuckets.includes(bucket)),
+    {
+      path: ['backupDeleteBuckets'],
+      message: 'Every bucket has to be one of BACKUP_BUCKETS',
+    },
+  )
   .transform(
     ({
       backupS3Endpoint,
