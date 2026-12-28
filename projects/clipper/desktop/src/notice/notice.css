@@ -32,6 +32,11 @@ body {
   display: none;
 }
 
+/* Slides in from the edge it's at. */
+.notice.bottom {
+  transform: translateY(6px);
+}
+
 .notice.shown {
   opacity: 1;
   transform: none;

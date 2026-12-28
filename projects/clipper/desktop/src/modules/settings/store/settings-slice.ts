@@ -128,8 +128,13 @@ export type SettingsState = {
      * (see src-tauri/src/notice.rs).
      */
     enabled: boolean;
+    /** The corner of the game's monitor it shows in. */
+    corner: NoticeCorner;
   };
 };
+
+export type NoticeCorner =
+  'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
 
 /** Whether to record a program whenever it's running, or never to. */
 export type GameMode = 'record' | 'ignore';
@@ -174,7 +179,7 @@ const initialState: SettingsState = {
   games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
-  notice: { enabled: true },
+  notice: { enabled: true, corner: 'topRight' },
 };
 
 type AudioTrack = 'game' | 'discord' | 'microphone';
@@ -280,6 +285,9 @@ export const settingsSlice = createSlice({
     setNoticeEnabled(state, action: PayloadAction<boolean>) {
       state.notice.enabled = action.payload;
     },
+    setNoticeCorner(state, action: PayloadAction<NoticeCorner>) {
+      state.notice.corner = action.payload;
+    },
   },
 });
 
@@ -304,6 +312,7 @@ export const {
   setAutoDownloadUpdates,
   setPrereleaseUpdates,
   setNoticeEnabled,
+  setNoticeCorner,
 } = settingsSlice.actions;
 
 export function selectSettings(state: RootState): SettingsState {
