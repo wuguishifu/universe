@@ -169,9 +169,11 @@ Starting Clipper again while it's running opens the running one's window
   `prefers-color-scheme`, which the UI follows, both have it from when the window opens.
 - **Save shortcut** (Settings → General): Alt+F9 unless another's picked. It works from anywhere
   (src-tauri/src/save_shortcut.rs), so it needs Ctrl or Alt, or a key that doesn't type
-  anything, like F9 or End, which other apps then don't get while Clipper's running. One that
-  Windows or another app already has is turned down, keeping the one before. While one's being
-  picked the current one is let go of, so pressing it doesn't save a clip.
+  anything, like F9 or End. Raw Input tells Clipper about it without taking it from the game or app
+  in front. One that another app has registered with Windows never reaches Clipper, so it's turned
+  down, keeping the one before. Nor does Windows send any while a window running as administrator is
+  in front, unless Clipper is as well. While another's being picked, pressing the current one
+  doesn't save a clip.
 - **A failed save** shows a notification with why, unless the window's in front.
 
 ## What's recorded

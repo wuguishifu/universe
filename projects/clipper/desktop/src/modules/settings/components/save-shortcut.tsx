@@ -96,8 +96,8 @@ export function SaveShortcut() {
             Save clip shortcut
           </label>
           <p className="text-muted-foreground text-sm">
-            Saves a clip from anywhere, including in a game. Click it, then
-            press the keys you want.
+            Saves a clip from anywhere, including in a game, which gets the
+            keys too. Click it, then press the keys you want.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -124,7 +124,7 @@ export function SaveShortcut() {
       <p role="status" className="text-critical text-sm empty:hidden">
         {error ??
           (!status.shortcutAvailable && !picking
-            ? `${status.shortcut} isn't working: Windows or another app is using it. Pick another.`
+            ? `${status.shortcut} isn't working. Windows or another app may be using it: pick another, or restart Clipper.`
             : null)}
       </p>
     </div>

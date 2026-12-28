@@ -41,7 +41,6 @@ use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
 use settings::{Settings, tracks_for};
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
@@ -131,7 +130,7 @@ struct Status {
     library: LibraryFolders,
     /// The shortcut that saves a clip, as it's written for people.
     shortcut: String,
-    /// False when Windows wouldn't give Clipper the shortcut, so pressing it does nothing.
+    /// False when another app has the shortcut, or Clipper can't listen for it.
     shortcut_available: bool,
 }
 
@@ -852,16 +851,6 @@ pub fn run() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                // The save shortcut is the only one registered (see src/save_shortcut.rs).
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        save_clip_in_background(app);
-                    }
-                })
-                .build(),
-        )
         .setup(move |app| {
             let paths = app.path();
             let default_library = paths.video_dir()?.join(variant.library_folder());
@@ -940,8 +929,7 @@ pub fn run() {
             app.manage(SeenGames::open(&paths.app_local_data_dir()?));
             // Before the games detector starts, whose recording notice shows it.
             let save_shortcut = SaveShortcut::new(
-                app.handle(),
-                variant.save_shortcut(),
+                variant.save_shortcut().parse()?,
                 settings.general.save_shortcut.as_deref(),
             );
             let shortcut_label = save_shortcut.label();
@@ -964,6 +952,7 @@ pub fn run() {
             }
 
             app.manage(Tray::create(app.handle(), &shortcut_label, on_tray_menu)?);
+            save_shortcut::listen(app.handle().clone(), save_clip_in_background);
             follow_recorder(app.handle().clone());
             notice::follow(app.handle().clone());
             updater::start(app.handle().clone());
@@ -980,7 +969,7 @@ pub fn run() {
             if webview.label() == tray::MAIN {
                 webview
                     .state::<SaveShortcut>()
-                    .resume(webview.app_handle());
+                    .resume();
             }
         })
         .on_window_event(|window, event| {
@@ -994,7 +983,7 @@ pub fn run() {
             {
                 window
                     .state::<SaveShortcut>()
-                    .resume(window.app_handle());
+                    .resume();
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
