@@ -11,7 +11,7 @@ import { InjectS3, S3Service } from '@libs/nest-s3';
 
 import { EnvironmentService } from '../../config/environment';
 
-import { NotDeletedError } from './errors';
+import { confirmDeleted } from './delete-rules';
 import { partSizeFor } from './parts';
 import { type Uploaded, uploadWithChecksum, type UploadTarget } from './upload';
 
@@ -78,18 +78,11 @@ export class BackupStore {
    * there by then; asking first would take another permission, only to catch a misconfigured bucket.
    */
   public async delete(bucket: string, key: string): Promise<void> {
-    try {
-      const { DeleteMarker: hidden } = await this.s3.s3Client.send(
+    await confirmDeleted({ bucket, key }, () =>
+      this.s3.s3Client.send(
         new DeleteObjectCommand({ Bucket: bucket, Key: key }),
-      );
-      if (hidden) throw new NotDeletedError(bucket, key);
-    } catch (error) {
-      // S3 counts a key that isn't there as deleted; other stores may not.
-      if (error instanceof S3ServiceException && error.name === 'NoSuchKey') {
-        return;
-      }
-      throw error;
-    }
+      ),
+    );
   }
 
   public async upload(

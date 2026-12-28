@@ -15,7 +15,8 @@ import {
 import { EnvironmentService } from '../../config/environment';
 
 import { BackupStore } from './backup-store';
-import { isPermanentS3Error, NotDeletedError } from './errors';
+import { deleteRefusal, NotDeletedError } from './delete-rules';
+import { isPermanentS3Error } from './errors';
 
 /**
  * Deletes a copy from the backup store, for apps whose backups go when what they're of does. Only
@@ -53,11 +54,8 @@ export class DeleteBackupProcessor extends WorkerHost {
       );
     }
     const { bucket, key } = parsed.data;
-    if (!this.allowedBuckets.has(bucket)) {
-      throw new UnrecoverableError(
-        `Backups can't be deleted from ${bucket}; BACKUP_DELETE_BUCKETS allows ${[...this.allowedBuckets].join(', ') || 'none'}`,
-      );
-    }
+    const refusal = deleteRefusal(bucket, this.allowedBuckets);
+    if (refusal) throw new UnrecoverableError(refusal);
 
     try {
       await this.store.delete(bucket, key);

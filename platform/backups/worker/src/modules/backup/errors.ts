@@ -23,16 +23,6 @@ export class ChecksumMismatchError extends Error {
   }
 }
 
-/** A versioned bucket kept a backup that was to be deleted, behind a delete marker. */
-export class NotDeletedError extends Error {
-  constructor(bucket: string, key: string) {
-    super(
-      `${bucket} is versioned, so it still holds ${key} behind a delete marker: backups can only be deleted from an unversioned bucket`,
-    );
-    this.name = 'NotDeletedError';
-  }
-}
-
 /** Whether `error` is an S3 error that would only happen again. */
 export function isPermanentS3Error(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
