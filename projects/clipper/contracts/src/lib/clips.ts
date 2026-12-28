@@ -18,9 +18,6 @@ export const PROXY = {
 /** Long enough for any clip whose proxy fits PROXY.maxBytes at a watchable bitrate. */
 export const MAX_CLIP_DURATION_SEC = 15 * 60;
 
-/** Clips per page when rerunning a run's clips. */
-export const MAX_CLIPS_PER_REQUEST = 500;
-
 /**
  * A CRC64-NVME, base64 of its 8 bytes: the value of S3's x-amz-checksum-crc64nvme header. With a
  * size, how an upload of the same file finds its clip.
@@ -80,7 +77,7 @@ export function createRawThumbnailS3Key(clipId: string) {
   return `raw/${clipId}.jpg`;
 }
 
-/** A moment cut out of a recording. Per run, so reprocessing with other options keeps the old cuts. */
+/** A moment cut out of a recording. Per run, so a cut by hand never writes over the pipeline's. */
 export function createCutS3Key(clipId: string, runId: string, index: number) {
   return `cuts/${clipId}/${runId}/${index}.mp4`;
 }

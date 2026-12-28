@@ -31,8 +31,8 @@ import { proxyRequest } from './pipeline-requests';
 import { PROXY_TOLERANCE } from './proxy-checks';
 
 /**
- * What the pipeline analyzes with. Changing these (or PROMPT_VERSION) starts a new 'auto' run, so
- * runs stay comparable.
+ * What the pipeline analyzes with. Changing these (or PROMPT_VERSION) starts a new 'auto' run for
+ * the clips sent from then on, so runs stay comparable. Clips already sent keep their clip job.
  */
 export const PIPELINE_OPTIONS: RunOptionsInput = {};
 
@@ -53,8 +53,8 @@ export type Processed = {
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
   /**
-   * Its original is uploaded and matches, but its owner has AI clips off: nothing's saved, and
-   * the original stays to cut by hand.
+   * Its original is uploaded and matches, but its owner has AI clips off, or has auto detected it
+   * already: nothing's saved, and the original stays to cut by hand.
    */
   | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }
@@ -107,7 +107,7 @@ export class PipelineService {
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
     // After the checks above, so 'sent' still means the service holds a good original, which the
     // desktop may delete its copy of. AI clips need uploads on too: the switch is greyed out without.
-    if (!(await this.aiClipsOn(clip))) return { status: 'ai_disabled' };
+    if (!(await this.wantsAiClips(clip))) return { status: 'ai_disabled' };
     // Checked before anything's saved.
     let proxyJob: ReturnType<typeof proxyRequest>;
     try {
@@ -140,7 +140,7 @@ export class PipelineService {
     if (clip.editClipJobId !== null || clip.proxySource !== 'desktop') {
       return null;
     }
-    if (!(await this.aiClipsOn(clip))) return null;
+    if (!(await this.wantsAiClips(clip))) return null;
     return await this.send(clip, {});
   }
 
@@ -152,9 +152,16 @@ export class PipelineService {
     };
   }
 
-  private async aiClipsOn(clip: Pick<ClipRow, 'userId'>): Promise<boolean> {
+  /**
+   * Whether the pipeline should have the clip: its owner has AI clips on, and hasn't auto detected
+   * it, since each original is only analyzed once.
+   */
+  private async wantsAiClips(clip: ClipRow): Promise<boolean> {
     const { uploads, aiClips } = await this.settings.get(clip.userId);
-    return uploads && aiClips;
+    if (!uploads || !aiClips) return false;
+    // Already sent: this is a retry, or its original arriving after its moments were found.
+    if (clip.pipelineClipJobId !== null) return true;
+    return !(await this.pipelineStore.autoDetected(clip));
   }
 
   /**

@@ -46,9 +46,9 @@ export class FinalizeClipProcessor extends WorkerHost {
     }
 
     const finished = await this.pipelineStore.finish(clipJobId, result);
-    if (finished.superseded) {
+    if (finished.stage === null) {
       this.logger.debug(
-        `Clip job ${clipJobId}: its clip has been sent through again since`,
+        `Clip job ${clipJobId}: not one its clip went through the pipeline with`,
       );
       return;
     }

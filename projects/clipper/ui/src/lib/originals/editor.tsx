@@ -67,7 +67,6 @@ import { useDetectOriginal, useEditOriginal } from './queries';
 import { Timeline } from './timeline';
 import {
   aiCutsOf,
-  canAutoDetect,
   type CutRange,
   defaultRange,
   defaultTitle,
@@ -499,8 +498,8 @@ function CutPanel({
 }
 
 /**
- * Auto detect: a button to ask AI where the original's moments are (for one the pipeline cut
- * nothing from), how that's going, and what it found, each picking its moment. They're marked on
+ * Auto detect: a button to ask AI where the original's moments are (for one the pipeline hasn't
+ * been over), how that's going, and what it found, each picking its moment. They're marked on
  * the timeline too.
  */
 function AutoDetect({
@@ -572,7 +571,7 @@ function AutoDetect({
     );
   }
 
-  if (!canAutoDetect(original)) return null;
+  if (!original.canAutoDetect) return null;
   const failed = state === 'failed';
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">

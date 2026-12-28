@@ -1,7 +1,7 @@
 /* eslint-disable no-console -- a command-line script */
 
 /**
- * Queues descriptions for the current cuts that need one (none yet, failed, or from before
+ * Queues descriptions for the cuts that need one (none yet, failed, or from before
  * DESCRIPTION_VERSION), and embeddings for described cuts whose vector is missing or stale. The
  * service's workers do the rest. Each description is a Gemini call, so `--limit` is required
  * unless it's `--all`; a limited run spreads over every game and over cuts made by hand.

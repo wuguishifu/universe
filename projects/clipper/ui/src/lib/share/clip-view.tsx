@@ -123,12 +123,6 @@ export function ClipView({
       {share.isOwner && (
         <Description cutId={share.cutId} description={share.description} />
       )}
-      {share.isOwner && share.superseded && (
-        <p className="text-sm text-muted-foreground">
-          This clip went through Clipper again since, so it isn&apos;t in your
-          library. Its link still works.
-        </p>
-      )}
     </article>
   );
 }

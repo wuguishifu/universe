@@ -18,6 +18,8 @@ const uploaded = {
   rawKey: 'raw/abc.mp4',
   pipelineStage: 'ready' as const,
 };
+/** One the pipeline was never sent, e.g. as its owner has AI clips off. */
+const unprocessed = { ...uploaded, pipelineStage: null };
 
 describe('editStateOf', () => {
   it("is cutting until the clip job ends, which it doesn't until the cut is saved", () => {
@@ -180,11 +182,11 @@ describe('decideEdit with auto detect', () => {
 
 describe('decideDetect', () => {
   it('starts a first detect, and starts again after one failed', () => {
-    assert.deepEqual(decideDetect(uploaded, null, null), { kind: 'start' });
-    assert.deepEqual(decideDetect(uploaded, null, 'failed'), {
+    assert.deepEqual(decideDetect(unprocessed, null, null), { kind: 'start' });
+    assert.deepEqual(decideDetect(unprocessed, null, 'failed'), {
       kind: 'start',
     });
-    assert.deepEqual(decideDetect(uploaded, 'failed', null), {
+    assert.deepEqual(decideDetect(unprocessed, 'failed', null), {
       kind: 'start',
     });
   });
@@ -221,7 +223,7 @@ describe('decideDetect', () => {
   });
 
   it('refuses one too long to proxy, but only once nothing else refuses it', () => {
-    assert.deepEqual(decideDetect(uploaded, null, null, true), {
+    assert.deepEqual(decideDetect(unprocessed, null, null, true), {
       kind: 'refuse',
       reason: 'too_long',
     });
@@ -234,10 +236,23 @@ describe('decideDetect', () => {
     });
   });
 
-  it('is allowed whatever the pipeline found, once it is over', () => {
-    assert.deepEqual(
-      decideDetect({ ...uploaded, pipelineStage: 'nothing_found' }, null, null),
-      { kind: 'start' },
-    );
+  it('refuses one the pipeline has been over, whatever it found', () => {
+    for (const pipelineStage of ['ready', 'nothing_found'] as const) {
+      for (const detect of [null, 'failed'] as const) {
+        assert.deepEqual(
+          decideDetect({ ...uploaded, pipelineStage }, null, detect),
+          { kind: 'refuse', reason: 'processed' },
+        );
+      }
+    }
+  });
+
+  it('is allowed when the pipeline failed or was cancelled', () => {
+    for (const pipelineStage of ['failed', 'cancelled'] as const) {
+      assert.deepEqual(
+        decideDetect({ ...uploaded, pipelineStage }, null, null),
+        { kind: 'start' },
+      );
+    }
   });
 });

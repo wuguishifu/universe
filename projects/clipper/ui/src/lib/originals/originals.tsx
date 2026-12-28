@@ -51,7 +51,6 @@ import {
   useOriginalsPage,
 } from './queries';
 import {
-  canAutoDetect,
   formatRecordedAt,
   formatSize,
   type OriginalsView,
@@ -426,7 +425,7 @@ function StatusBadge({ original }: { original: Original }) {
 }
 
 /**
- * Download, Auto detect (for one the pipeline cut nothing from) and Delete original. One in the
+ * Download, Auto detect (for one the pipeline hasn't been over) and Delete original. One in the
  * pipeline, being cut or being auto detected can't be deleted until that's done (the service would
  * refuse).
  */
@@ -454,7 +453,7 @@ function OriginalMenu({ original }: { original: Original }) {
             <DownloadIcon />
             Download
           </DropdownMenuItem>
-          {canAutoDetect(original) && (
+          {original.canAutoDetect && (
             <DropdownMenuItem
               disabled={detect.isPending}
               onSelect={() => detect.mutate()}

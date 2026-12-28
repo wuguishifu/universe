@@ -15,7 +15,7 @@ export const libraryRouter = oc.prefix('/library').router({
       method: 'GET',
       path: '/',
       description:
-        'A page of the current cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search.',
+        "A page of the user's cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search.",
     })
     .input(z.object({ query: libraryQuerySchema }))
     .output(libraryPageSchema),

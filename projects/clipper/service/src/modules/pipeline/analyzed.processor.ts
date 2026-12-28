@@ -38,7 +38,7 @@ export class AnalyzedProcessor extends WorkerHost {
     switch (next.kind) {
       case 'gone':
         this.logger.debug(
-          `Clip job ${clipJobId}: its clip has been sent through again, or has ended`,
+          `Clip job ${clipJobId}: its clip's time through has ended`,
         );
         return;
       case 'awaiting_original':
@@ -92,7 +92,7 @@ export class AnalyzedProcessor extends WorkerHost {
   ): Promise<void> {
     const { clipJobId } = job.data;
     const finished = await this.pipelineStore.finish(clipJobId, result);
-    if (finished.superseded) return;
+    if (finished.stage === null) return;
     this.logger[finished.stage === 'failed' ? 'warn' : 'log'](
       `Clip job ${clipJobId}: ${finished.stage}${result.kind === 'failed' ? `: ${result.error}` : ''}`,
     );

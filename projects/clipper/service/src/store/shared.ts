@@ -97,8 +97,8 @@ export function isOpen(state: ClipJobState): boolean {
 }
 
 /**
- * Moves a clip's pipeline on to `stage`, if it's going through with this clip job (it may have been
- * sent through again since) and hasn't already ended.
+ * Moves a clip's pipeline on to `stage`, if it's going through with this clip job (which may be an
+ * auto detect's instead) and hasn't already ended.
  */
 export async function setPipelineStage(
   db: Db,
@@ -198,7 +198,7 @@ export async function runSummary(
 
   const open = counts.queued + counts.processing;
   const jobs = Object.values(counts).reduce((a, b) => a + b, 0);
-  // A run with no clip jobs yet (a rerun being filled) is running, not finished.
+  // A run with no clip jobs yet is running, not finished.
   const status: RunStatus =
     run.cancelledAt !== null
       ? 'cancelled'

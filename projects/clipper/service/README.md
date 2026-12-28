@@ -3,8 +3,8 @@
 Finds the part of a gameplay clip (1-2 minutes) worth posting. Each clip goes to Gemini, which
 returns where the moment is (start and end, in seconds), a title, a category, a confidence and its
 reasoning. Clips come in through the **pipeline**: a recorder uploads the original and gets the
-moments back, cut. Each clip job belongs to a **run**, which holds the options it was analyzed with;
-rerunning a run analyzes its clips again with other options, to compare them.
+moments back, cut. Each original is analyzed once, by the pipeline or by auto detect (see
+Originals). Each clip job belongs to a **run**, which holds the options it was analyzed with.
 
 ## The pipeline
 
@@ -21,8 +21,8 @@ client (e.g. clipper-desktop)
      POST /api/clips/:clipId/proxy/complete ─► it's checked, and its analysis starts
      POST /api/clips/:clipId/complete ─► S3 puts the parts together, checked against the CRC64-NVME,
      and the thumbnail is recorded if it's there
-  3. POST /api/clips/:clipId/process ─► a clip job in the latest 'auto' run if it has
-     PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then two pipes
+  3. POST /api/clips/:clipId/process ─► the clip's clip job, or its first, in the latest 'auto' run
+     if it has PIPELINE_OPTIONS and PROMPT_VERSION, else a new one; then two pipes
      (flows whose jobs run in turn). Analysis:
 
      1. ffmpeg-worker: proxy    original ─► proxies/<clipId>.mp4
@@ -57,7 +57,8 @@ client (e.g. clipper-desktop)
 - Users choose whether their uploads go through the pipeline (Settings: `aiClips`, off by
   default). With it off, `process` answers 200 `{ status: 'ai_disabled' }` once the original is
   uploaded and matches, and saves nothing: the original stays `ready` in the user's originals, to
-  cut by hand. Otherwise it's 202 `{ status: 'processing', ... }`.
+  cut by hand. It answers the same for one its owner has already auto detected. Otherwise it's 202
+  `{ status: 'processing', ... }`.
 - A clip's status has `original`, where its original is for the editor (see Originals).
 
 - The clip's `pipeline.stage` goes `proxying` → `analyzing` → (`awaiting_original` →) `cutting` →
@@ -78,13 +79,11 @@ client (e.g. clipper-desktop)
   The ffmpeg worker needs `libx264` for it. `PRESETS` in
   [pipeline-requests.ts](src/modules/pipeline/pipeline-requests.ts) has the numbers.
 - Each cut is a `cuts` row, whose ID is the cut's (`cutId`) and its share page's. It starts
-  private, or public if the owner's settings say so. When a clip goes
-  through again and ends `ready` or `nothing_found`, its earlier cuts are marked superseded rather
-  than deleted, so links to them keep working; a clip's status lists only its latest cuts.
+  private, or public if the owner's settings say so.
 - Every job in the flows has the clip job's ID (the ffmpeg ones with `-proxy` and `-cut`), so
-  retrying `process` doesn't queue it twice. A clip that's been through with the current options
-  isn't sent again; changing `PIPELINE_OPTIONS` ([pipeline.service.ts](src/modules/pipeline/pipeline.service.ts))
-  or `PROMPT_VERSION` starts a new auto run, and sends a clip through again.
+  retrying `process` doesn't queue it twice. A clip keeps its first clip job, so it's never sent
+  through again; changing `PIPELINE_OPTIONS` ([pipeline.service.ts](src/modules/pipeline/pipeline.service.ts))
+  or `PROMPT_VERSION` starts a new auto run for the clips sent from then on.
 - Needs the [ffmpeg worker](../../../platform/ffmpeg/worker) on the same Redis, with VideoToolbox.
 
 ### Recorders' proxies
@@ -145,11 +144,10 @@ a new cut, nx describe-cuts, or an edit to its title or description (which only 
 ## Runs
 
 ```plaintext
-the pipeline (process), auto detect (see Originals), or POST /api/runs/:runId/rerun (the run's
-clips, other options)
+the pipeline (process), or auto detect (see Originals)
   │
   ▼  a clip job per clip
-     BullMQ "analyze" queue (job ID = clip job ID; 'auto' runs go first)
+     BullMQ "analyze" queue (job ID = clip job ID)
   │
   ▼  clipper-service: AnalyzeClipProcessor (6 at once)
      1. start: skip if the run was cancelled; wait for tomorrow if today's spend is over
@@ -176,7 +174,7 @@ clips, other options)
   `clipper_original-deleted`.
 - A run's options are stored with every default filled in, plus the prompt version
   (`PROMPT_VERSION` in [prompt.ts](src/modules/analysis/prompt.ts)), so runs can be compared.
-- Each clip is analyzed once per run; adding it again is a no-op, so requests are safe to retry.
+- Each clip is in a run once; adding it again is a no-op, so requests are safe to retry.
 - Errors that won't get better (a missing proxy, an unreadable file, a blocked or twice-invalid
   answer) fail the clip job right away. Others (rate limits, outages) retry 5 times with backoff.
 
@@ -184,9 +182,9 @@ clips, other options)
 
 ```plaintext
 clipper-web (as the signed-in user, or anonymous on share pages)
-  GET  /api/library?game&category&order&page  ─► a page of the user's current cuts (48), and
+  GET  /api/library?game&category&order&page  ─► a page of the user's cuts (48), and
                                                  the total
-  GET  /api/library?q&game&category           ─► the 15 current cuts that best match a search
+  GET  /api/library?q&game&category           ─► the 15 cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
   GET  /api/users/:userId/cuts?…              ─► the same as /api/library, of the user's public cuts
@@ -221,8 +219,7 @@ media-embed-service (API_TOKEN)
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
 - Share pages show who made the cut by the name they chose, which Convex has (`users.displayName`).
 - Deleting a cut removes its files from S3 first, then its rows, so a delete that fails partway
-  leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up,
-  and a clip sent through the pipeline again with other options can cut the same moment again.
+  leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up.
 
 ## Settings
 
@@ -283,12 +280,13 @@ clipper-web or clipper-desktop (as the signed-in user)
   owner has AI clips on. The clip's `detect_clip_job_id` is the latest. `GET /api/originals/:clipId`
   returns its `detect`: its state and, once done, its segments as `suggestions` (or why it found
   nothing). They're hints for the editor: nothing is cut. Asking again while it looks, or once it's
-  done, finds it; after it failed, it starts a new run. One too long to proxy is refused (409)
-  before anything is saved. Every job in its flow has the clip job's ID
-  (the proxy's with `-proxy`).
+  done, finds it; after it failed, it starts a new run. One the pipeline has been over is refused
+  (409), whatever that found, unless it failed or was cancelled; `canAutoDetect` on an original says
+  whether it can be asked for. One too long to proxy is refused too, before anything is saved.
+  Every job in its flow has the clip job's ID (the proxy's with `-proxy`).
 - Each edit is a clip job in an `edit` run of its own, with one segment (the cut, `confidence` 1),
   so its cut joins the library like any other. The run's `options` hold what the segment can't
-  (`visibility`). A newer pipeline run never supersedes it. Its clip job stays `queued` until the
+  (`visibility`). Its clip job stays `queued` until the
   cut is saved, so the sweeper that fails clip jobs left processing never takes one waiting on a
   busy ffmpeg worker for lost.
 - Each try is an attempt (`clip_job_attempts`, with no cost), and its jobs' IDs end with it. A

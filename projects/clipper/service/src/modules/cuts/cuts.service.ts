@@ -198,7 +198,6 @@ export class CutsService {
           : null,
       visibility: cut.visibility,
       visibilityVersion: cut.visibilityVersion,
-      superseded: cut.supersededAt !== null,
       isOwner,
       description: texts?.get(cut.id) ?? null,
       videoUrl,

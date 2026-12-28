@@ -29,9 +29,10 @@ export type RunOptions = z.output<typeof runOptionsSchema>;
 export type RunOptionsInput = z.input<typeof runOptionsSchema>;
 
 /**
- * 'auto' runs are the client's, one per new clip; they're analyzed before 'manual' ones. An 'edit'
- * run is one cut its owner made by hand in the editor: nothing in it is analyzed. A 'detect' run is
- * one original analyzed for its owner's editor, with nothing cut.
+ * 'auto' runs are the pipeline's, one per set of options. An 'edit' run is one cut its owner made by
+ * hand in the editor: nothing in it is analyzed. A 'detect' run is one original analyzed for its
+ * owner's editor, with nothing cut. Nothing makes 'manual' runs any more: they analyzed clips
+ * without cutting them.
  */
 export const runSourceSchema = z.enum(['manual', 'auto', 'edit', 'detect']);
 export type RunSource = z.infer<typeof runSourceSchema>;

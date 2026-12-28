@@ -45,6 +45,7 @@ import { cutRequest, proxyRequest } from '../pipeline/pipeline-requests';
 import { PIPELINE_OPTIONS } from '../pipeline/pipeline.service';
 
 import {
+  decideDetect,
   detectStateOf,
   editStateOf,
   originalFilename,
@@ -242,6 +243,7 @@ export class OriginalsService {
           message: {
             deleted: `Original ${clipId} has been deleted`,
             processing: `Original ${clipId} is still in the pipeline`,
+            processed: `Original ${clipId} has already been looked at for clips`,
             cutting: `Original ${clipId} is being cut`,
             too_long: `Original ${clipId} is too long to auto detect: ${tooLong}`,
             already_cut: `Original ${clipId} has already been cut`,
@@ -513,6 +515,8 @@ export class OriginalsService {
       aiCutCount: aiCuts.length,
       status: originalStatus(clip, editState, detectState),
       detectState,
+      canAutoDetect:
+        decideDetect(clip, editState, detectState).kind === 'start',
       edit:
         edit && editState
           ? ({

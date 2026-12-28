@@ -16,22 +16,6 @@ const notFound = (runId: string) =>
 export class RunsController {
   constructor(private readonly runsService: RunsService) {}
 
-  @Implement(clipperRootRouter.runs.rerun)
-  public rerun() {
-    return implement(clipperRootRouter.runs.rerun).handler(
-      async ({
-        input: {
-          params: { runId },
-          body,
-        },
-      }) => {
-        const result = await this.runsService.rerun(runId, body);
-        if (result === 'not_found') throw notFound(runId);
-        return result;
-      },
-    );
-  }
-
   @Implement(clipperRootRouter.runs.get)
   public get() {
     return implement(clipperRootRouter.runs.get).handler(
