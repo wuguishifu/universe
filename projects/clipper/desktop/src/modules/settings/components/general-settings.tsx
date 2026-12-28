@@ -23,13 +23,21 @@ import {
   setKeepWindowLoaded,
   setLibraryFolder,
   setStartup,
+  setTheme,
   type Startup,
+  type Theme,
 } from '../store/settings-slice';
 
 const startupOptions: { value: Startup; label: string }[] = [
   { value: 'off', label: "Don't launch" },
   { value: 'open', label: 'Launch' },
   { value: 'minimized', label: 'Launch minimized' },
+];
+
+const themeOptions: { value: Theme; label: string }[] = [
+  { value: 'system', label: 'Use system setting' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 
 /** How Clipper's window behaves. Closing it always leaves Clipper running in the tray. */
@@ -43,10 +51,49 @@ export function GeneralSettings() {
           You can fully quit Clipper by right clicking on the tray icon.
         </p>
       </div>
+      <Appearance />
       <LibraryFolder />
       <LaunchAtStartup />
       <KeepWindowLoaded />
     </section>
+  );
+}
+
+function Appearance() {
+  const id = useId();
+  const dispatch = useAppDispatch();
+  const { general } = useAppSelector(selectSettings);
+  return (
+    <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          Appearance
+        </label>
+        <p className="text-muted-foreground text-sm">
+          Show Clipper in light or dark mode, or match Windows.
+        </p>
+      </div>
+      <Select
+        value={general.theme}
+        onValueChange={(v) => {
+          const option = themeOptions.find((o) => o.value === v);
+          if (option) dispatch(setTheme(option.value));
+        }}
+      >
+        <SelectTrigger id={id} className="w-52 shrink-0" size="default">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {themeOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

@@ -11,7 +11,8 @@ import { router } from './router';
 
 import './styles.css';
 
-// Follow the system theme, including changes while the app is open.
+// Follow the webview's theme, including changes while the app is open: the one picked in settings,
+// which Rust sets on the app (`Theme` in src-tauri/src/settings.rs), or else Windows'.
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () =>
   document.documentElement.classList.toggle('dark', darkQuery.matches);

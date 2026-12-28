@@ -164,6 +164,9 @@ Starting Clipper again while it's running opens the running one's window
   src-tauri/src/startup.rs keeps a value in the user's `Run` registry key in step with it, at every
   launch and change, starting Clipper with `--autostart`; minimized, that launch stays in the tray
   until it's opened. A dev build never adds the value.
+- **Appearance** (Settings → General): light, dark, or Windows' setting (the default). Rust sets it
+  on the app, at launch and at every change, so the title bar and the webview's
+  `prefers-color-scheme`, which the UI follows, both have it from when the window opens.
 - **A failed save** shows a notification with why, unless the window's in front.
 
 ## What's recorded
