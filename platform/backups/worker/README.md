@@ -32,7 +32,8 @@ fine, so it's safe to retry.
 - Only in `BACKUP_DELETE_BUCKETS`, which is empty by default: no job can delete another bucket's
   backups.
 - The bucket has to be unversioned. In a versioned one a delete only hides the object behind a delete
-  marker, so the job fails rather than report it gone.
+  marker, so the job fails rather than report it gone. The marker stays: remove it to see the object
+  again.
 - It doesn't wait for or stop a backup of the same key. An app queues it once that backup is over, or
   the copy would stay.
 

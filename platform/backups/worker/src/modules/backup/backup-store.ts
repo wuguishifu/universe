@@ -74,7 +74,8 @@ export class BackupStore {
    * Deletes what's at `key`; nothing being there is fine.
    *
    * @throws NotDeletedError if the bucket is versioned. A delete there only hides the object behind
-   * a marker, and it's stored and billed as before.
+   * a marker, and it's stored and billed as before. S3 only says so in its answer, so the marker is
+   * there by then; asking first would take another permission, only to catch a misconfigured bucket.
    */
   public async delete(bucket: string, key: string): Promise<void> {
     try {
