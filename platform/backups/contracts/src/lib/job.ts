@@ -32,8 +32,8 @@ const crc64nvmeSchema = z
   .regex(/^[A-Za-z0-9+/]{11}=$/, 'A CRC64NVME is 8 bytes of base64');
 
 /**
- * Copies one object from the app's store into the backup store. The copy is never deleted or
- * replaced: if the destination already holds a complete copy of the same size, the job skips it.
+ * Copies one object from the app's store into the backup store. A backup job never deletes or
+ * replaces a copy: if the destination already holds a complete copy of the same size, the job skips it.
  */
 export const backupRequestSchema = z.object({
   source: backupSourceSchema,
@@ -62,3 +62,24 @@ export const backupResultSchema = z.object({
   skipped: z.boolean(),
 });
 export type BackupResult = z.infer<typeof backupResultSchema>;
+
+/**
+ * Deletes one copy from the backup store, for good. The bucket must be one the worker allows
+ * deletes in, which is a separate, shorter list than the ones it backs up to. Deleting a copy that
+ * isn't there is fine, so a delete is safe to retry.
+ *
+ * It doesn't stop a backup of the same key that's queued or running, whose copy would then stay:
+ * queue the delete once that backup is over.
+ */
+export const backupDeleteRequestSchema = z.object({
+  bucket: z.string().min(1),
+  key: keySchema,
+});
+export type BackupDeleteRequest = z.infer<typeof backupDeleteRequestSchema>;
+
+/** What's gone. */
+export const backupDeleteResultSchema = z.object({
+  bucket: z.string(),
+  key: z.string(),
+});
+export type BackupDeleteResult = z.infer<typeof backupDeleteResultSchema>;

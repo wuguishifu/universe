@@ -1,4 +1,8 @@
-import { HeadObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  S3ServiceException,
+} from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
 
 import { type Readable } from 'stream';
@@ -7,6 +11,7 @@ import { InjectS3, S3Service } from '@libs/nest-s3';
 
 import { EnvironmentService } from '../../config/environment';
 
+import { confirmDeleted } from './delete-rules';
 import { partSizeFor } from './parts';
 import { type Uploaded, uploadWithChecksum, type UploadTarget } from './upload';
 
@@ -21,7 +26,7 @@ export type StoredCopy = {
   storageClass: string;
 };
 
-/** The backup store (AWS): what's there, and uploading to it. */
+/** The backup store (AWS): what's there, uploading to it and deleting from it. */
 @Injectable()
 export class BackupStore {
   constructor(
@@ -63,6 +68,21 @@ export class BackupStore {
       }
       throw error;
     }
+  }
+
+  /**
+   * Deletes what's at `key`; nothing being there is fine.
+   *
+   * @throws NotDeletedError if the bucket is versioned. A delete there only hides the object behind
+   * a marker, and it's stored and billed as before. S3 only says so in its answer, so the marker is
+   * there by then; asking first would take another permission, only to catch a misconfigured bucket.
+   */
+  public async delete(bucket: string, key: string): Promise<void> {
+    await confirmDeleted({ bucket, key }, () =>
+      this.s3.s3Client.send(
+        new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+      ),
+    );
   }
 
   public async upload(

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { backupRequestSchema } from './job.ts';
+import { backupDeleteRequestSchema, backupRequestSchema } from './job.ts';
 
 describe('backupRequestSchema', () => {
   it('takes a destination without a key', () => {
@@ -48,6 +48,23 @@ describe('backupRequestSchema', () => {
         false,
         bad,
       );
+    }
+  });
+});
+
+describe('backupDeleteRequestSchema', () => {
+  it('takes one key in one bucket', () => {
+    const request = { bucket: 'app-backups', key: 'cuts/a/b/0.mp4' };
+    assert.deepEqual(backupDeleteRequestSchema.parse(request), request);
+  });
+
+  it('needs both, so nothing deletes more than it means to', () => {
+    for (const bad of [
+      { bucket: 'app-backups' },
+      { bucket: 'app-backups', key: '' },
+      { bucket: '', key: 'a' },
+    ]) {
+      assert.equal(backupDeleteRequestSchema.safeParse(bad).success, false);
     }
   });
 });
