@@ -133,6 +133,9 @@ pub struct GeneralSettings {
     /// window or stays in the tray (see crate::startup).
     pub startup: Startup,
     pub theme: Theme,
+    /// The shortcut that saves a clip, like `Alt+F9`; `None` for the build's default. Only read at
+    /// launch: a change goes through `set_save_shortcut` (see crate::save_shortcut).
+    pub save_shortcut: Option<String>,
 }
 
 /// "Appearance": light or dark, or whichever Windows is set to.
@@ -474,6 +477,10 @@ mod tests {
         assert_eq!(old.general.theme.for_app(), None);
         let dark = from_store(Some(json!({ "general": { "theme": "dark" } })));
         assert_eq!(dark.general.theme.for_app(), Some(tauri::Theme::Dark));
+        // The save shortcut is the build's default until another's picked.
+        assert_eq!(old.general.save_shortcut, None);
+        let shortcut = from_store(Some(json!({ "general": { "saveShortcut": "Alt+KeyS" } })));
+        assert_eq!(shortcut.general.save_shortcut.as_deref(), Some("Alt+KeyS"));
         // Updates download by themselves, from stable releases only.
         assert!(old.updates.auto_download && !old.updates.prereleases);
         let updates = from_store(Some(json!({

@@ -92,6 +92,10 @@ fn shorten(title: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
+fn save_text(shortcut: &str) -> String {
+    format!("Save clip ({shortcut})")
+}
+
 pub struct Tray {
     icon: TrayIcon,
     status: MenuItem<tauri::Wry>,
@@ -121,13 +125,7 @@ impl Tray {
 
         let status = TrayStatus::NoWindow;
         let status_item = MenuItem::new(app, status.menu_text(), false, None::<&str>)?;
-        let save = MenuItem::with_id(
-            app,
-            item::SAVE,
-            format!("Save clip ({shortcut})"),
-            false,
-            None::<&str>,
-        )?;
+        let save = MenuItem::with_id(app, item::SAVE, save_text(shortcut), false, None::<&str>)?;
         let menu = Menu::with_items(
             app,
             &[
@@ -174,6 +172,11 @@ impl Tray {
             name,
             shown: Mutex::new(Some(status)),
         })
+    }
+
+    /// Shows another save shortcut next to Save clip.
+    pub fn set_shortcut(&self, shortcut: &str) {
+        let _ = self.save.set_text(save_text(shortcut));
     }
 
     /// Shows `status`, if it isn't already.

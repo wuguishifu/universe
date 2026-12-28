@@ -89,6 +89,11 @@ export type SettingsState = {
     startup: Startup;
     /** Rust applies it to the window, and the UI follows (see main.tsx). */
     theme: Theme;
+    /**
+     * The shortcut that saves a clip, as lib/shortcut.ts writes it (`Alt+F9`), or null for the
+     * default. Set it through `commands.setSaveShortcut` first, which says if it can't be used.
+     */
+    saveShortcut: string | null;
   };
   games: {
     /**
@@ -160,7 +165,12 @@ const initialState: SettingsState = {
   },
   video: { maxHeight: null, clipSeconds: MAX_CLIP_SECONDS },
   uploads: { enabled: false },
-  general: { keepWindowLoaded: false, startup: 'off', theme: 'system' },
+  general: {
+    keepWindowLoaded: false,
+    startup: 'off',
+    theme: 'system',
+    saveShortcut: null,
+  },
   games: { list: [], detect: true, recordDesktop: true },
   library: { folder: null },
   updates: { autoDownload: true, prereleases: false },
@@ -223,6 +233,10 @@ export const settingsSlice = createSlice({
     setTheme(state, action: PayloadAction<Theme>) {
       state.general.theme = action.payload;
     },
+    /** Null for the default. */
+    setSaveShortcut(state, action: PayloadAction<string | null>) {
+      state.general.saveShortcut = action.payload;
+    },
     /**
      * Records a program whenever it's running, or never records it (`mode`), replacing any choice
      * already made for its executable.
@@ -280,6 +294,7 @@ export const {
   setKeepWindowLoaded,
   setStartup,
   setTheme,
+  setSaveShortcut,
   addGame,
   removeGame,
   renameGame,

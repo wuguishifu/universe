@@ -1,5 +1,5 @@
 //! Where clips go on this PC: a library folder (Settings → General; `Videos\Clipper` unless
-//! another's picked) with the recordings saved by Alt+F9 in `originals`, and the cuts made from
+//! another's picked) with the recordings saved by the save shortcut in `originals`, and the cuts made from
 //! them in `cuts`. Changing the folder only changes where new files go: nothing's moved.
 
 use std::path::{Path, PathBuf};
