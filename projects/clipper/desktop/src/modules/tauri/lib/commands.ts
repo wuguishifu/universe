@@ -104,7 +104,7 @@ export type LibraryFolders = {
   /** `Videos\Clipper`, used when no other folder's picked. */
   defaultRoot: string;
   root: string;
-  /** Where Alt+F9 saves clips. */
+  /** Where the save shortcut saves clips. */
   originals: string;
   cuts: string;
 };
@@ -127,7 +127,10 @@ export type CaptureStatus = {
   videoState: VideoState | null;
   lastError: string | null;
   library: LibraryFolders;
+  /** The shortcut that saves a clip, as it's written for people, like `Alt+F9`. */
   shortcut: string;
+  /** False when Windows wouldn't give Clipper the shortcut, so pressing it does nothing. */
+  shortcutAvailable: boolean;
 };
 
 /** Mirrors `ClipEvent` in src-tauri/src/lib.rs. */
@@ -328,6 +331,15 @@ export const commands = {
   /** Sends the settings to the recorder. Mirrored by `Settings` in src-tauri/src/settings.rs. */
   applySettings: (settings: SettingsState) =>
     invoke<void>('apply_settings', { settings }),
+  /**
+   * Changes the shortcut that saves a clip (null for the default). Rejects with why if it can't be
+   * used, keeping the one before.
+   */
+  setSaveShortcut: (shortcut: string | null) =>
+    invoke<void>('set_save_shortcut', { shortcut }),
+  /** Lets go of the save shortcut while another's being picked, so pressing it reaches the UI. */
+  pauseSaveShortcut: () => invoke<void>('pause_save_shortcut'),
+  resumeSaveShortcut: () => invoke<void>('resume_save_shortcut'),
   /** The games Clipper detected and recorded, most recently seen first. */
   listSeenGames: () => invoke<SeenGame[]>('list_seen_games'),
   clearSeenGames: () => invoke<void>('clear_seen_games'),

@@ -28,6 +28,8 @@ import {
   type Theme,
 } from '../store/settings-slice';
 
+import { SaveShortcut } from './save-shortcut';
+
 const startupOptions: { value: Startup; label: string }[] = [
   { value: 'off', label: "Don't launch" },
   { value: 'open', label: 'Launch' },
@@ -52,6 +54,7 @@ export function GeneralSettings() {
         </p>
       </div>
       <Appearance />
+      <SaveShortcut />
       <LibraryFolder />
       <LaunchAtStartup />
       <KeepWindowLoaded />

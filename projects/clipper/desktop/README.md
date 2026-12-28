@@ -66,7 +66,7 @@ pnpm nx tauri clipper-desktop -- <args>   # any other tauri CLI command
 | Session in Credential Manager                                | `dev.wuguishifu.clipper/convex-refresh-token`                               | `dev.wuguishifu.clipper.dev/convex-refresh-token` |
 | Sign-in links                                                | `clipper://`                                                                | `clipper-dev://`                                  |
 | Default library                                              | `Videos\Clipper`                                                            | `Videos\Clipper Dev`                              |
-| Save shortcut                                                | Alt+F9                                                                      | Alt+Shift+F9                                      |
+| Default save shortcut                                        | Alt+F9                                                                      | Alt+Shift+F9                                      |
 
 The single-instance lock follows the identifier too, so launching one doesn't just bring the other
 forward.
@@ -146,7 +146,7 @@ are badged while there's a newer version.
 
 ## The window and the tray
 
-Clipper runs in the tray (src-tauri/src/tray.rs), so recording, Alt+F9 and uploads carry on with
+Clipper runs in the tray (src-tauri/src/tray.rs), so recording, the save shortcut and uploads carry on with
 no window open. Closing the window leaves it there, with a notification the first time; only the
 tray menu's **Quit Clipper** ends it, after waiting (up to 5s) for a clip that's being written.
 Starting Clipper again while it's running opens the running one's window
@@ -167,6 +167,11 @@ Starting Clipper again while it's running opens the running one's window
 - **Appearance** (Settings → General): light, dark, or Windows' setting (the default). Rust sets it
   on the app, at launch and at every change, so the title bar and the webview's
   `prefers-color-scheme`, which the UI follows, both have it from when the window opens.
+- **Save shortcut** (Settings → General): Alt+F9 unless another's picked. It works from anywhere
+  (src-tauri/src/save_shortcut.rs), so it needs Ctrl or Alt, or a key that doesn't type
+  anything, like F9 or End, which other apps then don't get while Clipper's running. One that
+  Windows or another app already has is turned down, keeping the one before. While one's being
+  picked the current one is let go of, so pressing it doesn't save a clip.
 - **A failed save** shows a notification with why, unless the window's in front.
 
 ## What's recorded
@@ -283,7 +288,7 @@ shorter one drops older footage right away, a longer one fills as it records.
   video, by sample count from when capture started; WASAPI's own timestamps agree with that to
   within about 5ms, and a flash-and-beep test measures audio and video within a frame.
 
-- **Alt+F9** (or the button) saves the last 2 minutes (or since recording started) into
+- **The save shortcut** (Alt+F9 by default, or the button) saves the last 2 minutes (or since recording started) into
   `<library>\originals\<window title or "Clipper"> <date> <time>.mp4` and beeps (see
   [Where clips go](#where-clips-go)). Clipper writes the
   buffers out as an MP4 (`mux.rs`: header first, the tracks interleaved a second at a time, each
@@ -352,7 +357,7 @@ out, saying why; it has **Show in folder** and **Delete** instead.
 ## Where clips go
 
 The library folder (Settings → General; `Videos\Clipper` unless another's picked) holds
-`originals`, the recordings Alt+F9 saves, and `cuts`, the cuts made from them
+`originals`, the recordings the save shortcut saves, and `cuts`, the cuts made from them
 (src-tauri/src/library.rs). Changing it only changes where new files go: the ones saved until then
 stay where they are, and the settings page says so, with buttons to open the old and new folders.
 The home screen's **Open originals folder** and the tray's open the current `originals`.

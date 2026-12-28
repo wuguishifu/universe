@@ -21,6 +21,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::AppState;
 use crate::games::Mode;
+use crate::save_shortcut::SaveShortcut;
 
 /// How long the game's window has to have been captured before the notice shows, so it doesn't
 /// land while the game and the capture device are still settling.
@@ -155,7 +156,7 @@ pub fn follow(app: AppHandle) {
                 enabled,
             };
             if let Some(notice) = timer.tick(Instant::now(), &observed) {
-                show(&app, &notice, state.save_shortcut);
+                show(&app, &notice, &app.state::<SaveShortcut>().label());
             }
         }
     });

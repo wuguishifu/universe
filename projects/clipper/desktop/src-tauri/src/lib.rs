@@ -8,6 +8,7 @@ mod games;
 mod library;
 mod notice;
 mod results;
+mod save_shortcut;
 mod seen_games;
 mod service_proxy;
 mod settings;
@@ -33,13 +34,14 @@ use game_list::{GameListInfo, KnownGames};
 use games::{Detector, Games, Mode};
 use library::LibraryFolders;
 use results::{Results, ResultsState};
+use save_shortcut::SaveShortcut;
 use seen_games::{SeenGame, SeenGames};
 use serde::Serialize;
 use service_proxy::{ServiceProxy, ServiceRequest, ServiceResponse};
 use settings::{Settings, tracks_for};
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
-use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_window_state::StateFlags;
 use tray::{Tray, TrayStatus};
@@ -100,8 +102,6 @@ struct AppState {
     /// The library folder when none's picked in settings: `Videos\Clipper` (`Clipper Dev` for a
     /// dev build).
     default_library: PathBuf,
-    /// How the shortcut that saves a clip from anywhere is written.
-    save_shortcut: &'static str,
     settings: Mutex<Settings>,
     targets: Mutex<Targets>,
     /// Wakes the games detector, so a change to the pin or the games list applies now.
@@ -129,7 +129,10 @@ struct Status {
     video_state: Option<VideoState>,
     last_error: Option<String>,
     library: LibraryFolders,
-    shortcut: &'static str,
+    /// The shortcut that saves a clip, as it's written for people.
+    shortcut: String,
+    /// False when Windows wouldn't give Clipper the shortcut, so pressing it does nothing.
+    shortcut_available: bool,
 }
 
 /// Sent to the UI as `clip-saved` or `clip-failed`. Mirrored by `ClipEvent` in commands.ts.
@@ -141,7 +144,7 @@ struct ClipEvent {
 }
 
 #[tauri::command]
-fn get_status(state: tauri::State<AppState>) -> Status {
+fn get_status(state: tauri::State<AppState>, save_shortcut: tauri::State<SaveShortcut>) -> Status {
     let recorder = state.recorder.status();
     // Taken (and its lock let go) before `library()` takes the settings: the games thread takes
     // the settings, then the targets, so holding the targets while taking the settings deadlocks.
@@ -158,7 +161,8 @@ fn get_status(state: tauri::State<AppState>) -> Status {
         video_state: recorder.video_state,
         last_error: recorder.last_error,
         library: state.library(),
-        shortcut: state.save_shortcut,
+        shortcut: save_shortcut.label(),
+        shortcut_available: save_shortcut.available(),
     }
 }
 
@@ -829,9 +833,6 @@ pub fn run() {
 
     let context = tauri::generate_context!();
     let variant = Variant::of(context.config());
-    // Saves a clip from anywhere, including from inside a game.
-    let (modifiers, code, save_shortcut) = variant.save_shortcut();
-    let shortcut = Shortcut::new(Some(modifiers), code);
 
     let app = tauri::Builder::default()
         // First, so a second launch hands over before setting anything else up.
@@ -853,8 +854,9 @@ pub fn run() {
         )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, pressed, event| {
-                    if pressed == &shortcut && event.state() == ShortcutState::Pressed {
+                // The save shortcut is the only one registered (see src/save_shortcut.rs).
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
                         save_clip_in_background(app);
                     }
                 })
@@ -936,10 +938,17 @@ pub fn run() {
             dev::auto_sign_in(app.handle());
             app.manage(KnownGames::load(&paths.app_local_data_dir()?));
             app.manage(SeenGames::open(&paths.app_local_data_dir()?));
+            // Before the games detector starts, whose recording notice shows it.
+            let save_shortcut = SaveShortcut::new(
+                app.handle(),
+                variant.save_shortcut(),
+                settings.general.save_shortcut.as_deref(),
+            );
+            let shortcut_label = save_shortcut.label();
+            app.manage(save_shortcut);
             app.manage(AppState {
                 recorder,
                 default_library,
-                save_shortcut,
                 settings: Mutex::new(settings),
                 targets: Mutex::default(),
                 wake_games: Mutex::new(wake_games),
@@ -954,12 +963,7 @@ pub fn run() {
                 });
             }
 
-            use tauri_plugin_global_shortcut::GlobalShortcutExt;
-            if let Err(e) = app.global_shortcut().register(shortcut) {
-                tracing::error!(error = %e, shortcut = save_shortcut, "couldn't register the save shortcut");
-            }
-
-            app.manage(Tray::create(app.handle(), save_shortcut, on_tray_menu)?);
+            app.manage(Tray::create(app.handle(), &shortcut_label, on_tray_menu)?);
             follow_recorder(app.handle().clone());
             notice::follow(app.handle().clone());
             updater::start(app.handle().clone());
@@ -971,15 +975,32 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_page_load(|webview, _| {
+            // As below: a page that's just loading isn't picking a shortcut.
+            if webview.label() == tray::MAIN {
+                webview
+                    .state::<SaveShortcut>()
+                    .resume(webview.app_handle());
+            }
+        })
         .on_window_event(|window, event| {
             // Coming back to the window shows where the clips are now, not at the last poll.
             if let WindowEvent::Focused(true) = event {
                 window.state::<ResultsState>().refresh();
             }
+            // In case the UI went away while a shortcut was being picked, without giving it back.
+            if window.label() == tray::MAIN
+                && matches!(event, WindowEvent::Focused(false) | WindowEvent::Destroyed)
+            {
+                window
+                    .state::<SaveShortcut>()
+                    .resume(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
                 let keep_loaded = state.settings.lock().unwrap().general.keep_window_loaded;
-                tray::on_close_requested(window, api, keep_loaded, state.save_shortcut);
+                let shortcut = window.state::<SaveShortcut>().label();
+                tray::on_close_requested(window, api, keep_loaded, &shortcut);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -987,6 +1008,9 @@ pub fn run() {
             list_capture_windows,
             set_pin,
             apply_settings,
+            save_shortcut::set_save_shortcut,
+            save_shortcut::pause_save_shortcut,
+            save_shortcut::resume_save_shortcut,
             list_seen_games,
             clear_seen_games,
             get_game_list_info,
