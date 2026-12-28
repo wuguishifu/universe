@@ -71,9 +71,11 @@ impl FromStr for Shortcut {
 
     fn from_str(shortcut: &str) -> Result<Self, String> {
         let unusable = || format!("Clipper can't use the shortcut {shortcut}.");
-        let (held, key) = shortcut.rsplit_once('+').unwrap_or(("", shortcut));
+        // The key's last, after any modifiers.
+        let mut parts = shortcut.rsplit('+');
+        let key = parts.next().unwrap_or_default();
         let mut modifiers = Modifiers::default();
-        for modifier in held.split('+').filter(|m| !m.is_empty()) {
+        for modifier in parts {
             match modifier {
                 "Control" => modifiers.ctrl = true,
                 "Alt" => modifiers.alt = true,
@@ -513,7 +515,18 @@ mod tests {
             let shortcut: Shortcut = saved.parse().unwrap();
             assert_eq!((shortcut.key, shortcut.label().as_str()), (key, shown));
         }
-        for unusable in ["", "Alt", "Alt+", "Super+KeyS", "KeyAB", "F25", "Alt+F9+F8"] {
+        for unusable in [
+            "",
+            "Alt",
+            "Alt+",
+            "Super+KeyS",
+            "KeyAB",
+            "F25",
+            "Alt+F9+F8",
+            "Alt++End",
+            "++End",
+            "+End",
+        ] {
             assert!(unusable.parse::<Shortcut>().is_err(), "{unusable}");
         }
     }
