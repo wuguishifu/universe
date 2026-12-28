@@ -28,6 +28,7 @@ import {
   type Theme,
 } from '../store/settings-slice';
 
+import { RecordingNotice } from './recording-notice-setting';
 import { SaveShortcut } from './save-shortcut';
 
 const startupOptions: { value: Startup; label: string }[] = [
@@ -42,8 +43,20 @@ const themeOptions: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-/** How Clipper's window behaves. Closing it always leaves Clipper running in the tray. */
 export function GeneralSettings() {
+  return (
+    <div className="flex flex-col gap-8">
+      <General />
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">App</h2>
+        <RecordingNotice />
+      </section>
+    </div>
+  );
+}
+
+/** How Clipper's window behaves. Closing it always leaves Clipper running in the tray. */
+function General() {
   return (
     <section className="flex flex-col gap-3">
       <div>

@@ -42,11 +42,36 @@ pub struct Settings {
 #[serde(rename_all = "camelCase", default)]
 pub struct NoticeSettings {
     pub enabled: bool,
+    /// Where on the game's monitor it shows.
+    pub corner: Corner,
+}
+
+/// A corner of the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    pub fn is_left(self) -> bool {
+        matches!(self, Self::TopLeft | Self::BottomLeft)
+    }
+
+    pub fn is_bottom(self) -> bool {
+        matches!(self, Self::BottomLeft | Self::BottomRight)
+    }
 }
 
 impl Default for NoticeSettings {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            corner: Corner::TopRight,
+        }
     }
 }
 
@@ -516,9 +541,22 @@ mod tests {
         assert_eq!(old.library.folder, None);
         let library = from_store(Some(json!({ "library": { "folder": "D:\\Clips" } })));
         assert_eq!(library.library.folder.as_deref(), Some("D:\\Clips"));
-        // The recording notice is shown until it's switched off.
+        // The recording notice is shown until it's switched off, in the top-right until it's moved.
         assert!(old.notice.enabled);
+        assert_eq!(old.notice.corner, Corner::TopRight);
         let notice = from_store(Some(json!({ "notice": { "enabled": false } })));
         assert!(!notice.notice.enabled);
+        // Saved before there was a choice of corner.
+        assert_eq!(notice.notice.corner, Corner::TopRight);
+        for (saved, corner) in [
+            ("topLeft", Corner::TopLeft),
+            ("topRight", Corner::TopRight),
+            ("bottomLeft", Corner::BottomLeft),
+            ("bottomRight", Corner::BottomRight),
+        ] {
+            let moved = from_store(Some(json!({ "notice": { "corner": saved } })));
+            assert_eq!(moved.notice.corner, corner);
+            assert!(moved.notice.enabled);
+        }
     }
 }

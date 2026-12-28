@@ -3,7 +3,13 @@
 
 import './notice.css';
 
-type Content = { game: string; shortcut: string; shownForMs: number };
+type Content = {
+  game: string;
+  shortcut: string;
+  shownForMs: number;
+  /** In a bottom corner of the screen. */
+  bottom: boolean;
+};
 
 declare global {
   interface Window {
@@ -22,6 +28,7 @@ const shortcut = document.getElementById('shortcut');
 if (content && notice && game && shortcut) {
   game.textContent = content.game;
   shortcut.textContent = content.shortcut;
+  notice.classList.toggle('bottom', content.bottom);
   notice.hidden = false;
   notice.style.setProperty('--fade', `${FADE_MS}ms`);
   // The next frame, so the fade in runs from the hidden state.

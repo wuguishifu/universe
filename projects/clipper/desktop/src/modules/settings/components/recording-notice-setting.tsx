@@ -1,30 +1,51 @@
 import { useId } from 'react';
 
-import { Switch } from '@libs/web-ui';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from '@libs/web-ui';
 
 import { useAppDispatch, useAppSelector } from '../../store';
-import { selectSettings, setNoticeEnabled } from '../store/settings-slice';
+import {
+  type NoticeCorner,
+  selectSettings,
+  setNoticeCorner,
+  setNoticeEnabled,
+} from '../store/settings-slice';
 
-/** Whether a notice shows over a game once it's started recording (src-tauri/src/notice.rs). */
+const cornerOptions: { value: NoticeCorner; label: string }[] = [
+  { value: 'topLeft', label: 'Top left' },
+  { value: 'topRight', label: 'Top right' },
+  { value: 'bottomLeft', label: 'Bottom left' },
+  { value: 'bottomRight', label: 'Bottom right' },
+];
+
+/**
+ * Whether a notice shows over a game once it's started recording, and in which corner
+ * (src-tauri/src/notice.rs).
+ */
 export function RecordingNotice() {
   const id = useId();
+  const cornerId = useId();
   const dispatch = useAppDispatch();
   const { notice } = useAppSelector(selectSettings);
   return (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h2 className="text-base font-semibold">While playing</h2>
-      </div>
-      <div className="bg-card flex items-start gap-4 rounded-lg border p-4">
+    <div className="bg-card flex flex-col gap-4 rounded-lg border p-4">
+      <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <label htmlFor={id} className="text-sm font-medium">
             Show a notice when recording starts
           </label>
           <p className="text-muted-foreground text-sm">
             A few seconds after Clipper starts recording a game, a notice with
-            the game&apos;s name and the save shortcut shows in the top-right
-            corner of its screen for a moment. It isn&apos;t in your clips, and
-            it doesn&apos;t show over games running in exclusive fullscreen.
+            the game&apos;s name and the save shortcut shows in a corner of its
+            screen for a moment. It isn&apos;t in your clips, and it
+            doesn&apos;t show over games running in exclusive fullscreen.
           </p>
         </div>
         <Switch
@@ -34,6 +55,35 @@ export function RecordingNotice() {
           onCheckedChange={(on) => dispatch(setNoticeEnabled(on))}
         />
       </div>
-    </section>
+      <div className="flex items-center gap-4">
+        <label
+          htmlFor={cornerId}
+          className="min-w-0 flex-1 text-sm font-medium"
+        >
+          Notice position
+        </label>
+        <Select
+          value={notice.corner}
+          disabled={!notice.enabled}
+          onValueChange={(v) => {
+            const option = cornerOptions.find((o) => o.value === v);
+            if (option) dispatch(setNoticeCorner(option.value));
+          }}
+        >
+          <SelectTrigger id={cornerId} className="w-52 shrink-0" size="default">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {cornerOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
   );
 }

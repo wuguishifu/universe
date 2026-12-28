@@ -1,5 +1,5 @@
-//! A notice in the top-right of the game's monitor when a game starts recording: its name,
-//! "Recording", and the save shortcut, for [`SHOWN_FOR`].
+//! A notice in a corner of the game's monitor (the top-right, unless it's been moved) when a game
+//! starts recording: its name, "Recording", and the save shortcut, for [`SHOWN_FOR`].
 //!
 //! It's shown once per game session (a game the detector picked, from the user's list or one
 //! Clipper knows; not the desktop, a pin or waiting), and only once the recorder has been capturing the game's window, with frames coming
@@ -22,6 +22,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::AppState;
 use crate::games::Mode;
 use crate::save_shortcut::SaveShortcut;
+use crate::settings::Corner;
 
 /// How long the game's window has to have been captured before the notice shows, so it doesn't
 /// land while the game and the capture device are still settling.
@@ -45,7 +46,7 @@ pub struct Observed<'a> {
     pub wanted: Option<&'a CaptureSource>,
     /// What the recorder is doing.
     pub recorder: &'a RecorderStatus,
-    /// Settings → Games → Show a notice when recording starts.
+    /// Settings → General → Show a notice when recording starts.
     pub enabled: bool,
 }
 
@@ -133,6 +134,8 @@ struct Content<'a> {
     game: &'a str,
     shortcut: &'a str,
     shown_for_ms: u128,
+    /// In a bottom corner, so it slides in from below rather than above.
+    bottom: bool,
 }
 
 /// Watches for a game starting to record, and shows the notice for it.
@@ -144,7 +147,7 @@ pub fn follow(app: AppHandle) {
             let state = app.state::<AppState>();
             let recorder = state.recorder.status();
             // Settings before targets, as everywhere.
-            let enabled = state.settings.lock().unwrap().notice.enabled;
+            let settings = state.settings.lock().unwrap().notice.clone();
             let (mode, wanted) = {
                 let targets = state.targets.lock().unwrap();
                 (targets.mode(), targets.wanted())
@@ -153,10 +156,11 @@ pub fn follow(app: AppHandle) {
                 mode: mode.as_ref(),
                 wanted: wanted.as_ref(),
                 recorder: &recorder,
-                enabled,
+                enabled: settings.enabled,
             };
             if let Some(notice) = timer.tick(Instant::now(), &observed) {
-                show(&app, &notice, &app.state::<SaveShortcut>().label());
+                let shortcut = app.state::<SaveShortcut>().label();
+                show(&app, &notice, &shortcut, settings.corner);
             }
         }
     });
@@ -164,7 +168,7 @@ pub fn follow(app: AppHandle) {
 
 /// Opens the notice window over `notice`'s game, and closes it after [`SHOWN_FOR`]. Called off
 /// the main thread: making a window from it deadlocks on Windows.
-fn show(app: &AppHandle, notice: &Notice, shortcut: &str) {
+fn show(app: &AppHandle, notice: &Notice, shortcut: &str, corner: Corner) {
     // One at a time: a notice still up for the last game goes.
     if let Some(old) = app.get_webview_window(LABEL) {
         let _ = old.destroy();
@@ -173,6 +177,7 @@ fn show(app: &AppHandle, notice: &Notice, shortcut: &str) {
         game: &notice.game,
         shortcut,
         shown_for_ms: SHOWN_FOR.as_millis(),
+        bottom: corner.is_bottom(),
     };
     let script = format!(
         "window.__CLIPPER_NOTICE__ = {};",
@@ -208,7 +213,7 @@ fn show(app: &AppHandle, notice: &Notice, shortcut: &str) {
         return;
     }
     match window.hwnd() {
-        Ok(hwnd) => win::show_over(hwnd.0 as isize, notice.window.hwnd, SIZE, MARGIN),
+        Ok(hwnd) => win::show_over(hwnd.0 as isize, notice.window.hwnd, SIZE, MARGIN, corner),
         Err(e) => {
             tracing::warn!(error = %e, "couldn't place the recording notice");
             let _ = window.destroy();
@@ -234,10 +239,11 @@ mod win {
         HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
     };
 
-    /// Puts `notice` in the top-right of the monitor `game` is on (the primary one if it can't
-    /// tell), `size` big and `margin` in, scaled for that monitor, on top and shown without
-    /// activating it.
-    pub fn show_over(notice: isize, game: u64, size: (f64, f64), margin: f64) {
+    use crate::settings::Corner;
+
+    /// Puts `notice` in `corner` of the monitor `game` is on (the primary one if it can't tell),
+    /// `size` big and `margin` in, scaled for that monitor, on top and shown without activating it.
+    pub fn show_over(notice: isize, game: u64, size: (f64, f64), margin: f64, corner: Corner) {
         let notice = HWND(notice as *mut c_void);
         let game = HWND(game as *mut c_void);
         unsafe {
@@ -255,17 +261,39 @@ mod win {
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
             let scale = f64::from(dpi_x) / 96.0;
             let px = |logical: f64| (logical * scale).round() as i32;
+            let (width, height, margin) = (px(size.0), px(size.1), px(margin));
+            let (x, y) = place(area, (width, height), margin, corner);
             let _ = SetWindowPos(
                 notice,
                 Some(HWND_TOPMOST),
-                area.right - px(margin) - px(size.0),
-                area.top + px(margin),
-                px(size.0),
-                px(size.1),
+                x,
+                y,
+                width,
+                height,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
             let _ = ShowWindow(notice, SW_SHOWNOACTIVATE);
         }
+    }
+
+    /// The top-left of something `width` by `height`, `margin` in from `corner` of `area`.
+    pub fn place(
+        area: RECT,
+        (width, height): (i32, i32),
+        margin: i32,
+        corner: Corner,
+    ) -> (i32, i32) {
+        let x = if corner.is_left() {
+            area.left + margin
+        } else {
+            area.right - margin - width
+        };
+        let y = if corner.is_bottom() {
+            area.bottom - margin - height
+        } else {
+            area.top + margin
+        };
+        (x, y)
     }
 }
 
@@ -308,6 +336,22 @@ mod tests {
             video_state: None,
             ..live(source)
         }
+    }
+
+    #[test]
+    fn goes_in_the_chosen_corner() {
+        // A second monitor, left of the primary one and a little lower.
+        let area = windows::Win32::Foundation::RECT {
+            left: -1920,
+            top: 100,
+            right: 0,
+            bottom: 1180,
+        };
+        let at = |corner| win::place(area, (360, 76), 24, corner);
+        assert_eq!(at(Corner::TopLeft), (-1896, 124));
+        assert_eq!(at(Corner::TopRight), (-384, 124));
+        assert_eq!(at(Corner::BottomLeft), (-1896, 1080));
+        assert_eq!(at(Corner::BottomRight), (-384, 1080));
     }
 
     struct Run {

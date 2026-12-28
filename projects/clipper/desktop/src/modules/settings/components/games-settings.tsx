@@ -32,8 +32,6 @@ import {
   setRecordDesktop,
 } from '../store/settings-slice';
 
-import { RecordingNotice } from './recording-notice-setting';
-
 /** What's recorded: games Clipper knows, the user's own, and what's recorded when none is. */
 export function GamesSettings() {
   return (
@@ -53,7 +51,6 @@ export function GamesSettings() {
       <DetectedGames />
       <IgnoredGames />
       <RecordDesktop />
-      <RecordingNotice />
     </div>
   );
 }
