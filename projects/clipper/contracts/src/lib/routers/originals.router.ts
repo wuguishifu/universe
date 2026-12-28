@@ -81,7 +81,7 @@ export const originalsRouter = oc.prefix('/originals').router({
       path: '/{clipId}/detect',
       successStatus: 202,
       description:
-        "Asks AI where the moments worth posting in the original are, without cutting anything: follow it with get, whose `detect` has them once it's done, as hints for the editor. It costs what the pipeline's analysis does, under the same daily cap, whether or not the user has AI clips on. Each original is analyzed once, so one the pipeline has been over is refused, unless that failed. While it's looking, asking again finds it, as it does once it's done; after it failed, asking again tries again.",
+        "Asks AI where the moments worth posting in the original are, without cutting anything: follow it with get, whose `detect` has them once it's done, as hints for the editor. It costs what the pipeline's analysis does, under the same daily cap, whether or not the user has AI clips on. Each original is analyzed once, so one the pipeline has been over is refused, unless that failed or was cancelled. While it's looking, asking again finds it, as it does once it's done; after it failed, asking again tries again.",
     })
     .input(z.object({ params: clipParams }))
     .output(originalDetailSchema)

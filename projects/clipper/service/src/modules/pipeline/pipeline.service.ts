@@ -107,7 +107,7 @@ export class PipelineService {
     if (!isClipOriginal(clip, head)) return { status: 'not_original' };
     // After the checks above, so 'sent' still means the service holds a good original, which the
     // desktop may delete its copy of. AI clips need uploads on too: the switch is greyed out without.
-    if (!(await this.wantsAiClips(clip))) return { status: 'ai_disabled' };
+    if (!(await this.aiClipsOn(clip))) return { status: 'ai_disabled' };
     // Checked before anything's saved.
     let proxyJob: ReturnType<typeof proxyRequest>;
     try {
@@ -128,6 +128,8 @@ export class PipelineService {
       raw: { ...raw, sizeBytes: head.sizeBytes },
       proxyJob: desktop ? undefined : proxyJob,
     });
+    // Its owner has auto detected it, and each original is only analyzed once.
+    if (!processed) return { status: 'ai_disabled' };
     return { status: 'processing', processed };
   }
 
@@ -140,7 +142,7 @@ export class PipelineService {
     if (clip.editClipJobId !== null || clip.proxySource !== 'desktop') {
       return null;
     }
-    if (!(await this.wantsAiClips(clip))) return null;
+    if (!(await this.aiClipsOn(clip))) return null;
     return await this.send(clip, {});
   }
 
@@ -152,22 +154,15 @@ export class PipelineService {
     };
   }
 
-  /**
-   * Whether the pipeline should have the clip: its owner has AI clips on, and hasn't auto detected
-   * it, since each original is only analyzed once.
-   */
-  private async wantsAiClips(clip: ClipRow): Promise<boolean> {
+  private async aiClipsOn(clip: Pick<ClipRow, 'userId'>): Promise<boolean> {
     const { uploads, aiClips } = await this.settings.get(clip.userId);
-    if (!uploads || !aiClips) return false;
-    // Already sent: this is a retry, or its original arriving after its moments were found.
-    if (clip.pipelineClipJobId !== null) return true;
-    return !(await this.pipelineStore.autoDetected(clip));
+    return uploads && aiClips;
   }
 
   /**
    * Gives the clip a clip job in the latest auto run, then queues its analysis (with the ffmpeg
    * step that makes its proxy, unless `proxyJob` is missing because its recorder uploaded one), and
-   * its cut if it's ready for it.
+   * its cut if it's ready for it. Null, with nothing sent, for one that's been auto detected.
    */
   private async send(
     clip: ClipRow,
@@ -178,7 +173,7 @@ export class PipelineService {
       raw?: { bucket: string; key: string; sizeBytes: number };
       proxyJob?: ReturnType<typeof proxyRequest>;
     },
-  ): Promise<Processed> {
+  ): Promise<Processed | null> {
     const options = runOptionsSchema.parse(PIPELINE_OPTIONS);
     const added = await this.pipelineStore.add({
       clip,
@@ -188,6 +183,7 @@ export class PipelineService {
       options,
       promptVersion: PROMPT_VERSION,
     });
+    if (!added) return null;
     if (added.runCreated) {
       this.trackingService.trackEvent({
         name: 'clipper_run-created',

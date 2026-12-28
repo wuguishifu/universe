@@ -83,6 +83,9 @@ export type Analyzed =
   /** Nothing found, cancelled or failed: end its time through the pipeline. */
   | { kind: 'end' };
 
+/** Undoes `add` for a clip whose original has been auto detected. */
+class AutoDetectedError extends Error {}
+
 /** Clips' times through the pipeline: proxy, analyze, cut, finalize. */
 @Injectable()
 export class PipelineStore {
@@ -96,6 +99,10 @@ export class PipelineStore {
    * once the options have changed, it keeps the clip job it has. One that's been through isn't
    * queued again, while a retried request (the flow may not have been added) is, which is a no-op
    * for a flow already in Redis.
+   *
+   * Null, with nothing saved, for a clip not sent yet whose original an auto detect has looked at or
+   * is looking at. That's checked under the clip's lock, which starting a detect takes too (and it
+   * refuses a clip in the pipeline), so only one of them ever gets an original.
    */
   async add({
     clip,
@@ -113,8 +120,8 @@ export class PipelineStore {
     proxySource: 'desktop' | 'ffmpeg';
     options: RunOptions;
     promptVersion: number;
-  }): Promise<Added> {
-    return await this.db.transaction(async (tx) => {
+  }): Promise<Added | null> {
+    const adding = this.db.transaction(async (tx) => {
       const { clipJobId, runCreated } = await pipelineJob(
         tx,
         clip.id,
@@ -130,6 +137,13 @@ export class PipelineStore {
         .where(eq(clipperClips.id, clip.id))
         .for('no key update');
       if (!job || !current) throw new Error(`Clip ${clip.id} vanished`);
+      if (
+        current.pipelineClipJobId === null &&
+        (await autoDetected(tx, current))
+      ) {
+        // Rolls back the clip job (and run) made for it above.
+        throw new AutoDetectedError();
+      }
 
       let stage = current.pipelineStage;
       // Its moments were found before its original was here; now it is, they can be cut.
@@ -189,16 +203,12 @@ export class PipelineStore {
         proxySource: source,
       };
     });
-  }
-
-  /** Whether an auto detect has looked at the clip's original, or is looking; not if it failed. */
-  async autoDetected(clip: Pick<ClipRow, 'detectClipJobId'>): Promise<boolean> {
-    if (clip.detectClipJobId === null) return false;
-    const [job] = await this.db
-      .select({ state: clipperClipJobs.state })
-      .from(clipperClipJobs)
-      .where(eq(clipperClipJobs.id, clip.detectClipJobId));
-    return job !== undefined && (isOpen(job.state) || job.state === 'done');
+    try {
+      return await adding;
+    } catch (error) {
+      if (error instanceof AutoDetectedError) return null;
+      throw error;
+    }
   }
 
   /**
@@ -364,6 +374,16 @@ export class PipelineStore {
       },
     };
   }
+}
+
+/** Whether an auto detect has looked at the clip's original, or is looking; not if it failed. */
+async function autoDetected(tx: Tx, clip: ClipRow): Promise<boolean> {
+  if (clip.detectClipJobId === null) return false;
+  const [job] = await tx
+    .select({ state: clipperClipJobs.state })
+    .from(clipperClipJobs)
+    .where(eq(clipperClipJobs.id, clip.detectClipJobId));
+  return job !== undefined && (isOpen(job.state) || job.state === 'done');
 }
 
 /**

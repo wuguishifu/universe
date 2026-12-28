@@ -150,7 +150,7 @@ export const originalSchema = z.object({
   detectState: detectStateSchema.nullable(),
   /**
    * Whether it can be auto detected now. Each original is analyzed once, so not if the pipeline has
-   * been over it, whatever that found, unless it failed.
+   * been over it, whatever that found, unless it failed or was cancelled.
    */
   canAutoDetect: z.boolean(),
   /** Its cut by hand, once one's been asked for. */
