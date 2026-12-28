@@ -38,6 +38,19 @@ struct Modifiers {
     win: bool,
 }
 
+impl Modifiers {
+    /// Follows a key that went down or up, if it's one of them.
+    fn follow(&mut self, key: u16, down: bool) {
+        match key {
+            0x10 => self.shift = down,
+            0x11 => self.ctrl = down,
+            0x12 => self.alt = down,
+            0x5B | 0x5C => self.win = down,
+            _ => {}
+        }
+    }
+}
+
 /// Reads what src/modules/settings/lib/shortcut.ts writes, like `Control+Alt+KeyS`.
 impl FromStr for Shortcut {
     type Err = String;
@@ -155,7 +168,8 @@ struct State {
     down: Option<Instant>,
     /// While another's being picked, pressing this one doesn't save a clip.
     paused: bool,
-    /// Another app had it when Clipper started, so pressing it does nothing here.
+    /// Another app had it when Clipper started. Windows sends its presses only to that app, so one
+    /// that gets here means the app has let go of it.
     taken: bool,
 }
 
@@ -231,7 +245,11 @@ impl SaveShortcut {
         }
         state.down = Some(now);
         let repeat = before.is_some_and(|at| now.duration_since(at) < REPEATS_WITHIN);
-        !repeat && !state.paused && held == state.current.modifiers
+        if repeat || held != state.current.modifiers {
+            return false;
+        }
+        state.taken = false;
+        !state.paused
     }
 
     fn pause(&self) {
@@ -304,7 +322,8 @@ mod win {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-        RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_INPUT, WNDCLASSW,
+        PM_NOREMOVE, PeekMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
+        WM_INPUT, WNDCLASSW,
     };
     use windows::core::{Result, w};
 
@@ -369,12 +388,22 @@ mod win {
             };
             RegisterRawInputDevices(&[keyboard], size_of::<RAWINPUTDEVICE>() as u32)?;
 
+            let mut held = Modifiers::default();
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
                 if message.message == WM_INPUT
                     && let Some((key, down)) = read_key(HRAWINPUT(message.lParam.0 as _))
                 {
-                    on_key(key, down, modifiers());
+                    held.follow(key, down);
+                    // What's held now is what was held for this key only if no later one is waiting.
+                    // Otherwise it's what the keys so far add up to, which can miss one let go of
+                    // without Clipper being told, so it's put right whenever there's a chance.
+                    // Read before looking, so that a key let go of in between is seen waiting.
+                    let now = modifiers();
+                    if !key_waiting() {
+                        held = now;
+                    }
+                    on_key(key, down, held);
                 }
                 DispatchMessageW(&message);
             }
@@ -411,6 +440,12 @@ mod win {
         Some((keyboard.VKey, u32::from(keyboard.Flags) & RI_KEY_BREAK == 0))
     }
 
+    fn key_waiting() -> bool {
+        let mut message = MSG::default();
+        unsafe { PeekMessageW(&mut message, None, WM_INPUT, WM_INPUT, PM_NOREMOVE) }.as_bool()
+    }
+
+    /// The modifiers held right now.
     fn modifiers() -> Modifiers {
         // The top bit is whether it's down now.
         let held = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
@@ -485,6 +520,27 @@ mod tests {
         assert!(!press(F9, Modifiers { shift: true, ..ALT }));
         assert!(!press(F9, Modifiers { win: true, ..ALT }));
         assert!(!press(F9 - 1, ALT));
+    }
+
+    #[test]
+    fn follows_the_modifiers() {
+        let mut held = Modifiers::default();
+        held.follow(0x12, true);
+        held.follow(F9, true);
+        assert_eq!(held, ALT);
+        held.follow(0x12, false);
+        assert_eq!(held, NONE);
+    }
+
+    #[test]
+    fn a_press_that_arrives_means_no_other_app_has_it() {
+        let shortcut = alt_f9();
+        shortcut.state.lock().unwrap().taken = true;
+        assert!(!shortcut.pressed(F9, true, NONE, Instant::now()));
+        assert!(!shortcut.available());
+        shortcut.pressed(F9, false, NONE, Instant::now());
+        assert!(shortcut.pressed(F9, true, ALT, Instant::now()));
+        assert!(shortcut.available());
     }
 
     #[test]
