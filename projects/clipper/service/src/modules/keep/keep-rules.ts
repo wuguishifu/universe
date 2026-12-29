@@ -1,24 +1,22 @@
 // Only type imports, so the spec can run this file on Node's type stripping.
+import type { LastResults } from '../../store/cut-backups.store';
 import type { CutFacts } from '../../store/cuts.store';
 
 const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 
-/** How many backups and deletes the hourly job queues at most. */
+/** How many backups the hourly job queues at most, and how many deletes. */
 const BATCH = 100;
 /** How long it stops for after one fails. */
 const PAUSE_MS = 6 * HOUR_MS;
 
 /**
- * How many backups and deletes the hourly job queues now. Each one that fails sends a notification,
+ * How many backups the hourly job queues now, or deletes, by how each last went. Each one that fails sends a notification,
  * and a wrong bucket or permission fails them all, so until one has worked, and again after one
  * fails, it tries a single one.
  */
 export function batchSize(
-  {
-    lastOkAt,
-    lastFailedAt,
-  }: { lastOkAt: Date | null; lastFailedAt: Date | null },
+  { lastOkAt, lastFailedAt }: LastResults,
   now: Date,
 ): number {
   const failing =

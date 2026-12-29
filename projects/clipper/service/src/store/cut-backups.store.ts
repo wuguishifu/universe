@@ -1,5 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  max,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import { clipperCutBackups, clipperCuts } from '@projects/clipper-db-schema';
@@ -28,6 +39,9 @@ export type DeleteClaim = {
   bucket: string;
   key: string;
 };
+
+/** When something last worked, and last failed. */
+export type LastResults = { lastOkAt: Date | null; lastFailedAt: Date | null };
 
 /** What the hourly job has to queue. */
 export type DueBackups = { toBackUp: string[]; toDelete: string[] };
@@ -110,12 +124,15 @@ export class CutBackupsStore {
   }
 
   /**
-   * Saves a backup that was made, whichever attempt made it: the copy is there either way. That
-   * includes one whose delete already ran, so the row then wants deleting again.
+   * Saves a backup that was made, whichever attempt made it, and where it says the copy is: that's
+   * what has to be deleted one day. The copy is there even if its delete already ran, so the row
+   * then wants deleting again.
    */
   async record(
     cutId: string,
     copy: {
+      bucket: string;
+      key: string;
       sizeBytes: number;
       checksumCrc64nvme: string;
       storageClass: string;
@@ -155,31 +172,39 @@ export class CutBackupsStore {
       .where(and(eq(b.cutId, cutId), eq(b.attempt, attempt)));
   }
 
-  /** When backups or deletes last worked and last failed. */
-  async lastResults(): Promise<{
-    lastOkAt: Date | null;
-    lastFailedAt: Date | null;
-  }> {
+  /**
+   * When backups last worked and last failed, and deletes: apart, since each needs permissions the
+   * other doesn't, so one working says nothing about the other.
+   */
+  async lastResults(): Promise<{ backups: LastResults; deletes: LastResults }> {
+    const lastFailed = (condition: SQL) =>
+      sql`max(${b.failedAt}) filter (where ${condition})`.mapWith(b.failedAt);
     const [row] = await this.db
       .select({
-        lastOkAt: sql`max(greatest(${b.backedUpAt}, ${b.deletedAt}))`.mapWith(
-          b.backedUpAt,
-        ),
-        lastFailedAt: sql`max(${b.failedAt})`.mapWith(b.failedAt),
+        backupOkAt: max(b.backedUpAt),
+        backupFailedAt: lastFailed(isNull(b.deleteRequestedAt)),
+        deleteOkAt: max(b.deletedAt),
+        deleteFailedAt: lastFailed(isNotNull(b.deleteRequestedAt)),
       })
       .from(b);
     return {
-      lastOkAt: row?.lastOkAt ?? null,
-      lastFailedAt: row?.lastFailedAt ?? null,
+      backups: {
+        lastOkAt: row?.backupOkAt ?? null,
+        lastFailedAt: row?.backupFailedAt ?? null,
+      },
+      deletes: {
+        lastOkAt: row?.deleteOkAt ?? null,
+        lastFailedAt: row?.deleteFailedAt ?? null,
+      },
     };
   }
 
   /**
-   * Up to `limit` kept cuts with no backup and deleted cuts whose backup is still there, with
+   * Up to so many kept cuts with no backup, and deleted cuts whose backup is still there, with
    * nothing queued for them: ones never queued, that couldn't be, or whose job was lost, then ones
    * that failed over a day ago.
    */
-  async due(limit: number): Promise<DueBackups> {
+  async due(limits: { backups: number; deletes: number }): Promise<DueBackups> {
     const now = new Date();
     const ready = and(
       notQueued(now),
@@ -194,7 +219,7 @@ export class CutBackupsStore {
       .from(b)
       .where(and(isNotNull(b.deleteRequestedAt), isNull(b.deletedAt), ready))
       .orderBy(failedLast, asc(b.cutId))
-      .limit(limit);
+      .limit(limits.deletes);
     const toBackUp = await this.db
       .select({ cutId: clipperCuts.id })
       .from(clipperCuts)
@@ -206,7 +231,7 @@ export class CutBackupsStore {
         ),
       )
       .orderBy(failedLast, asc(clipperCuts.id))
-      .limit(limit - toDelete.length);
+      .limit(limits.backups);
     return {
       toBackUp: toBackUp.map(({ cutId }) => cutId),
       toDelete: toDelete.map(({ cutId }) => cutId),

@@ -251,7 +251,8 @@ a cut is kept                         a cut with a backup is deleted
   whose job was never queued or was lost, or failed over a day ago. That includes cuts from before
   backups, so there's no backfill. It queues 100 at a time, but one until a first has worked, and
   after a failure it waits 6 hours and tries one: backups-worker sends a notification for each
-  failure, and a wrong bucket or permission would fail them all.
+  failure, and a wrong bucket or permission would fail them all. Deletes are held back the same way,
+  apart from backups.
 - **Analytics:** `clipper_cut-created`, `clipper_cut-kept` and `clipper_cut-deleted` have the cut's
   source (`ai` or `editor`), age, model, prompt version, confidence, category, and what kept it.
   Work out rates over the `cutId`s with a `clipper_cut-created`: a cut from before these events has

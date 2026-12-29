@@ -35,9 +35,11 @@ export class RecordCutBackupProcessor extends WorkerHost {
   ): Promise<void> {
     const { cutId, attempt } = job.data;
     try {
-      const { sizeBytes, checksumCrc64nvme, storageClass } =
+      const { bucket, key, sizeBytes, checksumCrc64nvme, storageClass } =
         await this.client.getResult(job);
       await this.store.record(cutId, {
+        bucket,
+        key,
         sizeBytes,
         checksumCrc64nvme,
         storageClass,

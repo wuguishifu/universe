@@ -65,9 +65,11 @@ export class KeepService {
         this.logger.log(`Kept ${kept.length} cut(s) nobody decided on`);
         await this.track('clipper_cut-kept', kept);
       }
-      const limit = batchSize(await this.backupsStore.lastResults(), now);
-      if (limit === 0) return;
-      const { toBackUp, toDelete } = await this.backupsStore.due(limit);
+      const last = await this.backupsStore.lastResults();
+      const { toBackUp, toDelete } = await this.backupsStore.due({
+        backups: batchSize(last.backups, now),
+        deletes: batchSize(last.deletes, now),
+      });
       for (const cutId of toDelete) await this.backups.deleteBackup(cutId);
       for (const cutId of toBackUp) await this.backups.backUp(cutId);
       if (toBackUp.length + toDelete.length > 0) {
