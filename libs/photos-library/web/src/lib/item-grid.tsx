@@ -171,13 +171,7 @@ export function PageLinks({
 }
 
 /** A square thumbnail; anything that moves plays its loop while it's hovered. */
-export function ItemTile({
-  item,
-  href,
-}: {
-  item: AlbumItemSummary;
-  href: string;
-}) {
+function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
   const [hovering, setHovering] = useState(false);
   const [looping, setLooping] = useState(false);
   const moves = item.hover !== null;

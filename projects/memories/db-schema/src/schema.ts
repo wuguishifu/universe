@@ -78,8 +78,8 @@ export const albumMembers = memoriesPgSchema.table(
 );
 
 /**
- * A chat worth keeping: screenshots of it in order, and photos or videos around it. Only its owner
- * sees it, and it only has items they uploaded.
+ * A chat worth keeping: screenshots of it in order, and photos or videos around it. Nothing reads or
+ * writes these or `thread_items`.
  */
 export const threads = memoriesPgSchema.table(
   'threads',

@@ -241,8 +241,6 @@ export const uploadStatusSchema = z.discriminatedUnion('state', [
   z.object({
     uploadId: z.string(),
     state: z.enum(['uploading', 'processing', 'ready', 'aborted']),
-    /** Its item, once it's one: part way through `processing`. */
-    itemId: z.string().optional(),
   }),
   z.object({
     uploadId: z.string(),

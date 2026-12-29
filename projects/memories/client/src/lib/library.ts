@@ -16,7 +16,8 @@ export const libraryKeys = {
 
 /**
  * A page of everything the user uploaded, from 1, newest first; `unfiled` is what's in none of their
- * albums or threads. */
+ * albums.
+ */
 export function useLibraryItems(
   page: number,
   {

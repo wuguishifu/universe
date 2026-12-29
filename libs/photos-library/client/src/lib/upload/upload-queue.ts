@@ -46,23 +46,11 @@ export type UploadPhase =
 /** The album files are for, or null for only the uploader's library, in an app that has those. */
 export type UploadDestination = { id: string; title: string } | null;
 
-/**
- * Something of the app's own that files are for too, which the library doesn't know about: the app
- * follows the entries with one, and does what it means once they're items.
- */
-export type UploadPurpose = {
-  /** The app's, for telling what it is. */
-  id: string;
-  /** Where the tray says the files go. */
-  title: string;
-};
-
 export type UploadEntry<F> = {
   key: string;
   /** Which `add` it came from: each is a batch, numbered in order. */
   batch: number;
   album: UploadDestination;
-  purpose?: UploadPurpose;
   file: F;
   name: string;
   /** Bytes it sends: the file's, and its Live Photo video's. */
@@ -285,7 +273,7 @@ export class UploadQueue<F> {
 
   readonly getSnapshot = (): readonly UploadEntry<F>[] => this.entries;
 
-  add(album: UploadDestination, files: F[], purpose?: UploadPurpose): void {
+  add(album: UploadDestination, files: F[]): void {
     const batch = ++this.batches;
     const described = files.map((file) => ({
       file,
@@ -320,7 +308,6 @@ export class UploadQueue<F> {
             key: String(++this.added),
             batch,
             album,
-            ...(purpose ? { purpose } : {}),
             file,
             name,
             size: size + (motion?.size ?? 0),
@@ -602,7 +589,6 @@ export class UploadQueue<F> {
       key: String(++this.added),
       batch: from.batch,
       album: from.album,
-      ...(from.purpose ? { purpose: from.purpose } : {}),
       file,
       name,
       size,
@@ -637,7 +623,6 @@ export class UploadQueue<F> {
               key: String(++this.added),
               batch: e.batch,
               album: e.album,
-              ...(e.purpose ? { purpose: e.purpose } : {}),
               file: motion.file,
               name: motion.name,
               size: motion.size,

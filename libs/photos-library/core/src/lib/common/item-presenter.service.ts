@@ -64,7 +64,7 @@ export class ItemPresenter {
   }
 
   /** An item with everything to show it full size, on its own. */
-  public async media(
+  private async media(
     item: ItemRecord,
     albumId: string | null,
     viewer: string,
