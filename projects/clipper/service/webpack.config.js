@@ -21,6 +21,10 @@ module.exports = {
           entryName: 'describe-cuts',
           entryPath: './src/scripts/describe-cuts.ts',
         },
+        {
+          entryName: 'backup-cuts',
+          entryPath: './src/scripts/backup-cuts.ts',
+        },
         { entryName: 'try-search', entryPath: './src/scripts/try-search.ts' },
         {
           entryName: 'thumbnail-originals',

@@ -30,9 +30,11 @@ export class CutBackupsService {
     private readonly environmentService: EnvironmentService,
   ) {}
 
-  /** Backs up a kept cut, unless it is already or is about to be. */
-  async backUp(cutId: string): Promise<void> {
-    await this.queue(
+  /**
+   * Backs up a kept cut, unless it is already or is about to be. Returns whether this queued it.
+   */
+  async backUp(cutId: string): Promise<boolean> {
+    return await this.queue(
       cutId,
       () =>
         this.store.claimBackup(
@@ -87,12 +89,13 @@ export class CutBackupsService {
     cutId: string,
     claim: () => Promise<Claim | null>,
     add: (claim: Claim) => Promise<unknown>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const claimed = await claim();
-      if (!claimed) return;
+      if (!claimed) return false;
       try {
         await add(claimed);
+        return true;
       } catch (error) {
         await this.store.release(cutId, claimed.attempt);
         throw error;
@@ -101,6 +104,7 @@ export class CutBackupsService {
       this.logger.error(
         `Cut ${cutId}: couldn't queue its backup or its backup's delete: ${messageOf(error)}`,
       );
+      return false;
     }
   }
 }
