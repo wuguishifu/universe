@@ -14,9 +14,7 @@ service client, queries, and the upload queue) are
 - **`PhotosLibraryProvider`** goes in the layout above the library's pages, in a client component
   of the app's. It takes the client (it needs at least the routes of
   [`@libs/photos-library-contracts`](../contracts/README.md)), the `basePath` the pages live under,
-  the app's `Mark` (for empty states), optional `albumActions` for an album's header, and optional
-  `selectionActions`, what can be done with items selected in the grid (without it they can't be
-  selected), and `otherPaths` for the app's own pages under the same provider. It holds the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
+  the app's `Mark` (for empty states), optional `albumActions` for an album's header, and `otherPaths` for the app's own pages under the same provider. It holds the QueryClient, the live events and the upload queue, so uploads keep going from page to page;
   put `UploadTray` inside it. The browser reads each file's Live Photo ID (with
   [`@libs/photos-library-media`](../media/README.md)), so a Live Photo exported as a HEIC or JPEG
   and a MOV goes up as one. It also reads XMP sidecars picked along with the files, for their dates:
@@ -25,10 +23,15 @@ service client, queries, and the upload queue) are
   from here (`AlbumList`, `NewAlbumButton`, `AlbumItems`, `ItemViewer`, `AlbumError`), at
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
   `@modal/(.)[itemId]` route that opens an item over the grid.
-- **For an app's own pages** there are the parts those are made of: `ItemGrid`, `PageLinks`,
-  `SelectButton` and `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
+- **For an app's own pages** there are the parts those are made of: `AlbumFrame` (an album's header,
+  around whatever the app shows in it) and `PageHeader`, `PagedList`, `ItemGrid`, or `TileGrid` and
+  `ItemGridTile` to put squares of its own among the items, `PageLinks`, `SelectButton` and
+  `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
   library, if the service takes those), `ItemLightbox`, and `NewAlbumForm` for making an album inside
   another dialog.
+- **Parts of an album:** an app whose albums have parts of their own (memories' collections) can upload
+  straight into one: `UploadButton` takes the part's ID (`album.part`), and `startPartUpload` starts
+  the upload on the app's own route.
 - **Volume:** a video opened full screen starts at the volume the last one was left at, remembered
   in the browser's localStorage, so each app has its own.
 - **Styling:** the components use the app's shadcn palette and a `font-display` font. The app adds

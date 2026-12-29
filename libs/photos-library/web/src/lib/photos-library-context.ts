@@ -3,10 +3,13 @@
 import type { ComponentType, ReactNode } from 'react';
 import { createContext, useContext } from 'react';
 
-import type { PhotosLibraryService } from '@libs/photos-library-client';
+import type {
+  PhotosLibraryService,
+  StartPartUpload,
+} from '@libs/photos-library-client';
 import type { Album, AlbumItemSummary } from '@libs/photos-library-contracts';
 
-/** What's selected in an album's grid, for an app's `selectionActions`. */
+/** What's selected in an album's grid, for the buttons an app has for it. */
 export type SelectedItems = {
   album: Album;
   /** At least one, from any of the album's pages. */
@@ -38,8 +41,8 @@ export type PhotosLibraryConfig = {
   Mark: ComponentType<{ className?: string }>;
   /** More buttons for an album's header, before its date and Upload. */
   albumActions?: (album: Album, page: AlbumPage) => ReactNode;
-  /** Buttons for what can be done with selected items. Without it items can't be selected. */
-  selectionActions?: (selected: SelectedItems) => ReactNode;
+  /** For an app whose albums have parts to upload into (`UploadButton`'s `album.part`). */
+  startPartUpload?: StartPartUpload;
 };
 
 export const PhotosLibraryContext = createContext<PhotosLibraryConfig | null>(

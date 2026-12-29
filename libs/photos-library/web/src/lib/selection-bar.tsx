@@ -34,7 +34,7 @@ export function SelectionBar({
   selection: ItemSelection;
   /** The items on the page showing, for selecting them all. */
   pageItems: readonly AlbumItemSummary[];
-  /** The app's actions (`selectionActions`), while anything is selected. */
+  /** What can be done with them, shown while anything is selected. */
   children: ReactNode;
 }) {
   const { items, has, add, end } = selection;

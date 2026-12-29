@@ -28,7 +28,8 @@ the DOM.
   paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
   match. One that can read XMP sidecars (`sidecars`) gets a file's date from the sidecar added with
   it under the same name (`IMG_1.xmp` or `IMG_1.JPG.xmp` for `IMG_1.JPG`). The sidecar itself isn't sent.
-  It sends three files at once unless it's told otherwise.
+  It sends three files at once unless it's told otherwise. A destination can be a part of an album
+  (`part`), which starts on the app's own route (`createUploadsApi`'s `startInPart`).
 - **An upload tray's state** (`useUploadRows`, `summarizeUploads`): each file's status, from the
   queue while it sends and from the service's `statuses` while it's processed, and what the tray's
   header says. A client without live events passes `pollMs` to follow the statuses. Each platform

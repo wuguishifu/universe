@@ -10,18 +10,15 @@ import { memoriesRootRouter } from '@projects/memories-contracts';
 import { DeleteAlbumButton } from '../albums/delete-album-button';
 import { ALBUMS_PATH } from '../albums/paths';
 import { MemoriesMark } from '../brand/mark';
-import { AddItemsButton } from '../items/add-items-button';
-import { DeleteItemsButton } from '../items/delete-items-button';
-import { MoveItemsButton } from '../items/move-items-button';
-import { RemoveItemsButton } from '../items/remove-items-button';
+import { COLLECTIONS_PATH } from '../collections/paths';
 import { LIBRARY_PATH } from '../library/paths';
 import { ShareButton } from '../members/share-button';
 
 /**
  * memories-service for the browser, which calls it directly with the user's Convex token (the
  * service checks it, and the `memories` grant), under the photos library's pages
- * (`@libs/photos-library-web`), with Share and Delete in each album's header, and adding to
- * another album, moving, removing and deleting for selected items.
+ * (`@libs/photos-library-web`), with Share and Delete in each album's header, and
+ * collections to upload into.
  */
 export function MemoriesLibrary({ children }: { children: ReactNode }) {
   const service = useServiceClient(memoriesRootRouter, memoriesServiceUrl());
@@ -30,7 +27,7 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
       <PhotosLibraryProvider
         service={service}
         basePath={ALBUMS_PATH}
-        otherPaths={[LIBRARY_PATH]}
+        otherPaths={[LIBRARY_PATH, COLLECTIONS_PATH]}
         Mark={MemoriesMark}
         albumActions={(album, { setLeaving }) => (
           <>
@@ -38,19 +35,12 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
             <DeleteAlbumButton album={album} setLeaving={setLeaving} />
           </>
         )}
-        selectionActions={(selected) => (
-          <>
-            <AddItemsButton
-              album={selected.album}
-              items={selected.items}
-              // Adding leaves them here.
-              onAdded={() => selected.onRemoved(0)}
-            />
-            <MoveItemsButton {...selected} />
-            <RemoveItemsButton {...selected} />
-            <DeleteItemsButton {...selected} />
-          </>
-        )}
+        startPartUpload={(collectionId, body) =>
+          service.client.collections.startUpload({
+            params: { collectionId },
+            body,
+          })
+        }
       >
         {children}
       </PhotosLibraryProvider>

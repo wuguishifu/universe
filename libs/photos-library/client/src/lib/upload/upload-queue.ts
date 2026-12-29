@@ -44,7 +44,13 @@ export type UploadPhase =
   | 'canceled';
 
 /** The album files are for, or null for only the uploader's library, in an app that has those. */
-export type UploadDestination = { id: string; title: string } | null;
+export type UploadDestination = {
+  id: string;
+  /** What to call it: the album, or the part of it. */
+  title: string;
+  /** The ID of a part of the album, in an app that has those (see `createUploadsApi`). */
+  part?: string;
+} | null;
 
 export type UploadEntry<F> = {
   key: string;
@@ -68,7 +74,8 @@ export type UploadEntry<F> = {
 
 /** The service's uploads routes, as the queue calls them (see uploads-api.ts). */
 export type UploadsApi = {
-  start(body: StartUploadBody): Promise<StartedUpload>;
+  /** `part` is the destination's, if it has one. */
+  start(body: StartUploadBody, part?: string): Promise<StartedUpload>;
   signParts(
     uploadId: string,
     body: {
@@ -456,23 +463,26 @@ export class UploadQueue<F> {
         platform,
         signal,
         () =>
-          this.api.start({
-            albumId: entry.album?.id,
-            fileName: entry.name,
-            sizeBytes: size,
-            lastModified: lastModified || undefined,
-            ...(sidecarTakenAt === undefined ? {} : { sidecarTakenAt }),
-            checksumCrc64nvme,
-            ...(motion && motionChecksum
-              ? {
-                  motion: {
-                    fileName: motion.name,
-                    sizeBytes: motion.size,
-                    checksumCrc64nvme: motionChecksum,
-                  },
-                }
-              : {}),
-          }),
+          this.api.start(
+            {
+              albumId: entry.album?.id,
+              fileName: entry.name,
+              sizeBytes: size,
+              lastModified: lastModified || undefined,
+              ...(sidecarTakenAt === undefined ? {} : { sidecarTakenAt }),
+              checksumCrc64nvme,
+              ...(motion && motionChecksum
+                ? {
+                    motion: {
+                      fileName: motion.name,
+                      sizeBytes: motion.size,
+                      checksumCrc64nvme: motionChecksum,
+                    },
+                  }
+                : {}),
+            },
+            entry.album?.part,
+          ),
         {
           retryIf: (error) =>
             error instanceof ORPCError && error.status === 429,
@@ -1020,7 +1030,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   bad_checksum: "Couldn't read the file",
   not_started: "Storage didn't start it",
   bad_upload: "Storage didn't start it",
-  not_found: 'The album is gone',
+  not_found: "It's gone, or isn't shared with you",
   not_uploading: 'The upload was stopped',
   UNAUTHORIZED: 'Signed out',
 };

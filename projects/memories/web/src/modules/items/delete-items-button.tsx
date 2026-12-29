@@ -20,7 +20,7 @@ export function DeleteItemsButton({
   onRemoved,
 }: {
   /** Null in the library. */
-  album: Album | null;
+  album: Pick<Album, 'id'> | null;
   items: AlbumItemSummary[];
   onRemoved: (count: number) => void;
 }) {
