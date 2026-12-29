@@ -2,7 +2,7 @@
 
 The `memories` Postgres schema: the photos library's tables
 ([`@libs/photos-library-db-schema`](../../../libs/photos-library/db-schema/README.md)), plus
-`album_members` (who each album is shared with), `threads` and `thread_items` (unused) and `item_embeddings` (an item's vector from the
+`album_members` (who each album is shared with) and `item_embeddings` (an item's vector from the
 image embeddings worker, one per item per model). Migrations are generated with the rest in
 `postgres-utils`.
 
