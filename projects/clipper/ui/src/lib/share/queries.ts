@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   queryOptions,
   useMutation,
   useQuery,
@@ -112,7 +113,18 @@ export function useUpdateCut(cutId: string) {
         queryKey: clipperKeys.library.queryKey,
       });
     },
+    onError: () => reloadCut(queryClient, cutId),
   });
+}
+
+/**
+ * Loads the cut's page and the library again after a change failed: it can have been saved before
+ * whatever failed, or its answer lost on the way.
+ */
+function reloadCut(queryClient: QueryClient, cutId: string) {
+  for (const { queryKey } of [clipperKeys.share(cutId), clipperKeys.library]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }
 
 /** Keeps the new cut: its page says so at once, and the library loads again. */
@@ -139,6 +151,7 @@ export function useKeepCut(cutId: string) {
         queryKey: clipperKeys.library.queryKey,
       });
     },
+    onError: () => reloadCut(queryClient, cutId),
   });
 }
 
