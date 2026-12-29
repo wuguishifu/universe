@@ -95,7 +95,8 @@ export class ItemPresenter {
     };
   }
 
-  private async summary(
+  /** An item as a grid shows it. */
+  public async summary(
     item: ItemRecord,
     albumId: string | null,
     viewer: string,

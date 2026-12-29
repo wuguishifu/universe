@@ -4,6 +4,7 @@ export * from './lib/backups/backup.service';
 export * from './lib/common/album-error';
 export * from './lib/common/album-events.service';
 export * from './lib/common/album-types';
+export * from './lib/common/item-presenter.service';
 export * from './lib/common/job-status';
 export * from './lib/common/media-signer.service';
 export * from './lib/config';

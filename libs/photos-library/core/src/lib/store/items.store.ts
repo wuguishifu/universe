@@ -543,6 +543,23 @@ export class ItemsStore {
     return item ?? null;
   }
 
+  /**
+   * Those of these items that are listed, by ID, for an app's own lists of them. Check that the viewer
+   * can see them first.
+   */
+  public async listedByIds(
+    itemIds: string[],
+  ): Promise<Map<string, ItemRecord>> {
+    if (itemIds.length === 0) return new Map();
+    const { items, columns } = this.t;
+    const rows = await this.db
+      .select(columns.items)
+      .from(items)
+      .where(and(inArray(items.id, itemIds), this.listed()));
+    const records = await this.withDerivatives(rows);
+    return new Map(records.map((item) => [item.id, item]));
+  }
+
   /** The listed items `uploader` uploaded; with `unfiled`, only those in no album. */
   private inLibrary(uploader: string, unfiled: boolean) {
     const { items, albumItems } = this.t;

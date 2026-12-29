@@ -16,6 +16,12 @@ processing and backups work as they do in janktm-service.
   only the owner adds and removes members, and a member can leave. The owner can take
   any item out of the album, and a member only those they uploaded. Only the owner can delete the
   album, which leaves its items in their uploaders' libraries.
+- **Collections** (`/api/collections`, [`collections`](src/modules/collections)) are an album's named
+  parts, one level deep. Whoever can see the album can see, make, rename, fill and delete them.
+  An item is in at most one collection of an album, and leaves it when it leaves the album; deleting a
+  collection leaves its items in the album. `GET /api/albums/:id/entries` is the album with each
+  collection as one entry, placed by its earliest item. The photos library doesn't know about them:
+  they're memories' own tables, on its `album_items`.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
   which takes it out of every album, or add or move it to another.
 - **Library** (`/api/library`): everything the signed-in user uploaded, newest first, or only what's in

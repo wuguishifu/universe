@@ -19,6 +19,7 @@ import { EnvironmentModule, EnvironmentService } from '../config/environment';
 import { memoriesAlbumAccess } from '../modules/albums/album-access';
 import { AlbumsModule } from '../modules/albums/albums.module';
 import { BackupsModule } from '../modules/backups/backups.module';
+import { CollectionsModule } from '../modules/collections/collections.module';
 import { EventsModule } from '../modules/events/events.module';
 import { LibraryModule } from '../modules/library/library.module';
 import { ProcessingModule } from '../modules/processing/processing.module';
@@ -102,6 +103,7 @@ import { AppController } from './app.controller';
       },
     }),
     AlbumsModule,
+    CollectionsModule,
     LibraryModule,
     ProcessingModule,
     UploadsModule,

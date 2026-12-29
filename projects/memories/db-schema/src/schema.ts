@@ -1,4 +1,5 @@
 import {
+  foreignKey,
   halfvec,
   index,
   integer,
@@ -6,12 +7,14 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 import {
   createdAt,
   createPhotosLibrarySchema,
+  uuidv7Id,
 } from '@libs/photos-library-db-schema';
 
 /**
@@ -72,6 +75,54 @@ export const albumMembers = memoriesPgSchema.table(
     primaryKey({ columns: [table.albumId, table.userId] }),
     // A user's albums, for every read the library makes on their behalf.
     index('album_members_user_id_idx').on(table.userId, table.albumId),
+  ],
+);
+
+/**
+ * A named part of an album, such as one evening's photos: an album inside an album, one level deep.
+ * Whoever can see the album can see and change it.
+ */
+export const collections = memoriesPgSchema.table(
+  'collections',
+  {
+    id: uuidv7Id(memoriesPgSchema),
+    albumId: uuid('album_id')
+      .notNull()
+      .references(() => albums.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // For `collection_items` to refer to. Also finds an album's collections.
+    unique('collections_album_id_id_unique').on(table.albumId, table.id),
+  ],
+);
+
+/**
+ * Which of its album's collections each item is in, if any. The keys keep the rules: an item is in at
+ * most one collection of an album, the collection is that album's, and an item that leaves the album
+ * leaves its collection.
+ */
+export const collectionItems = memoriesPgSchema.table(
+  'collection_items',
+  {
+    albumId: uuid('album_id').notNull(),
+    itemId: uuid('item_id').notNull(),
+    collectionId: uuid('collection_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.albumId, table.itemId] }),
+    foreignKey({
+      name: 'collection_items_album_item_fk',
+      columns: [table.albumId, table.itemId],
+      foreignColumns: [albumItems.albumId, albumItems.itemId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'collection_items_album_collection_fk',
+      columns: [table.albumId, table.collectionId],
+      foreignColumns: [collections.albumId, collections.id],
+    }).onDelete('cascade'),
+    index('collection_items_collection_id_idx').on(table.collectionId),
   ],
 );
 
