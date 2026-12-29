@@ -10,15 +10,19 @@ import { persistVolume } from '../player/use-volume';
 
 import { DownloadCutButton } from './cut-actions';
 import { Description } from './description';
+import { KeepNote } from './keep-note';
 import { OwnerControls } from './owner-controls';
 
 /** A cut: its video and what's known about it, and for its owner, what they can change (see Clip). */
 export function ClipView({
   share,
+  loadedAt,
   startAtSec,
   onExpired,
 }: {
   share: Share;
+  /** When `share` was loaded. */
+  loadedAt: number;
   /** Where the video starts, in seconds, the first time it loads. */
   startAtSec?: number;
   /** Loads the cut again, for fresh URLs; resolves with what it loaded. */
@@ -93,6 +97,14 @@ export function ClipView({
               : '16 / 9',
         }}
       />
+      {share.isOwner && share.autoKeepAt && (
+        <KeepNote
+          cutId={share.cutId}
+          title={share.title}
+          autoKeepAt={share.autoKeepAt}
+          loadedAt={loadedAt}
+        />
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           {share.isOwner ? (

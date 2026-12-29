@@ -58,6 +58,13 @@ describe('localCutsFor', () => {
     );
   });
 
+  it("leaves them out of what's new, and its counts", () => {
+    const view = { page: 1, order: 'desc', isNew: true } as const;
+    assert.deepEqual(localCutsFor(cuts, view), []);
+    const filters = { games: [], categories: [] };
+    assert.equal(withLocalCounts(filters, cuts, view), filters);
+  });
+
   it('leaves the list it was given as it was', () => {
     localCutsFor(cuts, { page: 1, order: 'asc' });
     assert.deepEqual(

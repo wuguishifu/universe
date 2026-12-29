@@ -9,6 +9,7 @@ import {
   parseLibraryView,
   parsePage,
   parseSearch,
+  parseUserClipsView,
 } from './view.ts';
 
 describe('parsePage', () => {
@@ -31,6 +32,7 @@ describe('parseLibraryView', () => {
       category: undefined,
       order: 'desc',
       q: undefined,
+      isNew: undefined,
     });
   });
 
@@ -47,6 +49,7 @@ describe('parseLibraryView', () => {
         category: 'clutch',
         order: 'asc',
         q: undefined,
+        isNew: undefined,
       },
     );
   });
@@ -67,8 +70,19 @@ describe('parseLibraryView', () => {
         category: undefined,
         order: 'desc',
         q: undefined,
+        isNew: undefined,
       },
     );
+  });
+});
+
+describe('parseUserClipsView', () => {
+  it("doesn't ask what's new in someone else's clips", () => {
+    const params = new URLSearchParams('new=1&game=x');
+    assert.equal(parseLibraryView(params).isNew, true);
+    const view = parseUserClipsView(params);
+    assert.equal(view.isNew, undefined);
+    assert.equal(view.game, 'x');
   });
 });
 
@@ -110,11 +124,12 @@ describe('libraryHref', () => {
       category: 'fail',
       order: 'asc' as const,
       q: 'that bridge',
+      isNew: true as const,
     };
     const href = libraryHref('/', view);
     assert.equal(
       href,
-      '/?q=that+bridge&game=Counter-Strike+%26+co&category=fail&sort=oldest&page=2',
+      '/?q=that+bridge&game=Counter-Strike+%26+co&category=fail&new=1&sort=oldest&page=2',
     );
     assert.deepEqual(
       parseLibraryView(new URLSearchParams(href.split('?')[1])),

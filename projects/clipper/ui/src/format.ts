@@ -34,3 +34,13 @@ export function formatDuration(durationSec: number): string {
   const seconds = total % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When a new cut is kept without its owner, e.g. "Kept automatically in 5 days." */
+export function formatAutoKeep(autoKeepAt: string, now: number): string {
+  const days = Math.ceil((Date.parse(autoKeepAt) - now) / DAY_MS);
+  // Also once it's due: it's kept the next time clipper-service checks.
+  if (days <= 1) return 'Kept automatically within a day.';
+  return `Kept automatically in ${days} days.`;
+}

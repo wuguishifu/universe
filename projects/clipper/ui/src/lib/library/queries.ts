@@ -26,12 +26,17 @@ export function libraryQueryOf(view: ValidLibraryView) {
   };
 }
 
+/** `isNew` as a query string has it. Only the user's own library takes it. */
+function isNewParam(view: ValidLibraryView) {
+  return view.isNew ? 'true' : undefined;
+}
+
 /** A page of the signed-in user's library, as `view` picks it. */
 export function libraryPageQuery(
   client: ClipperClient,
   view: ValidLibraryView,
 ) {
-  const query = libraryQueryOf(view);
+  const query = { ...libraryQueryOf(view), isNew: isNewParam(view) };
   return queryOptions({
     queryKey: clipperKeys.library._ctx.page(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryPage> => {
@@ -45,7 +50,11 @@ export function libraryFiltersQuery(
   client: ClipperClient,
   view: ValidLibraryView,
 ) {
-  const query = { game: view.game, category: view.category };
+  const query = {
+    game: view.game,
+    category: view.category,
+    isNew: isNewParam(view),
+  };
   return queryOptions({
     queryKey: clipperKeys.library._ctx.filters(query).queryKey,
     queryFn: async ({ signal }): Promise<LibraryFilters> => {

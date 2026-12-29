@@ -65,14 +65,23 @@ export function useDownloadCut(
   });
 }
 
+function goneError(): ClipperServiceError {
+  return new ClipperServiceError(
+    'failed',
+    "This clip is gone or isn't yours anymore.",
+    404,
+  );
+}
+
 export function useShare(cutId: string) {
   const client = useClipperClient();
   return useQuery(shareQuery(client, cutId));
 }
 
 /**
- * Renames the cut, rewrites its description, or makes it public or private. The cut's page shows the change at once, and the
- * library (whose cards show both) loads again.
+ * Renames the cut, rewrites its description, or makes it public or private. The cut's page shows
+ * the change at once, and the library (whose cards show it) loads again. A new cut's page does
+ * too, since most changes keep it.
  */
 export function useUpdateCut(cutId: string) {
   const client = useClipperClient();
@@ -82,19 +91,46 @@ export function useUpdateCut(cutId: string) {
       const updated = await reachUnless([404], () =>
         client.cuts.update({ params: { cutId }, body: change }),
       );
-      if (!updated) {
-        throw new ClipperServiceError(
-          'failed',
-          "This clip is gone or isn't yours anymore.",
-          404,
-        );
-      }
+      if (!updated) throw goneError();
       return updated;
     },
     onSuccess: (updated) => {
       queryClient.setQueryData<Share | null>(
         clipperKeys.share(cutId).queryKey,
         (share) => share && { ...share, ...updated },
+      );
+      if (
+        queryClient.getQueryData<Share | null>(
+          clipperKeys.share(cutId).queryKey,
+        )?.autoKeepAt
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: clipperKeys.share(cutId).queryKey,
+        });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: clipperKeys.library.queryKey,
+      });
+    },
+  });
+}
+
+/** Keeps the new cut: its page says so at once, and the library loads again. */
+export function useKeepCut(cutId: string) {
+  const client = useClipperClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const kept = await reachUnless([404], async () => {
+        await client.cuts.keep({ params: { cutId } });
+        return true;
+      });
+      if (!kept) throw goneError();
+    },
+    onSuccess: () => {
+      queryClient.setQueryData<Share | null>(
+        clipperKeys.share(cutId).queryKey,
+        (share) => share && { ...share, autoKeepAt: null },
       );
       void queryClient.invalidateQueries({
         queryKey: clipperKeys.library.queryKey,

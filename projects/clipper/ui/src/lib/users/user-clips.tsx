@@ -3,7 +3,11 @@
 import { useEffect } from 'react';
 
 import { ClipGrid, ClipGridSkeleton } from '../library/clip-grid';
-import { libraryHref, normalizeView, parseLibraryView } from '../library/view';
+import {
+  libraryHref,
+  normalizeView,
+  parseUserClipsView,
+} from '../library/view';
 import { useClipperUi, userClipsPath } from '../providers/clipper-ui-provider';
 import { ServiceErrorState } from '../service/service-error-state';
 
@@ -27,7 +31,7 @@ function ClipsOfUser({ userId }: { userId: string }) {
   const { routes, useNavigate, useSearchParams } = useClipperUi();
   const pathname = userClipsPath(routes, userId);
   const navigate = useNavigate();
-  const view = parseLibraryView(useSearchParams());
+  const view = parseUserClipsView(useSearchParams());
   const query = normalizeView(view);
   const profile = useUserProfile(userId);
   const page = useUserCuts(userId, query);

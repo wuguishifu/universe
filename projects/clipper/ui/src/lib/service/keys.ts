@@ -4,6 +4,8 @@ import type {
   LibraryFilter,
   LibraryQuery,
   OriginalsQuery,
+  OwnLibraryFilter,
+  OwnLibraryQuery,
 } from '@projects/clipper-contracts';
 
 /**
@@ -15,8 +17,8 @@ export const clipperKeys = createQueryKeys('clipper', {
   library: {
     queryKey: null,
     contextQueries: {
-      page: (query: LibraryQuery) => [query],
-      filters: (query: LibraryFilter) => [query],
+      page: (query: OwnLibraryQuery) => [query],
+      filters: (query: OwnLibraryFilter) => [query],
     },
   },
   /** Another user, and their public cuts. */
