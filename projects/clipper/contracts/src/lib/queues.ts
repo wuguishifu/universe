@@ -114,6 +114,30 @@ export const CLIPPER_QUEUE_CONFIG = {
       inputHash: z.string(),
     }),
   },
+  /**
+   * Saves a kept cut's backup (from backups-worker, its child), or that it failed. Job ID:
+   * `<cutId>-backup-<attempt>`.
+   */
+  recordCutBackup: {
+    queueName: 'record-cut-backup',
+    jobName: 'record-cut-backup',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+    }),
+  },
+  /**
+   * Saves that a deleted cut's backup is gone too (by backups-worker, its child), or that it isn't.
+   * Job ID: `<cutId>-backup-<attempt>`.
+   */
+  recordBackupDelete: {
+    queueName: 'record-backup-delete',
+    jobName: 'record-backup-delete',
+    jobSchema: z.object({
+      cutId: z.string(),
+      attempt: z.number().int().positive(),
+    }),
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type ClipperQueueConfig = typeof CLIPPER_QUEUE_CONFIG;
@@ -177,6 +201,19 @@ export const CLIPPER_JOB_OPTIONS = {
   },
   // Only Postgres can fail it. A failed embedding doesn't: it's saved on the cut's row.
   storeCutEmbedding: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Only Postgres can fail these. A failed backup or delete doesn't: it's saved on the backup's row.
+  recordCutBackup: {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+    removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  recordBackupDelete: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },

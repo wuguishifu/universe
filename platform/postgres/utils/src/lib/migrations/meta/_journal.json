@@ -267,6 +267,13 @@
       "when": 1798502311012,
       "tag": "0037_clipper_drop_superseded_at",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798503560775,
+      "tag": "0038_clipper_cut_backups",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import {
 import { OriginalsStore } from '../../store/originals.store';
 import type { CutFile } from '../../store/pipeline.store';
 import { DescriptionsService } from '../descriptions/descriptions.service';
+import { KeepService } from '../keep/keep.service';
 import { cutFilesOf } from '../pipeline/cut-files';
 
 import { OriginalsService } from './originals.service';
@@ -33,6 +34,7 @@ export class FinalizeEditProcessor extends WorkerHost {
     private readonly store: OriginalsStore,
     private readonly originals: OriginalsService,
     private readonly descriptions: DescriptionsService,
+    private readonly keep: KeepService,
     private readonly s3: S3Service,
     private readonly trackingService: TrackingService,
   ) {
@@ -82,6 +84,7 @@ export class FinalizeEditProcessor extends WorkerHost {
       properties: { clipJobId, attempt, state: 'done', cutId },
       extra: { durationMs: Date.now() - job.timestamp },
     });
+    await this.keep.created([cutId]);
     await this.descriptions.describeNew(clipJobId);
     await this.originals.deleteOriginal(edit.clip);
   }

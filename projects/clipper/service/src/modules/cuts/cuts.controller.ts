@@ -72,6 +72,21 @@ export class CutsController {
   }
 
   @UseGuards(ConvexJwtGuard)
+  @Implement(router.keep)
+  public keep(@UserId() userId: string) {
+    return implement(router.keep).handler(
+      async ({
+        input: {
+          params: { cutId },
+        },
+      }) => {
+        const found = await this.cutsService.keep(userId, cutId);
+        if (!found) throw notFound(cutId);
+      },
+    );
+  }
+
+  @UseGuards(ConvexJwtGuard)
   @Implement(router.delete)
   public delete(@UserId() userId: string) {
     return implement(router.delete).handler(

@@ -20,12 +20,20 @@ export interface BackupsWorkerDeps {
   postgres: Postgres;
   /** The only buckets it may write backups to. They go in the same Garage as `s3`. */
   backupBuckets: string[];
+  /** The ones it may delete backups from. */
+  backupDeleteBuckets?: string[];
 }
 
 /** backups-worker, backing up into the stack's own Garage rather than AWS. */
 export function backupsWorker(
   s: Stack,
-  { redis, s3, postgres, backupBuckets }: BackupsWorkerDeps,
+  {
+    redis,
+    s3,
+    postgres,
+    backupBuckets,
+    backupDeleteBuckets = [],
+  }: BackupsWorkerDeps,
 ): Service {
   const missing = backupBuckets.filter(
     (bucket) => !s3.buckets.includes(bucket),
@@ -47,6 +55,7 @@ export function backupsWorker(
       BACKUP_S3_ACCESS_KEY_ID: s3.accessKeyId,
       BACKUP_S3_SECRET_ACCESS_KEY: s3.secretAccessKey,
       BACKUP_BUCKETS: backupBuckets.join(','),
+      BACKUP_DELETE_BUCKETS: backupDeleteBuckets.join(','),
       // Garage ignores storage classes anyway.
       BACKUP_STORAGE_CLASS: 'STANDARD',
     }),

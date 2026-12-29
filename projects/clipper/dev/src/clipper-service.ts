@@ -21,10 +21,12 @@ export const CLIPPER_BUCKET = 'clipper';
 export interface ClipperServiceDeps {
   /** The `clipper` schema. */
   postgres: Postgres;
-  /** Shared with the ffmpeg and embeddings workers, whose jobs it starts. */
+  /** Shared with the ffmpeg, embeddings and backups workers, whose jobs it starts. */
   redis: Redis;
   /** Has `CLIPPER_BUCKET`. */
   s3: Garage;
+  /** Where backups-worker copies kept cuts. */
+  backupBucket: string;
   /** Gets its pipeline's events. */
   analytics: AnalyticsService;
   /** Checks users' tokens and grants. */
@@ -41,6 +43,7 @@ export function clipperService(
     postgres,
     redis,
     s3,
+    backupBucket,
     analytics,
     convex,
     embeddingModel,
@@ -69,6 +72,7 @@ export function clipperService(
       CONVEX_URL: convex.url,
       CONVEX_SITE_URL: convex.siteUrl,
       CLIPPER_S3_BUCKET: CLIPPER_BUCKET,
+      CLIPPER_BACKUP_BUCKET: backupBucket,
       CLIPPER_EMBEDDING_MODEL: embeddingModel,
       // a deployed environment's env file can still have these, though nothing reads them
       ...unset(

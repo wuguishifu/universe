@@ -6,6 +6,7 @@ import {
   defineFlowService,
   FlowChildFailedError,
   type FlowChildOptions,
+  type PipeStep,
 } from '@libs/queue';
 import {
   BACKUPS_QUEUE_CONFIG,
@@ -75,6 +76,14 @@ export class BackupsClient {
     return backups.child(request, options);
   }
 
+  /** Builds the backup job as a step of a pipe (`FlowClient.addPipe`). */
+  public step(
+    request: BackupRequest,
+    options?: Omit<BackupJobOptions, 'children'>,
+  ): PipeStep<unknown, BackupResult> {
+    return backups.step(request, options);
+  }
+
   /**
    * Reads the backup result from inside the parent's processor.
    *
@@ -94,6 +103,14 @@ export class BackupsClient {
     options?: BackupJobOptions,
   ): FlowJobNode {
     return deletes.child(request, options);
+  }
+
+  /** The same as a step of a pipe (`FlowClient.addPipe`). */
+  public deleteStep(
+    request: BackupDeleteRequest,
+    options?: Omit<BackupJobOptions, 'children'>,
+  ): PipeStep<unknown, BackupDeleteResult> {
+    return deletes.step(request, options);
   }
 
   /**

@@ -276,7 +276,11 @@ export class PipelineStore {
     result: FinishResult,
     /** Ends it only if it's still at this stage, checked under its lock. */
     onlyAt?: PipelineStage,
-  ): Promise<{ stage: PipelineStage | null }> {
+  ): Promise<{
+    stage: PipelineStage | null;
+    /** The cuts this saved: none if an earlier try already had. */
+    cutIds: string[];
+  }> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
@@ -287,22 +291,23 @@ export class PipelineStore {
         .where(eq(clipperClips.id, job.clipId))
         .for('no key update');
       if (!clip || clip.pipelineClipJobId !== job.id || !clip.pipelineStage) {
-        return { stage: null };
+        return { stage: null, cutIds: [] };
       }
       if (
         FINAL_STAGES.includes(clip.pipelineStage) ||
         (onlyAt !== undefined && clip.pipelineStage !== onlyAt)
       ) {
-        return { stage: clip.pipelineStage };
+        return { stage: clip.pipelineStage, cutIds: [] };
       }
 
+      let cutIds: string[] = [];
       let finished: {
         stage: PipelineStage;
         error?: string | null;
         failedAt?: PipelineStage;
       };
       if (result.kind === 'cut') {
-        await insertCuts(tx, clip, job.id, job.runId, result.cuts);
+        cutIds = await insertCuts(tx, clip, job.id, job.runId, result.cuts);
         finished = { stage: 'ready' };
       } else if (result.kind === 'skipped') {
         const stage = stageOf(job);
@@ -337,7 +342,7 @@ export class PipelineStore {
           pipelineUpdatedAt: new Date(),
         })
         .where(eq(clipperClips.id, clip.id));
-      return { stage: finished.stage };
+      return { stage: finished.stage, cutIds };
     });
   }
 
@@ -486,8 +491,9 @@ export async function insertCuts(
   clipJobId: string,
   runId: string,
   files: CutFile[],
-  visibility?: CutVisibility,
-): Promise<void> {
+  /** What an owner's own cut starts as: it's theirs, so it's kept from the start. */
+  editor?: { visibility: CutVisibility | undefined },
+): Promise<string[]> {
   const segments = await tx
     .select({
       id: clipperSegments.id,
@@ -497,7 +503,8 @@ export async function insertCuts(
     .from(clipperSegments)
     .where(eq(clipperSegments.clipJobId, clipJobId));
   const byIndex = new Map(segments.map((segment) => [segment.index, segment]));
-  const startsAs = visibility ?? (await defaultVisibility(tx, clip.userId));
+  const startsAs =
+    editor?.visibility ?? (await defaultVisibility(tx, clip.userId));
 
   const rows = files.flatMap((file) => {
     const segment = byIndex.get(file.index);
@@ -525,14 +532,17 @@ export async function insertCuts(
         embedWidth: file.embed?.width ?? null,
         embedHeight: file.embed?.height ?? null,
         visibility: startsAs,
+        ...(editor && { keptAt: new Date(), keptBy: 'editor' as const }),
       },
     ];
   });
-  if (rows.length === 0) return;
-  await tx
+  if (rows.length === 0) return [];
+  const inserted = await tx
     .insert(clipperCuts)
     .values(rows)
-    .onConflictDoNothing({ target: clipperCuts.segmentId });
+    .onConflictDoNothing({ target: clipperCuts.segmentId })
+    .returning({ id: clipperCuts.id });
+  return inserted.map(({ id }) => id);
 }
 
 /** What the user's new cuts start as. */

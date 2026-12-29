@@ -38,7 +38,19 @@ export const libraryFilterSchema = z.object({
 });
 export type LibraryFilter = z.infer<typeof libraryFilterSchema>;
 
-/** GET /api/library's query. */
+/**
+ * How long an AI cut its owner hasn't kept or deleted stays new. After it, it's kept.
+ */
+export const AUTO_KEEP_DAYS = 7;
+
+/** Narrows the user's own library to what's new too, which only its owner is told. */
+export const ownLibraryFilterSchema = libraryFilterSchema.extend({
+  /** Only the AI cuts they haven't kept yet. */
+  isNew: z.stringbool().optional(),
+});
+export type OwnLibraryFilter = z.input<typeof ownLibraryFilterSchema>;
+
+/** The query of a page of cuts. */
 export const libraryQuerySchema = libraryFilterSchema.extend({
   /** From 1. A page past the end has no cuts. */
   page: z.coerce.number().int().min(1).default(1),
@@ -52,6 +64,12 @@ export const libraryQuerySchema = libraryFilterSchema.extend({
 });
 export type LibraryQuery = z.input<typeof libraryQuerySchema>;
 
+/** GET /api/library's query. */
+export const ownLibraryQuerySchema = libraryQuerySchema.extend(
+  ownLibraryFilterSchema.pick({ isNew: true }).shape,
+);
+export type OwnLibraryQuery = z.input<typeof ownLibraryQuerySchema>;
+
 /** A cut as the library grid shows it. */
 export const libraryCutSchema = z.object({
   cutId: z.string(),
@@ -63,6 +81,8 @@ export const libraryCutSchema = z.object({
   durationSec: z.number().nullable(),
   visibility: cutVisibilitySchema,
   visibilityVersion: z.number().int(),
+  /** An AI cut its owner hasn't kept yet. Always false in anyone else's library. */
+  isNew: z.boolean(),
   /** Signed; the same URL all through its signing window, so browsers cache the image. */
   thumbnailUrl: z.string(),
   /** How well it matches the search; null when there isn't one. */
@@ -118,6 +138,11 @@ export const shareSchema = z.object({
   visibility: cutVisibilitySchema,
   visibilityVersion: z.number().int(),
   isOwner: z.boolean(),
+  /**
+   * When a new AI cut is kept, unless its owner keeps or deletes it first. Null once it's kept, and
+   * for anyone else.
+   */
+  autoKeepAt: z.iso.datetime().nullable(),
   /**
    * What happens in it, which search matches: written by AI, or its owner. Only its owner gets it,
    * since it can quote voice chat. Null for anyone else, or until there is one.

@@ -313,14 +313,9 @@ export class OriginalsStore {
       if (!clip) throw new Error(`Clip ${job.clipId} vanished`);
 
       const options = editOptionsSchema.safeParse(run.options);
-      await insertCuts(
-        tx,
-        clip,
-        job.id,
-        run.id,
-        [file],
-        options.success ? options.data.visibility : undefined,
-      );
+      await insertCuts(tx, clip, job.id, run.id, [file], {
+        visibility: options.success ? options.data.visibility : undefined,
+      });
       const now = new Date();
       await moveClipJob(tx, run, job, 'done', {
         outcome: 'found',

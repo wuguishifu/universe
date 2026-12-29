@@ -409,11 +409,16 @@ export async function updateDescription(
   tx: Tx,
   cutId: string,
   text: string | undefined,
-): Promise<{ text: string | null; needsEmbedding: boolean }> {
+): Promise<{
+  text: string | null;
+  needsEmbedding: boolean;
+  /** Whether its owner wrote it just now. */
+  edited: boolean;
+}> {
   const row = await lock(tx, cutId);
   const before = row?.text ?? null;
   if (text === undefined || (text === before && row?.editedAt)) {
-    return { text: before, needsEmbedding: false };
+    return { text: before, needsEmbedding: false, edited: false };
   }
   const edited = {
     text,
@@ -431,5 +436,5 @@ export async function updateDescription(
     });
   // A rename during a description is embedded along with it, which now won't happen.
   const cancelled = row != null && row.queuedAt !== null;
-  return { text, needsEmbedding: text !== before || cancelled };
+  return { text, needsEmbedding: text !== before || cancelled, edited: true };
 }

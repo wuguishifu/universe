@@ -52,6 +52,17 @@ export const cutsRouter = oc.prefix('/cuts').router({
       }),
     )
     .errors({ NOT_FOUND: {} }),
+  keep: oc
+    .route({
+      method: 'POST',
+      path: '/{cutId}/keep',
+      successStatus: 204,
+      description:
+        "Keeps the signed-in user's new AI cut. One that's kept already stays as it is, so it's safe to retry. Editing a cut or making it public keeps it too, and so does time.",
+    })
+    .input(z.object({ params: cutParams }))
+    .output(z.void())
+    .errors({ NOT_FOUND: {} }),
   delete: oc
     .route({
       method: 'DELETE',

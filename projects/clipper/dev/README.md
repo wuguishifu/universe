@@ -1,8 +1,9 @@
 # clipper-dev
 
 The clipper [stack](../../../libs/stack): clipper-service with ffmpeg-worker, the text
-embeddings-worker and analytics-service, clipper-web, and Convex for sign-in, on a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops everything and
-deletes its data.
+embeddings-worker, backups-worker (into the stack's own Garage) and analytics-service, clipper-web,
+and Convex for sign-in, on a fresh Postgres (migrated), Redis, Garage and Convex. Ctrl-C stops
+everything and deletes its data.
 
 ## What's in it
 
