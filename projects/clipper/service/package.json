@@ -10,6 +10,7 @@
     "@libs/nest-universe-db": "workspace:*",
     "@libs/queue": "workspace:*",
     "@platform/analytics-client-nest": "workspace:*",
+    "@platform/backups-client-nest": "workspace:*",
     "@platform/convex-contracts": "workspace:*",
     "@platform/embeddings-client-nest": "workspace:*",
     "@platform/ffmpeg-client-nest": "workspace:*",

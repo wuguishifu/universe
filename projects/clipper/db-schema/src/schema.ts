@@ -313,6 +313,13 @@ export const clipperSegments = clipperPgSchema.table(
 );
 
 /**
+ * How a cut came to be kept: made by hand in the editor, kept by its owner's Keep button, edited by
+ * its owner (renamed, described or made public), or left undeleted long enough.
+ */
+export const CLIPPER_KEPT_BY = ['editor', 'owner', 'edit', 'auto'] as const;
+export const clipperKeptBy = clipperPgSchema.enum('kept_by', CLIPPER_KEPT_BY);
+
+/**
  * A segment cut out of the original, with its share page (`/clips/<id>`).
  */
 export const clipperCuts = clipperPgSchema.table(
@@ -350,6 +357,12 @@ export const clipperCuts = clipperPgSchema.table(
      * change is one Discord hasn't cached a preview of.
      */
     visibilityVersion: integer('visibility_version').notNull().default(0),
+    /**
+     * When it was kept, which is when it's backed up. Unset for an AI cut its owner hasn't decided on:
+     * the AI is sometimes wrong, so those wait to be kept or deleted.
+     */
+    keptAt: timestamp('kept_at', { withTimezone: true }),
+    keptBy: clipperKeptBy('kept_by'),
     createdAt: createdAt(),
   },
   (table) => [
@@ -357,6 +370,37 @@ export const clipperCuts = clipperPgSchema.table(
     index('cuts_clip_id_idx').on(table.clipId),
   ],
 );
+
+/**
+ * A kept cut's copy in the backup store, made by backups-worker. `cutId` has no foreign key: the row
+ * outlives its cut, so the copy is deleted after it, even one that finishes once the cut is gone.
+ *
+ * A row wants one thing at a time, a backup or (once `deleteRequestedAt` is set) a delete, and has at
+ * most one job for it, whose `attempt` it is.
+ */
+export const clipperCutBackups = clipperPgSchema.table('cut_backups', {
+  cutId: uuid('cut_id').primaryKey(),
+  /** Where the copy is, or goes. */
+  bucket: text('bucket').notNull(),
+  key: text('key').notNull(),
+  /** The latest job queued, of either kind. */
+  attempt: integer('attempt').notNull(),
+  /** While that job is queued or running. */
+  queuedAt: timestamp('queued_at', { withTimezone: true }),
+  /** When the latest job to fail did, and why, until one succeeds. */
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  error: text('error'),
+  backedUpAt: timestamp('backed_up_at', { withTimezone: true }),
+  sizeBytes: bigint('size_bytes', { mode: 'number' }),
+  /** Base64, of the copy. */
+  checksumCrc64nvme: text('checksum_crc64nvme'),
+  storageClass: text('storage_class'),
+  /** When its cut was deleted. */
+  deleteRequestedAt: timestamp('delete_requested_at', { withTimezone: true }),
+  /** When the copy was. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
 
 /**
  * A user's clipper settings. A user without a row has the defaults: private cuts, no uploads, no

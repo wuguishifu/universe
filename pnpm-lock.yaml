@@ -1996,6 +1996,9 @@ importers:
       '@platform/analytics-client-nest':
         specifier: workspace:*
         version: link:../../../platform/analytics/client-nest
+      '@platform/backups-client-nest':
+        specifier: workspace:*
+        version: link:../../../platform/backups/client-nest
       '@platform/convex-contracts':
         specifier: workspace:*
         version: link:../../../platform/convex/contracts

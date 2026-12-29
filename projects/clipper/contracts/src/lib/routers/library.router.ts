@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import { oc } from '../contract';
 import {
-  libraryFilterSchema,
   libraryFiltersSchema,
   libraryPageSchema,
-  libraryQuerySchema,
+  ownLibraryFilterSchema,
+  ownLibraryQuerySchema,
 } from '../library';
 
 /** The signed-in user's own cuts. Needs a user with a `clipper` grant; the API token has none. */
@@ -15,9 +15,9 @@ export const libraryRouter = oc.prefix('/library').router({
       method: 'GET',
       path: '/',
       description:
-        "A page of the user's cuts, or of those of one game and/or category, by recording time; or with `q`, the ones that best match a search.",
+        "A page of the user's cuts, or of those of one game and/or category, or only the new ones, by recording time; or with `q`, the ones that best match a search.",
     })
-    .input(z.object({ query: libraryQuerySchema }))
+    .input(z.object({ query: ownLibraryQuerySchema }))
     .output(libraryPageSchema),
   filters: oc
     .route({
@@ -26,6 +26,6 @@ export const libraryRouter = oc.prefix('/library').router({
       description:
         'The games and categories the user has cuts of, each counted within the other filter.',
     })
-    .input(z.object({ query: libraryFilterSchema }))
+    .input(z.object({ query: ownLibraryFilterSchema }))
     .output(libraryFiltersSchema),
 });

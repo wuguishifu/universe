@@ -290,20 +290,23 @@ export class OriginalsStore {
 
   /**
    * Saves an edit's cut and ends it done, if `attempt` is still its latest and it's being cut.
-   * Returns the cut's ID, the one it already has if it's done (a retried finalize job), or null
-   * for a stale attempt.
+   * Returns the cut's ID and whether this saved it (it didn't if the edit was done already, by a
+   * finalize job running twice), or null for a stale attempt.
    */
   async finishEdit(
     clipJobId: string,
     attempt: number,
     file: CutFile,
-  ): Promise<string | null> {
+  ): Promise<{ cutId: string; created: boolean } | null> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
       const { run, job } = locked;
       if (attempt !== (await latestAttempt(tx, job.id))) return null;
-      if (job.state === 'done') return await editCutId(tx, job.id);
+      if (job.state === 'done') {
+        const cutId = await editCutId(tx, job.id);
+        return cutId ? { cutId, created: false } : null;
+      }
       if (job.state !== 'queued') return null;
       const [clip] = await tx
         .select()
@@ -313,14 +316,9 @@ export class OriginalsStore {
       if (!clip) throw new Error(`Clip ${job.clipId} vanished`);
 
       const options = editOptionsSchema.safeParse(run.options);
-      await insertCuts(
-        tx,
-        clip,
-        job.id,
-        run.id,
-        [file],
-        options.success ? options.data.visibility : undefined,
-      );
+      const created = await insertCuts(tx, clip, job.id, run.id, [file], {
+        visibility: options.success ? options.data.visibility : undefined,
+      });
       const now = new Date();
       await moveClipJob(tx, run, job, 'done', {
         outcome: 'found',
@@ -330,7 +328,7 @@ export class OriginalsStore {
       await endAttempt(tx, job.id, attempt, { finishedAt: now });
       const cutId = await editCutId(tx, job.id);
       if (!cutId) throw new Error(`Clip job ${job.id}'s cut wasn't saved`);
-      return cutId;
+      return { cutId, created: created.length > 0 };
     });
   }
 

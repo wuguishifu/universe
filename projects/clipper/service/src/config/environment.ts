@@ -18,6 +18,7 @@ export const environmentSchema = baseEnvironmentSchema
   .extend({
     /** Bearer token for every endpoint but health and version; the pipeline's also take a user's. */
     apiToken: z.string().min(16),
+    /** Must be the ffmpeg, embeddings and backups workers' Redis: flows only work within one. */
     redisUrl: z.string().min(1),
 
     analyticsServiceBaseUrl: z.string().min(1),
@@ -48,6 +49,11 @@ export const environmentSchema = baseEnvironmentSchema
     s3PublicEndpoint: z.url(),
     /** Clips' originals, proxies and cuts (raw/, proxies/ and cuts/, by clip ID). */
     clipperS3Bucket: z.string().min(1).default('clipper'),
+    /**
+     * Where backups-worker copies kept cuts, at the same keys. Must be in backups-worker's
+     * BACKUP_BUCKETS, and in its BACKUP_DELETE_BUCKETS, as a deleted cut's backup is deleted too.
+     */
+    clipperBackupBucket: z.string().min(1).default('clipper-backups'),
 
     ffmpegPath: z.string().default('ffmpeg'),
     /** Where ffprobe is, if it isn't next to ffmpeg. Recorders' proxies are refused without it. */

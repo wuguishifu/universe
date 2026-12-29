@@ -184,7 +184,7 @@ the pipeline (process), or auto detect (see Originals)
 ```plaintext
 clipper-web (as the signed-in user, or anonymous on share pages)
   GET  /api/library?game&category&order&page  ─► a page of the user's cuts (48), and
-                                                 the total
+                                                 the total (?isNew=true: only those not kept yet)
   GET  /api/library?q&game&category           ─► the 15 cuts that best match a search
   GET  /api/library/filters?game&category     ─► each game and category, counted within the other
   GET  /api/users/:userId                     ─► another user's display name (any signed-in user)
@@ -194,8 +194,9 @@ clipper-web (as the signed-in user, or anonymous on share pages)
                                                  for their owner (404 to anyone else)
   PATCH /api/cuts/:cutId                      ─► the owner renames it, rewrites its description, or
                                                  makes it public or private
-  DELETE /api/cuts/:cutId                     ─► the owner deletes it for good, with its files (its
-                                                 segment and costs stay)
+  POST /api/cuts/:cutId/keep                  ─► the owner keeps it (see Keeping and backups)
+  DELETE /api/cuts/:cutId                     ─► the owner deletes it for good, with its files and
+                                                 backup (its segment and costs stay)
   GET  /api/cuts/:cutId/media/:file           ─► a public cut's video, embed or thumbnail, signed
 media-embed-service (API_TOKEN)
   GET  /api/cuts/:cutId/embed-object          ─► where a public cut's embed is stored
@@ -221,6 +222,41 @@ media-embed-service (API_TOKEN)
 - Share pages show who made the cut by the name they chose, which Convex has (`users.displayName`).
 - Deleting a cut removes its files from S3 first, then its rows, so a delete that fails partway
   leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up.
+
+### Keeping and backups
+
+The AI is sometimes wrong, so its cuts are only backed up once they're kept (`kept_at`, `kept_by`):
+
+- `editor`: made by hand, so kept from the start.
+- `owner`: its owner kept it.
+- `edit`: its owner renamed it, described it, or made it public.
+- `auto`: nobody kept or deleted it for `AUTO_KEEP_DAYS` ([library.ts](../contracts/src/lib/library.ts)).
+  An hourly job keeps those ([keep.service.ts](src/modules/keep/keep.service.ts)).
+
+Until then it's new: `isNew` in its owner's library, with `autoKeepAt` on its share page. Nobody else
+is told. A kept cut can still be deleted.
+
+```plaintext
+a cut is kept                         a cut with a backup is deleted
+  1. backups-worker: backup             1. backups-worker: delete
+  2. recordCutBackup (clipper)          2. recordBackupDelete (clipper)
+```
+
+- Only the video is copied, to `CLIPPER_BACKUP_BUCKET` at its own key. Its thumbnail and embed can be
+  made from it again. The [backups worker](../../../platform/backups/worker) needs that bucket in both
+  `BACKUP_BUCKETS` and `BACKUP_DELETE_BUCKETS`.
+- `cut_backups` has where each copy is, or why there isn't one. A row outlives its cut, so a cut
+  deleted while it's being backed up has its copy deleted once that's done.
+- The hourly job also queues what's missing: kept cuts with no backup and deleted cuts with one,
+  whose job was never queued or was lost, or failed over a day ago. That includes cuts from before
+  backups, so there's no backfill. It queues 100 at a time, but one until a first has worked, and
+  after a failure it waits 6 hours and tries one: backups-worker sends a notification for each
+  failure, and a wrong bucket or permission would fail them all. Deletes are held back the same way,
+  apart from backups.
+- **Analytics:** `clipper_cut-created`, `clipper_cut-kept` and `clipper_cut-deleted` have the cut's
+  source (`ai` or `editor`), age, model, prompt version, confidence, category, and what kept it.
+  Work out rates over the `cutId`s with a `clipper_cut-created`: a cut from before these events has
+  none, and wasn't its owner's to decide on in time.
 
 ## Settings
 

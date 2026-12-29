@@ -7,6 +7,7 @@ import {
   EmbeddingTimeoutError,
 } from '@platform/embeddings-client-nest';
 import {
+  AUTO_KEEP_DAYS,
   type CutFile,
   type LibraryCut,
   LIBRARY_PAGE_SIZE,
@@ -35,6 +36,8 @@ import {
 } from '../common/media-signer.service';
 import { messageOf } from '../common/message-of';
 import { DescriptionsService } from '../descriptions/descriptions.service';
+import { autoKeepAt } from '../keep/keep-rules';
+import { KeepService } from '../keep/keep.service';
 
 import { canDownloadCut, cutFilename } from './download';
 import { hasWords, SEARCH_INSTRUCTION } from './search';
@@ -56,6 +59,7 @@ export class CutsService {
     private readonly embeddings: EmbeddingsClient,
     private readonly descriptions: DescriptionsService,
     private readonly descriptionsStore: DescriptionsStore,
+    private readonly keepService: KeepService,
     private readonly environmentService: EnvironmentService,
   ) {}
 
@@ -71,6 +75,7 @@ export class CutsService {
       q,
       ...filter
     }: LibraryFilter & {
+      isNew?: boolean;
       page: number;
       order: 'asc' | 'desc';
       q?: string;
@@ -88,7 +93,7 @@ export class CutsService {
       return {
         total: cuts.length,
         pageCount: cuts.length > 0 ? 1 : 0,
-        cuts: await this.libraryCuts(cuts),
+        cuts: await this.libraryCuts(scope, cuts),
       };
     }
     const { total, cuts } = await this.cuts.libraryPage(scope, {
@@ -100,7 +105,7 @@ export class CutsService {
     return {
       total,
       pageCount: Math.ceil(total / LIBRARY_PAGE_SIZE),
-      cuts: await this.libraryCuts(cuts),
+      cuts: await this.libraryCuts(scope, cuts),
     };
   }
 
@@ -134,6 +139,7 @@ export class CutsService {
   }
 
   private async libraryCuts(
+    scope: LibraryScope,
     cuts: (CutWith & { match?: SearchMatch })[],
   ): Promise<LibraryCut[]> {
     const now = Date.now();
@@ -147,6 +153,8 @@ export class CutsService {
         durationSec: cut.durationSec,
         visibility: cut.visibility,
         visibilityVersion: cut.visibilityVersion,
+        // Whether someone has decided on a cut is only its owner's to know.
+        isNew: !scope.publicOnly && cut.keptAt === null,
         thumbnailUrl: await this.signer.sign(thumbnailOf(cut), now),
         match: match ?? null,
         index: 'ready' as const,
@@ -156,7 +164,7 @@ export class CutsService {
 
   async filters(
     scope: LibraryScope,
-    filter: LibraryFilter,
+    filter: LibraryFilter & { isNew?: boolean },
   ): Promise<LibraryFilters> {
     return await this.cuts.filters(scope, filter);
   }
@@ -199,6 +207,9 @@ export class CutsService {
       visibility: cut.visibility,
       visibilityVersion: cut.visibilityVersion,
       isOwner,
+      autoKeepAt: isOwner
+        ? (autoKeepAt(cut, AUTO_KEEP_DAYS)?.toISOString() ?? null)
+        : null,
       description: texts?.get(cut.id) ?? null,
       videoUrl,
       thumbnailUrl,
@@ -257,9 +268,18 @@ export class CutsService {
   async update(userId: string, cutId: string, change: UpdateCut) {
     const updated = await this.cuts.update(userId, cutId, change);
     if (!updated) return null;
-    const { needsEmbedding, ...cut } = updated;
+    const { needsEmbedding, kept, ...cut } = updated;
     if (needsEmbedding) await this.reembed(cutId);
+    if (kept) await this.keepService.kept([cutId]);
     return cut;
+  }
+
+  /** Keeps the user's cut; false for a cut that isn't theirs. */
+  async keep(userId: string, cutId: string): Promise<boolean> {
+    const found = await this.cuts.keep(userId, cutId);
+    if (!found) return false;
+    if (found.kept) await this.keepService.kept([cutId]);
+    return true;
   }
 
   /** Embeds a cut again once its title or description changes. The change never fails on it. */
@@ -274,9 +294,10 @@ export class CutsService {
   }
 
   /**
-   * Deletes the user's cut and its files; false for a cut that isn't theirs. The files go first:
-   * if deleting them fails, the cut is still there to try again, and deleting what's already gone
-   * is fine, so a retry after the rows failed finishes it.
+   * Deletes the user's cut, its files and its backup; false for a cut that isn't theirs. The files
+   * go first: if deleting them fails, the cut is still there to try again, and deleting what's
+   * already gone is fine, so a retry after the rows failed finishes it. It also means a backup that
+   * hasn't started by then has nothing left to copy.
    */
   async delete(userId: string, cutId: string): Promise<boolean> {
     const found = await this.cuts.find(cutId);
@@ -288,7 +309,11 @@ export class CutsService {
     for (const [bucket, keys] of keysByBucket) {
       await this.s3.deleteObjects({ bucket, keys });
     }
-    return await this.cuts.delete(userId, cutId);
+    const facts = await this.cuts.facts([cutId]);
+    const deleted = await this.cuts.delete(userId, cutId);
+    if (!deleted) return false;
+    await this.keepService.deleted(cutId, facts, deleted);
+    return true;
   }
 
   private async publicObject(

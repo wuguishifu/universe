@@ -6,6 +6,7 @@ import { createOrpcModule } from '@libs/nest-orpc';
 import { S3Module } from '@libs/nest-s3';
 import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
+import { BackupsClientModule } from '@platform/backups-client-nest';
 import { EmbeddingsClientModule } from '@platform/embeddings-client-nest';
 import { FfmpegClientModule } from '@platform/ffmpeg-client-nest';
 
@@ -43,6 +44,8 @@ import { AppController } from './app.controller';
     QueueModule,
     // Pipeline flows: the ffmpeg worker's jobs as children of clipper's.
     FfmpegClientModule.forRoot(),
+    // Kept cuts' backups, likewise.
+    BackupsClientModule.forRoot(),
     // Descriptions' vectors, and searches'.
     EmbeddingsClientModule.forRoot(),
     TrackingModule.forRootAsync({

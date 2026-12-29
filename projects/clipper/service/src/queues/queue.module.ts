@@ -18,6 +18,8 @@ import { BullOptionsFactory, registerQueue } from './queue';
     registerQueue('finalizeDetect'),
     registerQueue('describeCut'),
     registerQueue('storeCutEmbedding'),
+    registerQueue('recordCutBackup'),
+    registerQueue('recordBackupDelete'),
   ],
 })
 export class QueueModule {}

@@ -8,6 +8,8 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
+  lt,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -22,10 +24,13 @@ import type {
   UpdateCut,
 } from '@projects/clipper-contracts';
 import {
+  clipperClipJobs,
   clipperClips,
+  clipperCutBackups,
   clipperCutDescriptions,
   clipperCutEmbeddings,
   clipperCuts,
+  clipperRuns,
   clipperSegments,
 } from '@projects/clipper-db-schema';
 
@@ -37,7 +42,13 @@ import {
   toVectorLiteral,
 } from '../modules/cuts/search';
 
-import { type ClipRow, type CutRow, isUuid, type SegmentRow } from './db';
+import {
+  type ClipRow,
+  type CutRow,
+  isUuid,
+  type RunRow,
+  type SegmentRow,
+} from './db';
 import { updateDescription } from './descriptions.store';
 
 /**
@@ -46,8 +57,25 @@ import { updateDescription } from './descriptions.store';
  */
 export type LibraryScope = { userId: string; publicOnly: boolean };
 
+/** What a library is narrowed to. `isNew` is only for its owner: a public one ignores it. */
+type Filter = LibraryFilter & { isNew?: boolean };
+
 /** A cut with its clip and the segment it's of. */
 export type CutWith = { cut: CutRow; clip: ClipRow; segment: SegmentRow };
+
+/** What analytics is told about a cut (see `cutEvent`). */
+export type CutFacts = Pick<
+  CutRow,
+  'durationSec' | 'visibility' | 'createdAt' | 'keptBy'
+> &
+  Pick<SegmentRow, 'clipJobId' | 'category' | 'confidence'> &
+  Pick<ClipRow, 'game'> &
+  Pick<RunRow, 'promptVersion'> & {
+    cutId: string;
+    runSource: RunRow['source'];
+    runOptions: RunRow['options'];
+    backedUpAt: Date | null;
+  };
 
 /** Cuts: users' libraries, and share pages. */
 @Injectable()
@@ -72,7 +100,7 @@ export class CutsStore {
       page,
       pageSize,
     }: {
-      filter: LibraryFilter;
+      filter: Filter;
       order: LibraryOrder;
       page: number;
       pageSize: number;
@@ -120,7 +148,7 @@ export class CutsStore {
       model,
       limit,
     }: {
-      filter: LibraryFilter;
+      filter: Filter;
       q: string;
       vector: number[] | null;
       model: string;
@@ -243,10 +271,7 @@ export class CutsStore {
    * Every game the scope has cuts of (by name) and every category, each counted within the
    * other filter. Cuts with no game aren't listed under any game.
    */
-  async filters(
-    scope: LibraryScope,
-    filter: LibraryFilter,
-  ): Promise<LibraryFilters> {
+  async filters(scope: LibraryScope, filter: Filter): Promise<LibraryFilters> {
     const countWhere = (condition: SQL | undefined) =>
       condition
         ? sql<number>`count(*) filter (where ${condition})`.mapWith(Number)
@@ -255,9 +280,12 @@ export class CutsStore {
       .select({
         game: sql<string>`${clipperClips.game}`,
         count: countWhere(
-          filter.category !== undefined
-            ? eq(clipperSegments.category, filter.category)
-            : undefined,
+          and(
+            filter.category !== undefined
+              ? eq(clipperSegments.category, filter.category)
+              : undefined,
+            onlyNew(scope, filter),
+          ),
         ),
       })
       .from(clipperCuts)
@@ -270,9 +298,12 @@ export class CutsStore {
       .select({
         category: clipperSegments.category,
         count: countWhere(
-          filter.game !== undefined
-            ? eq(clipperClips.game, filter.game)
-            : undefined,
+          and(
+            filter.game !== undefined
+              ? eq(clipperClips.game, filter.game)
+              : undefined,
+            onlyNew(scope, filter),
+          ),
         ),
       })
       .from(clipperCuts)
@@ -286,8 +317,9 @@ export class CutsStore {
   }
 
   /**
-   * Renames the user's cut, rewrites its description, or makes it public or private. A visibility change moves
-   * `visibilityVersion` on, so a link copied afterwards is new to link previews. Null for a cut
+   * Renames the user's cut, rewrites its description, or makes it public or private. A visibility
+   * change moves `visibilityVersion` on, so a link copied afterwards is new to link previews. All
+   * but making it private keep it: nobody edits or shares a cut they mean to delete. Null for a cut
    * that isn't theirs, the same as one that doesn't exist.
    */
   async update(
@@ -301,6 +333,8 @@ export class CutsStore {
     description: string | null;
     /** Whether to embed it for search again, as its title or description changed. */
     needsEmbedding: boolean;
+    /** Whether this is what kept it. */
+    kept: boolean;
   } | null> {
     if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
@@ -317,14 +351,21 @@ export class CutsStore {
         .where(eq(clipperClips.id, cut.clipId));
       if (clip?.userId !== userId) return null;
       const described = await updateDescription(tx, cut.id, change.description);
+      const renamed = change.title !== undefined && change.title !== cut.title;
+      const shown =
+        change.visibility !== undefined && change.visibility !== cut.visibility;
+      const kept =
+        cut.keptAt === null &&
+        (renamed ||
+          described.edited ||
+          (shown && change.visibility === 'public'));
       const changes = {
-        ...(change.title !== undefined &&
-          change.title !== cut.title && { title: change.title }),
-        ...(change.visibility !== undefined &&
-          change.visibility !== cut.visibility && {
-            visibility: change.visibility,
-            visibilityVersion: cut.visibilityVersion + 1,
-          }),
+        ...(renamed && { title: change.title }),
+        ...(shown && {
+          visibility: change.visibility,
+          visibilityVersion: cut.visibilityVersion + 1,
+        }),
+        ...(kept && { keptAt: new Date(), keptBy: 'edit' as const }),
       };
       // Asking for what it already is (making a public cut public) changes nothing.
       if (Object.keys(changes).length === 0) {
@@ -335,6 +376,7 @@ export class CutsStore {
           visibilityVersion,
           description: described.text,
           needsEmbedding: described.needsEmbedding,
+          kept,
         };
       }
       const [updated] = await tx
@@ -350,30 +392,124 @@ export class CutsStore {
       return {
         ...updated,
         description: described.text,
-        needsEmbedding: described.needsEmbedding || 'title' in changes,
+        needsEmbedding: described.needsEmbedding || renamed,
+        kept,
       };
     });
   }
 
   /**
-   * Deletes the user's cut. Its segment, clip job and their costs stay. False for a cut that isn't theirs, the same as one that doesn't exist.
+   * Keeps the user's cut, and says whether this is what did. Null for a cut that isn't theirs, the
+   * same as one that doesn't exist.
    */
-  async delete(userId: string, cutId: string): Promise<boolean> {
-    if (!isUuid(cutId)) return false;
+  async keep(userId: string, cutId: string): Promise<{ kept: boolean } | null> {
+    if (!isUuid(cutId)) return null;
+    return await this.db.transaction(async (tx) => {
+      const [cut] = await tx
+        .select({ clipId: clipperCuts.clipId, keptAt: clipperCuts.keptAt })
+        .from(clipperCuts)
+        .where(eq(clipperCuts.id, cutId))
+        .for('no key update');
+      if (!cut) return null;
+      const [clip] = await tx
+        .select({ userId: clipperClips.userId })
+        .from(clipperClips)
+        .where(eq(clipperClips.id, cut.clipId));
+      if (clip?.userId !== userId) return null;
+      if (cut.keptAt !== null) return { kept: false };
+      await tx
+        .update(clipperCuts)
+        .set({ keptAt: new Date(), keptBy: 'owner' })
+        .where(eq(clipperCuts.id, cutId));
+      return { kept: true };
+    });
+  }
+
+  /**
+   * Keeps every cut made before `madeBefore` that nobody has decided on, and any made by hand that
+   * isn't kept yet (from before cuts were). Returns the ones time kept.
+   */
+  async keepDue(madeBefore: Date): Promise<string[]> {
+    const byHand = sql`exists (
+      select 1 from ${clipperSegments}
+        join ${clipperClipJobs} on ${clipperClipJobs.id} = ${clipperSegments.clipJobId}
+        join ${clipperRuns} on ${clipperRuns.id} = ${clipperClipJobs.runId}
+      where ${clipperSegments.id} = ${clipperCuts.segmentId}
+        and ${clipperRuns.source} = 'edit')`;
+    await this.db
+      .update(clipperCuts)
+      .set({ keptAt: new Date(), keptBy: 'editor' })
+      .where(and(isNull(clipperCuts.keptAt), byHand));
+    const kept = await this.db
+      .update(clipperCuts)
+      .set({ keptAt: new Date(), keptBy: 'auto' })
+      .where(
+        and(isNull(clipperCuts.keptAt), lt(clipperCuts.createdAt, madeBefore)),
+      )
+      .returning({ id: clipperCuts.id });
+    return kept.map(({ id }) => id);
+  }
+
+  /** What's known about cuts, for analytics. */
+  async facts(cutIds: string[]): Promise<CutFacts[]> {
+    if (cutIds.length === 0) return [];
+    return await this.db
+      .select({
+        cutId: clipperCuts.id,
+        clipJobId: clipperSegments.clipJobId,
+        runSource: clipperRuns.source,
+        runOptions: clipperRuns.options,
+        promptVersion: clipperRuns.promptVersion,
+        category: clipperSegments.category,
+        confidence: clipperSegments.confidence,
+        game: clipperClips.game,
+        durationSec: clipperCuts.durationSec,
+        visibility: clipperCuts.visibility,
+        createdAt: clipperCuts.createdAt,
+        keptBy: clipperCuts.keptBy,
+        backedUpAt: clipperCutBackups.backedUpAt,
+      })
+      .from(clipperCuts)
+      .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
+      .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
+      .innerJoin(
+        clipperClipJobs,
+        eq(clipperSegments.clipJobId, clipperClipJobs.id),
+      )
+      .innerJoin(clipperRuns, eq(clipperClipJobs.runId, clipperRuns.id))
+      .leftJoin(clipperCutBackups, eq(clipperCutBackups.cutId, clipperCuts.id))
+      .where(inArray(clipperCuts.id, cutIds));
+  }
+
+  /**
+   * Deletes the user's cut, and asks for its backup to be, if it has one (or one on the way). Its
+   * segment, clip job and their costs stay. Null for a cut that isn't theirs, the same as one that
+   * doesn't exist.
+   */
+  async delete(
+    userId: string,
+    cutId: string,
+  ): Promise<{ hasBackup: boolean } | null> {
+    if (!isUuid(cutId)) return null;
     return await this.db.transaction(async (tx) => {
       const [cut] = await tx
         .select({ clipId: clipperCuts.clipId })
         .from(clipperCuts)
         .where(eq(clipperCuts.id, cutId))
         .for('update');
-      if (!cut) return false;
+      if (!cut) return null;
       const [clip] = await tx
         .select({ userId: clipperClips.userId })
         .from(clipperClips)
         .where(eq(clipperClips.id, cut.clipId));
-      if (clip?.userId !== userId) return false;
+      if (clip?.userId !== userId) return null;
+      const backups = await tx
+        .update(clipperCutBackups)
+        .set({ deleteRequestedAt: new Date() })
+        .where(eq(clipperCutBackups.cutId, cutId))
+        .returning({ cutId: clipperCutBackups.cutId });
       await tx.delete(clipperCuts).where(eq(clipperCuts.id, cutId));
-      return true;
+      return { hasBackup: backups.length > 0 };
     });
   }
 
@@ -392,14 +528,22 @@ export class CutsStore {
 }
 
 /** The scope's cuts in one game and/or category, or all of them. */
-function filtered(scope: LibraryScope, filter: LibraryFilter): SQL | undefined {
+function filtered(scope: LibraryScope, filter: Filter): SQL | undefined {
   return and(
     library(scope),
     filter.game !== undefined ? eq(clipperClips.game, filter.game) : undefined,
     filter.category !== undefined
       ? eq(clipperSegments.category, filter.category)
       : undefined,
+    onlyNew(scope, filter),
   );
+}
+
+/** Only the cuts still to be kept, if that's asked for and the library is its owner's to see. */
+function onlyNew(scope: LibraryScope, filter: Filter): SQL | undefined {
+  return filter.isNew && !scope.publicOnly
+    ? isNull(clipperCuts.keptAt)
+    : undefined;
 }
 
 /** A scope's library: the user's cuts, maybe only public. */

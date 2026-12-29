@@ -11,6 +11,7 @@ import {
 
 import { type FinishResult, PipelineStore } from '../../store/pipeline.store';
 import { DescriptionsService } from '../descriptions/descriptions.service';
+import { KeepService } from '../keep/keep.service';
 
 import { cutFilesOf } from './cut-files';
 
@@ -26,6 +27,7 @@ export class FinalizeClipProcessor extends WorkerHost {
     private readonly ffmpeg: FfmpegClient,
     private readonly pipelineStore: PipelineStore,
     private readonly descriptions: DescriptionsService,
+    private readonly keep: KeepService,
     private readonly trackingService: TrackingService,
   ) {
     super();
@@ -66,6 +68,7 @@ export class FinalizeClipProcessor extends WorkerHost {
         ...(result.kind === 'failed' && { error: result.error }),
       },
     });
+    await this.keep.created(finished.cutIds);
     if (finished.stage === 'ready') {
       await this.descriptions.describeNew(clipJobId);
     }
