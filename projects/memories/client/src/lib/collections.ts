@@ -247,16 +247,16 @@ export function useCreateCollection(albumId: string) {
  * Puts an album's items in one of its collections, out of any other: one it has (`collectionId`), or a
  * new one (`title`). It's done once the album's pages show it. Many go in batches, so it can fail
  * partway: `onCreated` gets a new one's ID as soon as it's made, to try again with instead, and
- * `onProgress` how many of `itemIds`, from the first, are in after each batch.
+ * `onBatch` is called after each.
  */
 export function useGroupItems(
   albumId: string,
   {
     onCreated,
-    onProgress,
+    onBatch,
   }: {
     onCreated: (collectionId: string) => void;
-    onProgress: (grouped: number) => void;
+    onBatch: () => void;
   },
 ) {
   const { client } = useMemoriesService();
@@ -288,7 +288,7 @@ export function useGroupItems(
             body: { itemIds: batch },
           });
         }
-        onProgress(i + batch.length);
+        onBatch();
       }
     },
     // Awaited, so what's grouped doesn't flash away before its collection is there.

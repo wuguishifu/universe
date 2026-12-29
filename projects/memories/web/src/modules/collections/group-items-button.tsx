@@ -35,36 +35,24 @@ export function GroupItemsButton({
   album: Pick<SelectedItems['album'], 'id' | 'title'>;
   /** The collection they're shown in. */
   except?: string;
-  /**
-   * Gets how many were grouped, and whether that made a collection. It's called once the dialog
-   * closes, also when only some were. It's the one from when that opened: that one counts from the
-   * total before any were grouped, which is refetched while the dialog's still open.
-   */
-  onGrouped: (grouped: { count: number; isNew: boolean }) => void;
+  /** Once the dialog closes, if any were grouped. The album's pages have been refetched by then. */
+  onGrouped: () => void;
 }) {
   const [open, setOpen] = useState(false);
   /** The one picked, or made: a new one that only got some of them is what trying again adds to. */
   const [target, setTarget] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
   const collections = useAlbumCollections(album.id);
-  const progress = useRef({ count: 0, isNew: false, onGrouped });
+  /** Whether any have been grouped since the dialog opened. */
+  const grouped = useRef(false);
   const group = useGroupItems(album.id, {
-    onCreated: (id) => {
-      setMade(id);
-      progress.current.isNew = true;
-    },
-    // Trying again starts from the first one, so it may not get as far as last time.
-    onProgress: (count) => {
-      progress.current.count = Math.max(progress.current.count, count);
+    onCreated: setMade,
+    onBatch: () => {
+      grouped.current = true;
     },
   });
   const itemIds = items.map((item) => item.id);
   const others = (collections.data ?? []).filter(({ id }) => id !== except);
-
-  const finish = () => {
-    const { count, isNew, onGrouped: done } = progress.current;
-    if (count > 0) done({ count, isNew });
-  };
 
   const run = async (to: { collectionId: string } | { title: string }) => {
     setTarget('collectionId' in to ? to.collectionId : null);
@@ -75,7 +63,7 @@ export function GroupItemsButton({
       return;
     }
     setOpen(false);
-    finish();
+    onGrouped();
   };
 
   return (
@@ -86,9 +74,9 @@ export function GroupItemsButton({
         group.reset();
         setMade(null);
         setOpen(next);
-        if (next) progress.current = { count: 0, isNew: false, onGrouped };
         // It failed partway: what did go isn't here to select anymore.
-        else finish();
+        if (!next && grouped.current) onGrouped();
+        grouped.current = false;
       }}
     >
       <DialogTrigger asChild>

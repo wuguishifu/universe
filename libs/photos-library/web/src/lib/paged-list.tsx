@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useTransition } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 
 import type { ItemSelection } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
@@ -39,7 +39,10 @@ export function PagedList({
   pageItems?: readonly AlbumItemSummary[];
   /** Without it nothing can be selected. */
   selection?: ItemSelection;
-  /** Buttons for what's selected. `onRemoved` takes how many of the list's things have left it. */
+  /**
+   * Buttons for what's selected. `onRemoved` takes how many of the list's things have left it, not
+   * counting any it's been refetched without.
+   */
   selectionActions?: (selected: Omit<SelectedItems, 'album'>) => ReactNode;
   hrefFor: (page: number) => string;
   empty: { title: string; description: string };
@@ -47,16 +50,27 @@ export function PagedList({
 }) {
   const router = useRouter();
   const { Mark } = usePhotosLibrary();
-  const [changingPage, startChangingPage] = useTransition();
+
+  /** Whether anything has been removed here: the page may be past the end because of that. */
+  const [removed, setRemoved] = useState(false);
+
+  const goBackTo = useEffectEvent((lastPage: number) =>
+    router.replace(hrefFor(lastPage)),
+  );
+  const lastPage = list?.pageCount ?? 0;
+  const isPastEnd = lastPage >= 1 && page > lastPage;
+  useEffect(() => {
+    if (removed && isPastEnd) goBackTo(lastPage);
+  }, [removed, isPastEnd, lastPage]);
 
   const onRemoved = (count: number) => {
     selection?.end();
+    setRemoved(true);
     if (!list) return;
-    // The last pages may have gone with them.
+    // The last pages may have gone with them. This doesn't wait for the list to be refetched; if
+    // others changed it too, the effect goes by what it has then.
     const pageCount = Math.ceil((list.total - count) / list.pageSize);
-    if (pageCount >= 1 && page > pageCount) {
-      startChangingPage(() => router.replace(hrefFor(pageCount)));
-    }
+    if (pageCount >= 1 && page > pageCount) router.replace(hrefFor(pageCount));
   };
 
   return (
@@ -76,8 +90,8 @@ export function PagedList({
           </EmptyHeader>
         </Empty>
       )}
-      {list && list.total > 0 && page > list.pageCount && !changingPage && (
-        <NoSuchPage page={page} lastPageHref={hrefFor(list.pageCount)} />
+      {isPastEnd && !removed && (
+        <NoSuchPage page={page} lastPageHref={hrefFor(lastPage)} />
       )}
 
       {selection?.active && (

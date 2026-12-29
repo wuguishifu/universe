@@ -148,7 +148,7 @@ function CollectionItems({
               album={album}
               items={items}
               except={id}
-              onGrouped={({ count }) => onRemoved(count)}
+              onGrouped={() => onRemoved(0)}
             />
             <UngroupItemsButton
               collection={collection}

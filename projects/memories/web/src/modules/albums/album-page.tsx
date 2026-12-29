@@ -123,10 +123,7 @@ function AlbumList({
           <GroupItemsButton
             album={album}
             items={selected}
-            // With everything showing they're still there. Grouped, a new collection takes their place.
-            onGrouped={({ count, isNew }) =>
-              onRemoved(all ? 0 : count - (isNew ? 1 : 0))
-            }
+            onGrouped={() => onRemoved(0)}
           />
           <AddItemsButton
             album={album}
