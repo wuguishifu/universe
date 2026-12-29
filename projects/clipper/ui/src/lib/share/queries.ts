@@ -127,9 +127,12 @@ export function useKeepCut(cutId: string) {
       });
       if (!kept) throw goneError();
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      const { queryKey } = clipperKeys.share(cutId);
+      // A load that started before it was kept would say it's still new.
+      await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<Share | null>(
-        clipperKeys.share(cutId).queryKey,
+        queryKey,
         (share) => share && { ...share, autoKeepAt: null },
       );
       void queryClient.invalidateQueries({
