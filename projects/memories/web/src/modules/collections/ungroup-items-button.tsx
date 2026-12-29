@@ -2,7 +2,16 @@
 
 import { Ungroup } from 'lucide-react';
 
-import { Button } from '@libs/web-ui';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+} from '@libs/web-ui';
 import {
   describeCollectionError,
   useUngroupItems,
@@ -31,17 +40,13 @@ export function UngroupItemsButton({
     try {
       await ungroup.mutateAsync(items.map((item) => item.id));
     } catch {
+      // The dialog says why.
       return;
     }
     changed.finish();
   };
   return (
     <>
-      {ungroup.error && (
-        <p role="alert" className="text-sm font-medium text-destructive">
-          {describeCollectionError(ungroup.error)}
-        </p>
-      )}
       <Button
         variant="outline"
         disabled={ungroup.isPending}
@@ -50,6 +55,29 @@ export function UngroupItemsButton({
         <Ungroup data-icon="inline-start" />
         <span className="max-lg:sr-only">Ungroup</span>
       </Button>
+      <AlertDialog
+        open={ungroup.isError}
+        onOpenChange={(open) => {
+          if (open) return;
+          ungroup.reset();
+          // It failed partway: what did go isn't here to select anymore.
+          if (changed.any()) changed.finish();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Couldn&apos;t ungroup {changed.any() ? 'all of them' : 'them'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {describeCollectionError(ungroup.error)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
