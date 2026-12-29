@@ -260,6 +260,13 @@
       "when": 1798352664930,
       "tag": "0036_photos_library_sidecar_taken_at",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798502311012,
+      "tag": "0037_clipper_drop_superseded_at",
+      "breakpoints": true
     }
   ]
 }
