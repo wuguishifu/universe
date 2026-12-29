@@ -76,15 +76,20 @@ export class FinalizeEditProcessor extends WorkerHost {
       return;
     }
 
-    const cutId = await this.store.finishEdit(clipJobId, attempt, checked.file);
-    if (!cutId) return;
+    const finished = await this.store.finishEdit(
+      clipJobId,
+      attempt,
+      checked.file,
+    );
+    if (!finished) return;
+    const { cutId, created } = finished;
     this.logger.log(`Clip job ${clipJobId}: cut ${cutId} saved`);
     this.trackingService.trackEvent({
       name: 'clipper_edit-finished',
       properties: { clipJobId, attempt, state: 'done', cutId },
       extra: { durationMs: Date.now() - job.timestamp },
     });
-    await this.keep.created([cutId]);
+    if (created) await this.keep.created([cutId]);
     await this.descriptions.describeNew(clipJobId);
     await this.originals.deleteOriginal(edit.clip);
   }
