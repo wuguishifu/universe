@@ -27,6 +27,8 @@ import {
 
 import { memoriesAlbumAccess } from '../albums/album-access';
 
+import { putInCollection } from './collection-items';
+
 /** A collection with what's counted from its listed (ready) items. */
 export type CollectionRecord = {
   id: string;
@@ -205,7 +207,7 @@ export class CollectionsStore {
         .values({ albumId, title })
         .returning({ id: collections.id });
       if (!created) throw new Error("The collection wasn't saved");
-      await this.put(tx, { id: created.id, albumId }, itemIds);
+      await putInCollection(tx, { id: created.id, albumId }, itemIds);
       return created.id;
     });
   }
@@ -247,7 +249,7 @@ export class CollectionsStore {
   ): Promise<{ albumId: string; added: number } | null> {
     return await this.change(collectionId, viewer, async (tx, collection) => ({
       albumId: collection.albumId,
-      added: await this.put(tx, collection, itemIds),
+      added: await putInCollection(tx, collection, itemIds),
     }));
   }
 
@@ -307,33 +309,6 @@ export class CollectionsStore {
       .where(and(eq(albums.id, albumId), memoriesAlbumAccess.visibleTo(viewer)))
       .for('no key update');
     return locked !== undefined;
-  }
-
-  /** `addItems`, with the album locked. */
-  private async put(
-    tx: Tx,
-    { id: collectionId, albumId }: { id: string; albumId: string },
-    itemIds: string[],
-  ): Promise<number> {
-    const ids = itemIds.filter(isUuid);
-    if (ids.length === 0) return 0;
-    const inAlbum = await tx
-      .select({ itemId: albumItems.itemId })
-      .from(albumItems)
-      .where(
-        and(eq(albumItems.albumId, albumId), inArray(albumItems.itemId, ids)),
-      );
-    if (inAlbum.length === 0) return 0;
-    const rows = await tx
-      .insert(collectionItems)
-      .values(inAlbum.map(({ itemId }) => ({ albumId, itemId, collectionId })))
-      .onConflictDoUpdate({
-        target: [collectionItems.albumId, collectionItems.itemId],
-        set: { collectionId },
-        setWhere: sql`${collectionItems.collectionId} <> ${collectionId}`,
-      })
-      .returning({ itemId: collectionItems.itemId });
-    return rows.length;
   }
 
   /** What's in an album, with each collection as one entry. */

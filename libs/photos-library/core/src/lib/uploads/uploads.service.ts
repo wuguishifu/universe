@@ -20,7 +20,11 @@ import {
 } from '../queue';
 import { AlbumsStore } from '../store/albums.store';
 import type { UploadRow } from '../store/db';
-import { type UploadWithItem, UploadsStore } from '../store/uploads.store';
+import {
+  type UploadSaved,
+  type UploadWithItem,
+  UploadsStore,
+} from '../store/uploads.store';
 
 import {
   cleanFileName,
@@ -77,10 +81,13 @@ export class UploadsService {
    * sent: it's a duplicate, or their item is added to the album, at once. Without an album, only the
    * uploader's own counts, and it's a duplicate.
    * A Live Photo's still brings its video (`motion`), which gets a PUT of its own.
+   *
+   * `saved` runs as the upload is saved, for an app to note what else it's for (see `uploadPlaced`).
    */
   public async start(
     uploaderId: string,
     body: StartUploadBody,
+    saved?: UploadSaved,
   ): Promise<StartedUpload> {
     const { albumId } = body;
     if (albumId === undefined) {
@@ -138,13 +145,14 @@ export class UploadsService {
     // whole-file checksum only S3 knows). A Live Photo is its still: if that's here already, its
     // video isn't sent either.
     if (partCount === null && checksumCrc64nvme !== undefined) {
-      const known = await this.uploads.createKnown(values, {
-        checksumCrc64nvme,
-        sizeBytes: body.sizeBytes,
-      });
+      const known = await this.uploads.createKnown(
+        values,
+        { checksumCrc64nvme, sizeBytes: body.sizeBytes },
+        saved,
+      );
       if (known) {
-        const { uploadId, itemId, added } = known;
-        if (added && albumId !== undefined) {
+        const { uploadId, itemId, changed } = known;
+        if (changed && albumId !== undefined) {
           this.events.albumChanged(albumId);
           this.events.albumsChanged(albumId);
           this.events.uploadsChanged(uploaderId, [uploadId]);
@@ -161,17 +169,20 @@ export class UploadsService {
       );
     }
 
-    const uploadId = await this.uploads.create({
-      ...values,
-      ...(motion
-        ? {
-            motionFileName: motion.fileName,
-            motionSizeBytes: motion.sizeBytes,
-            motionChecksumCrc64nvme: motion.checksumCrc64nvme,
-            motionIncomingKey: motion.incomingKey,
-          }
-        : {}),
-    });
+    const uploadId = await this.uploads.create(
+      {
+        ...values,
+        ...(motion
+          ? {
+              motionFileName: motion.fileName,
+              motionSizeBytes: motion.sizeBytes,
+              motionChecksumCrc64nvme: motion.checksumCrc64nvme,
+              motionIncomingKey: motion.incomingKey,
+            }
+          : {}),
+      },
+      saved,
+    );
     const motionPut = motion
       ? {
           motion: await presignUpload(this.storage, motion.incomingKey, {

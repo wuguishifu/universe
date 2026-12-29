@@ -3,6 +3,7 @@ import { Inject } from '@nestjs/common';
 import type { PhotosLibrarySchema } from '@libs/photos-library-db-schema';
 
 import type { AlbumAccess } from './access';
+import type { Tx } from './store/db';
 
 /**
  * The name the app registers its public S3 store under (`S3Module.forRoot(Async)`'s `name`): the
@@ -51,6 +52,15 @@ export type PhotosLibraryOptions = {
   config: PhotosLibraryConfig;
   /** Which albums each user can see. Default `EVERY_ALBUM`. */
   access?: AlbumAccess;
+  /**
+   * Runs in the transaction where an upload into an album becomes one of its items, or turns out to
+   * be one it has: for an app that puts it somewhere more specific, which it noted in `start`'s
+   * `saved`. Whether that changed anything.
+   */
+  uploadPlaced?: (
+    tx: Tx,
+    upload: { uploadId: string; albumId: string; itemId: string },
+  ) => Promise<boolean>;
 };
 
 export const PHOTOS_LIBRARY_OPTIONS = Symbol('PHOTOS_LIBRARY_OPTIONS');

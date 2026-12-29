@@ -127,6 +127,25 @@ export const collectionItems = memoriesPgSchema.table(
 );
 
 /**
+ * The collection an upload is for, until it's an item in it. Without this row (its collection was
+ * deleted, say) it only goes in the album.
+ */
+export const collectionUploads = memoriesPgSchema.table(
+  'collection_uploads',
+  {
+    uploadId: uuid('upload_id')
+      .primaryKey()
+      .references(() => uploads.id, { onDelete: 'cascade' }),
+    collectionId: uuid('collection_id')
+      .notNull()
+      .references(() => collections.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    index('collection_uploads_collection_id_idx').on(table.collectionId),
+  ],
+);
+
+/**
  * Every item_embeddings vector has this many dimensions: the image embeddings worker's model at its
  * full size. Its vectors share a space with the text queries that search them.
  */

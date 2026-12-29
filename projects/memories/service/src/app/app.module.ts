@@ -19,6 +19,7 @@ import { EnvironmentModule, EnvironmentService } from '../config/environment';
 import { memoriesAlbumAccess } from '../modules/albums/album-access';
 import { AlbumsModule } from '../modules/albums/albums.module';
 import { BackupsModule } from '../modules/backups/backups.module';
+import { placeCollectionUpload } from '../modules/collections/collection-items';
 import { CollectionsModule } from '../modules/collections/collections.module';
 import { EventsModule } from '../modules/events/events.module';
 import { LibraryModule } from '../modules/library/library.module';
@@ -83,6 +84,7 @@ import { AppController } from './app.controller';
         return {
           schema: memoriesSchema,
           access: memoriesAlbumAccess,
+          uploadPlaced: placeCollectionUpload,
           config: {
             buckets: {
               incoming: environment.memoriesIncomingBucket,

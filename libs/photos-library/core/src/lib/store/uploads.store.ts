@@ -14,6 +14,7 @@ import {
   type MediaInfo,
   type S3Location,
 } from '../common/album-types';
+import { PHOTOS_LIBRARY_OPTIONS, type PhotosLibraryOptions } from '../config';
 import { LibraryTables } from '../tables';
 
 import { lockAlbums } from './album-items';
@@ -43,7 +44,13 @@ export type AddedItem =
       toQueue: JobInput[];
       toBackup: BackupInput[];
     }
-  | { outcome: 'duplicate'; uploaderId: string; duplicateOf: string | null }
+  | {
+      outcome: 'duplicate';
+      /** Null if it was only for the uploader's library. */
+      albumId: string | null;
+      uploaderId: string;
+      duplicateOf: string | null;
+    }
   /** The upload is gone, or isn't waiting to be promoted. */
   | { outcome: 'skipped' };
 
@@ -63,6 +70,9 @@ type NewUpload = Omit<
   'id' | 'status' | 'itemId' | 'duplicateOfItemId'
 >;
 
+/** Runs in the transaction that saves a new upload, for what the app keeps about it. */
+export type UploadSaved = (tx: Tx, uploadId: string) => Promise<void>;
+
 export type NewItem = {
   original: StoredObject;
   /** A Live Photo's video. */
@@ -78,6 +88,8 @@ export class UploadsStore {
   constructor(
     @Inject(UNIVERSE_DB) private readonly db: UniverseDb,
     private readonly t: LibraryTables,
+    @Inject(PHOTOS_LIBRARY_OPTIONS)
+    private readonly options: PhotosLibraryOptions,
   ) {}
 
   public async countUploading(uploaderId: string): Promise<number> {
@@ -95,25 +107,31 @@ export class UploadsStore {
   }
 
   /** Saves a new upload, `uploading`. */
-  public async create(values: NewUpload): Promise<string> {
+  public async create(values: NewUpload, saved?: UploadSaved): Promise<string> {
     const { uploads } = this.t;
-    const [created] = await this.db
-      .insert(uploads)
-      .values(values)
-      .returning({ id: uploads.id });
-    if (!created) throw new Error("The upload wasn't saved");
-    return created.id;
+    return await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(uploads)
+        .values(values)
+        .returning({ id: uploads.id });
+      if (!created) throw new Error("The upload wasn't saved");
+      await saved?.(tx, created.id);
+      return created.id;
+    });
   }
 
   /**
    * Saves an upload that needn't be sent, since its file is here: `duplicate` of the album's item
    * that has it, or `done` with the uploader's own item, which this adds to the album. Without an
    * album it's a `duplicate` of their own item. Null, with nothing saved, for a file that's new.
+   * `changed` is whether the album looks different: it has the item now, or the app put it somewhere
+   * in it (`uploadPlaced`).
    */
   public createKnown(
     values: NewUpload,
     file: FileIdentity,
-  ): Promise<{ uploadId: string; itemId: string; added: boolean } | null> {
+    saved?: UploadSaved,
+  ): Promise<{ uploadId: string; itemId: string; changed: boolean } | null> {
     const { uploads } = this.t;
     return this.db.transaction(async (tx) => {
       const known = await this.addKnown(tx, values, file);
@@ -129,7 +147,13 @@ export class UploadsStore {
         })
         .returning({ id: uploads.id });
       if (!created) throw new Error("The upload wasn't saved");
-      return { uploadId: created.id, itemId, added };
+      await saved?.(tx, created.id);
+      const placed = await this.place(
+        tx,
+        { ...values, id: created.id },
+        itemId,
+      );
+      return { uploadId: created.id, itemId, changed: added || placed };
     });
   }
 
@@ -265,6 +289,7 @@ export class UploadsStore {
           })
           .where(eq(uploads.id, uploadId))
           .returning(columns.uploads);
+        await this.place(tx, upload, known.itemId);
         const added = taken && (await this.promoted(tx, taken));
         return added ?? { outcome: 'skipped' };
       }
@@ -302,6 +327,7 @@ export class UploadsStore {
         await tx
           .insert(albumItems)
           .values({ albumId: upload.albumId, itemId: created.id });
+        await this.place(tx, upload, created.id);
       }
 
       const job = await newJob(
@@ -324,6 +350,16 @@ export class UploadsStore {
         toBackup: [backup],
       };
     });
+  }
+
+  /** Has the app put an upload's item where it goes in the album, once the album has it. */
+  private async place(
+    tx: Tx,
+    { id: uploadId, albumId }: { id: string; albumId?: string | null },
+    itemId: string,
+  ): Promise<boolean> {
+    if (!albumId || !this.options.uploadPlaced) return false;
+    return await this.options.uploadPlaced(tx, { uploadId, albumId, itemId });
   }
 
   /**
@@ -426,6 +462,7 @@ export class UploadsStore {
     if (upload.status === 'duplicate') {
       return {
         outcome: 'duplicate',
+        albumId: upload.albumId,
         uploaderId,
         duplicateOf: upload.duplicateOfItemId,
       };

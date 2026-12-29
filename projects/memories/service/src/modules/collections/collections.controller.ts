@@ -84,6 +84,14 @@ export class CollectionsController {
     );
   }
 
+  @Implement(collections.startUpload)
+  public startUpload(@UserId() userId: string) {
+    return implement(collections.startUpload).handler(
+      ({ input: { params, body } }) =>
+        this.collectionsService.startUpload(params.collectionId, body, userId),
+    );
+  }
+
   @Implement(collections.addItems)
   public addItems(@UserId() userId: string) {
     return implement(collections.addItems).handler(

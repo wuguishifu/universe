@@ -248,6 +248,11 @@ export class PromoteUploadProcessor extends WorkerHost {
     await this.deleteAll(objects.originals);
     await this.deleteAll(objects.incoming);
     if (added.outcome === 'duplicate') {
+      if (added.albumId !== null) {
+        // The app may have put the album's item somewhere else in it (`uploadPlaced`).
+        this.events.albumChanged(added.albumId);
+        this.events.albumsChanged(added.albumId);
+      }
       this.events.uploadsChanged(added.uploaderId, [uploadId]);
     }
   }

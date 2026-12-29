@@ -288,6 +288,13 @@
       "when": 1798572377840,
       "tag": "0040_memories_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798573416372,
+      "tag": "0041_memories_collection_uploads",
+      "breakpoints": true
     }
   ]
 }

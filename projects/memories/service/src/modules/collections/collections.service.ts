@@ -7,6 +7,7 @@ import {
   ItemPresenter,
   ItemsStore,
   MediaSigner,
+  UploadsService,
 } from '@libs/photos-library-core';
 import {
   type AlbumEntriesPage,
@@ -16,8 +17,11 @@ import {
   type Collection,
   type CollectionsPage,
   MAX_COLLECTION_TITLE_LENGTH,
+  type StartedUpload,
+  type StartUploadBody,
 } from '@projects/memories-contracts';
 
+import { noteCollectionUpload } from './collection-items';
 import {
   type CollectionRecord,
   CollectionsStore,
@@ -39,6 +43,7 @@ export class CollectionsService {
     private readonly presenter: ItemPresenter,
     private readonly signer: MediaSigner,
     private readonly events: AlbumEvents,
+    private readonly uploads: UploadsService,
   ) {}
 
   public async list(
@@ -98,6 +103,20 @@ export class CollectionsService {
     const deleted = await this.collections.delete(collectionId, viewer);
     if (!deleted) throw noCollection(collectionId);
     this.changed(deleted.albumId);
+  }
+
+  /** Starts an upload into the collection and its album (see `UploadsService.start`). */
+  public async startUpload(
+    collectionId: string,
+    body: Omit<StartUploadBody, 'albumId'>,
+    viewer: string,
+  ): Promise<StartedUpload> {
+    const { id, album } = await this.find(collectionId, viewer);
+    return await this.uploads.start(
+      viewer,
+      { ...body, albumId: album.id },
+      (tx, uploadId) => noteCollectionUpload(tx, uploadId, id),
+    );
   }
 
   public async addItems(
