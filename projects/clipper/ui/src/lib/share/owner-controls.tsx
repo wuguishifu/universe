@@ -1,34 +1,23 @@
 'use client';
 
-import { CheckIcon, LinkIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { CheckIcon, LinkIcon, PencilIcon } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-  Button,
-  Input,
-  Label,
-  Spinner,
-  Switch,
-} from '@libs/web-ui';
+import { Button, Input, Label, Spinner, Switch } from '@libs/web-ui';
 import { SEGMENT_LIMITS, type Share } from '@projects/clipper-contracts';
 
 import { sharePath } from '../../format';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
-import { useDeleteCut, useUpdateCut } from './queries';
+import { DeleteCutButton } from './delete-cut-button';
+import { useUpdateCut } from './queries';
 
 const MAX_TITLE_LENGTH = SEGMENT_LIMITS.maxTitleLength;
 
-/** The owner's title (click to rename), who can see the cut, its share link, and deleting it. */
+/**
+ * The owner's title (click to rename), who can see the cut, its share link, and deleting it (a new
+ * cut's KeepNote has that instead).
+ */
 export function OwnerControls({ share }: { share: Share }) {
   const { shareOrigin } = useClipperUi();
   return (
@@ -46,7 +35,9 @@ export function OwnerControls({ share }: { share: Share }) {
             visibilityVersion={share.visibilityVersion}
           />
         )}
-        <DeleteButton cutId={share.cutId} title={share.title} />
+        {!share.autoKeepAt && (
+          <DeleteCutButton cutId={share.cutId} title={share.title} />
+        )}
       </div>
     </div>
   );
@@ -184,62 +175,5 @@ function CopyLinkButton({
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
-  );
-}
-
-/** Deletes the cut for good, once the owner confirms, and goes back to the library. */
-function DeleteButton({ cutId, title }: { cutId: string; title: string }) {
-  const { routes, useNavigate } = useClipperUi();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const remove = useDeleteCut(cutId);
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        // It stays open while the delete is going, to show how it went.
-        if (remove.isPending) return;
-        if (next) remove.reset();
-        setOpen(next);
-      }}
-    >
-      <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" className="self-start">
-          <Trash2Icon />
-          Delete
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete this clip?</AlertDialogTitle>
-          <AlertDialogDescription>
-            &ldquo;{title}&rdquo; is deleted for good, and its link stops
-            working. This can&apos;t be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {remove.error && (
-          <p className="text-sm text-destructive">{remove.error.message}</p>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={remove.isPending}>
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={remove.isPending}
-            onClick={(event) => {
-              // The dialog closes itself on a click; this one closes once the clip is gone.
-              event.preventDefault();
-              remove.mutate(undefined, {
-                onSuccess: () => navigate(routes.library, { replace: true }),
-              });
-            }}
-          >
-            {remove.isPending && <Spinner />}
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

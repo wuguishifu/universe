@@ -9,7 +9,8 @@ export type LibraryOrder = 'asc' | 'desc';
 
 /**
  * What the library shows: a page (from 1) of the cuts of one game and/or category, in an order; or
- * with `q`, the ones that best match it, best first, on one page.
+ * with `q`, the ones that best match it, best first, on one page. With `isNew`, only the AI cuts
+ * the user hasn't kept yet.
  */
 export type LibraryView = {
   page: number;
@@ -17,6 +18,7 @@ export type LibraryView = {
   category?: string;
   order: LibraryOrder;
   q?: string;
+  isNew?: true;
 };
 
 /** A view whose category is one clipper-service knows, so it can be asked for. */
@@ -53,7 +55,8 @@ export function normalizeView(
 }
 
 /**
- * Reads a view from the library's query string: `?q=`, `?page=`, `?game=`, `?category=`, `?sort=`.
+ * Reads a view from the library's query string: `?q=`, `?page=`, `?game=`, `?category=`, `?sort=`,
+ * `?new=1`.
  */
 export function parseLibraryView(params: {
   get(name: string): string | null;
@@ -64,7 +67,15 @@ export function parseLibraryView(params: {
     category: params.get('category') || undefined,
     order: params.get('sort') === 'oldest' ? 'asc' : 'desc',
     q: parseSearch(params.get('q')),
+    isNew: params.get('new') === '1' || undefined,
   };
+}
+
+/** Reads a view of another user's clips. Only their owner is told which are new, so it can't ask. */
+export function parseUserClipsView(params: {
+  get(name: string): string | null;
+}): LibraryView {
+  return { ...parseLibraryView(params), isNew: undefined };
 }
 
 /**
@@ -93,6 +104,7 @@ export function libraryHref(pathname: string, view: LibraryView): string {
   if (view.q !== undefined) params.set('q', view.q);
   if (view.game !== undefined) params.set('game', view.game);
   if (view.category !== undefined) params.set('category', view.category);
+  if (view.isNew) params.set('new', '1');
   if (view.order === 'asc') params.set('sort', 'oldest');
   if (view.page !== 1) params.set('page', String(view.page));
   const query = params.toString();

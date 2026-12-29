@@ -40,6 +40,7 @@ export function Clip({
   return (
     <ClipView
       share={share.data}
+      loadedAt={share.dataUpdatedAt}
       startAtSec={startAtSec}
       onExpired={async () =>
         (await share.refetch({ cancelRefetch: false })).data

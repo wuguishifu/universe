@@ -5,11 +5,11 @@ and share them. Each cut has a share page whose link plays inline in Discord.
 
 - **Library** (`/`): the signed-in user's current cuts, 48 to a page (`?page=N`), newest recording
   first or oldest (`?sort=oldest`), of one game (`?game=`) and/or category (`?category=`) or all of
-  them. A search (`?q=`) shows the 15 that best match it by title or by what happens in them
+  them, or only the AI's cuts they haven't kept yet (`?new=1`). A search (`?q=`) shows the 15 that best match it by title or by what happens in them
   instead, each marked by how well it matches. Needs a `clipper` grant (shared invite-only Convex
   Auth from [@libs/web-auth](../../../libs/web/auth/README.md); see [proxy.ts](src/proxy.ts)).
 - **A user's clips** (`/users/<userId>/clips`): another user's public clips, with the library's
-  pages, filters, order and search (the same query string), under their display name. Only public
+  pages, filters (but not `?new=1`), order and search (the same query string), under their display name. Only public
   clips, even on your own. Nothing links here yet. Needs a `clipper` grant, like the library.
 - **Originals** (`/originals`, linked from the header): the signed-in user's uploaded recordings,
   48 to a page, newest first, of one game (`?game=`) or all, to download, auto detect, delete, or

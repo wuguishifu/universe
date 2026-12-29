@@ -19,8 +19,8 @@ import { libraryHref, normalizeView, parseLibraryView } from './view';
 
 /**
  * The signed-in user's clips, a page at a time (`?page=`), by recording time (`?sort=oldest`, or
- * newest first), of one game (`?game=`) and/or category (`?category=`) or all of them, as the
- * URL's query string says. A view that can't be shown (a category that isn't one, a page past the
+ * newest first), of one game (`?game=`) and/or category (`?category=`) or all of them, or only the
+ * new ones (`?new=1`), as the URL's query string says. A view that can't be shown (a category that isn't one, a page past the
  * end) is swapped for the nearest one that can.
  *
  * With a local source (see ClipperLocalProvider), the cuts on this device of the view's game and

@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 
 import {
   ClipGridSkeleton,
-  parseLibraryView,
+  parseUserClipsView,
   UserClips,
 } from '@projects/clipper-ui';
 
@@ -51,7 +51,7 @@ async function PrefetchedUserClips({ params, searchParams }: Props) {
     const first = Array.isArray(value) ? value[0] : value;
     if (first !== undefined) query.set(name, first);
   }
-  const prefetched = await prefetchUserClips(userId, parseLibraryView(query));
+  const prefetched = await prefetchUserClips(userId, parseUserClipsView(query));
   if ('redirect' in prefetched) redirect(prefetched.redirect);
   return (
     <HydrationBoundary state={prefetched.state}>

@@ -6,13 +6,13 @@ import type { LocalCut } from '../providers/clipper-local-provider';
 
 /**
  * The cuts on the device that match `view`, of its game and category, on any page. A search
- * matches none: the device's cuts aren't indexed.
+ * matches none: the device's cuts aren't indexed. Nor does what's new: they're all made by hand.
  */
 export function localCutsMatching(
   cuts: LocalCut[],
   view: ValidLibraryView,
 ): LocalCut[] {
-  if (view.q !== undefined) return [];
+  if (view.q !== undefined || view.isNew) return [];
   return cuts.filter(
     (cut) =>
       (view.game === undefined || cut.game === view.game) &&
@@ -40,7 +40,7 @@ export function withLocalCounts(
   cuts: LocalCut[],
   view: ValidLibraryView,
 ): LibraryFilters | null {
-  if (cuts.length === 0) return filters;
+  if (cuts.length === 0 || view.isNew) return filters;
   const games = (filters?.games ?? []).map((g) => ({ ...g }));
   const categories = (filters?.categories ?? []).map((c) => ({ ...c }));
   for (const cut of cuts) {

@@ -26,8 +26,10 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Toggle,
 } from '@libs/web-ui';
 import {
+  AUTO_KEEP_DAYS,
   type LibraryCut,
   type LibraryFilters,
   type LibraryPage,
@@ -102,7 +104,16 @@ export function ClipGrid({
 
   const searching = view.q !== undefined;
   const filtered =
-    searching || view.game !== undefined || view.category !== undefined;
+    searching ||
+    view.game !== undefined ||
+    view.category !== undefined ||
+    view.isNew === true;
+  // Nothing else narrows it, so there are none at all.
+  const onlyNew =
+    view.isNew === true &&
+    !searching &&
+    view.game === undefined &&
+    view.category === undefined;
   const local = localCuts ?? [];
   // Counted the same on every page, though they're only listed on the first.
   const total = library.total + (localTotal ?? local.length);
@@ -151,18 +162,27 @@ export function ClipGrid({
                 <EmptyMedia variant="icon">
                   <FilmIcon />
                 </EmptyMedia>
-                <EmptyTitle>No clips match</EmptyTitle>
+                <EmptyTitle>
+                  {onlyNew ? 'No new clips' : 'No clips match'}
+                </EmptyTitle>
                 <EmptyDescription>
-                  {!searching
-                    ? `None of ${copy.whose} are in this game and category.`
-                    : `None of ${copy.whose} match this search here.`}
+                  {onlyNew
+                    ? `Clips found by AI show up here for ${AUTO_KEEP_DAYS} days, until you keep or delete them.`
+                    : !searching
+                      ? `None of ${copy.whose} match these filters.`
+                      : `None of ${copy.whose} match this search here.`}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button
                   variant="outline"
                   onClick={() =>
-                    show({ game: undefined, category: undefined, q: undefined })
+                    show({
+                      game: undefined,
+                      category: undefined,
+                      q: undefined,
+                      isNew: undefined,
+                    })
                   }
                 >
                   Show all clips
@@ -235,7 +255,7 @@ const ALL = '__all__';
 
 /**
  * The search, and pickers for the game, the category and the order the library shows. A search
- * comes best match first, so it has no order to pick.
+ * comes best match first, so it has no order to pick. The user's own can show only what's new.
  */
 function LibraryToolbar({
   view,
@@ -310,6 +330,17 @@ function LibraryToolbar({
           ))}
         </SelectContent>
       </Select>
+      {own && (
+        <Toggle
+          variant="outline"
+          pressed={view.isNew === true}
+          onPressedChange={(pressed) =>
+            onChange({ isNew: pressed || undefined })
+          }
+        >
+          New
+        </Toggle>
+      )}
       {view.q === undefined && (
         <Select
           value={view.order}
@@ -432,6 +463,7 @@ function ClipCard({
             <LockIcon className="size-3.5" aria-label="Private" />
           </span>
         )}
+        {cut.isNew && <Badge className="absolute top-2 right-2">New</Badge>}
         {showLocation && <LocationBadge where="cloud" corner="bottom-left" />}
         {cut.durationSec !== null && (
           <span className="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">
