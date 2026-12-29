@@ -57,8 +57,9 @@ export function PagedList({
   const goBackTo = useEffectEvent((lastPage: number) =>
     router.replace(hrefFor(lastPage)),
   );
-  const lastPage = list?.pageCount ?? 0;
-  const isPastEnd = lastPage >= 1 && page > lastPage;
+  // An empty list has no pages, but it's shown on the first.
+  const lastPage = Math.max(1, list?.pageCount ?? 1);
+  const isPastEnd = list !== undefined && page > lastPage;
   useEffect(() => {
     if (removed && isPastEnd) goBackTo(lastPage);
   }, [removed, isPastEnd, lastPage]);
@@ -69,8 +70,9 @@ export function PagedList({
     if (!list) return;
     // The last pages may have gone with them. This doesn't wait for the list to be refetched; if
     // others changed it too, the effect goes by what it has then.
-    const pageCount = Math.ceil((list.total - count) / list.pageSize);
-    if (pageCount >= 1 && page > pageCount) router.replace(hrefFor(pageCount));
+    const pagesLeft = Math.ceil((list.total - count) / list.pageSize);
+    const lastLeft = Math.max(1, pagesLeft);
+    if (page > lastLeft) router.replace(hrefFor(lastLeft));
   };
 
   return (
@@ -90,7 +92,7 @@ export function PagedList({
           </EmptyHeader>
         </Empty>
       )}
-      {isPastEnd && !removed && (
+      {isPastEnd && list.total > 0 && !removed && (
         <NoSuchPage page={page} lastPageHref={hrefFor(lastPage)} />
       )}
 
