@@ -382,9 +382,7 @@ export function statusOf({
       if (!item) {
         return { uploadId, state: 'failed', stage: 'upload', error: 'Removed' };
       }
-      if (item.status === 'ready') {
-        return { uploadId, state: 'ready', itemId: item.id };
-      }
+      if (item.status === 'ready') return { uploadId, state: 'ready' };
       if (item.status === 'failed') {
         return {
           uploadId,
@@ -393,7 +391,7 @@ export function statusOf({
           error: jobError ?? 'Processing failed',
         };
       }
-      return { uploadId, state: 'processing', itemId: item.id };
+      return { uploadId, state: 'processing' };
   }
 }
 

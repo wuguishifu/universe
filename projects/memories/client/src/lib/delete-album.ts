@@ -39,7 +39,7 @@ export function describeAlbumDeletion(
   const gone = shared ? "It'll be gone for everyone it's shared with. " : '';
   if (itemCount === 0) return `${gone}There's nothing in it.`;
   // Even when it isn't shared now: someone who left it leaves what they uploaded.
-  return `${gone}What's in it isn't deleted: each item stays in the library of whoever uploaded it, and in any other albums or threads it's in.`;
+  return `${gone}What's in it isn't deleted: each item stays in the library of whoever uploaded it, and in any other albums it's in.`;
 }
 
 const MESSAGES: Partial<Record<string, string>> = {

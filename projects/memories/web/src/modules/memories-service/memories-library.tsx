@@ -16,14 +16,11 @@ import { MoveItemsButton } from '../items/move-items-button';
 import { RemoveItemsButton } from '../items/remove-items-button';
 import { LIBRARY_PATH } from '../library/paths';
 import { ShareButton } from '../members/share-button';
-import { AddToThreadButton } from '../threads/add-to-thread-button';
-import { THREADS_PATH } from '../threads/paths';
-import { ThreadUploads } from '../threads/thread-uploads';
 
 /**
  * memories-service for the browser, which calls it directly with the user's Convex token (the
  * service checks it, and the `memories` grant), under the photos library's pages
- * (`@libs/photos-library-web`), with Share and Delete in each album's header, and adding to a thread or
+ * (`@libs/photos-library-web`), with Share and Delete in each album's header, and adding to
  * another album, moving, removing and deleting for selected items.
  */
 export function MemoriesLibrary({ children }: { children: ReactNode }) {
@@ -33,7 +30,7 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
       <PhotosLibraryProvider
         service={service}
         basePath={ALBUMS_PATH}
-        otherPaths={[LIBRARY_PATH, THREADS_PATH]}
+        otherPaths={[LIBRARY_PATH]}
         Mark={MemoriesMark}
         albumActions={(album, { setLeaving }) => (
           <>
@@ -43,11 +40,6 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
         )}
         selectionActions={(selected) => (
           <>
-            <AddToThreadButton
-              items={selected.items}
-              // It leaves them here.
-              onAdded={() => selected.onRemoved(0)}
-            />
             <AddItemsButton
               album={selected.album}
               items={selected.items}
@@ -61,7 +53,6 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
         )}
       >
         {children}
-        <ThreadUploads />
       </PhotosLibraryProvider>
     </MemoriesServiceContext.Provider>
   );
