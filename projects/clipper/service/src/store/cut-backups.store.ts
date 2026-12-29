@@ -7,6 +7,7 @@ import {
   isNull,
   lt,
   max,
+  not,
   or,
   type SQL,
   sql,
@@ -42,6 +43,18 @@ export type DeleteClaim = {
 
 /** When something last worked, and last failed. */
 export type LastResults = { lastOkAt: Date | null; lastFailedAt: Date | null };
+
+/** How far backing up the kept cuts is. */
+export type BackupProgress = {
+  backedUp: number;
+  /** In a job now. */
+  queued: number;
+  /** Their last try failed. */
+  failed: number;
+  /** All the ones with no backup, `queued` and `failed` included, and their size. */
+  left: number;
+  leftBytes: number;
+};
 
 /** What the hourly job has to queue. */
 export type DueBackups = { toBackUp: string[]; toDelete: string[] };
@@ -199,6 +212,39 @@ export class CutBackupsStore {
     };
   }
 
+  /** How many kept cuts are backed up, and how many aren't yet. */
+  async progress(): Promise<BackupProgress> {
+    const left = isNull(b.backedUpAt);
+    const count = (condition: SQL | undefined) =>
+      sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+    const [row] = await this.db
+      .select({
+        backedUp: count(isNotNull(b.backedUpAt)),
+        queued: count(and(left, not(notQueued(new Date())))),
+        failed: count(and(left, isNotNull(b.failedAt))),
+        left: count(left),
+        leftBytes:
+          sql<number>`coalesce(sum(${clipperCuts.sizeBytes}) filter (where ${left}), 0)`.mapWith(
+            Number,
+          ),
+      })
+      .from(clipperCuts)
+      .leftJoin(b, eq(b.cutId, clipperCuts.id))
+      .where(isNotNull(clipperCuts.keptAt));
+    if (!row) throw new Error("Couldn't count the backups");
+    return row;
+  }
+
+  /** Whether any cut has been backed up to `bucket`, so it's known to work. */
+  async hasBackupIn(bucket: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ cutId: b.cutId })
+      .from(b)
+      .where(and(eq(b.bucket, bucket), isNotNull(b.backedUpAt)))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /**
    * Up to so many kept cuts with no backup, and deleted cuts whose backup is still there, with
    * nothing queued for them: ones never queued, that couldn't be, or whose job was lost, then ones
@@ -240,9 +286,6 @@ export class CutBackupsStore {
 }
 
 /** Nothing is queued for the row, or what was has been lost. */
-function notQueued(now: Date) {
-  return or(
-    isNull(b.queuedAt),
-    lt(b.queuedAt, new Date(now.getTime() - LOST_AFTER_MS)),
-  );
+function notQueued(now: Date): SQL {
+  return sql`(${b.queuedAt} is null or ${lt(b.queuedAt, new Date(now.getTime() - LOST_AFTER_MS))})`;
 }

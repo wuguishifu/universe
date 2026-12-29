@@ -253,6 +253,10 @@ a cut is kept                         a cut with a backup is deleted
   after a failure it waits 6 hours and tries one: backups-worker sends a notification for each
   failure, and a wrong bucket or permission would fail them all. Deletes are held back the same way,
   apart from backups.
+- `backup-cuts` backs up everything that's missing without waiting for the hourly job, as after a
+  first deploy. It keeps a few queued at a time, so other apps' backups don't wait behind them all,
+  and stops once some fail. Stopping it is fine: what's queued finishes, and running it again
+  carries on.
 - **Analytics:** `clipper_cut-created`, `clipper_cut-kept` and `clipper_cut-deleted` have the cut's
   source (`ai` or `editor`), age, model, prompt version, confidence, category, and what kept it.
   Work out rates over the `cutId`s with a `clipper_cut-created`: a cut from before these events has
@@ -379,6 +383,8 @@ pnpm nx test clipper-contracts
 pnpm nx generate-schemas clipper-contracts   # after changing what the desktop app sends or reads
 pnpm nx import-convex clipper-service --args="<export dir>"   # once: a Convex export's clipper tables
 pnpm nx describe-cuts clipper-service --args="--limit=250 --dry-run"   # what it would describe
+pnpm nx backup-cuts clipper-service --args="--dry-run"   # count the kept cuts with no backup; without
+                                                         # --dry-run, back them all up now
 pnpm nx try-search clipper-service --args="--user=<id> 'last one alive'"   # the nearest cuts
 pnpm nx thumbnail-originals clipper-service --args="--dry-run"   # list originals without a thumbnail;
                                                                  # --limit=<n>, --no-hwaccel; without
