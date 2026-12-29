@@ -10,7 +10,7 @@
  *   nx backup-cuts clipper-service --args="--in-flight=100"
  *
  * It's safe to stop and run again, and to run alongside the hourly job: each cut is queued once.
- * Only `--in-flight` are queued at a time, so other apps' backups, which share the queue, don't
+ * Each run keeps up to `--in-flight` queued at a time, so other apps' backups, which share the queue, don't
  * wait behind all of them. Cuts whose backup failed in the last day are left for the hourly job.
  *
  * Uses the service's environment (.env.local). CLIPPER_BACKUP_BUCKET has to be the running
@@ -66,7 +66,8 @@ async function main(): Promise<number> {
     const store = app.get(CutBackupsStore);
     const { clipperBackupBucket: bucket } =
       app.get(EnvironmentService).environment;
-    const start = await store.progress();
+    const startedAt = new Date();
+    const start = await store.progress(startedAt);
     console.log(`Backing up to ${bucket}: ${describe(start)}`);
     if (!(await store.hasBackupIn(bucket))) {
       console.error(
@@ -75,7 +76,11 @@ async function main(): Promise<number> {
       return 1;
     }
     if (values['dry-run']) return 0;
-    return await backUpAll(store, app.get(CutBackupsService), start, inFlight);
+    return await backUpAll(store, app.get(CutBackupsService), {
+      start,
+      startedAt,
+      inFlight,
+    });
   } catch (error) {
     console.error(messageOf(error));
     return 1;
@@ -87,18 +92,19 @@ async function main(): Promise<number> {
 async function backUpAll(
   store: CutBackupsStore,
   backups: CutBackupsService,
-  start: BackupProgress,
-  inFlight: number,
+  {
+    start,
+    startedAt,
+    inFlight,
+  }: { start: BackupProgress; startedAt: Date; inFlight: number },
 ): Promise<number> {
-  const startedAt = Date.now();
-  let reportedAt = startedAt;
+  let reportedAt = startedAt.getTime();
   let idleRounds = 0;
   for (;;) {
-    const now = await store.progress();
-    const failures = now.failed - start.failed;
-    if (failures >= MAX_FAILURES) {
+    const now = await store.progress(startedAt);
+    if (now.failedSince >= MAX_FAILURES) {
       console.error(
-        `Stopped: ${failures} backups failed. cut_backups.error says why. ${describe(now)}`,
+        `Stopped: ${now.failedSince} backups failed. cut_backups.error says why. ${describe(now)}`,
       );
       return 1;
     }
@@ -138,11 +144,11 @@ function describe(progress: BackupProgress): string {
 function timeLeft(
   start: BackupProgress,
   now: BackupProgress,
-  startedAt: number,
+  startedAt: Date,
 ): string {
   const doneBytes = start.leftBytes - now.leftBytes;
   if (doneBytes <= 0) return '';
-  const bytesPerMs = doneBytes / (Date.now() - startedAt);
+  const bytesPerMs = doneBytes / (Date.now() - startedAt.getTime());
   const minutes = Math.ceil(now.leftBytes / bytesPerMs / 60_000);
   const mbps = Math.round((bytesPerMs * 8 * 1_000) / 1e6);
   return `, about ${minutes} min to go at ${mbps} Mbps`;

@@ -3,6 +3,7 @@ import {
   and,
   asc,
   eq,
+  gte,
   isNotNull,
   isNull,
   lt,
@@ -51,6 +52,8 @@ export type BackupProgress = {
   queued: number;
   /** Their last try failed. */
   failed: number;
+  /** Of those, the ones that failed since the time asked for, whether or not for the first time. */
+  failedSince: number;
   /** All the ones with no backup, `queued` and `failed` included, and their size. */
   left: number;
   leftBytes: number;
@@ -212,8 +215,8 @@ export class CutBackupsStore {
     };
   }
 
-  /** How many kept cuts are backed up, and how many aren't yet. */
-  async progress(): Promise<BackupProgress> {
+  /** How many kept cuts are backed up, how many aren't yet, and how many failed since `since`. */
+  async progress(since: Date): Promise<BackupProgress> {
     const left = isNull(b.backedUpAt);
     const count = (condition: SQL | undefined) =>
       sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
@@ -222,6 +225,7 @@ export class CutBackupsStore {
         backedUp: count(isNotNull(b.backedUpAt)),
         queued: count(and(left, not(notQueued(new Date())))),
         failed: count(and(left, isNotNull(b.failedAt))),
+        failedSince: count(and(left, gte(b.failedAt, since))),
         left: count(left),
         leftBytes:
           sql<number>`coalesce(sum(${clipperCuts.sizeBytes}) filter (where ${left}), 0)`.mapWith(
