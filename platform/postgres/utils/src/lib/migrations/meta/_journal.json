@@ -281,6 +281,13 @@
       "when": 1798572135464,
       "tag": "0039_memories_drop_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798572377840,
+      "tag": "0040_memories_collections",
+      "breakpoints": true
     }
   ]
 }
