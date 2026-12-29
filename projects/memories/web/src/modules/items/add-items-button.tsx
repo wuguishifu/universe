@@ -20,7 +20,7 @@ export function AddItemsButton({
   onAdded,
 }: {
   /** The one they're shown in, or null in the library. */
-  album: Album | null;
+  album: Pick<Album, 'id'> | null;
   items: AlbumItemSummary[];
   /** Gets how many were added. */
   onAdded: (count: number) => void;

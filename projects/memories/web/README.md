@@ -19,11 +19,17 @@ user's Convex token. Everything needs a `memories` grant.
 - **Library** is at `/library`, where the app opens: everything the signed-in user uploaded, newest first, by month, or
   only what's in no album (`?unfiled=1`). Only they see it. Uploading there puts files in no album,
   and an item opened there links to the albums it's in. It's memories' own page, made of the photos
-  library's grid, viewer and upload queue; both sections share a layout, so uploads keep going
-  from one to the other.
+  library's grid, viewer and upload queue; every section shares a layout, so uploads keep going
+  from one to another.
+- **Collections** are named parts of an album. In the album each is one square, where its earliest photo
+  goes; **Everything** (`?all=1`) shows every item by itself instead. **Group** puts what's selected
+  in one: a new one, by its name, or one the album has. A collection has a page of its own, at
+  `/collections/<id>`, where files can be uploaded straight into it, and `/collections` lists them all,
+  newest first. Any of the album's members can change them, and deleting one leaves its items in the
+  album. The album pages are memories' own, made of the photos library's parts.
 - **Selecting:** **Select** in an album's header or the library's lets items be selected, across pages
   (shift-click for a range), and added to an album (one of theirs, or a **New album**) or deleted from every
-  album they're in; in an album, also moved to another, or removed from it without being deleted.
+  album they're in; in an album, also grouped, moved to another, or removed from it without being deleted.
   Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's
   from it.
 

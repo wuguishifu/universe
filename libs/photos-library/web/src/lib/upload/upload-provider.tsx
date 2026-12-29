@@ -40,10 +40,14 @@ const NO_ENTRIES: readonly UploadEntry<File>[] = [];
  * library or the page unloads.
  */
 export function UploadProvider({ children }: { children: React.ReactNode }) {
-  const { service, basePath, otherPaths } = usePhotosLibrary();
+  const { service, basePath, otherPaths, startPartUpload } = usePhotosLibrary();
   const { client } = service;
   const [queue] = useState(
-    () => new UploadQueue(createUploadsApi(client), browserUploads),
+    () =>
+      new UploadQueue(
+        createUploadsApi(client, startPartUpload),
+        browserUploads,
+      ),
   );
   const entries = useSyncExternalStore(
     queue.subscribe,

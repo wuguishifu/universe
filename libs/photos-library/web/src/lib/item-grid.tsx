@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { PlayIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 
 import {
   formatDuration,
@@ -31,6 +31,44 @@ import {
 const GRID =
   'grid grid-cols-3 gap-1 transition-opacity sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7';
 
+/** The grid itself, for `ItemGridTile`s and any squares of an app's own, each in an `li`. */
+export function TileGrid({
+  stale = false,
+  children,
+}: {
+  /** The previous page, while this one loads. */
+  stale?: boolean;
+  children: ReactNode;
+}) {
+  return <ul className={cn(GRID, stale && 'opacity-60')}>{children}</ul>;
+}
+
+/** One item's square: it opens at `href`, or while selecting, is selected. */
+export function ItemGridTile({
+  item,
+  selection,
+  pageItems,
+  href,
+}: {
+  item: AlbumItemSummary;
+  /** Without it, it can't be selected. */
+  selection?: ItemSelection;
+  /** Everything on the page, for a range. */
+  pageItems: readonly AlbumItemSummary[];
+  href: string;
+}) {
+  if (!selection?.active) return <ItemTile item={item} href={href} />;
+  return (
+    <SelectableTile
+      item={item}
+      selected={selection.has(item.id)}
+      onToggle={(range) =>
+        range ? selection.extendTo(item, pageItems) : selection.toggle(item)
+      }
+    />
+  );
+}
+
 /** Items as squares: each opens at `hrefFor`, or while selecting, is selected. */
 export function ItemGrid({
   items,
@@ -40,7 +78,8 @@ export function ItemGrid({
   stale = false,
 }: {
   items: readonly AlbumItemSummary[];
-  selection: ItemSelection;
+  /** Without it items can't be selected. */
+  selection?: ItemSelection;
   /** Everything on the page, for a range across its grids. Default `items`: there's one grid. */
   pageItems?: readonly AlbumItemSummary[];
   hrefFor: (item: AlbumItemSummary) => string;
@@ -48,25 +87,18 @@ export function ItemGrid({
   stale?: boolean;
 }) {
   return (
-    <ul className={cn(GRID, stale && 'opacity-60')}>
+    <TileGrid stale={stale}>
       {items.map((item) => (
         <li key={item.id}>
-          {selection.active ? (
-            <SelectableTile
-              item={item}
-              selected={selection.has(item.id)}
-              onToggle={(range) =>
-                range
-                  ? selection.extendTo(item, pageItems)
-                  : selection.toggle(item)
-              }
-            />
-          ) : (
-            <ItemTile item={item} href={hrefFor(item)} />
-          )}
+          <ItemGridTile
+            item={item}
+            selection={selection}
+            pageItems={pageItems}
+            href={hrefFor(item)}
+          />
         </li>
       ))}
-    </ul>
+    </TileGrid>
   );
 }
 

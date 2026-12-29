@@ -1,21 +1,19 @@
-import { AlbumItems } from '@libs/photos-library-web';
+import { AlbumPage } from '../../../../modules/albums/album-page';
+import { parseAlbumQuery } from '../../../../modules/albums/paths';
+import type { SearchParams } from '../../../../modules/paths';
 
-/** A page of an album's grid: `?page=` counts from 1. */
-export default async function AlbumPage({
+/** An album's grid: `?all=1` for every item by itself, and `?page=` from 1. */
+export default async function Page({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<SearchParams>;
 }) {
-  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
-  const number = Number(typeof page === 'string' ? page : 1);
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
-      <AlbumItems
-        slug={slug}
-        page={Number.isSafeInteger(number) && number >= 1 ? number : 1}
-      />
+      <AlbumPage slug={slug} {...parseAlbumQuery(query)} />
     </main>
   );
 }
