@@ -6,6 +6,9 @@ import {
   albumItemsQuerySchema,
   albumItemSummarySchema,
   signedMediaSchema,
+  startedUploadSchema,
+  startUploadBodySchema,
+  startUploadErrors,
 } from '@libs/photos-library-contracts';
 
 import { oc } from '../contract';
@@ -196,6 +199,22 @@ export const collectionsRoutes = {
     )
     .output(albumItemSchema)
     .errors({ not_found: { status: 404 } }),
+  startUpload: oc
+    .route({
+      method: 'POST',
+      path: '/{collectionId}/uploads',
+      successStatus: 201,
+      description:
+        "Starts uploading a file into the collection and its album, as `uploads.start` does for an album; the rest of `uploads` follows it. It's put in the collection as it becomes the album's item, even if the caller is gone by then. A file the album or the caller already has isn't kept twice: that item is put in the collection, out of any other of the album's. If the collection is deleted meanwhile, the file still goes in the album.",
+    })
+    .input(
+      z.object({
+        params: collectionParams,
+        body: startUploadBodySchema.omit({ albumId: true }),
+      }),
+    )
+    .output(startedUploadSchema)
+    .errors(startUploadErrors),
   addItems: oc
     .route({
       method: 'POST',

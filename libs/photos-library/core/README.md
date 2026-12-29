@@ -40,6 +40,9 @@ tables, buckets and queues, and keeps its own controllers.
   brings its MOV (`motion`) in the same upload; promoting fails it unless Apple gave both the same
   content identifier, and the item gets a hover loop of the video and a full-size copy with its
   sound (`preview`) to play in the viewer.
+- **Uploads into a part of an album** the library doesn't know about: the app notes where each goes in
+  `UploadsService.start`'s `saved`, and puts it there in `uploadPlaced`, in the transaction that makes it
+  the album's item or finds the album has it.
 - **Capture times** come from the best clue a file has (`captureTime`): the date in the XMP sidecar
   picked with it, then its own metadata, a date in its name or its album's, and last when it was
   modified.

@@ -11,6 +11,18 @@ import {
 } from '../album';
 import { oc } from '../contract';
 
+/** Why a file can't be uploaded, for `start` and any route of an app's own that does the same. */
+export const startUploadErrors = {
+  unsupported_file: { status: 400 },
+  empty_file: { status: 400 },
+  bad_checksum: { status: 400 },
+  /** A Live Photo's video that can't go with its still (see `startUploadBodySchema`). */
+  bad_motion: { status: 400 },
+  not_found: { status: 404 },
+  too_large: { status: 413, data: z.object({ maxBytes: z.number() }) },
+  too_many_uploads: { status: 429 },
+};
+
 /**
  * Uploads into an album, or only the caller's library, for a signed-in user. Bytes go from the browser
  * straight to the S3 store's incoming bucket on presigned URLs, which these routes sign:
@@ -36,14 +48,7 @@ export const uploadsRoutes = {
     .errors({
       /** For an app where every upload needs an album. */
       no_album: { status: 400 },
-      unsupported_file: { status: 400 },
-      empty_file: { status: 400 },
-      bad_checksum: { status: 400 },
-      /** A Live Photo's video that can't go with its still (see `startUploadBodySchema`). */
-      bad_motion: { status: 400 },
-      not_found: { status: 404 },
-      too_large: { status: 413, data: z.object({ maxBytes: z.number() }) },
-      too_many_uploads: { status: 429 },
+      ...startUploadErrors,
     }),
   signParts: oc
     .route({
