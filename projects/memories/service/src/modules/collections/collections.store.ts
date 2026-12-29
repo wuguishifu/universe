@@ -76,7 +76,19 @@ export class CollectionsStore {
       albumId === undefined ? undefined : eq(collections.albumId, albumId),
     );
     const [found, [counted]] = await Promise.all([
-      this.select(visible, { paging: { page, pageSize } }),
+      this.select(visible, {
+        paging: { page, pageSize },
+        counting:
+          albumId === undefined
+            ? inArray(
+                collectionItems.albumId,
+                this.db
+                  .select({ id: albums.id })
+                  .from(albums)
+                  .where(memoriesAlbumAccess.visibleTo(viewer)),
+              )
+            : eq(collectionItems.albumId, albumId),
+      }),
       this.db
         .select({ total: count() })
         .from(collections)
@@ -416,7 +428,7 @@ export class CollectionsStore {
   }
 
   /** What's counted from each collection's listed items; one without any isn't there. */
-  private stats(where?: SQL) {
+  private stats(where: SQL) {
     return this.db
       .select({
         collectionId: collectionItems.collectionId,
@@ -445,7 +457,7 @@ export class CollectionsStore {
    */
   private async select(
     where: SQL | undefined,
-    { paging, counting }: { paging?: Paging; counting?: SQL } = {},
+    { paging, counting }: { paging?: Paging; counting: SQL },
   ): Promise<CollectionRecord[]> {
     const stats = this.stats(counting);
     const query = this.db
