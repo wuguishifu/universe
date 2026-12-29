@@ -9,7 +9,6 @@ import {
 
 import {
   aiCutsOf,
-  canAutoDetect,
   formatCutRange,
   defaultRange,
   defaultTitle,
@@ -162,26 +161,6 @@ describe('suggestionRange', () => {
   });
 });
 
-describe('canAutoDetect', () => {
-  const original = {
-    status: 'ready',
-    aiCutCount: 0,
-    detectState: null,
-  } as const;
-
-  it('is for originals the pipeline cut nothing from, not yet detected or failed', () => {
-    assert.equal(canAutoDetect(original), true);
-    assert.equal(canAutoDetect({ ...original, detectState: 'failed' }), true);
-  });
-
-  it('is not for one already detected, being detected, cut by the pipeline, or busy', () => {
-    assert.equal(canAutoDetect({ ...original, detectState: 'done' }), false);
-    assert.equal(canAutoDetect({ ...original, status: 'detecting' }), false);
-    assert.equal(canAutoDetect({ ...original, aiCutCount: 2 }), false);
-    assert.equal(canAutoDetect({ ...original, status: 'processing' }), false);
-  });
-});
-
 describe("an original's cuts", () => {
   const original: OriginalDetail = {
     clipId: 'clip-1',
@@ -193,6 +172,7 @@ describe("an original's cuts", () => {
     aiCutCount: 2,
     status: 'ready',
     detectState: null,
+    canAutoDetect: false,
     detect: null,
     edit: null,
     defaultVisibility: 'private',

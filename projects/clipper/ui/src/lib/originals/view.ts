@@ -58,22 +58,6 @@ export function suggestionRange(
 }
 
 /**
- * Whether an original can be auto detected: it's here to cut, the pipeline cut nothing from it,
- * and it hasn't been detected yet (or that failed).
- */
-export function canAutoDetect(original: {
-  status: string;
-  aiCutCount: number;
-  detectState: 'detecting' | 'done' | 'failed' | null;
-}): boolean {
-  return (
-    original.status === 'ready' &&
-    original.aiCutCount === 0 &&
-    (original.detectState === null || original.detectState === 'failed')
-  );
-}
-
-/**
  * The range with one handle moved to `toSec`: kept within the original, and at least
  * `MIN_EDIT_SEC` from the other handle, which never moves.
  */

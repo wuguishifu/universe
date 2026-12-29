@@ -8,7 +8,6 @@ import {
   ilike,
   inArray,
   isNotNull,
-  isNull,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -62,7 +61,7 @@ export class CutsStore {
   }
 
   /**
-   * A page (from 1) of the scope's current cuts, or the part `filter` picks, by recording time, and
+   * A page (from 1) of the scope's cuts, or the part `filter` picks, by recording time, and
    * how many match in all. Cuts with no recording time sort oldest.
    */
   async libraryPage(
@@ -101,7 +100,7 @@ export class CutsStore {
   }
 
   /**
-   * The scope's current cuts (in `filter`) that best match `q`, best first, fused from three
+   * The scope's cuts (in `filter`) that best match `q`, best first, fused from three
    * rankings: `q` in the title as typed, even inside a word; its words in the title or description
    * (full-text search, English stemming, titles weighted higher); and with `vector`, by meaning,
    * the described cuts nearest to it (exact cosine distance to `model`'s vectors). However far the
@@ -241,7 +240,7 @@ export class CutsStore {
   }
 
   /**
-   * Every game the scope has current cuts of (by name) and every category, each counted within the
+   * Every game the scope has cuts of (by name) and every category, each counted within the
    * other filter. Cuts with no game aren't listed under any game.
    */
   async filters(
@@ -392,7 +391,7 @@ export class CutsStore {
   }
 }
 
-/** The scope's current cuts in one game and/or category, or all of them. */
+/** The scope's cuts in one game and/or category, or all of them. */
 function filtered(scope: LibraryScope, filter: LibraryFilter): SQL | undefined {
   return and(
     library(scope),
@@ -403,11 +402,10 @@ function filtered(scope: LibraryScope, filter: LibraryFilter): SQL | undefined {
   );
 }
 
-/** A scope's library: the user's cuts that a newer clip job hasn't replaced, maybe only public. */
+/** A scope's library: the user's cuts, maybe only public. */
 function library({ userId, publicOnly }: LibraryScope): SQL | undefined {
   return and(
     eq(clipperClips.userId, userId),
-    isNull(clipperCuts.supersededAt),
     publicOnly ? eq(clipperCuts.visibility, 'public') : undefined,
   );
 }

@@ -77,7 +77,7 @@ export type DetectRow = {
 };
 
 /**
- * An original with its cut by hand, its latest auto detect and the pipeline's current cuts, in
+ * An original with its cut by hand, its latest auto detect and the pipeline's cuts, in
  * order.
  */
 export type OriginalRow = {
@@ -692,12 +692,7 @@ export class OriginalsStore {
           clipperSegments,
           eq(clipperCuts.segmentId, clipperSegments.id),
         )
-        .where(
-          and(
-            inArray(clipperSegments.clipJobId, pipelineIds),
-            isNull(clipperCuts.supersededAt),
-          ),
-        )
+        .where(inArray(clipperSegments.clipJobId, pipelineIds))
         .orderBy(asc(clipperSegments.index));
       for (const row of rows) {
         const list = aiCuts.get(row.cut.clipId) ?? [];

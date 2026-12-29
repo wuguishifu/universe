@@ -76,8 +76,8 @@ export const libraryCutSchema = z.object({
 export type LibraryCut = z.infer<typeof libraryCutSchema>;
 
 /**
- * A page of the user's current cuts (not superseded), and how many match in all. A search has one
- * page, of up to LIBRARY_SEARCH_LIMIT.
+ * A page of the user's cuts, and how many match in all. A search has one page, of up to
+ * LIBRARY_SEARCH_LIMIT.
  */
 export const libraryPageSchema = z.object({
   total: z.number().int(),
@@ -117,8 +117,6 @@ export const shareSchema = z.object({
     .nullable(),
   visibility: cutVisibilitySchema,
   visibilityVersion: z.number().int(),
-  /** Its clip went through the pipeline again since, so it isn't in the library. */
-  superseded: z.boolean(),
   isOwner: z.boolean(),
   /**
    * What happens in it, which search matches: written by AI, or its owner. Only its owner gets it,

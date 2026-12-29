@@ -48,10 +48,10 @@ export const clipperProxySource = clipperPgSchema.enum(
 );
 
 /**
- * 'auto' runs are the pipeline's, one per set of options; 'manual' ones rerun a run's clips; an
- * 'edit' run is one owner's cut, made by hand from one original in the editor; a 'detect' run is
- * one owner's ask, from the editor, for where the moments in an original are, without cutting
- * them.
+ * 'auto' runs are the pipeline's, one per set of options; an 'edit' run is one owner's cut, made by
+ * hand from one original in the editor; a 'detect' run is one owner's ask, from the editor, for
+ * where the moments in an original are, without cutting them. Nothing makes 'manual' runs any more:
+ * they analyzed clips without cutting them.
  */
 export const CLIPPER_RUN_SOURCES = [
   'manual',
@@ -113,8 +113,8 @@ const id = () =>
 
 /**
  * A recording: its original, uploaded as a multipart upload, and its proxy. Clips from before
- * originals were uploaded have only a proxy. The pipeline columns are its latest time through
- * the pipeline (`pipeline_clip_job_id`'s), unset for clips only ever in manual runs.
+ * originals were uploaded have only a proxy. The pipeline columns are its one time through the
+ * pipeline (`pipeline_clip_job_id`'s), unset for a clip that was never sent.
  *
  * Its owner can cut it by hand once (`edit_clip_job_id`), and ask where its moments are first
  * (`detect_clip_job_id`, the latest ask). Once that cut is uploaded, or when the
@@ -313,9 +313,7 @@ export const clipperSegments = clipperPgSchema.table(
 );
 
 /**
- * A segment cut out of the original, with its share page (`/clips/<id>`). A clip's current cuts are
- * its latest finished pipeline clip job's; a newer one supersedes them, but they stay, so links to
- * them keep working.
+ * A segment cut out of the original, with its share page (`/clips/<id>`).
  */
 export const clipperCuts = clipperPgSchema.table(
   'cuts',
@@ -352,16 +350,11 @@ export const clipperCuts = clipperPgSchema.table(
      * change is one Discord hasn't cached a preview of.
      */
     visibilityVersion: integer('visibility_version').notNull().default(0),
-    /** When a newer clip job's cuts replaced these. */
-    supersededAt: timestamp('superseded_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
     unique('cuts_segment_id_unique').on(table.segmentId),
     index('cuts_clip_id_idx').on(table.clipId),
-    index('cuts_current_clip_id_idx')
-      .on(table.clipId)
-      .where(sql`${table.supersededAt} IS NULL`),
   ],
 );
 

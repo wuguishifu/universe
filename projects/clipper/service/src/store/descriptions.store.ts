@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
@@ -93,19 +93,14 @@ export class DescriptionsStore {
       .returning({ cutId: d.cutId, attempt: d.attempt });
   }
 
-  /** A clip job's current cuts. */
+  /** A clip job's cuts. */
   async cutsOf(clipJobId: string): Promise<string[]> {
     if (!isUuid(clipJobId)) return [];
     const rows = await this.db
       .select({ cutId: clipperCuts.id })
       .from(clipperCuts)
       .innerJoin(clipperSegments, eq(clipperCuts.segmentId, clipperSegments.id))
-      .where(
-        and(
-          eq(clipperSegments.clipJobId, clipJobId),
-          isNull(clipperCuts.supersededAt),
-        ),
-      );
+      .where(eq(clipperSegments.clipJobId, clipJobId));
     return rows.map(({ cutId }) => cutId);
   }
 
@@ -121,8 +116,8 @@ export class DescriptionsStore {
       .from(d)
       .innerJoin(clipperCuts, eq(d.cutId, clipperCuts.id))
       .innerJoin(clipperClips, eq(clipperCuts.clipId, clipperClips.id))
-      .where(and(eq(d.cutId, cutId), isNull(clipperCuts.supersededAt)));
-    if (!row) return { status: 'skip', reason: 'the cut is gone or replaced' };
+      .where(eq(d.cutId, cutId));
+    if (!row) return { status: 'skip', reason: 'the cut is gone' };
     const { description } = row;
     if (description.attempt !== attempt) {
       return { status: 'skip', reason: `attempt ${attempt} isn't the latest` };
@@ -306,12 +301,7 @@ export class DescriptionsStore {
           eq(clipperCutEmbeddings.model, model),
         ),
       )
-      .where(
-        and(
-          isNull(clipperCuts.supersededAt),
-          userId !== undefined ? eq(clipperClips.userId, userId) : undefined,
-        ),
-      )
+      .where(userId !== undefined ? eq(clipperClips.userId, userId) : undefined)
       .orderBy(sql`${clipperCuts.id} desc`);
     return rows.map(
       ({ cutId, title, game, source, description, embeddedHash }) => {

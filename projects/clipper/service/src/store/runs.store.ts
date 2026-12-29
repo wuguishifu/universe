@@ -5,8 +5,6 @@ import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import type {
   ClipJob,
   ClipJobState,
-  RunOptions,
-  RunSource,
   Segment,
 } from '@projects/clipper-contracts';
 import {
@@ -28,41 +26,6 @@ export class RunsStore {
 
   async summary(runId: string): Promise<RunSummary | null> {
     return isUuid(runId) ? await runSummary(this.db, runId) : null;
-  }
-
-  /**
-   * A new run of another run's clips, with these options: one queued clip job per clip. Returns the
-   * new run's ID and its clip jobs, to queue.
-   */
-  async rerun(
-    fromRunId: string,
-    run: {
-      options: RunOptions;
-      promptVersion: number;
-      source: RunSource;
-      label?: string;
-    },
-  ): Promise<{ runId: string; clipJobIds: string[] } | null> {
-    if (!isUuid(fromRunId)) return null;
-    return await this.db.transaction(async (tx) => {
-      const [from] = await tx
-        .select({ id: clipperRuns.id })
-        .from(clipperRuns)
-        .where(eq(clipperRuns.id, fromRunId));
-      if (!from) return null;
-      const [created] = await tx
-        .insert(clipperRuns)
-        .values({ ...run, label: run.label ?? null })
-        .returning({ id: clipperRuns.id });
-      if (!created) throw new Error('Inserting a run returned nothing');
-      const jobs = await tx.execute<{ id: string }>(sql`
-        insert into ${clipperClipJobs} (run_id, clip_id)
-        select ${created.id}, ${clipperClipJobs.clipId} from ${clipperClipJobs}
-        where ${clipperClipJobs.runId} = ${from.id}
-        order by ${clipperClipJobs.id}
-        returning id`);
-      return { runId: created.id, clipJobIds: jobs.map((job) => job.id) };
-    });
   }
 
   /**

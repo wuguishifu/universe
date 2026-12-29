@@ -31,8 +31,8 @@ import { proxyRequest } from './pipeline-requests';
 import { PROXY_TOLERANCE } from './proxy-checks';
 
 /**
- * What the pipeline analyzes with. Changing these (or PROMPT_VERSION) starts a new 'auto' run, so
- * runs stay comparable.
+ * What the pipeline analyzes with. Changing these (or PROMPT_VERSION) starts a new 'auto' run for
+ * the clips sent from then on, so runs stay comparable. Clips already sent keep their clip job.
  */
 export const PIPELINE_OPTIONS: RunOptionsInput = {};
 
@@ -53,8 +53,8 @@ export type Processed = {
 export type ProcessResult =
   | { status: 'processing'; processed: Processed }
   /**
-   * Its original is uploaded and matches, but its owner has AI clips off: nothing's saved, and
-   * the original stays to cut by hand.
+   * Its original is uploaded and matches, but its owner has AI clips off, or auto detected it
+   * before it was ever sent: nothing's saved, and the original stays to cut by hand.
    */
   | { status: 'ai_disabled' }
   | { status: 'not_uploaded' }
@@ -128,6 +128,8 @@ export class PipelineService {
       raw: { ...raw, sizeBytes: head.sizeBytes },
       proxyJob: desktop ? undefined : proxyJob,
     });
+    // Its owner has auto detected it, and each original is only analyzed once.
+    if (!processed) return { status: 'ai_disabled' };
     return { status: 'processing', processed };
   }
 
@@ -160,7 +162,7 @@ export class PipelineService {
   /**
    * Gives the clip a clip job in the latest auto run, then queues its analysis (with the ffmpeg
    * step that makes its proxy, unless `proxyJob` is missing because its recorder uploaded one), and
-   * its cut if it's ready for it.
+   * its cut if it's ready for it. Null, with nothing sent, for one that's been auto detected.
    */
   private async send(
     clip: ClipRow,
@@ -171,7 +173,7 @@ export class PipelineService {
       raw?: { bucket: string; key: string; sizeBytes: number };
       proxyJob?: ReturnType<typeof proxyRequest>;
     },
-  ): Promise<Processed> {
+  ): Promise<Processed | null> {
     const options = runOptionsSchema.parse(PIPELINE_OPTIONS);
     const added = await this.pipelineStore.add({
       clip,
@@ -181,6 +183,7 @@ export class PipelineService {
       options,
       promptVersion: PROMPT_VERSION,
     });
+    if (!added) return null;
     if (added.runCreated) {
       this.trackingService.trackEvent({
         name: 'clipper_run-created',

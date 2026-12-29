@@ -74,7 +74,7 @@ export type Added = {
 
 /** What the pipeline's `analyzed` job does next, once analysis is over. */
 export type Analyzed =
-  /** The clip has been sent through again since, or its time through has already ended. */
+  /** Its clip's time through has already ended. */
   | { kind: 'gone' }
   /** Moments found and the original is uploaded: queue the cut (again, for a retry). */
   | { kind: 'cut' }
@@ -82,6 +82,9 @@ export type Analyzed =
   | { kind: 'awaiting_original' }
   /** Nothing found, cancelled or failed: end its time through the pipeline. */
   | { kind: 'end' };
+
+/** Undoes `add` for a clip whose original has been auto detected. */
+class AutoDetectedError extends Error {}
 
 /** Clips' times through the pipeline: proxy, analyze, cut, finalize. */
 @Injectable()
@@ -92,9 +95,14 @@ export class PipelineStore {
    * Sends a recording through the pipeline: saves where its original (once uploaded) and proxy are
    * and who makes the proxy (a recorder that uploaded one, or the pipeline's ffmpeg step), and
    * gives it a clip job in the 'auto' run with these options and prompt version (made if there
-   * isn't one, so changing either starts a new run). A clip that's been through with these options
-   * isn't queued again, while a retried request (the flow may not have been added) is, which is a
-   * no-op for a flow already in Redis.
+   * isn't one, so changing either starts a new run). A clip only ever gets one: sent again, even
+   * once the options have changed, it keeps the clip job it has. One that's been through isn't
+   * queued again, while a retried request (the flow may not have been added) is, which is a no-op
+   * for a flow already in Redis.
+   *
+   * Null, with nothing saved, for a clip not sent yet whose original an auto detect has looked at or
+   * is looking at. That's checked under the clip's lock, which starting a detect takes too (and it
+   * refuses a clip in the pipeline), so only one of them ever gets an original.
    */
   async add({
     clip,
@@ -112,33 +120,30 @@ export class PipelineStore {
     proxySource: 'desktop' | 'ffmpeg';
     options: RunOptions;
     promptVersion: number;
-  }): Promise<Added> {
-    return await this.db.transaction(async (tx) => {
-      const { run, created } = await autoRun(tx, options, promptVersion);
-      await tx
-        .insert(clipperClipJobs)
-        .values({ runId: run.id, clipId: clip.id })
-        .onConflictDoNothing({
-          target: [clipperClipJobs.runId, clipperClipJobs.clipId],
-        });
-      const [found] = await tx
-        .select({ id: clipperClipJobs.id })
-        .from(clipperClipJobs)
-        .where(
-          and(
-            eq(clipperClipJobs.runId, run.id),
-            eq(clipperClipJobs.clipId, clip.id),
-          ),
-        );
+  }): Promise<Added | null> {
+    const adding = this.db.transaction(async (tx) => {
+      const { clipJobId, runCreated } = await pipelineJob(
+        tx,
+        clip.id,
+        options,
+        promptVersion,
+      );
       // Its state is read under its lock (before the clip's, as everywhere), so an `analyzed`
       // that ends it meanwhile is either seen here or sees this clip pointing at it.
-      const job = found && (await lockClipJob(tx, found.id))?.job;
+      const job = (await lockClipJob(tx, clipJobId))?.job;
       const [current] = await tx
         .select()
         .from(clipperClips)
         .where(eq(clipperClips.id, clip.id))
         .for('no key update');
       if (!job || !current) throw new Error(`Clip ${clip.id} vanished`);
+      if (
+        current.pipelineClipJobId === null &&
+        (await autoDetected(tx, current))
+      ) {
+        // Rolls back the clip job (and run) made for it above.
+        throw new AutoDetectedError();
+      }
 
       let stage = current.pipelineStage;
       // Its moments were found before its original was here; now it is, they can be cut.
@@ -149,7 +154,7 @@ export class PipelineStore {
         current.pipelineClipJobId === job.id
           ? {}
           : {
-              // New, or sent through again with other options: it starts over.
+              // Its first time here.
               pipelineClipJobId: job.id,
               pipelineStage: (stage =
                 job.state === 'queued' ? 'proxying' : stageOf(job)),
@@ -190,14 +195,20 @@ export class PipelineStore {
         .where(eq(clipperClips.id, clip.id));
       return {
         clipJobId: job.id,
-        runId: run.id,
-        runCreated: created,
+        runId: job.runId,
+        runCreated,
         stage: stage ?? 'proxying',
         queue: job.state === 'queued',
         cut,
         proxySource: source,
       };
     });
+    try {
+      return await adding;
+    } catch (error) {
+      if (error instanceof AutoDetectedError) return null;
+      throw error;
+    }
   }
 
   /**
@@ -257,15 +268,15 @@ export class PipelineStore {
    * cut (nothing found, or the run was cancelled), or failed. A clip job left unfinished (its proxy
    * failed, or its worker was lost) fails with it. Safe to retry.
    *
-   * Its cuts start as the owner's settings say. Once it's ready or found nothing, it supersedes the
-   * cuts of the clip's earlier clip jobs; a failed or cancelled one leaves them.
+   * Its cuts start as the owner's settings say. Returns the stage it ended at, or null if the clip
+   * job isn't one its clip went through the pipeline with.
    */
   async finish(
     clipJobId: string,
     result: FinishResult,
     /** Ends it only if it's still at this stage, checked under its lock. */
     onlyAt?: PipelineStage,
-  ): Promise<{ stage: PipelineStage | null; superseded: boolean }> {
+  ): Promise<{ stage: PipelineStage | null }> {
     return await this.db.transaction(async (tx) => {
       const locked = isUuid(clipJobId) && (await lockClipJob(tx, clipJobId));
       if (!locked) throw new Error(`No clip job ${clipJobId}`);
@@ -276,14 +287,13 @@ export class PipelineStore {
         .where(eq(clipperClips.id, job.clipId))
         .for('no key update');
       if (!clip || clip.pipelineClipJobId !== job.id || !clip.pipelineStage) {
-        // Sent through again since; that time's finalize job will end it.
-        return { stage: null, superseded: true };
+        return { stage: null };
       }
       if (
         FINAL_STAGES.includes(clip.pipelineStage) ||
         (onlyAt !== undefined && clip.pipelineStage !== onlyAt)
       ) {
-        return { stage: clip.pipelineStage, superseded: false };
+        return { stage: clip.pipelineStage };
       }
 
       let finished: {
@@ -318,19 +328,6 @@ export class PipelineStore {
         };
       }
 
-      if (finished.stage === 'ready' || finished.stage === 'nothing_found') {
-        // A cut its owner made by hand isn't the pipeline's to replace.
-        await tx.execute(sql`
-          update ${clipperCuts} set superseded_at = now()
-          from ${clipperSegments}, ${clipperClipJobs}, ${clipperRuns}
-          where ${clipperCuts.segmentId} = ${clipperSegments.id}
-            and ${clipperSegments.clipJobId} = ${clipperClipJobs.id}
-            and ${clipperClipJobs.runId} = ${clipperRuns.id}
-            and ${clipperCuts.clipId} = ${clip.id}
-            and ${clipperSegments.clipJobId} <> ${job.id}
-            and ${clipperRuns.source} <> 'edit'
-            and ${clipperCuts.supersededAt} is null`);
-      }
       await tx
         .update(clipperClips)
         .set({
@@ -340,7 +337,7 @@ export class PipelineStore {
           pipelineUpdatedAt: new Date(),
         })
         .where(eq(clipperClips.id, clip.id));
-      return { stage: finished.stage, superseded: false };
+      return { stage: finished.stage };
     });
   }
 
@@ -379,20 +376,74 @@ export class PipelineStore {
   }
 }
 
+/** Whether an auto detect has looked at the clip's original, or is looking; not if it failed. */
+async function autoDetected(tx: Tx, clip: ClipRow): Promise<boolean> {
+  if (clip.detectClipJobId === null) return false;
+  const [job] = await tx
+    .select({ state: clipperClipJobs.state })
+    .from(clipperClipJobs)
+    .where(eq(clipperClipJobs.id, clip.detectClipJobId));
+  return job !== undefined && (isOpen(job.state) || job.state === 'done');
+}
+
+/**
+ * The clip job the clip goes through the pipeline with: the one it has, or its first, in the latest
+ * 'auto' run. First ones are made one at a time, so two requests at once (even from replicas with
+ * different options) find the same one.
+ */
+async function pipelineJob(
+  tx: Tx,
+  clipId: string,
+  options: RunOptions,
+  promptVersion: number,
+): Promise<{ clipJobId: string; runCreated: boolean }> {
+  const existing = async () => {
+    const [clip] = await tx
+      .select({ clipJobId: clipperClips.pipelineClipJobId })
+      .from(clipperClips)
+      .where(eq(clipperClips.id, clipId));
+    return clip?.clipJobId ?? null;
+  };
+  const sent = await existing();
+  if (sent) return { clipJobId: sent, runCreated: false };
+
+  // Held until this commits, by when the clip points at its clip job.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('clipper.auto_run'))`,
+  );
+  const sentMeanwhile = await existing();
+  if (sentMeanwhile) return { clipJobId: sentMeanwhile, runCreated: false };
+
+  const { run, created } = await autoRun(tx, options, promptVersion);
+  await tx
+    .insert(clipperClipJobs)
+    .values({ runId: run.id, clipId })
+    .onConflictDoNothing({
+      target: [clipperClipJobs.runId, clipperClipJobs.clipId],
+    });
+  const [job] = await tx
+    .select({ id: clipperClipJobs.id })
+    .from(clipperClipJobs)
+    .where(
+      and(
+        eq(clipperClipJobs.runId, run.id),
+        eq(clipperClipJobs.clipId, clipId),
+      ),
+    );
+  if (!job) throw new Error(`Clip ${clipId}'s clip job vanished`);
+  return { clipJobId: job.id, runCreated: created };
+}
+
 /**
  * The latest 'auto' run, if it has exactly these options and prompt version, or a new one. Only
- * the latest: going back to earlier options starts a new run rather than finding the old one,
- * where clips sent through since would already be done and never be cut again.
+ * the latest: going back to earlier options starts a new run, so a run's clips are all from one
+ * stretch of time. Called under `pipelineJob`'s lock, so two clips sent at once don't both make one.
  */
 async function autoRun(
   tx: Tx,
   options: RunOptions,
   promptVersion: number,
 ): Promise<{ run: RunRow; created: boolean }> {
-  // Two clips sent at once mustn't both make a run.
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('clipper.auto_run'))`,
-  );
   const [latest] = await tx
     .select()
     .from(clipperRuns)

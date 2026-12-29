@@ -21,6 +21,8 @@
  *   any clip has.
  * - Convex kept each clip job's totals, not its attempts: each becomes one attempt with them.
  * - A clip job's segments become rows, and each cut points at the segment it was cut from.
+ * - Cuts a later time through the pipeline replaced (`supersededAt`) are left out, and their files
+ *   stay in S3.
  * - Medal's `legacy` hashes and `clipperDailySpend` aren't kept: spend is the attempts' sum.
  *
  * Uses UNIVERSE_DB_CONNECTION_STRING (from .env.local). Anywhere but localhost it also needs
@@ -221,7 +223,9 @@ function readExport(dir: string): Export {
     runs: table<ConvexRun>('clipperRuns'),
     clips: table<ConvexClip>('clipperClips'),
     jobs: table<ConvexClipJob>('clipperClipJobs'),
-    cuts: table<ConvexCut>('clipperCuts'),
+    cuts: table<ConvexCut>('clipperCuts').filter(
+      (cut) => cut.supersededAt === undefined,
+    ),
     settings: table<ConvexSettings>('clipperSettings'),
   };
 }
@@ -362,7 +366,6 @@ async function importAll(db: Db, data: Export, ownerArg: string | undefined) {
       embedHeight: int(cut.embed?.height),
       visibility: cut.visibility,
       visibilityVersion: Math.round(cut.visibilityVersion),
-      supersededAt: at(cut.supersededAt),
       createdAt: new Date(cut._creationTime),
     };
   });
@@ -509,13 +512,12 @@ async function verify(db: Db, data: Export): Promise<string[]> {
     category: string;
     visibility: string;
     visibility_version: number;
-    superseded: boolean;
     user_id: string;
     game: string | null;
     recorded_at: string | null;
   }>(sql`
     select c.video_key, c.title, s.category::text as category, c.visibility::text as visibility,
-      c.visibility_version, c.superseded_at is not null as superseded, cl.user_id, cl.game,
+      c.visibility_version, cl.user_id, cl.game,
       to_char(cl.recorded_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') as recorded_at
     from ${clipperCuts} c
     join ${clipperSegments} s on s.id = c.segment_id
@@ -531,7 +533,6 @@ async function verify(db: Db, data: Export): Promise<string[]> {
       category: row.category,
       visibility: row.visibility,
       visibilityVersion: row.visibility_version,
-      superseded: row.superseded,
       game: row.game,
       recordedAt: row.recorded_at,
       owned: !clip?.userId || row.user_id === clip.userId,
@@ -541,7 +542,6 @@ async function verify(db: Db, data: Export): Promise<string[]> {
       category: cut.category,
       visibility: cut.visibility,
       visibilityVersion: Math.round(cut.visibilityVersion),
-      superseded: cut.supersededAt !== undefined,
       game: clip?.game ?? null,
       recordedAt: clip?.recordedAt ? padMillis(clip.recordedAt) : null,
       owned: true,

@@ -98,6 +98,7 @@ export function asOriginal(local: LocalOriginal): OriginalDetail {
     status: 'ready',
     // Auto detect reads the uploaded original, so a recording on this device has none.
     detectState: null,
+    canAutoDetect: false,
     detect: null,
     edit: null,
     defaultVisibility: 'private',

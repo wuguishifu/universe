@@ -16,6 +16,9 @@ const FINAL_STAGES: readonly PipelineStage[] = [
   'cancelled',
 ];
 
+/** The final stages an original wasn't analyzed to the end of, so auto detect can still look at it. */
+const UNFINISHED_STAGES: readonly PipelineStage[] = ['failed', 'cancelled'];
+
 /** An edit's state, from its clip job's. It stays queued while it's cut (see OriginalsStore). */
 export function editStateOf(state: ClipJobState): EditState {
   switch (state) {
@@ -104,15 +107,22 @@ export function decideEdit(
 
 /**
  * What asking to auto detect an original does: start one (the first, or again after one failed),
- * find the one looking or done, or nothing, and why. A done one isn't asked again, since what it
- * found is kept and another would cost as much.
+ * find the one looking or done, or nothing, and why. Each original is analyzed once, since another
+ * look costs as much and finds much the same: a done detect isn't asked again, and neither is one
+ * the pipeline has been over, whatever it found, unless it failed (or was cancelled).
  */
 export type DetectDecision =
   | { kind: 'start' }
   | { kind: 'existing' }
   | {
       kind: 'refuse';
-      reason: 'deleted' | 'processing' | 'cutting' | 'already_cut' | 'too_long';
+      reason:
+        | 'deleted'
+        | 'processing'
+        | 'processed'
+        | 'cutting'
+        | 'already_cut'
+        | 'too_long';
     };
 
 /** `tooLong`: it's too long to proxy, so it can't be analyzed. Checked last, as only it can start. */
@@ -136,6 +146,12 @@ export function decideDetect(
   }
   // Cut, with its original still here only because deleting it failed: it's on its way out.
   if (edit === 'done') return { kind: 'refuse', reason: 'already_cut' };
+  if (
+    clip.pipelineStage !== null &&
+    !UNFINISHED_STAGES.includes(clip.pipelineStage)
+  ) {
+    return { kind: 'refuse', reason: 'processed' };
+  }
   if (tooLong) return { kind: 'refuse', reason: 'too_long' };
   return { kind: 'start' };
 }

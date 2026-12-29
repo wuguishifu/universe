@@ -139,15 +139,20 @@ export const originalSchema = z.object({
   durationSec: z.number(),
   sizeBytes: z.number().nullable(),
   /**
-   * Signed: the frame the recorder uploaded with it, or its first current AI cut's thumbnail.
+   * Signed: the frame the recorder uploaded with it, or its first AI cut's thumbnail.
    * Null when it has neither.
    */
   thumbnailUrl: z.string().nullable(),
-  /** How many current cuts the pipeline made of it. */
+  /** How many of the cuts the pipeline made of it are left. */
   aiCutCount: z.number().int(),
   status: originalViewStatusSchema,
   /** Where its latest auto detect is; null if it's never been asked for. */
   detectState: detectStateSchema.nullable(),
+  /**
+   * Whether it can be auto detected now. Each original is analyzed once, so not if the pipeline has
+   * been over it, whatever that found, unless it failed or was cancelled.
+   */
+  canAutoDetect: z.boolean(),
   /** Its cut by hand, once one's been asked for. */
   edit: editSchema.nullable(),
 });
