@@ -6,6 +6,7 @@ import {
   AlbumsService,
   ItemPresenter,
   ItemsStore,
+  type ListPage,
   MediaSigner,
   UploadsService,
 } from '@libs/photos-library-core';
@@ -16,6 +17,9 @@ import {
   type AlbumItemsPage,
   type Collection,
   type CollectionsPage,
+  type SelectableItems,
+  type ItemIdsQuery,
+  type ListMonths,
   MAX_COLLECTION_TITLE_LENGTH,
   type StartedUpload,
   type StartUploadBody,
@@ -151,11 +155,10 @@ export class CollectionsService {
 
   public async itemsPage(
     collectionId: string,
-    { page, pageSize }: Paging,
+    query: ListPage,
     viewer: string,
   ): Promise<AlbumItemsPage> {
     const { album } = await this.find(collectionId, viewer);
-    const query = { page, pageSize };
     const { itemIds, total } = await this.collections.itemsPage(
       collectionId,
       query,
@@ -167,6 +170,30 @@ export class CollectionsService {
       album.id,
       viewer,
     );
+  }
+
+  /** How many of `itemsPage`'s items were taken each month. */
+  public async months(
+    collectionId: string,
+    timeZone: string,
+    viewer: string,
+  ): Promise<ListMonths> {
+    await this.find(collectionId, viewer);
+    return {
+      months: await this.collections.itemMonths(collectionId, timeZone),
+    };
+  }
+
+  /** Some of `itemsPage`'s items, to select, as `AlbumsService.itemIds` does. */
+  public async itemIds(
+    collectionId: string,
+    which: ItemIdsQuery,
+    viewer: string,
+  ): Promise<SelectableItems> {
+    await this.find(collectionId, viewer);
+    const found = await this.collections.itemIds(collectionId, which);
+    if (!found) throw notFound('One of those items is not in the collection');
+    return this.presenter.ids(found, viewer);
   }
 
   public async item(
@@ -185,11 +212,10 @@ export class CollectionsService {
   /** A page of the album with each of its collections as one entry. */
   public async entriesPage(
     albumId: string,
-    { page, pageSize }: Paging,
+    query: ListPage,
     viewer: string,
   ): Promise<AlbumEntriesPage> {
     await this.checkAlbum(albumId, viewer);
-    const query = { page, pageSize };
     const { entries, total } = await this.collections.entriesPage(
       albumId,
       query,
@@ -225,6 +251,28 @@ export class CollectionsService {
       entries: shown.flatMap((entry) => entry ?? []),
       ...pageFields(query, total),
     };
+  }
+
+  /** How many of `entriesPage`'s entries each month has. */
+  public async entryMonths(
+    albumId: string,
+    timeZone: string,
+    viewer: string,
+  ): Promise<ListMonths> {
+    await this.checkAlbum(albumId, viewer);
+    return { months: await this.collections.entryMonths(albumId, timeZone) };
+  }
+
+  /** Some of `entriesPage`'s items, to select, as `AlbumsService.itemIds` does. */
+  public async entryItemIds(
+    albumId: string,
+    which: ItemIdsQuery,
+    viewer: string,
+  ): Promise<SelectableItems> {
+    await this.checkAlbum(albumId, viewer);
+    const found = await this.collections.entryItemIds(albumId, which);
+    if (!found) throw notFound('One of those items is not in the album');
+    return this.presenter.ids(found, viewer);
   }
 
   /** An item of the album, among those of `entriesPage`'s that aren't in a collection. */

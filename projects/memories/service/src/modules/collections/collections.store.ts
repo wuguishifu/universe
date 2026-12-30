@@ -14,8 +14,22 @@ import {
 import { unionAll } from 'drizzle-orm/pg-core';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import { type DerivativeRow, isUuid, type Tx } from '@libs/photos-library-core';
-import { COLLECTION_COVERS } from '@projects/memories-contracts';
+import {
+  countsByMonth,
+  type DerivativeRow,
+  inMonth,
+  isUuid,
+  type ItemOwner,
+  type ListPage,
+  monthNumber,
+  monthStarts,
+  type Tx,
+} from '@libs/photos-library-core';
+import {
+  COLLECTION_COVERS,
+  type ItemIdsQuery,
+  type ListMonths,
+} from '@projects/memories-contracts';
 import {
   albumItems,
   albums,
@@ -132,9 +146,28 @@ export class CollectionsStore {
    */
   public async entriesPage(
     albumId: string,
-    paging: Paging,
+    paging: ListPage,
   ): Promise<{ entries: EntryIds[]; total: number }> {
     return await this.pageOf(this.entriesOf(albumId), paging);
+  }
+
+  /** How many of `entriesPage`'s entries each month has. Check as for that. */
+  public async entryMonths(
+    albumId: string,
+    timeZone: string,
+  ): Promise<ListMonths['months']> {
+    return await this.monthsOf(this.entriesOf(albumId), timeZone);
+  }
+
+  /**
+   * Some of `entriesPage`'s items, without its collections, or null if either end of the range isn't
+   * one of them. Check as for that.
+   */
+  public async entryItemIds(
+    albumId: string,
+    which: ItemIdsQuery,
+  ): Promise<ItemOwner[] | null> {
+    return await this.ownersOf(this.entriesOf(albumId), which);
   }
 
   /**
@@ -167,13 +200,32 @@ export class CollectionsStore {
    */
   public async itemsPage(
     collectionId: string,
-    paging: Paging,
+    paging: ListPage,
   ): Promise<{ itemIds: string[]; total: number }> {
     const { entries, total } = await this.pageOf(
       this.itemsOf(collectionId).as('entries'),
       paging,
     );
     return { itemIds: entries.flatMap((entry) => entry.itemId ?? []), total };
+  }
+
+  /** How many of `itemsPage`'s items were taken each month. Check as for that. */
+  public async itemMonths(
+    collectionId: string,
+    timeZone: string,
+  ): Promise<ListMonths['months']> {
+    return await this.monthsOf(
+      this.itemsOf(collectionId).as('entries'),
+      timeZone,
+    );
+  }
+
+  /** Some of `itemsPage`'s items, or null as `entryItemIds` does. Check as for that. */
+  public async itemIds(
+    collectionId: string,
+    which: ItemIdsQuery,
+  ): Promise<ItemOwner[] | null> {
+    return await this.ownersOf(this.itemsOf(collectionId).as('entries'), which);
   }
 
   /** Where a listed item is in a collection, or null. Check that the viewer can see it first. */
@@ -362,25 +414,80 @@ export class CollectionsStore {
 
   private async pageOf(
     list: ReturnType<CollectionsStore['entriesOf']>,
-    { page, pageSize }: Paging,
+    { page, pageSize, ...when }: ListPage,
   ): Promise<{ entries: EntryIds[]; total: number }> {
+    const within = inMonth(list.at, when);
     const [entries, [counted]] = await Promise.all([
       this.db
         .select({ itemId: list.itemId, collectionId: list.collectionId })
         .from(list)
+        .where(within)
         .orderBy(desc(list.at), desc(list.tie))
         .limit(pageSize)
         .offset((page - 1) * pageSize),
-      this.db.select({ total: count() }).from(list),
+      this.db.select({ total: count() }).from(list).where(within),
     ]);
     return { entries, total: counted?.total ?? 0 };
+  }
+
+  private async monthsOf(
+    list: ReturnType<CollectionsStore['entriesOf']>,
+    timeZone: string,
+  ): Promise<ListMonths['months']> {
+    const [span] = await this.db
+      .select({
+        from: sql<Date | null>`min(${list.at})`.mapWith(items.takenAt),
+        to: sql<Date | null>`max(${list.at})`.mapWith(items.takenAt),
+      })
+      .from(list);
+    if (!span?.from || !span.to) return [];
+    const months = monthStarts({ from: span.from, to: span.to }, timeZone);
+    const counted = await this.db
+      .select({ number: monthNumber(list.at, months), count: count() })
+      .from(list)
+      // By position: written out again, the months are another parameter, and so another expression.
+      .groupBy(sql`1`);
+    return countsByMonth(counted, months);
+  }
+
+  private async ownersOf(
+    list: ReturnType<CollectionsStore['entriesOf']>,
+    which: ItemIdsQuery,
+  ): Promise<ItemOwner[] | null> {
+    let within: SQL | undefined;
+    if ('month' in which) {
+      within = inMonth(list.at, which);
+    } else {
+      const { from, to } = which;
+      if (!isUuid(from) || !isUuid(to)) return null;
+      const ends = await this.db
+        .select({ itemId: list.itemId })
+        .from(list)
+        .where(inArray(list.itemId, [from, to]))
+        .orderBy(desc(list.at), desc(list.tie));
+      const newest = ends[0]?.itemId;
+      const oldest = ends.at(-1)?.itemId;
+      const asked = from.toLowerCase() === to.toLowerCase() ? 1 : 2;
+      if (!newest || !oldest || ends.length < asked) return null;
+      within = and(
+        sql`(${list.at}, ${list.tie}) <= ${placeOf(newest)}`,
+        sql`(${list.at}, ${list.tie}) >= ${placeOf(oldest)}`,
+      );
+    }
+    return await this.db
+      .select({ id: items.id, uploadedBy: items.uploadedBy })
+      .from(list)
+      // Only items have one, so this leaves the collections out.
+      .innerJoin(items, eq(items.id, list.itemId))
+      .where(within)
+      .orderBy(desc(list.at), desc(list.tie));
   }
 
   private async placeIn(
     list: ReturnType<CollectionsStore['entriesOf']>,
     itemId: string,
   ): Promise<Place> {
-    const here = sql`(select ${items.takenAt}, ${items.id} from ${items} where ${items.id} = ${itemId})`;
+    const here = placeOf(itemId);
     const newer = sql`(${list.at}, ${list.tie}) > ${here}`;
     const older = sql`(${list.at}, ${list.tie}) < ${here}`;
     const neighbor = (side: SQL, order: typeof asc) =>
@@ -502,6 +609,11 @@ const itemEntry = {
   at: sql<Date>`${items.takenAt}`.as('at'),
   tie: sql<string>`${items.id}`.as('tie'),
 };
+
+/** Where an item goes among entries, to compare with `(at, tie)`. */
+function placeOf(itemId: string) {
+  return sql`(select ${items.takenAt}, ${items.id} from ${items} where ${items.id} = ${itemId})`;
+}
 
 /** What a collection is sorted by: its latest item, or when it was made while it has none. */
 function placedAt(stats: ReturnType<CollectionsStore['stats']>) {

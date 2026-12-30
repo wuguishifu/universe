@@ -4,6 +4,9 @@ import {
   type Album,
   type AlbumItem,
   type AlbumItemsPage,
+  type SelectableItems,
+  type ItemIdsQuery,
+  type ListMonths,
   MAX_ALBUM_TITLE_LENGTH,
 } from '@libs/photos-library-contracts';
 
@@ -14,7 +17,11 @@ import { MediaSigner } from '../common/media-signer.service';
 import { DeletesService } from '../deletes/deletes.service';
 import { type AlbumRecord, AlbumsStore } from '../store/albums.store';
 import { ms } from '../store/db';
-import { type DeletedItems, ItemsStore } from '../store/items.store';
+import {
+  type DeletedItems,
+  ItemsStore,
+  type ListPage,
+} from '../store/items.store';
 
 import { slugify } from './slugs';
 
@@ -121,18 +128,46 @@ export class AlbumsService {
 
   public async itemsPage(
     albumId: string,
-    { page, pageSize }: { page: number; pageSize: number },
+    query: ListPage,
     viewer: string,
   ): Promise<AlbumItemsPage> {
     const album = await this.albums.get(albumId, viewer);
     if (!album) throw notFound(`No album ${albumId}`);
-    const query = { page, pageSize };
     return await this.presenter.page(
       await this.items.page(album.id, query),
       query,
       album.id,
       viewer,
     );
+  }
+
+  /** How many of `itemsPage`'s items were taken each month. */
+  public async months(
+    albumId: string,
+    timeZone: string,
+    viewer: string,
+  ): Promise<ListMonths> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    return { months: await this.items.months(albumId, timeZone) };
+  }
+
+  /**
+   * Some of `itemsPage`'s items, to select. What they are now: a range is only ever read once, so
+   * nothing added to it later is selected.
+   */
+  public async itemIds(
+    albumId: string,
+    which: ItemIdsQuery,
+    viewer: string,
+  ): Promise<SelectableItems> {
+    if (!(await this.canSee(albumId, viewer))) {
+      throw notFound(`No album ${albumId}`);
+    }
+    const found = await this.items.ids(albumId, which);
+    if (!found) throw notFound('One of those items is not in the album');
+    return this.presenter.ids(found, viewer);
   }
 
   /** The item as it is in the album with the slug `inAlbum` (see `ItemsStore.get`). */

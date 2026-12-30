@@ -8,13 +8,20 @@ import {
   exists,
   gt,
   inArray,
+  max,
+  min,
   notExists,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
-import type { DerivativeKind } from '@libs/photos-library-contracts';
+import type {
+  DerivativeKind,
+  ItemIdsQuery,
+  ListMonths,
+} from '@libs/photos-library-contracts';
 
 import { type AlbumAccess, InjectAlbumAccess } from '../access';
 import type { S3Location } from '../common/album-types';
@@ -24,6 +31,7 @@ import { LibraryTables } from '../tables';
 import { albumsOf, lockAlbums, takeOut } from './album-items';
 import { STUCK_AFTER_MS } from './backups.store';
 import { type DerivativeRow, isUuid, type ItemRow, type Tx } from './db';
+import { countsByMonth, inMonth, monthNumber, monthStarts } from './months';
 
 /** A listed item and its derivatives, by kind. */
 export type ItemRecord = ItemRow & {
@@ -37,6 +45,17 @@ export type PlacedItem = {
   next: ItemRecord | null;
   position: number;
 };
+
+/** A page of a list, or with `month`, of that month of it there. */
+export type ListPage = {
+  page: number;
+  pageSize: number;
+  month?: string;
+  timeZone: string;
+};
+
+/** An item to select, and whose it is. */
+export type ItemOwner = { id: string; uploadedBy: string | null };
 
 /** What was deleted: see `ItemsStore.delete`. */
 export type DeletedItems = {
@@ -55,15 +74,19 @@ export class ItemsStore {
 
   /**
    * A page of an album's listed items, newest first by when they were taken, then by ID (UUIDv7s
-   * sort by when they were made), and how many it has in all. Check that the viewer can see the album
-   * first.
+   * sort by when they were made), and how many there are in all. Check that the viewer can see the
+   * album first.
    */
   public async page(
     albumId: string,
-    { page, pageSize }: { page: number; pageSize: number },
+    { page, pageSize, ...when }: ListPage,
   ): Promise<{ items: ItemRecord[]; total: number }> {
     const { items, albumItems, columns } = this.t;
-    const inAlbum = and(eq(albumItems.albumId, albumId), this.listed());
+    const inAlbum = and(
+      eq(albumItems.albumId, albumId),
+      this.listed(),
+      inMonth(items.takenAt, when),
+    );
     const [rows, [counted]] = await Promise.all([
       this.db
         .select(columns.items)
@@ -83,6 +106,24 @@ export class ItemsStore {
       items: await this.withDerivatives(rows),
       total: counted?.total ?? 0,
     };
+  }
+
+  /** How many of `page`'s items were taken each month. Check as for that. */
+  public async months(
+    albumId: string,
+    timeZone: string,
+  ): Promise<ListMonths['months']> {
+    return await this.countByMonth(this.inAlbum(albumId), timeZone);
+  }
+
+  /**
+   * Some of `page`'s items, or null if either end of the range isn't one of them. Check as for that.
+   */
+  public async ids(
+    albumId: string,
+    which: ItemIdsQuery,
+  ): Promise<ItemOwner[] | null> {
+    return await this.owners(this.inAlbum(albumId), which);
   }
 
   /**
@@ -149,14 +190,13 @@ export class ItemsStore {
    */
   public async libraryPage(
     uploader: string,
-    {
-      page,
-      pageSize,
-      unfiled,
-    }: { page: number; pageSize: number; unfiled: boolean },
+    { page, pageSize, unfiled, ...when }: ListPage & { unfiled: boolean },
   ): Promise<{ items: ItemRecord[]; total: number }> {
     const { items, columns } = this.t;
-    const inLibrary = this.inLibrary(uploader, unfiled);
+    const inLibrary = and(
+      this.inLibrary(uploader, unfiled),
+      inMonth(items.takenAt, when),
+    );
     const [rows, [counted]] = await Promise.all([
       this.db
         .select(columns.items)
@@ -171,6 +211,23 @@ export class ItemsStore {
       items: await this.withDerivatives(rows),
       total: counted?.total ?? 0,
     };
+  }
+
+  /** How many of `libraryPage`'s items were taken each month. */
+  public async libraryMonths(
+    uploader: string,
+    { unfiled, timeZone }: { unfiled: boolean; timeZone: string },
+  ): Promise<ListMonths['months']> {
+    return await this.countByMonth(this.inLibrary(uploader, unfiled), timeZone);
+  }
+
+  /** Some of `libraryPage`'s items, or null if either end of the range isn't one of them. */
+  public async libraryIds(
+    uploader: string,
+    which: ItemIdsQuery,
+    { unfiled }: { unfiled: boolean },
+  ): Promise<ItemOwner[] | null> {
+    return await this.owners(this.inLibrary(uploader, unfiled), which);
   }
 
   /**
@@ -559,6 +616,74 @@ export class ItemsStore {
       .where(and(inArray(items.id, itemIds), this.listed()));
     const records = await this.withDerivatives(rows);
     return new Map(records.map((item) => [item.id, item]));
+  }
+
+  private async countByMonth(
+    where: SQL | undefined,
+    timeZone: string,
+  ): Promise<ListMonths['months']> {
+    const { items } = this.t;
+    const [span] = await this.db
+      .select({ from: min(items.takenAt), to: max(items.takenAt) })
+      .from(items)
+      .where(where);
+    if (!span?.from || !span.to) return [];
+    const months = monthStarts({ from: span.from, to: span.to }, timeZone);
+    const counted = await this.db
+      .select({ number: monthNumber(items.takenAt, months), count: count() })
+      .from(items)
+      .where(where)
+      // By position: written out again, the months are another parameter, and so another expression.
+      .groupBy(sql`1`);
+    return countsByMonth(counted, months);
+  }
+
+  private async owners(
+    where: SQL | undefined,
+    which: ItemIdsQuery,
+  ): Promise<ItemOwner[] | null> {
+    const { items, columns } = this.t;
+    const newestFirst = [desc(items.takenAt), desc(items.id)];
+    let within: SQL | undefined;
+    if ('month' in which) {
+      within = inMonth(items.takenAt, which);
+    } else {
+      const { from, to } = which;
+      if (!isUuid(from) || !isUuid(to)) return null;
+      const ends = await this.db
+        .select(columns.items)
+        .from(items)
+        .where(and(where, inArray(items.id, [from, to])))
+        .orderBy(...newestFirst);
+      const [newest] = ends;
+      const oldest = ends.at(-1);
+      const asked = from.toLowerCase() === to.toLowerCase() ? 1 : 2;
+      if (!newest || !oldest || ends.length < asked) return null;
+      within = and(
+        sql`(${items.takenAt}, ${items.id}) <= ${placeOf(newest)}`,
+        sql`(${items.takenAt}, ${items.id}) >= ${placeOf(oldest)}`,
+      );
+    }
+    return await this.db
+      .select({ id: items.id, uploadedBy: items.uploadedBy })
+      .from(items)
+      .where(and(where, within))
+      .orderBy(...newestFirst);
+  }
+
+  /** The listed items of an album. */
+  private inAlbum(albumId: string) {
+    const { items, albumItems } = this.t;
+    return and(
+      this.listed(),
+      inArray(
+        items.id,
+        this.db
+          .select({ itemId: albumItems.itemId })
+          .from(albumItems)
+          .where(eq(albumItems.albumId, albumId)),
+      ),
+    );
   }
 
   /** The listed items `uploader` uploaded; with `unfiled`, only those in no album. */

@@ -17,6 +17,7 @@ export * from './lib/store/albums.store';
 export * from './lib/store/backups.store';
 export * from './lib/store/db';
 export * from './lib/store/items.store';
+export * from './lib/store/months';
 export * from './lib/store/processing.store';
 export * from './lib/store/uploads.store';
 export * from './lib/tables';

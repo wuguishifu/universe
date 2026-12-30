@@ -85,6 +85,20 @@ export class AlbumsController {
     );
   }
 
+  @Implement(albums.months)
+  public months(@UserId() userId: string) {
+    return implement(albums.months).handler(({ input: { params, query } }) =>
+      this.albumsService.months(params.albumId, query.timeZone, userId),
+    );
+  }
+
+  @Implement(albums.itemIds)
+  public itemIds(@UserId() userId: string) {
+    return implement(albums.itemIds).handler(({ input: { params, query } }) =>
+      this.albumsService.itemIds(params.albumId, query, userId),
+    );
+  }
+
   @Implement(albums.addItems)
   public addItems(@UserId() userId: string) {
     return implement(albums.addItems).handler(

@@ -30,6 +30,10 @@ tables, buckets and queues, and keeps its own controllers.
 - **Someone's library** (`LibraryService`) is everything they uploaded, newest first, whether it's in
   albums or not (`unfiled` for only what's in none). Only they see it. With
   `uploadsWithoutAlbum` in its config, an app also takes uploads that go into no album; by default each needs one.
+- **Long lists:** an album or a library can be too long to load, so a grid asks how many items each
+  month has (`months`, in the viewer's time zone) and then only for the months on screen (`month` on a
+  page). A range to select is asked for by its two ends or its month (`itemIds`), and read once, so
+  what's uploaded into it afterwards isn't selected.
 - **Duplicates:** a file is told by its CRC64NVME and size. Uploading one the album already has does
   nothing, and uploading one the uploader already has adds their item to the album (or does nothing,
   without an album); neither is sent if it's small enough for a single PUT, whose checksum is known up front. Someone else's copy is an

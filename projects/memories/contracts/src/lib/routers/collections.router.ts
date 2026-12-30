@@ -5,6 +5,11 @@ import {
   albumItemsPageSchema,
   albumItemsQuerySchema,
   albumItemSummarySchema,
+  itemIdsQuerySchema,
+  selectableItemsSchema,
+  listMonthsSchema,
+  monthItemsQuerySchema,
+  monthsQuerySchema,
   signedMediaSchema,
   startedUploadSchema,
   startUploadBodySchema,
@@ -72,15 +77,45 @@ export const albumEntriesRoutes = {
       method: 'GET',
       path: '/{albumId}/entries',
       description:
-        "A page of the album with each collection as one entry, among the items that are in none. Newest first: items by when they were taken, and a collection by its latest item's time, or by when it was made while it has none. `not_found` for an album the caller can't see.",
+        "A page of the album with each collection as one entry, among the items that are in none. Newest first: items by when they were taken, and a collection by its latest item's time, or by when it was made while it has none. With `month`, a page of that month's. `not_found` for an album the caller can't see.",
     })
     .input(
       z.object({
         params: z.object({ albumId: z.string() }),
-        query: albumItemsQuerySchema,
+        query: monthItemsQuerySchema,
       }),
     )
     .output(albumEntriesPageSchema)
+    .errors({ not_found: { status: 404 } }),
+  entryMonths: oc
+    .route({
+      method: 'GET',
+      path: '/{albumId}/entries/months',
+      description:
+        "How many of the album's `entries` each month has, a collection counting once, in the month it's placed in.",
+    })
+    .input(
+      z.object({
+        params: z.object({ albumId: z.string() }),
+        query: monthsQuerySchema,
+      }),
+    )
+    .output(listMonthsSchema)
+    .errors({ not_found: { status: 404 } }),
+  entryItemIds: oc
+    .route({
+      method: 'GET',
+      path: '/{albumId}/entries/ids',
+      description:
+        "Which items of the album's `entries` are from one to another, or in a month, as it is now, skipping collections. `not_found` for an album the caller can't see, or if either item isn't one of them (it was just put in a collection, say).",
+    })
+    .input(
+      z.object({
+        params: z.object({ albumId: z.string() }),
+        query: itemIdsQuerySchema,
+      }),
+    )
+    .output(selectableItemsSchema)
     .errors({ not_found: { status: 404 } }),
   entryItem: oc
     .route({
@@ -182,10 +217,30 @@ export const collectionsRoutes = {
       method: 'GET',
       path: '/{collectionId}/items',
       description:
-        "A page of the collection's listed items, newest first by when they were taken, with what the grid needs.",
+        "A page of the collection's listed items, newest first by when they were taken, with what the grid needs. With `month`, a page of that month's.",
     })
-    .input(z.object({ params: collectionParams, query: albumItemsQuerySchema }))
+    .input(z.object({ params: collectionParams, query: monthItemsQuerySchema }))
     .output(albumItemsPageSchema)
+    .errors({ not_found: { status: 404 } }),
+  months: oc
+    .route({
+      method: 'GET',
+      path: '/{collectionId}/months',
+      description:
+        "How many of the collection's `items` were taken each month.",
+    })
+    .input(z.object({ params: collectionParams, query: monthsQuerySchema }))
+    .output(listMonthsSchema)
+    .errors({ not_found: { status: 404 } }),
+  itemIds: oc
+    .route({
+      method: 'GET',
+      path: '/{collectionId}/ids',
+      description:
+        "Which of the collection's `items` are from one to another, or in a month, as it is now. `not_found` if either item isn't in it.",
+    })
+    .input(z.object({ params: collectionParams, query: itemIdsQuerySchema }))
+    .output(selectableItemsSchema)
     .errors({ not_found: { status: 404 } }),
   item: oc
     .route({

@@ -3,7 +3,11 @@ import { z } from 'zod';
 import {
   albumItemSchema,
   albumItemsPageSchema,
-  albumItemsQuerySchema,
+  itemIdsQuerySchema,
+  selectableItemsSchema,
+  listMonthsSchema,
+  monthItemsQuerySchema,
+  monthsQuerySchema,
 } from '@libs/photos-library-contracts';
 
 import { oc } from '../contract';
@@ -15,6 +19,8 @@ const unfiledSchema = z
   .enum(['true', 'false'])
   .default('false')
   .transform((value) => value === 'true');
+
+const unfiledQuerySchema = z.object({ unfiled: unfiledSchema });
 
 /** An item in its uploader's library. Its `prev` is newer and its `next` older. */
 export const libraryItemSchema = albumItemSchema.extend({
@@ -32,14 +38,35 @@ export const libraryRoutes = {
       method: 'GET',
       path: '/items',
       description:
-        "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album.",
+        "A page of the caller's listed items, newest first by when they were taken. With `unfiled`, only those in no album. With `month`, a page of that month's.",
     })
     .input(
       z.object({
-        query: albumItemsQuerySchema.extend({ unfiled: unfiledSchema }),
+        query: monthItemsQuerySchema.extend({ unfiled: unfiledSchema }),
       }),
     )
     .output(albumItemsPageSchema),
+  months: oc
+    .route({
+      method: 'GET',
+      path: '/months',
+      description:
+        "How many of the caller's `items` were taken each month. With `unfiled`, only of those in no album.",
+    })
+    .input(
+      z.object({ query: monthsQuerySchema.extend({ unfiled: unfiledSchema }) }),
+    )
+    .output(listMonthsSchema),
+  itemIds: oc
+    .route({
+      method: 'GET',
+      path: '/ids',
+      description:
+        "Which of the caller's `items` are from one to another, or in a month, as it is now. With `unfiled`, only those in no album. `not_found` if either item isn't one of them.",
+    })
+    .input(z.object({ query: unfiledQuerySchema.and(itemIdsQuerySchema) }))
+    .output(selectableItemsSchema)
+    .errors({ not_found: { status: 404 } }),
   item: oc
     .route({
       method: 'GET',
@@ -50,7 +77,7 @@ export const libraryRoutes = {
     .input(
       z.object({
         params: z.object({ itemId: z.string() }),
-        query: z.object({ unfiled: unfiledSchema }),
+        query: unfiledQuerySchema,
       }),
     )
     .output(libraryItemSchema)

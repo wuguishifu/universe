@@ -21,7 +21,8 @@ processing and backups work as they do in janktm-service.
   An item is in at most one collection of an album, and leaves it when it leaves the album; deleting a
   collection leaves its items in the album. `GET /api/albums/:id/entries` is the album, newest first,
   with each collection as one entry, placed by its latest item. The photos library doesn't know about them:
-  they're memories' own tables, on its `album_items`. Files can be uploaded straight into one
+  they're memories' own tables, on its `album_items`. `entries` and a collection's items are read a
+  month at a time as the library's lists are (`months`, `month`, `ids`). Files can be uploaded straight into one
   (`collections.startUpload`): `collection_uploads` remembers where each goes, and the service puts it
   there as it becomes the album's item.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
