@@ -1,11 +1,17 @@
 import { Injectable } from '@nestjs/common';
 
-import type { AlbumItem, AlbumItemsPage } from '@libs/photos-library-contracts';
+import type {
+  AlbumItem,
+  AlbumItemsPage,
+  SelectableItems,
+  ItemIdsQuery,
+  ListMonths,
+} from '@libs/photos-library-contracts';
 
 import { AlbumsService } from '../albums/albums.service';
 import { AlbumApiError } from '../common/album-error';
 import { ItemPresenter } from '../common/item-presenter.service';
-import { ItemsStore } from '../store/items.store';
+import { ItemsStore, type ListPage } from '../store/items.store';
 
 /** Someone's library: everything they uploaded, in albums or not, for them alone (`viewer`). */
 @Injectable()
@@ -18,11 +24,32 @@ export class LibraryService {
 
   /** Newest first. With `unfiled`, only what's in no album. */
   public async itemsPage(
-    query: { page: number; pageSize: number; unfiled: boolean },
+    query: ListPage & { unfiled: boolean },
     viewer: string,
   ): Promise<AlbumItemsPage> {
     const found = await this.items.libraryPage(viewer, query);
     return await this.presenter.page(found, query, null, viewer);
+  }
+
+  /** How many of `itemsPage`'s items were taken each month. */
+  public async months(
+    options: { unfiled: boolean; timeZone: string },
+    viewer: string,
+  ): Promise<ListMonths> {
+    return { months: await this.items.libraryMonths(viewer, options) };
+  }
+
+  /** Some of `itemsPage`'s items, to select, as `AlbumsService.itemIds` does. */
+  public async itemIds(
+    which: ItemIdsQuery,
+    options: { unfiled: boolean },
+    viewer: string,
+  ): Promise<SelectableItems> {
+    const found = await this.items.libraryIds(viewer, which, options);
+    if (!found) {
+      throw new AlbumApiError(404, 'not_found', 'One of those items is gone');
+    }
+    return this.presenter.ids(found, viewer);
   }
 
   /** The item among `itemsPage`'s, and the albums it's in that `viewer` can see. */

@@ -5,13 +5,14 @@ import {
   type AlbumItem,
   type AlbumItemsPage,
   type AlbumItemSummary,
+  type SelectableItems,
   type ItemMedia,
 } from '@libs/photos-library-contracts';
 
 import { mediaFormat } from '../media/media-format';
 import { mayLackDate } from '../originals/dated-original';
 import { ms } from '../store/db';
-import type { ItemRecord, PlacedItem } from '../store/items.store';
+import type { ItemOwner, ItemRecord, PlacedItem } from '../store/items.store';
 
 import { MediaSigner } from './media-signer.service';
 
@@ -37,6 +38,16 @@ export class ItemPresenter {
       pageSize,
       pageCount: Math.ceil(total / pageSize),
       total,
+    };
+  }
+
+  /** Items to select. */
+  public ids(found: ItemOwner[], viewer: string): SelectableItems {
+    return {
+      items: found.map((item) => ({
+        id: item.id,
+        canDelete: canDelete(item, viewer),
+      })),
     };
   }
 
@@ -117,8 +128,15 @@ export class ItemPresenter {
       durationMs: item.durationMs,
       thumb,
       hover,
-      // The rule `ItemsStore` enforces for deleting, moving and adding, for the app to show.
-      canDelete: item.uploadedBy === viewer,
+      canDelete: canDelete(item, viewer),
     };
   }
+}
+
+/** The rule `ItemsStore` enforces for deleting, moving and adding, for the app to show. */
+function canDelete(
+  { uploadedBy }: Pick<ItemOwner, 'uploadedBy'>,
+  viewer: string,
+): boolean {
+  return uploadedBy === viewer;
 }

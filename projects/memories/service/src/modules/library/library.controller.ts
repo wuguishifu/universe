@@ -20,6 +20,20 @@ export class LibraryController {
     );
   }
 
+  @Implement(router.months)
+  public months(@UserId() userId: string) {
+    return implement(router.months).handler(({ input: { query } }) =>
+      this.libraryService.months(query, userId),
+    );
+  }
+
+  @Implement(router.itemIds)
+  public itemIds(@UserId() userId: string) {
+    return implement(router.itemIds).handler(({ input: { query } }) =>
+      this.libraryService.itemIds(query, query, userId),
+    );
+  }
+
   @Implement(router.item)
   public item(@UserId() userId: string) {
     return implement(router.item).handler(

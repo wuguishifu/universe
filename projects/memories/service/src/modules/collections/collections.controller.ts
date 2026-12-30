@@ -24,6 +24,26 @@ export class CollectionsController {
     );
   }
 
+  @Implement(albums.entryMonths)
+  public entryMonths(@UserId() userId: string) {
+    return implement(albums.entryMonths).handler(
+      ({ input: { params, query } }) =>
+        this.collectionsService.entryMonths(
+          params.albumId,
+          query.timeZone,
+          userId,
+        ),
+    );
+  }
+
+  @Implement(albums.entryItemIds)
+  public entryItemIds(@UserId() userId: string) {
+    return implement(albums.entryItemIds).handler(
+      ({ input: { params, query } }) =>
+        this.collectionsService.entryItemIds(params.albumId, query, userId),
+    );
+  }
+
   @Implement(albums.entryItem)
   public entryItem(@UserId() userId: string) {
     return implement(albums.entryItem).handler(({ input: { params } }) =>
@@ -74,6 +94,26 @@ export class CollectionsController {
     return implement(collections.items).handler(
       ({ input: { params, query } }) =>
         this.collectionsService.itemsPage(params.collectionId, query, userId),
+    );
+  }
+
+  @Implement(collections.months)
+  public months(@UserId() userId: string) {
+    return implement(collections.months).handler(
+      ({ input: { params, query } }) =>
+        this.collectionsService.months(
+          params.collectionId,
+          query.timeZone,
+          userId,
+        ),
+    );
+  }
+
+  @Implement(collections.itemIds)
+  public itemIds(@UserId() userId: string) {
+    return implement(collections.itemIds).handler(
+      ({ input: { params, query } }) =>
+        this.collectionsService.itemIds(params.collectionId, query, userId),
     );
   }
 
