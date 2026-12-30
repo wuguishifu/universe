@@ -1,0 +1,252 @@
+import type {
+  ListMonths,
+  SelectableItem,
+} from '@libs/photos-library-contracts';
+
+/** How many squares each month has, newest first. */
+export type Months = ListMonths['months'];
+
+/**
+ * What the grid shows of a month. While it's on screen that's exactly which items, so that it stays
+ * the same as others arrive; otherwise only how many.
+ */
+export type ShownMonth = {
+  month: string;
+  count: number;
+  ids?: readonly SelectableItem[];
+  /** `ids` are from before the list last changed, until they've been read again. */
+  outdated?: boolean;
+};
+
+/** Between squares, and between rows of them. */
+export const GAP = 4;
+/** A month's name, with the space over it. The first has less. */
+const HEADING_HEIGHT = 72;
+const FIRST_HEADING_HEIGHT = 40;
+
+/** A month's name, or a row of its squares: those from `start` up to `end`, counted in the month. */
+export type Row = {
+  month: string;
+  /** From the top of the grid. */
+  top: number;
+  height: number;
+} & ({ type: 'heading' } | { type: 'squares'; start: number; end: number });
+
+type LaidOutMonth = ShownMonth & { top: number };
+
+/** Where everything in the grid goes. It's all squares, so how many there are is enough to know. */
+export type Layout = {
+  rows: Row[];
+  height: number;
+  columns: number;
+  /** A square's width and height. */
+  size: number;
+  /** Each month, and where its heading is. */
+  months: LaidOutMonth[];
+};
+
+/** Squares in a row, for a grid this wide. */
+export function columnsFor(width: number): number {
+  if (width >= 1200) return 7;
+  if (width >= 960) return 6;
+  if (width >= 704) return 5;
+  if (width >= 576) return 4;
+  return 3;
+}
+
+function squaresFor(width: number): { columns: number; size: number } {
+  const columns = columnsFor(width);
+  return { columns, size: (width - GAP * (columns - 1)) / columns };
+}
+
+const headingHeight = (top: number) =>
+  top === 0 ? FIRST_HEADING_HEIGHT : HEADING_HEIGHT;
+
+/** How tall the grid would be at this width, without laying it out. */
+export function heightAt(months: Months, width: number): number {
+  const { columns, size } = squaresFor(width);
+  return months.reduce(
+    (top, { count }) =>
+      top + headingHeight(top) + Math.ceil(count / columns) * (size + GAP),
+    0,
+  );
+}
+
+export function layOut(months: readonly ShownMonth[], width: number): Layout {
+  const { columns, size } = squaresFor(width);
+  const rows: Row[] = [];
+  const tops: Layout['months'] = [];
+  let top = 0;
+  for (const shown of months) {
+    const { month, count } = shown;
+    tops.push({ ...shown, top });
+    const height = headingHeight(top);
+    rows.push({ type: 'heading', month, top, height });
+    top += height;
+    for (let start = 0; start < count; start += columns) {
+      const end = Math.min(start + columns, count);
+      rows.push({ type: 'squares', month, start, end, top, height: size });
+      top += size + GAP;
+    }
+  }
+  return { rows, height: top, columns, size, months: tops };
+}
+
+/** The rows with any part between two distances from the top: the first, and the one after the last. */
+export function rowsBetween(
+  { rows }: Layout,
+  from: number,
+  to: number,
+): [number, number] {
+  return [
+    firstWhere(rows, (row) => row.top + row.height > from),
+    firstWhere(rows, (row) => row.top >= to),
+  ];
+}
+
+/** The month at a distance from the top, or the first or last beyond the ends. */
+export function monthAt(
+  { months }: Layout,
+  offset: number,
+): Layout['months'][number] | undefined {
+  return (
+    months[
+      Math.max(
+        0,
+        firstWhere(months, (month) => month.top > offset),
+      ) - 1
+    ] ?? months[0]
+  );
+}
+
+/**
+ * How far down `next` shows what `offset` does in `previous`, once squares have come or gone, or the
+ * grid is another width. It goes by a square in the middle of the row there, so a few more or fewer
+ * before it leave it in the same row.
+ */
+export function samePlace(
+  previous: Layout,
+  next: Layout,
+  offset: number,
+): number {
+  // What's there until the months have loaded isn't any of them, so there's nothing to follow.
+  if (previous.rows.length === 0) return offset;
+  const [index] = rowsBetween(previous, offset, offset);
+  const row = previous.rows[index];
+  if (!row) return next.height - (previous.height - offset);
+  const before = previous.months.find(({ month }) => month === row.month);
+  const now = next.months.find(({ month }) => month === row.month);
+  if (!before || !now) {
+    // Its month is gone: the next one down is where it was.
+    const below = next.months.find(({ month }) => month < row.month);
+    return below?.top ?? next.height;
+  }
+  if (row.type === 'heading') return now.top + offset - row.top;
+  const middle = Math.floor((row.start + row.end - 1) / 2);
+  const [was, is] = sameSquare(before, now, middle);
+  return squareTop(next, now, is) + offset - squareTop(previous, before, was);
+}
+
+/** The nearest square to this one that's still in the month: where it was, and where it is. */
+function sameSquare(
+  before: ShownMonth,
+  now: ShownMonth,
+  square: number,
+): [number, number] {
+  if (before.ids && now.ids) {
+    const places = placesOf(now.ids);
+    for (let away = 0; away < before.count; away++) {
+      for (const was of [square + away, square - away]) {
+        const id = before.ids[was]?.id;
+        const is = id === undefined ? undefined : places.get(id);
+        if (is !== undefined) return [was, is];
+      }
+    }
+  }
+  // Without knowing which squares they are, by how far it is from the end: what's added to a month is
+  // mostly newer than what's on screen.
+  const is = now.count - (before.count - square);
+  return [square, Math.min(Math.max(0, is), now.count - 1)];
+}
+
+function squareTop(
+  { columns, size }: Layout,
+  { top }: LaidOutMonth,
+  square: number,
+): number {
+  return top + headingHeight(top) + Math.floor(square / columns) * (size + GAP);
+}
+
+const places = new WeakMap<
+  readonly SelectableItem[],
+  ReadonlyMap<string, number>
+>();
+
+/** Where each item is in the list. Worked out once for each list: this is asked on every scroll. */
+export function placesOf(
+  items: readonly SelectableItem[],
+): ReadonlyMap<string, number> {
+  let found = places.get(items);
+  if (!found) {
+    found = new Map(items.map(({ id }, i) => [id, i]));
+    places.set(items, found);
+  }
+  return found;
+}
+
+/** Years closer than this on the date bar would run into each other. */
+const YEAR_HEIGHT = 20;
+
+/**
+ * Where each year starts on a bar this tall, from 0 to 1 at the furthest the list scrolls (`range`),
+ * leaving out those without room.
+ */
+export function yearMarks(
+  { months }: Layout,
+  range: number,
+  barHeight: number,
+): { year: string; at: number; month: Layout['months'][number] }[] {
+  const marks: ReturnType<typeof yearMarks> = [];
+  let last: string | undefined;
+  for (const month of months) {
+    const year = month.month.slice(0, 4);
+    if (year === last) continue;
+    last = year;
+    const at = Math.min(1, month.top / range);
+    const above = marks.at(-1);
+    if (!above || (at - above.at) * barHeight >= YEAR_HEIGHT) {
+      marks.push({ year, at, month });
+    }
+  }
+  return marks;
+}
+
+/** How many squares `latest` has that `shown` doesn't, by its months. */
+export function countAdded(shown: Months, latest: Months): number {
+  const counts = new Map(shown.map(({ month, count }) => [month, count]));
+  return latest.reduce(
+    (added, { month, count }) =>
+      added + Math.max(0, count - (counts.get(month) ?? 0)),
+    0,
+  );
+}
+
+/** The newest month with more squares in `latest` than in `shown`. */
+export function newestAdded(shown: Months, latest: Months): string | undefined {
+  const counts = new Map(shown.map(({ month, count }) => [month, count]));
+  return latest.find(({ month, count }) => count > (counts.get(month) ?? 0))
+    ?.month;
+}
+
+/** The index of the first that passes, in a list where all after it do too, or its length. */
+function firstWhere<T>(list: readonly T[], passes: (value: T) => boolean) {
+  let low = 0;
+  let high = list.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const value = list[middle];
+    if (value !== undefined && passes(value)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}

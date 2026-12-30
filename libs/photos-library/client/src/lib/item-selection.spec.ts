@@ -6,10 +6,12 @@ import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import {
   addItems,
+  addRange,
   dragTo,
   EMPTY_SELECTION,
   endDrag,
   extendTo,
+  removeItems,
   type SelectionState,
   startDrag,
   toggleItem,
@@ -35,6 +37,21 @@ const b = item('b');
 const d = item('d');
 const list = [a, b, item('c'), d, item('e')];
 const ids = (state: SelectionState) => [...state.items.keys()];
+
+describe('addRange', () => {
+  it('adds the items, and starts the next range where it is told', () => {
+    const state = addRange(toggleItem(EMPTY_SELECTION, a), [b, d], d.id);
+    assert.deepEqual(ids(state), ['a', 'b', 'd']);
+    assert.equal(state.anchor, 'd');
+  });
+});
+
+describe('removeItems', () => {
+  it('unselects only those', () => {
+    const state = addRange(EMPTY_SELECTION, [a, b, d], a.id);
+    assert.deepEqual(ids(removeItems(state, ['b', 'gone'])), ['a', 'd']);
+  });
+});
 
 describe('toggleItem', () => {
   it('selects an item, then unselects it', () => {

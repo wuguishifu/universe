@@ -32,9 +32,10 @@ export function formatDay(at: number): string {
   return day.format(at);
 }
 
-/** "June 2022". */
-export function formatMonth(at: number): string {
-  return month.format(at);
+/** "June 2022", for a month as `YYYY-MM`. */
+export function formatMonth(yearAndMonth: string): string {
+  const [year = 0, number = 1] = yearAndMonth.split('-').map(Number);
+  return month.format(new Date(year, number - 1));
 }
 
 /** A date input's value ("2022-06-12") for the day `at` is in, in local time. */

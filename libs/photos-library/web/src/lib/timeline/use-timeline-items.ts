@@ -1,0 +1,160 @@
+import {
+  type QueryKey,
+  useQueries,
+  useQueryClient,
+} from '@tanstack/react-query';
+
+import {
+  type TimelineSource,
+  useSigningWindow,
+} from '@libs/photos-library-client';
+import type {
+  AlbumItemsPage,
+  AlbumItemSummary,
+  SelectableItem,
+} from '@libs/photos-library-contracts';
+
+import { type Months, placesOf, type ShownMonth } from './layout';
+
+const PAGE_SIZE = 60;
+
+/** Squares on screen: those from `start` up to `end`, counted in what's shown of the month. */
+export type SquaresOnScreen = {
+  month: string;
+  start: number;
+  end: number;
+  /** Whether they've been there long enough to load. */
+  settled: boolean;
+};
+
+/**
+ * What's in the squares on screen. The service gives a month's items by page, and what's shown of a
+ * month may be behind that (see `keepUp`), so a long month's IDs are read too, to know which page each
+ * square is on. A short one is a single page, which has them all.
+ */
+export function useTimelineItems(
+  source: TimelineSource,
+  timeZone: string,
+  {
+    shown,
+    latest,
+    squares,
+  }: {
+    shown: readonly ShownMonth[];
+    latest: Months;
+    squares: readonly SquaresOnScreen[];
+  },
+) {
+  const queryClient = useQueryClient();
+  const signingWindow = useSigningWindow();
+
+  // Whether each has settled. What's loaded already shows without waiting for that.
+  const months = new Map<string, boolean>();
+  for (const { month, settled } of squares) {
+    months.set(month, settled || months.get(month) === true);
+  }
+  const long = latest.filter(
+    ({ month, count }) => months.has(month) && count > PAGE_SIZE,
+  );
+  const idsKey = (month: string) => [
+    ...source.itemsKey,
+    'ids',
+    month,
+    timeZone,
+  ];
+  const idQueries = useQueries({
+    queries: long.map(({ month }) => ({
+      queryKey: idsKey(month),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        source.ids({ month, timeZone }, signal),
+      enabled: months.get(month),
+    })),
+  });
+  const loaded = new Map<string, readonly SelectableItem[]>();
+  // Kept from before the list changed. A month that hasn't settled isn't being read again yet.
+  const outdated = new Set<string>();
+  const isOutdated = (queryKey: QueryKey) =>
+    queryClient.getQueryState(queryKey)?.isInvalidated === true;
+  long.forEach(({ month }, i) => {
+    const query = idQueries[i];
+    if (!query?.data) return;
+    loaded.set(month, query.data.items);
+    if (query.isFetching || isOutdated(idsKey(month))) outdated.add(month);
+  });
+
+  const pages = new Map<
+    string,
+    { month: string; page: number; settled: boolean }
+  >();
+  const shownIds = new Map(shown.map(({ month, ids }) => [month, ids]));
+  const isLong = new Set(long.map(({ month }) => month));
+  for (const { month, start, end, settled } of squares) {
+    const ids = shownIds.get(month);
+    const now = loaded.get(month);
+    const places = now && placesOf(now);
+    for (let square = start; square < end; square++) {
+      const id = ids?.[square]?.id;
+      const place = id === undefined ? square : (places?.get(id) ?? square);
+      const page = isLong.has(month) ? Math.floor(place / PAGE_SIZE) + 1 : 1;
+      const key = `${month}/${page}`;
+      const other = pages.get(key);
+      pages.set(key, { month, page, settled: settled || !!other?.settled });
+    }
+  }
+  const wanted = [...pages.values()];
+  const pageKey = (month: string, page: number, window: number) => [
+    ...source.itemsKey,
+    'page',
+    month,
+    timeZone,
+    page,
+    window,
+  ];
+  const pageQueries = useQueries({
+    queries: wanted.map(({ month, page, settled }) => ({
+      queryKey: pageKey(month, page, signingWindow),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        source.items({ month, timeZone, page, pageSize: PAGE_SIZE }, signal),
+      enabled: settled,
+      // Its URLs work for a while yet.
+      placeholderData: () =>
+        queryClient.getQueryData<AlbumItemsPage>(
+          pageKey(month, page, signingWindow - 1),
+        ),
+    })),
+  });
+
+  const items = new Map<string, AlbumItemSummary>();
+  wanted.forEach(({ month, page: number }, i) => {
+    const query = pageQueries[i];
+    const page = query?.data;
+    if (!page) return;
+    for (const item of page.items) items.set(item.id, item);
+    if (page.pageCount <= 1 && !isLong.has(month)) {
+      loaded.set(month, page.items);
+      if (
+        query.isFetching ||
+        query.isPlaceholderData ||
+        isOutdated(pageKey(month, number, signingWindow))
+      ) {
+        outdated.add(month);
+      }
+    }
+  });
+
+  const failed = [...idQueries, ...pageQueries].filter(({ error }) => error);
+  return {
+    /** By ID, those that have loaded. */
+    items,
+    loaded,
+    /** Those of `loaded` that may be behind the list. */
+    outdated,
+    /** The months with any squares on screen. */
+    onScreen: new Set(months.keys()),
+    /** Loads what couldn't be again, or undefined if everything could. */
+    retry:
+      failed.length > 0
+        ? () => failed.forEach((query) => void query.refetch())
+        : undefined,
+  };
+}

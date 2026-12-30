@@ -1,0 +1,188 @@
+// Run with `nx test photos-library-web` (Node's built-in test runner, with SWC).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { countAdded, type Months } from './layout';
+import { keepUp, type LoadedMonths, showAll, showSelected } from './shown';
+
+const ids = (...names: string[]) =>
+  names.map((id) => ({ id, canDelete: true }));
+const loaded = (months: Record<string, string[]>): LoadedMonths =>
+  new Map(Object.entries(months).map(([m, names]) => [m, ids(...names)]));
+const none: LoadedMonths = new Map();
+const fresh = new Set<string>();
+
+const december = new Set(['2025-12']);
+const latest: Months = [
+  { month: '2025-12', count: 3 },
+  { month: '2025-10', count: 5 },
+];
+const shown = showAll(latest, loaded({ '2025-12': ['a', 'b', 'c'] }), fresh);
+
+describe('keepUp', () => {
+  it('is the same when nothing has changed', () => {
+    const same = loaded({ '2025-12': ['a', 'b', 'c'] });
+    assert.equal(keepUp(shown, latest, same, fresh, december), shown);
+  });
+
+  it("leaves what's new to wait", () => {
+    const now: Months = [
+      { month: '2026-01', count: 2 },
+      { month: '2025-12', count: 4 },
+      { month: '2025-10', count: 6 },
+    ];
+    const next = keepUp(
+      shown,
+      now,
+      loaded({ '2025-12': ['new', 'a', 'b', 'c'] }),
+      fresh,
+      december,
+    );
+    assert.equal(next, shown);
+    assert.equal(countAdded(next, now), 4);
+  });
+
+  it("takes out what's gone, though as many were added", () => {
+    const next = keepUp(
+      shown,
+      latest,
+      loaded({ '2025-12': ['new', 'a', 'c'] }),
+      fresh,
+      december,
+    );
+    assert.deepEqual(next[0], {
+      month: '2025-12',
+      count: 2,
+      ids: ids('a', 'c'),
+    });
+    assert.equal(countAdded(next, latest), 1);
+  });
+
+  it('takes out a month with nothing left', () => {
+    const next = keepUp(
+      shown,
+      [{ month: '2025-10', count: 5 }],
+      none,
+      fresh,
+      december,
+    );
+    assert.deepEqual(next, [{ month: '2025-10', count: 5 }]);
+  });
+
+  it('shows a month as it is when it comes on screen', () => {
+    const october = loaded({ '2025-10': ['1', '2', '3', '4', '5', '6'] });
+    const next = keepUp(shown, latest, october, fresh, new Set(['2025-10']));
+    assert.deepEqual(
+      next.map(({ month, count, ids: items }) => [month, count, items?.length]),
+      [
+        // Off screen now, so only how many.
+        ['2025-12', 3, undefined],
+        ['2025-10', 6, 6],
+      ],
+    );
+    assert.equal(
+      keepUp(next, latest, october, fresh, new Set(['2025-10'])),
+      next,
+      'and settles there',
+    );
+  });
+
+  it('keeps a month on screen while it loads again', () => {
+    const now = [
+      { month: '2025-12', count: 61 },
+      { month: '2025-10', count: 5 },
+    ];
+    assert.equal(keepUp(shown, now, none, fresh, december), shown);
+  });
+
+  it('shows everything at once in an empty grid', () => {
+    assert.deepEqual(keepUp([], latest, none, fresh, new Set()), latest);
+    const empty: never[] = [];
+    assert.equal(keepUp(empty, [], none, fresh, new Set()), empty);
+  });
+});
+
+describe('a list from before the last change', () => {
+  const october = new Set(['2025-10']);
+  const before = keepUp(shown, latest, none, fresh, october);
+
+  it("isn't shown if it has fewer than there are now", () => {
+    const old = loaded({ '2025-10': ['1', '2', '3', '4'] });
+    const waiting = keepUp(before, latest, old, october, october);
+    assert.equal(waiting, before);
+    const now = loaded({ '2025-10': ['new', '1', '2', '3', '4'] });
+    const next = keepUp(waiting, latest, now, fresh, october);
+    assert.equal(next[1]?.ids?.length, 5);
+    assert.equal(countAdded(next, latest), 0);
+  });
+
+  it('stands in if it has as many, until it has been read again', () => {
+    const old = loaded({ '2025-10': ['1', '2', '3', '4', 'gone'] });
+    const now = loaded({ '2025-10': ['new', '1', '2', '3', '4'] });
+    for (const standIn of [
+      keepUp(before, latest, old, october, october),
+      showAll(latest, old, october),
+    ]) {
+      assert.equal(standIn[1]?.ids?.length, 5);
+      assert.equal(keepUp(standIn, latest, old, october, october), standIn);
+      const next = keepUp(standIn, latest, now, fresh, october);
+      assert.deepEqual(next[1], {
+        month: '2025-10',
+        count: 5,
+        ids: ids('new', '1', '2', '3', '4'),
+      });
+      assert.equal(keepUp(next, latest, now, fresh, october), next);
+    }
+  });
+
+  it('settles if nothing in it had changed', () => {
+    const same = loaded({ '2025-10': ['1', '2', '3', '4', '5'] });
+    const standIn = keepUp(before, latest, same, october, october);
+    const next = keepUp(standIn, latest, same, fresh, october);
+    assert.equal(next[1]?.outdated, undefined);
+    assert.equal(keepUp(next, latest, same, fresh, october), next);
+  });
+});
+
+describe('showSelected', () => {
+  const now: Months = [
+    { month: '2026-01', count: 2 },
+    { month: '2025-12', count: 5 },
+    { month: '2025-11', count: 1 },
+    { month: '2025-10', count: 6 },
+    { month: '2025-09', count: 1 },
+  ];
+  const decemberNow = loaded({ '2025-12': ['new', 'a', 'between', 'b', 'c'] });
+  const select = (newest: string, oldest: string, ...names: string[]) =>
+    showSelected(shown, now, decemberNow, fresh, {
+      newest,
+      oldest,
+      ids: new Set(names),
+    });
+
+  it("brings in only what's selected of a month on screen", () => {
+    const next = select('2025-12', '2025-12', 'a', 'between', 'b');
+    assert.deepEqual(next, [
+      { month: '2025-12', count: 4, ids: ids('a', 'between', 'b', 'c') },
+      { month: '2025-10', count: 5 },
+    ]);
+    assert.equal(countAdded(next, now), 6);
+    assert.equal(keepUp(next, now, decemberNow, fresh, december), next);
+  });
+
+  it('brings in the months between its ends, and none outside them', () => {
+    const next = select('2025-12', '2025-10', 'b', 'c', 'other');
+    assert.deepEqual(
+      next.map(({ month, count }) => [month, count]),
+      [
+        ['2025-12', 3],
+        ['2025-11', 1],
+        ['2025-10', 6],
+      ],
+    );
+  });
+
+  it('leaves everything to wait when none of it is selected', () => {
+    assert.deepEqual(select('2025-12', '2025-12', 'a', 'b'), shown);
+  });
+});

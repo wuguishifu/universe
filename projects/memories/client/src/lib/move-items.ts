@@ -11,7 +11,7 @@ import {
 } from '@libs/photos-library-client';
 import {
   type Album,
-  type AlbumItemSummary,
+  type SelectableItem,
   MAX_MOVE_ITEMS,
 } from '@projects/memories-contracts';
 
@@ -79,9 +79,7 @@ export type Move = {
  * What moving the selected items would do, to show while choosing where. Anyone can select any item,
  * but only whoever added one can move it, so this leaves what someone else did.
  */
-export function describeMove(
-  selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
-): Move {
+export function describeMove(selected: readonly SelectableItem[]): Move {
   const itemIds = selected
     .filter((item) => item.canDelete)
     .map((item) => item.id);

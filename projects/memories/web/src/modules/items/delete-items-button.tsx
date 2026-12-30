@@ -8,7 +8,7 @@ import {
   describeDeletion,
   useDeleteItems,
 } from '@projects/memories-client';
-import type { Album, AlbumItemSummary } from '@projects/memories-contracts';
+import type { Album, SelectableItem } from '@projects/memories-contracts';
 
 import { ConfirmItemsButton } from './confirm-items-button';
 import { useChangedCount } from './use-changed-count';
@@ -21,7 +21,7 @@ export function DeleteItemsButton({
 }: {
   /** Null in the library. */
   album: Pick<Album, 'id'> | null;
-  items: AlbumItemSummary[];
+  items: SelectableItem[];
   onRemoved: (count: number) => void;
 }) {
   const [open, setOpen] = useState(false);

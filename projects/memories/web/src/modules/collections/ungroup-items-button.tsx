@@ -16,10 +16,7 @@ import {
   describeCollectionError,
   useUngroupItems,
 } from '@projects/memories-client';
-import type {
-  AlbumItemSummary,
-  Collection,
-} from '@projects/memories-contracts';
+import type { SelectableItem, Collection } from '@projects/memories-contracts';
 
 import { useChangedCount } from '../items/use-changed-count';
 
@@ -30,7 +27,7 @@ export function UngroupItemsButton({
   onRemoved,
 }: {
   collection: Collection;
-  items: AlbumItemSummary[];
+  items: SelectableItem[];
   onRemoved: (count: number) => void;
 }) {
   const changed = useChangedCount(onRemoved);

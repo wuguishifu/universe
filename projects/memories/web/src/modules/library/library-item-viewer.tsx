@@ -29,7 +29,7 @@ export function LibraryItemViewer({
       item={item}
       mode={mode}
       back={{
-        href: libraryHref({ unfiled, page: item?.page }),
+        href: libraryHref({ unfiled }),
         label: 'Back to your library',
       }}
       hrefFor={(id) => libraryItemHref(id, { unfiled })}

@@ -4,6 +4,7 @@ export * from './lib/format';
 export * from './lib/item-selection';
 export * from './lib/photos-library-service';
 export * from './lib/service';
+export * from './lib/timeline';
 export * from './lib/upload/upload-queue';
 export * from './lib/upload/upload-rows';
 export * from './lib/upload/uploads-api';

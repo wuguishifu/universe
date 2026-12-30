@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { dropAlbumItems, formatCount } from '@libs/photos-library-client';
 import {
-  type AlbumItemSummary,
+  type SelectableItem,
   MAX_REMOVE_ITEMS,
 } from '@projects/memories-contracts';
 
@@ -50,7 +50,7 @@ export type Removal = {
  * of them, and anyone else only what they uploaded.
  */
 export function describeRemoval(
-  selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
+  selected: readonly SelectableItem[],
   { isOwner }: { isOwner: boolean },
 ): Removal {
   const removable = selected.filter((item) => isOwner || item.canDelete);

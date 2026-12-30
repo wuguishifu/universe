@@ -10,7 +10,7 @@ import {
 } from '@libs/photos-library-client';
 import {
   type Album,
-  type AlbumItemSummary,
+  type SelectableItem,
   MAX_ADD_ITEMS,
 } from '@projects/memories-contracts';
 
@@ -74,7 +74,7 @@ export type Addition = {
  * uploaded one can add it, so this leaves what someone else did.
  */
 export function describeAddition(
-  selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
+  selected: readonly SelectableItem[],
 ): Addition {
   const itemIds = selected
     .filter((item) => item.canDelete)
