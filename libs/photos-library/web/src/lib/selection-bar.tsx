@@ -32,8 +32,8 @@ export function SelectionBar({
   children,
 }: {
   selection: ItemSelection;
-  /** The items on the page showing, for selecting them all. */
-  pageItems: readonly AlbumItemSummary[];
+  /** The items on the page showing, for selecting them all, if the grid has pages. */
+  pageItems?: readonly AlbumItemSummary[];
   /** What can be done with them, shown while anything is selected. */
   children: ReactNode;
 }) {
@@ -73,14 +73,16 @@ export function SelectionBar({
         )}
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-        <Button
-          variant="ghost"
-          disabled={pageItems.every((item) => has(item.id))}
-          onClick={() => add(pageItems)}
-        >
-          <ListChecksIcon data-icon="inline-start" className="sm:hidden" />
-          <span className="max-sm:sr-only">Select page</span>
-        </Button>
+        {pageItems && (
+          <Button
+            variant="ghost"
+            disabled={pageItems.every((item) => has(item.id))}
+            onClick={() => add(pageItems)}
+          >
+            <ListChecksIcon data-icon="inline-start" className="sm:hidden" />
+            <span className="max-sm:sr-only">Select page</span>
+          </Button>
+        )}
         {items.length > 0 && children}
       </div>
     </div>

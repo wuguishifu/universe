@@ -8,7 +8,7 @@ import {
   describeNotAdded,
   useAddItems,
 } from '@projects/memories-client';
-import type { Album, AlbumItemSummary } from '@projects/memories-contracts';
+import type { Album, SelectableItem } from '@projects/memories-contracts';
 
 import { PickAlbumButton } from './pick-album-button';
 import { useChangedCount } from './use-changed-count';
@@ -21,7 +21,7 @@ export function AddItemsButton({
 }: {
   /** The one they're shown in, or null in the library. */
   album: Pick<Album, 'id'> | null;
-  items: AlbumItemSummary[];
+  items: SelectableItem[];
   /** Gets how many were added. */
   onAdded: (count: number) => void;
 }) {

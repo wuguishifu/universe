@@ -2,47 +2,48 @@
 
 import { ORPCError } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
-import { albumKeys, useSigningWindow } from '@libs/photos-library-client';
-import { ALBUM_PAGE_SIZE } from '@projects/memories-contracts';
+import {
+  albumKeys,
+  type TimelineSource,
+  useSigningWindow,
+} from '@libs/photos-library-client';
 
 import { useMemoriesService } from './memories-service';
 
 /** Under `albumKeys.library()`, which the library's live events invalidate. */
 export const libraryKeys = {
+  months: () => [...albumKeys.library(), 'months'] as const,
   items: () => [...albumKeys.library(), 'items'] as const,
   item: () => [...albumKeys.library(), 'item'] as const,
 };
 
 /**
- * A page of everything the user uploaded, from 1, newest first; `unfiled` is what's in none of their
+ * Everything the user uploaded, newest first, for a `Timeline`; `unfiled` is what's in none of their
  * albums.
  */
-export function useLibraryItems(
-  page: number,
-  {
-    unfiled,
-    pageSize = ALBUM_PAGE_SIZE,
-  }: { unfiled: boolean; pageSize?: number },
-) {
+export function useLibraryTimeline({
+  unfiled,
+}: {
+  unfiled: boolean;
+}): TimelineSource {
   const { client, userId } = useMemoriesService();
-  const signingWindow = useSigningWindow();
-  return useQuery({
-    queryKey: [
-      ...libraryKeys.items(),
-      unfiled,
-      { page, pageSize },
-      signingWindow,
-    ],
-    queryFn: () =>
-      client.library.items({
-        query: { page, pageSize, unfiled: unfiled ? 'true' : 'false' },
-      }),
-    enabled: userId !== null,
-    // The page before stays up while this one loads, but not the other filter's.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[3] === unfiled ? previous : undefined,
-  });
+  const ready = userId !== null;
+  return useMemo(() => {
+    const list = { unfiled: unfiled ? 'true' : 'false' } as const;
+    return {
+      ready,
+      monthsKey: [...libraryKeys.months(), unfiled],
+      itemsKey: [...libraryKeys.items(), unfiled],
+      months: (query, signal) =>
+        client.library.months({ query: { ...query, ...list } }, { signal }),
+      items: (query, signal) =>
+        client.library.items({ query: { ...query, ...list } }, { signal }),
+      ids: (query, signal) =>
+        client.library.itemIds({ query: { ...query, ...list } }, { signal }),
+    };
+  }, [client, ready, unfiled]);
 }
 
 /** One of the user's items and its neighbors in that list, or null when it's gone or not theirs. */
@@ -69,21 +70,4 @@ export function useLibraryItem(
     },
     enabled: userId !== null,
   });
-}
-
-/** Things in runs dated the same month, in local time, keeping their order. */
-export function byMonth<T>(
-  things: readonly T[],
-  dateOf: (thing: T) => number,
-): { key: string; date: number; items: T[] }[] {
-  const months: { key: string; date: number; items: T[] }[] = [];
-  for (const thing of things) {
-    const at = dateOf(thing);
-    const date = new Date(at);
-    const key = `${date.getFullYear()}-${date.getMonth() + 1}`;
-    const last = months.at(-1);
-    if (last?.key === key) last.items.push(thing);
-    else months.push({ key, date: at, items: [thing] });
-  }
-  return months;
 }

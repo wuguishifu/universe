@@ -11,5 +11,6 @@ export * from './lib/paths';
 export * from './lib/photos-library-context';
 export * from './lib/photos-library-provider';
 export * from './lib/selection-bar';
+export { Timeline } from './lib/timeline/timeline';
 export * from './lib/upload/upload-button';
 export * from './lib/upload/upload-tray';

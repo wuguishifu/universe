@@ -1,21 +1,18 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
 
 import {
   formatCount,
-  formatMonth,
+  timelineMonths,
   useItemSelection,
 } from '@libs/photos-library-client';
 import {
-  ItemGrid,
-  ItemGridSkeleton,
-  NoSuchPage,
-  PageLinks,
   SelectButton,
   SelectionBar,
+  Timeline,
   UploadButton,
 } from '@libs/photos-library-web';
 import {
@@ -30,7 +27,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@libs/web-ui';
-import { byMonth, useLibraryItems } from '@projects/memories-client';
+import { useLibraryTimeline } from '@projects/memories-client';
 
 import { MemoriesMark } from '../brand/mark';
 import { AddItemsButton } from '../items/add-items-button';
@@ -39,44 +36,15 @@ import { DeleteItemsButton } from '../items/delete-items-button';
 import { libraryHref, libraryItemHref } from './paths';
 
 /**
- * A page of everything the user uploaded, newest first, by month; or with `unfiled`, only what's in no
- * album. Opening an item shows it over the grid, as an album's does.
+ * Everything the user uploaded, newest first, by month; or with `unfiled`, only what's in no album.
+ * Opening an item shows it over the grid, as an album's does.
  */
-export function LibraryItems({
-  unfiled,
-  page,
-}: {
-  unfiled: boolean;
-  page: number;
-}) {
+export function LibraryItems({ unfiled }: { unfiled: boolean }) {
   const router = useRouter();
-  const {
-    data: result,
-    error,
-    isPlaceholderData,
-  } = useLibraryItems(page, {
-    unfiled,
-  });
+  const source = useLibraryTimeline({ unfiled });
+  const { data } = useQuery(timelineMonths(source));
+  const total = data?.months.reduce((sum, { count }) => sum + count, 0);
   const selection = useItemSelection();
-  const [changingPage, startChangingPage] = useTransition();
-
-  // library/error.tsx offers to try again.
-  if (error) throw error;
-
-  const pageItems = result?.items ?? [];
-
-  /** Once some have left the list, with how many. */
-  const onRemoved = (count: number) => {
-    selection.end();
-    if (!result) return;
-    // The last pages may have gone with them.
-    const pageCount = Math.ceil((result.total - count) / result.pageSize);
-    if (pageCount >= 1 && page > pageCount) {
-      startChangingPage(() =>
-        router.replace(libraryHref({ unfiled, page: pageCount })),
-      );
-    }
-  };
 
   return (
     <>
@@ -86,9 +54,7 @@ export function LibraryItems({
             Library
           </h1>
           <div className="flex shrink-0 flex-wrap gap-2">
-            {result && result.total > 0 && (
-              <SelectButton selection={selection} />
-            )}
+            {!!total && <SelectButton selection={selection} />}
             <UploadButton album={null} />
           </div>
         </div>
@@ -106,72 +72,36 @@ export function LibraryItems({
               <TabsTrigger value="unfiled">Not in an album</TabsTrigger>
             </TabsList>
           </Tabs>
-          {result && result.total > 0 && (
+          {!!total && (
             <p className="text-muted-foreground">
-              {formatCount(result.total, 'item')}
+              {formatCount(total, 'item')}
             </p>
           )}
         </div>
       </header>
 
-      {result?.total === 0 && <NothingHere unfiled={unfiled} />}
-      {result &&
-        result.total > 0 &&
-        page > result.pageCount &&
-        !changingPage && (
-          <NoSuchPage
-            page={page}
-            lastPageHref={libraryHref({ unfiled, page: result.pageCount })}
-          />
-        )}
-
       {selection.active && (
-        <SelectionBar selection={selection} pageItems={pageItems}>
+        <SelectionBar selection={selection}>
           <AddItemsButton
             album={null}
             items={selection.items}
-            // They only leave the list of what's in no album.
-            onAdded={(count) => onRemoved(unfiled ? count : 0)}
+            onAdded={selection.end}
           />
           <DeleteItemsButton
             album={null}
             items={selection.items}
-            onRemoved={onRemoved}
+            onRemoved={selection.end}
           />
         </SelectionBar>
       )}
 
-      {result ? (
-        <div className="space-y-8">
-          {byMonth(pageItems, (item) => item.takenAt).map((month) => (
-            <section key={month.key} aria-labelledby={`month-${month.key}`}>
-              <h2
-                id={`month-${month.key}`}
-                className="mb-3 font-display text-lg font-semibold"
-              >
-                {formatMonth(month.date)}
-              </h2>
-              <ItemGrid
-                items={month.items}
-                pageItems={pageItems}
-                selection={selection}
-                hrefFor={(item) => libraryItemHref(item.id, { unfiled })}
-                stale={isPlaceholderData}
-              />
-            </section>
-          ))}
-        </div>
-      ) : (
-        <ItemGridSkeleton />
-      )}
-
-      {result && result.pageCount > 1 && (
-        <PageLinks
-          page={page}
-          pageCount={result.pageCount}
-          hrefFor={(n) => libraryHref({ unfiled, page: n })}
-        />
-      )}
+      <Timeline
+        key={unfiled ? 'unfiled' : 'all'}
+        source={source}
+        selection={selection}
+        hrefFor={(item) => libraryItemHref(item.id, { unfiled })}
+        empty={<NothingHere unfiled={unfiled} />}
+      />
     </>
   );
 }

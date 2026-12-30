@@ -9,7 +9,7 @@ import {
   formatCount,
 } from '@libs/photos-library-client';
 import {
-  type AlbumItemSummary,
+  type SelectableItem,
   MAX_DELETE_ITEMS,
 } from '@projects/memories-contracts';
 
@@ -69,7 +69,7 @@ export type Deletion = {
  * whoever added one can delete it, so this leaves what someone else did.
  */
 export function describeDeletion(
-  selected: readonly Pick<AlbumItemSummary, 'id' | 'canDelete'>[],
+  selected: readonly SelectableItem[],
 ): Deletion {
   const itemIds = selected
     .filter((item) => item.canDelete)

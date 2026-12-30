@@ -24,11 +24,20 @@ service client, queries, and the upload queue) are
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
   `@modal/(.)[itemId]` route that opens an item over the grid.
 - **For an app's own pages** there are the parts those are made of: `AlbumFrame` (an album's header,
-  around whatever the app shows in it) and `PageHeader`, `PagedList`, `ItemGrid`, or `TileGrid` and
+  around whatever the app shows in it) and `PageHeader`, `Timeline`, `PagedList`, `ItemGrid`, or `TileGrid` and
   `ItemGridTile` to put squares of its own among the items, `PageLinks`, `SelectButton` and
   `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
   library, if the service takes those), `ItemLightbox`, and `NewAlbumForm` for making an album inside
   another dialog.
+- **`Timeline`** shows all of a long list in one scrolling grid, from a `TimelineSource`:
+  - Everything is square, so how many each month has is enough to lay out the whole list
+    ([`layout.ts`](src/lib/timeline/layout.ts)). Only the rows on screen exist, and they load once they've
+    stayed there a moment, so nothing scrolled past does.
+  - A long list has a date bar down its side, to drag or to click a date on.
+  - What's on screen never moves by itself. What's added while the grid is open waits behind a button
+    ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once.
+  - A shift-click selects a range and a month's checkbox selects the month, both as the service has them
+    just then, so nothing added later is selected.
 - **Parts of an album:** an app whose albums have parts of their own (memories' collections) can upload
   straight into one: `UploadButton` takes the part's ID (`album.part`), and `startPartUpload` starts
   the upload on the app's own route.

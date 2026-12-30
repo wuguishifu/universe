@@ -17,8 +17,10 @@ the DOM.
   what changes them, for invalidating. Media URLs are signed for a window, so media queries are
   keyed by it (`useSigningWindow`) and refetch before they expire. `dropAlbumItems` takes items that
   left an album out of its loaded pages at once.
-- **Selecting** (`useItemSelection`): which of a grid's items are selected, to do something with them
-  all. Each platform draws its own.
+- **Long lists** (`TimelineSource`): how a grid that never loads all of a list reads one: how many items
+  each month has (`timelineMonths`), a page of a month, and the IDs in a range or a month.
+- **Selecting** (`useItemSelection`): which of a grid's items are selected, by ID, to do something with
+  them all. Each platform draws its own.
 - **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT
   signed with its CRC64NVME, and `complete`s them with the service (`createUploadsApi`). Anything
   that depends on the platform comes from its `UploadPlatform`: describing a file, checksumming a

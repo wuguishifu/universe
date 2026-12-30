@@ -203,7 +203,16 @@ export function PageLinks({
 }
 
 /** A square thumbnail; anything that moves plays its loop while it's hovered. */
-function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
+export function ItemTile({
+  item,
+  href,
+  waiting = false,
+}: {
+  item: AlbumItemSummary;
+  href: string;
+  /** Whether to hold off loading its thumbnail. */
+  waiting?: boolean;
+}) {
   const [hovering, setHovering] = useState(false);
   const [looping, setLooping] = useState(false);
   const moves = item.hover !== null;
@@ -212,7 +221,7 @@ function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
     <Link
       href={href}
       scroll={false}
-      className="group relative block aspect-square overflow-hidden bg-card outline-none focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset"
+      className="group relative block aspect-square overflow-hidden bg-muted outline-none focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset"
       onPointerEnter={(e) =>
         moves && e.pointerType === 'mouse' && setHovering(true)
       }
@@ -221,7 +230,7 @@ function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
         setLooping(false);
       }}
     >
-      {item.thumb && (
+      {item.thumb && !waiting && (
         <img
           src={item.thumb.url}
           alt={item.name}
@@ -254,18 +263,21 @@ function ItemTile({ item, href }: { item: AlbumItemSummary; href: string }) {
  * An item's square while selecting: clicking anywhere on it selects it, or with shift, everything
  * from the last one clicked to it.
  */
-function SelectableTile({
+export function SelectableTile({
   item,
   selected,
+  waiting = false,
   onToggle,
 }: {
   item: AlbumItemSummary;
+  /** Whether to hold off loading its thumbnail. */
+  waiting?: boolean;
   selected: boolean;
   onToggle: (range: boolean) => void;
 }) {
   return (
     <label
-      className="group relative block aspect-square cursor-pointer overflow-hidden bg-card select-none has-focus-visible:ring-3 has-focus-visible:ring-primary has-focus-visible:ring-inset"
+      className="group relative block aspect-square cursor-pointer overflow-hidden bg-muted select-none has-focus-visible:ring-3 has-focus-visible:ring-primary has-focus-visible:ring-inset"
       // Every click on the square ends up here, the checkbox's own (and its Space) too. The label
       // would click the checkbox again, and that click may not say whether shift was held.
       onClick={(event) => {
@@ -273,7 +285,7 @@ function SelectableTile({
         onToggle(event.shiftKey);
       }}
     >
-      {item.thumb && (
+      {item.thumb && !waiting && (
         <img
           src={item.thumb.url}
           alt=""

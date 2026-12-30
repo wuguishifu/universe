@@ -73,3 +73,4 @@ export const selectableItemsSchema = z.object({
   ),
 });
 export type SelectableItems = z.infer<typeof selectableItemsSchema>;
+export type SelectableItem = SelectableItems['items'][number];

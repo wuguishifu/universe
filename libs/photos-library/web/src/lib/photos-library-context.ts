@@ -7,13 +7,13 @@ import type {
   PhotosLibraryService,
   StartPartUpload,
 } from '@libs/photos-library-client';
-import type { Album, AlbumItemSummary } from '@libs/photos-library-contracts';
+import type { Album, SelectableItem } from '@libs/photos-library-contracts';
 
 /** What's selected in an album's grid, for the buttons an app has for it. */
 export type SelectedItems = {
   album: Album;
   /** At least one, from any of the album's pages. */
-  items: AlbumItemSummary[];
+  items: SelectableItem[];
   /** Call once some have left the album, with how many: it stops selecting. */
   onRemoved: (count: number) => void;
 };

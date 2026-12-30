@@ -14,8 +14,7 @@ with, its collections, changing its items, and the user's own library. It doesn'
   the members and the people who can use memories (Convex's `memories.people.list`) into what a share
   screen shows: whether the viewer owns the album, each member's name and what the viewer can do to
   them, and who can still be added. `describeMemberError` words the routes' errors.
-- **Library:** `useLibraryItems` and `useLibraryItem` read what the user uploaded, and `byMonth` groups
-  it. Their keys are under `albumKeys.library()`, which the library's live events refresh.
+- **Library:** `useLibraryTimeline` and `useLibraryItem` read what the user uploaded. Their keys are under `albumKeys.library()`, which the library's live events refresh.
 - **Collections** (`collections.ts`): the lists of them, one and its items, and an album with each as one
   thing in it (`useAlbumEntries`), and grouping items, taking them out, renaming, and deleting. Their
   keys are under the album's, so the library's live events refresh them, and items that leave an album
