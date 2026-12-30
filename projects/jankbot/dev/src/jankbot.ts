@@ -18,7 +18,7 @@ import type { environmentSchema as gatewaySchema } from '../../gateway/src/confi
 import type { environmentSchema as stitcherSchema } from '../../stitcher/src/config/environment';
 /* eslint-enable @nx/enforce-module-boundaries */
 
-/** Where core uploads utterances and the stitcher writes compilations. */
+/** Where core uploads utterances and the stitcher writes compilations and clips. */
 export const RECORDINGS_BUCKET = 'jankbot-recordings';
 
 /** The one voice bot: the primary gateway, which owns the slash commands. */
@@ -75,7 +75,11 @@ export function jankbot(
       RUBY_CONVEX_SECRET: rubySecret,
       RECORDINGS_S3_BUCKET: RECORDINGS_BUCKET,
       // a deployed environment's env file can still have these, though nothing reads them
-      ...unset('CONVEX_SITE_URL', 'TRANSCRIPTION_SERVICE_API_TOKEN'),
+      ...unset(
+        'CONVEX_SITE_URL',
+        'TRANSCRIPTION_SERVICE_API_TOKEN',
+        'TRANSCRIPTION_SERVICE_URL',
+      ),
     }),
   });
 
@@ -89,6 +93,8 @@ export function jankbot(
       ...token.env(),
       ROLE: 'primary',
       NAME: VOICE_BOT,
+      // the default, since a deployed environment's env file can have its own
+      VOICE_IDLE_TIMEOUT_MS: 300_000,
     }),
   });
 
@@ -102,8 +108,8 @@ export function jankbot(
       ...s3.env(),
       ...analytics.env(),
       RECORDINGS_S3_BUCKET: RECORDINGS_BUCKET,
-      // a deployed environment's env file can still have it, though nothing reads it
-      ...unset('DISCORD_TOKEN'),
+      // a deployed environment's env file can still have these, though nothing reads them
+      ...unset('DISCORD_TOKEN', 'DISCORD_DEV_GUILD_IDS'),
     }),
   });
 
