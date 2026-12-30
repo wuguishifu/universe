@@ -143,14 +143,14 @@ function CollectionListSkeleton() {
   );
 }
 
-/** They come newest first, by their earliest item, or by when they were made while they have none. */
+/** They come newest first, by their latest item, or by when they were made while they have none. */
 function byYear(
   collections: readonly Collection[],
 ): { year: number; collections: Collection[] }[] {
   const years: { year: number; collections: Collection[] }[] = [];
   for (const collection of collections) {
     const year = new Date(
-      collection.startAt ?? collection.createdAt,
+      collection.endAt ?? collection.createdAt,
     ).getFullYear();
     const last = years.at(-1);
     if (last?.year === year) last.collections.push(collection);

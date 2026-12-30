@@ -36,7 +36,7 @@ import { RemoveItemsButton } from '../items/remove-items-button';
 import { albumItemHref, type AlbumView, albumViewHref } from './paths';
 
 /**
- * A page of an album, newest first: each collection is one square, where its earliest item goes, or
+ * A page of an album, newest first: each collection is one square, where its latest item goes, or
  * with `all`, every item is there by itself. Opening an item shows it over the grid.
  */
 export function AlbumPage({

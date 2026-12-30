@@ -340,8 +340,8 @@ export class CollectionsStore {
         itemId: sql<string | null>`null::uuid`.as('item_id'),
         collectionId: sql<string | null>`${collections.id}`.as('collection_id'),
         at: placedAt(stats).as('at'),
-        // Its earliest item's, so it's exactly where that would be.
-        tie: sql<string>`coalesce(${stats.firstItemId}, ${collections.id})`.as(
+        // Its latest item's, so it's exactly where that would be.
+        tie: sql<string>`coalesce(${stats.lastItemId}, ${collections.id})`.as(
           'tie',
         ),
       })
@@ -414,9 +414,9 @@ export class CollectionsStore {
         endAt: sql<Date | null>`max(${items.takenAt})`
           .mapWith(items.takenAt)
           .as('end_at'),
-        firstItemId:
-          sql<string>`(array_agg(${items.id} order by ${items.takenAt}, ${items.id}))[1]`.as(
-            'first_item_id',
+        lastItemId:
+          sql<string>`(array_agg(${items.id} order by ${items.takenAt} desc, ${items.id} desc))[1]`.as(
+            'last_item_id',
           ),
       })
       .from(collectionItems)
@@ -503,7 +503,7 @@ const itemEntry = {
   tie: sql<string>`${items.id}`.as('tie'),
 };
 
-/** What a collection is sorted by: its earliest item, or when it was made while it has none. */
+/** What a collection is sorted by: its latest item, or when it was made while it has none. */
 function placedAt(stats: ReturnType<CollectionsStore['stats']>) {
-  return sql<Date>`coalesce(${stats.startAt}, ${collections.createdAt})`;
+  return sql<Date>`coalesce(${stats.endAt}, ${collections.createdAt})`;
 }
