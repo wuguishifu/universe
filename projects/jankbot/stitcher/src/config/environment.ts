@@ -10,7 +10,7 @@ import { s3EnvAdapter } from '@libs/nest-s3';
 export type EnvironmentSchema = z.infer<typeof environmentSchema>;
 export const environmentSchema = baseEnvironmentSchema
   .extend({
-    /** Must be the Redis jankbot's other apps use: stitch jobs come from the gateway. */
+    /** Must be the Redis jankbot's other apps use: its jobs come from the gateway. */
     redisUrl: z.string().min(1),
 
     analyticsServiceBaseUrl: z.string().min(1),
@@ -22,7 +22,7 @@ export const environmentSchema = baseEnvironmentSchema
     s3AccessKeyId: z.string().min(1),
     s3SecretAccessKey: z.string().min(1),
     s3ForcePathStyle: z.stringbool(),
-    /** Where core uploads utterances, and where compilations are written. */
+    /** Where core uploads utterances, and where compilations and clips are written. */
     recordingsS3Bucket: z.string().min(1),
 
     universeDbConnectionString: z.string().min(1),

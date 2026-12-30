@@ -43,6 +43,18 @@ Slash command ──► primary gateway: InteractionRouter
                   that bot's gateway: VoiceCommandWorker joins or leaves, and core waits for the result
 ```
 
+`/clip` starts like `/leave`, with a command to the bot in the caller's channel, but its reply comes later:
+
+```plaintext
+gateway: ClipService copies those seconds out of the audio it keeps in memory
+  │
+  ▼  child: "clips" queue (raw Opus packets, with when each arrived)
+stitcher: ClipProcessor mixes them into clips/<time>-<interactionId>.ogg in S3
+  │
+  ▼  parent: "deliver-clips" queue, runs once the clip is ready, or has failed
+core: DeliverClipProcessor edits the deferred reply, with the file attached
+```
+
 - While core is down or redeploying, utterances and commands wait in Redis. Commands show
   "thinking..." until core picks them up; interaction tokens last 15 minutes, so core gives up on
   (and reports) anything older than that.
@@ -68,6 +80,7 @@ Slash command ──► primary gateway: InteractionRouter
 | -------------------------- | ---------- | ----------------------------------------------------- |
 | `/join [bot]`              | core       | Sends a voice bot to the caller's voice channel       |
 | `/leave [bot]`             | core       | Disconnects the named bot, or the one in your channel |
+| `/clip [seconds]`          | core       | Post the last 5–120s (default 60) of your channel     |
 | `/words list\|add\|remove` | core       | Manage tracked phrases (50 per server)                |
 | `/leaderboard phrase:<..>` | core       | Top speakers for a phrase                             |
 | `/optout`                  | core       | Leave the caller out of compilations, in every server |

@@ -23,6 +23,7 @@ import {
 import { jankbotSchema } from '@projects/jankbot-db-schema';
 
 import { EnvironmentService } from '../../config/environment';
+import { EncoderService } from '../encoding/encoder.service';
 
 import {
   type ClipRange,
@@ -33,7 +34,6 @@ import {
   slicePcm,
   utteranceByteRange,
 } from './audio';
-import { CompilationEncoderService } from './compilation-encoder.service';
 import { SessionBacklogService } from './session-backlog.service';
 
 const { recordings, userPreferences } = jankbotSchema;
@@ -73,7 +73,7 @@ export class StitchSessionProcessor extends WorkerHost {
     @Inject(UNIVERSE_DB) private readonly universeDb: UniverseDb,
     private readonly s3: S3Service,
     private readonly backlog: SessionBacklogService,
-    private readonly encoder: CompilationEncoderService,
+    private readonly encoder: EncoderService,
     private readonly environmentService: EnvironmentService,
     private readonly trackingService: TrackingService,
   ) {
@@ -209,7 +209,12 @@ export class StitchSessionProcessor extends WorkerHost {
         }
 
         const encodeStartedAt = Date.now();
-        const oggPath = await this.encoder.encodeOggOpus(pcmPath);
+        const oggPath = await this.encoder.encodeOggOpus(pcmPath, {
+          sampleFormat: 's16le',
+          sampleRate: SAMPLE_RATE,
+          channels: UTTERANCE_WAV.channels,
+          bitrate: '32k',
+        });
         stats.encodeMs += Date.now() - encodeStartedAt;
         const [pcmStat, oggStat] = await Promise.all([
           stat(pcmPath),

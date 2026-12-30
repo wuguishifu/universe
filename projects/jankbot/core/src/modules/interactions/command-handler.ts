@@ -13,8 +13,11 @@ export interface CommandHandler {
   readonly definition: RESTPostAPIChatInputApplicationCommandsJSONBody;
   /** Whether the gateway should defer the reply as ephemeral (only the caller sees it). */
   readonly ephemeral: boolean;
-  /** The returned reply replaces the gateway's deferred "thinking..." message. */
-  handle(interaction: CommandInteraction): Promise<InteractionReply>;
+  /**
+   * The returned reply replaces the gateway's deferred "thinking..." message. Null leaves it there,
+   * for a job the command queued to replace.
+   */
+  handle(interaction: CommandInteraction): Promise<InteractionReply | null>;
 }
 
 /**

@@ -51,6 +51,11 @@ export function createCompilationS3Key(
   return `compilations/${sessionFolder(sessionId, sessionTime)}/${phraseSlug(phrase)}.ogg`;
 }
 
+/** One file per `/clip`, e.g. clips/2026-10-13T21-30-12Z-<interactionId>.ogg for one that ends at 21:30:12 UTC. */
+export function createClipS3Key(interactionId: string, endsAt: number) {
+  return `clips/${s3Timestamp(endsAt)}-${interactionId}.ogg`;
+}
+
 /**
  * The time comes first so sessions list in order; the session ID keeps sessions that started in
  * the same second apart.

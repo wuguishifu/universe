@@ -6,6 +6,6 @@ import { JoinCommand, LeaveCommand } from './voice.commands';
 
 @Module({
   providers: [VoiceBotsService, VoiceCommandClient, JoinCommand, LeaveCommand],
-  exports: [JoinCommand, LeaveCommand],
+  exports: [VoiceBotsService, VoiceCommandClient, JoinCommand, LeaveCommand],
 })
 export class VoiceModule {}

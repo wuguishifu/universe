@@ -16,6 +16,14 @@ export const OPUS_FRAME_MS = 20;
 /** Interaction tokens expire 15 minutes after the interaction is created; replying after that fails. */
 export const INTERACTION_TOKEN_TTL_MS = 15 * 60 * 1000;
 
+/** What it takes to answer a `/clip` once it's ready: its interaction, from the interactions queue. */
+export const clipReplySchema = z.object({
+  interactionId: z.string(),
+  applicationId: z.string(),
+  token: z.string(),
+  receivedAt: z.number(),
+});
+
 const commandOptionValue = z.union([z.string(), z.number(), z.boolean()]);
 
 export const JANKBOT_QUEUE_CONFIG = {
@@ -114,6 +122,49 @@ export const JANKBOT_QUEUE_CONFIG = {
       endedAt: z.number(),
     }),
   },
+  /**
+   * gateway → stitcher: audio from a voice channel's last few seconds (`/clip`), to be mixed into
+   * one file. The first step of a pipe that ends with deliverClips.
+   */
+  clips: {
+    queueName: 'clips',
+    jobName: 'build-clip',
+    jobSchema: z.object({
+      interactionId: z.string(),
+      guildId: z.string(),
+      channelId: z.string(),
+      /** Epoch ms of the part of the channel's audio being clipped. */
+      startsAt: z.number(),
+      endsAt: z.number(),
+      speakers: z.array(
+        z.object({
+          userId: z.string(),
+          /**
+           * Raw Opus packets (base64) as received from Discord, like an utterance's, each with when
+           * it arrived in ms after startsAt. In the order they arrived.
+           */
+          packets: z.array(z.tuple([z.number(), z.string()])),
+        }),
+      ),
+    }),
+    resultsSchema: z.object({
+      /** Where the clip is in the recordings bucket. */
+      s3Key: z.string(),
+      durationMs: z.number(),
+    }),
+  },
+  /** core → Discord: replies to `/clip` with the clip, once the stitcher has made it (or failed to). */
+  deliverClips: {
+    queueName: 'deliver-clips',
+    jobName: 'deliver-clip',
+    jobSchema: z.object({
+      ...clipReplySchema.shape,
+      guildId: z.string(),
+      channelId: z.string(),
+      startsAt: z.number(),
+      endsAt: z.number(),
+    }),
+  },
 } satisfies Record<string, QueueConfig>;
 
 export type JankbotQueueConfig = typeof JANKBOT_QUEUE_CONFIG;
@@ -159,6 +210,21 @@ export const JANKBOT_JOB_OPTIONS = {
     backoff: { type: 'exponential', delay: 30_000 },
     removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 },
+  },
+  // Someone is watching a "thinking..." message, so retry quickly. Jobs hold all of a clip's audio
+  // (up to ~1MB per person speaking), so they don't outlive their use.
+  clips: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 1_000 },
+    removeOnComplete: true,
+    removeOnFail: { age: 5 * 60, count: 20 },
+  },
+  // As with interactions.
+  deliverClips: {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 1_000 },
+    removeOnComplete: { age: 5 * 60, count: 1000 },
+    removeOnFail: { age: 30 * 60, count: 1000 },
   },
   // Someone is watching a "thinking..." message, so retry quickly and give up well inside the token's lifetime.
   interactions: {

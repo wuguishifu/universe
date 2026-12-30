@@ -5,6 +5,7 @@ import { UniverseDbModule } from '@libs/nest-universe-db';
 import { TrackingModule } from '@platform/analytics-client-nest';
 
 import { EnvironmentModule, EnvironmentService } from '../config/environment';
+import { ClipsModule } from '../modules/clips/clips.module';
 import { StitchingModule } from '../modules/stitching/stitching.module';
 import { QueueModule } from '../queues/queue.module';
 
@@ -36,6 +37,7 @@ import { AppController } from './app.controller';
       }),
     }),
     StitchingModule,
+    ClipsModule,
   ],
   controllers: [AppController],
 })

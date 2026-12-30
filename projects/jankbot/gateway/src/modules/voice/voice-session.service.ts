@@ -29,6 +29,7 @@ import {
 import { EnvironmentService } from '../../config/environment';
 import { type VoiceSession } from '../../config/redis-keys';
 
+import { RecentAudio } from './recent-audio';
 import { VoiceSessionStore } from './voice-session.store';
 
 @Injectable()
@@ -50,6 +51,7 @@ export class VoiceSessionService implements BeforeApplicationShutdown {
     @Inject(JANKBOT_QUEUE_CONFIG.stitchSessions.queueName)
     private readonly stitchSessions: JankbotQueue<'stitchSessions'>,
     private readonly trackingService: TrackingService,
+    private readonly recentAudio: RecentAudio,
   ) {}
 
   /**
@@ -278,6 +280,13 @@ export class VoiceSessionService implements BeforeApplicationShutdown {
       health.unheardSince = undefined;
       health.decryptFailures = 0;
       packets.push(packet);
+      this.recentAudio.add(guildId, {
+        at: Date.now(),
+        // Not the utterance's: the bot can be dragged to another channel partway through.
+        channelId: connection.joinConfig.channelId ?? channelId,
+        userId,
+        opus: packet,
+      });
       // Split very long monologues so transcription stays bounded. A phrase spanning the
       // split point can be missed, which is an acceptable trade-off.
       if (packets.length >= maxPackets) flush();
@@ -351,6 +360,7 @@ export class VoiceSessionService implements BeforeApplicationShutdown {
     session = this.sessions.get(guildId),
   ) {
     this.sessions.delete(guildId);
+    this.recentAudio.clear(guildId);
     try {
       await this.store.remove(guildId);
     } catch (error) {

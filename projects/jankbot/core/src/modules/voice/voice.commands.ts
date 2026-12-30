@@ -82,6 +82,9 @@ function resultReply(
       return { content: `${name} couldn't connect to ${channel}. Try again?` };
     case 'expired':
       return { content: `${name} didn't respond in time. Try again?` };
+    case 'clip-queued':
+    case 'nothing-heard':
+      throw new Error(`${name} answered /join or /leave with ${result.status}`);
   }
 }
 

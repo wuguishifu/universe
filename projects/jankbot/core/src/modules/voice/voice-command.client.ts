@@ -9,6 +9,7 @@ import { Queue, QueueEvents } from 'bullmq';
 import { createBullRootOptions } from '@libs/queue';
 import {
   JANKBOT_QUEUE_PREFIX,
+  VOICE_COMMAND_TIMEOUT_MS,
   VOICE_COMMANDS,
   type VoiceCommandJobData,
   type VoiceCommandResult,
@@ -17,15 +18,12 @@ import {
 
 import { EnvironmentService } from '../../config/environment';
 
-/** Joining waits up to 20s for the voice connection, so give the gateway a bit longer than that. */
-const VOICE_COMMAND_TIMEOUT_MS = 30_000;
-
 type VoiceBotQueue = {
   queue: Queue<VoiceCommandJobData, VoiceCommandResult>;
   events: QueueEvents;
 };
 
-/** Sends a join or leave to one voice bot's gateway and waits for the outcome. */
+/** Sends a join, leave or clip to one voice bot's gateway and waits for the outcome. */
 @Injectable()
 export class VoiceCommandClient implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(VoiceCommandClient.name);

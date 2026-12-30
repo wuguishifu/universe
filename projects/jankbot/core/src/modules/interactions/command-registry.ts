@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { ClipCommand } from '../clips/clip.command';
 import {
   OptInCommand,
   OptOutCommand,
@@ -21,10 +22,19 @@ export class CommandRegistry {
     leaderboard: LeaderboardCommands,
     join: JoinCommand,
     leave: LeaveCommand,
+    clip: ClipCommand,
     optOut: OptOutCommand,
     optIn: OptInCommand,
   ) {
-    this.handlers = [join, leave, trackedWords, leaderboard, optOut, optIn];
+    this.handlers = [
+      join,
+      leave,
+      clip,
+      trackedWords,
+      leaderboard,
+      optOut,
+      optIn,
+    ];
     this.byName = new Map(
       this.handlers.map((handler) => [handler.definition.name, handler]),
     );
