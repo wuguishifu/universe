@@ -14,6 +14,7 @@ import {
 import {
   ALBUM_PAGE_SIZE,
   type AlbumItemsPage,
+  type AlbumItemSummary,
 } from '@libs/photos-library-contracts';
 
 import { isNotFound } from './errors';
@@ -109,6 +110,17 @@ export function useAlbumItemsInfinite(
       last.page < last.pageCount ? last.page + 1 : undefined,
     enabled: userId !== null && albumId !== undefined,
   });
+}
+
+/**
+ * Everything `useAlbumItemsInfinite` has loaded, each item once: new ones go first, so one added
+ * between loading two pages pushes the end of the first onto the second.
+ */
+export function loadedItems<T extends { id: string } = AlbumItemSummary>(
+  data: { pages: { items: T[] }[] } | undefined,
+): T[] {
+  const items = data?.pages.flatMap((page) => page.items) ?? [];
+  return [...new Map(items.map((item) => [item.id, item])).values()];
 }
 
 /**

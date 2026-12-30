@@ -1,6 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +21,7 @@ import {
 import Animated from 'react-native-reanimated';
 
 import {
+  loadedItems,
   useAlbum,
   useAlbumItem,
   useAlbumItemsInfinite,
@@ -128,7 +135,7 @@ export default function ViewerScreen() {
     if (!touchDragged.current) setChrome((shown) => !shown);
   };
 
-  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
+  const list = loadedItems(items.data);
   const startIndex = list.findIndex((item) => item.id === itemId);
   // The items wait for the album: with none (gone, or failed) they never load, so the item is
   // shown on its own instead.
@@ -233,13 +240,28 @@ function Pager({
   onNearEnd: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const [index, setIndex] = useState(startIndex);
+  const [shown, setShown] = useState({
+    id: list[startIndex]?.id,
+    index: startIndex,
+  });
   const ref = useRef<FlatList<AlbumItemSummary>>(null);
+  // Followed by ID: items added to the album go in front of it. If it's gone, what took its place.
+  const found = list.findIndex((item) => item.id === shown.id);
+  const index = found >= 0 ? found : Math.min(shown.index, list.length - 1);
   const current = list[index];
+  /** The index it's scrolled to. */
+  const scrolledTo = useRef(startIndex);
 
   useEffect(() => {
     if (current) onCurrent(current);
   }, [current, onCurrent]);
+
+  // Before it's drawn, so the item doesn't change under the user. A swipe is there already.
+  useLayoutEffect(() => {
+    if (scrolledTo.current === index) return;
+    scrolledTo.current = index;
+    ref.current?.scrollToIndex({ index, animated: false });
+  }, [index]);
 
   // A turned phone changes the page width: stay on the same item.
   useEffect(() => {
@@ -270,9 +292,11 @@ function Pager({
       windowSize={3}
       initialNumToRender={1}
       maxToRenderPerBatch={2}
-      onMomentumScrollEnd={(event) =>
-        setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
-      }
+      onMomentumScrollEnd={(event) => {
+        const to = Math.round(event.nativeEvent.contentOffset.x / width);
+        scrolledTo.current = to;
+        setShown({ id: list[to]?.id, index: to });
+      }}
       renderItem={({ item, index: i }) => (
         <ViewerPage
           summary={item}

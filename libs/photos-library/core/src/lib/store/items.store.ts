@@ -54,8 +54,9 @@ export class ItemsStore {
   ) {}
 
   /**
-   * A page of an album's listed items, by when they were taken, then by ID (UUIDv7s sort by when
-   * they were made), and how many it has in all. Check that the viewer can see the album first.
+   * A page of an album's listed items, newest first by when they were taken, then by ID (UUIDv7s
+   * sort by when they were made), and how many it has in all. Check that the viewer can see the album
+   * first.
    */
   public async page(
     albumId: string,
@@ -69,7 +70,7 @@ export class ItemsStore {
         .from(items)
         .innerJoin(albumItems, eq(albumItems.itemId, items.id))
         .where(inAlbum)
-        .orderBy(asc(items.takenAt), asc(items.id))
+        .orderBy(desc(items.takenAt), desc(items.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize),
       this.db
@@ -115,28 +116,28 @@ export class ItemsStore {
 
     const around = and(eq(albumItems.albumId, albumId), listed);
     const here = placeOf(row);
-    const before = sql`(${items.takenAt}, ${items.id}) < ${here}`;
-    const after = sql`(${items.takenAt}, ${items.id}) > ${here}`;
+    const newer = sql`(${items.takenAt}, ${items.id}) > ${here}`;
+    const older = sql`(${items.takenAt}, ${items.id}) < ${here}`;
     const [[prev], [next], [counted]] = await Promise.all([
       this.db
         .select(columns.items)
         .from(items)
         .innerJoin(albumItems, eq(albumItems.itemId, items.id))
-        .where(and(around, before))
-        .orderBy(desc(items.takenAt), desc(items.id))
+        .where(and(around, newer))
+        .orderBy(asc(items.takenAt), asc(items.id))
         .limit(1),
       this.db
         .select(columns.items)
         .from(items)
         .innerJoin(albumItems, eq(albumItems.itemId, items.id))
-        .where(and(around, after))
-        .orderBy(asc(items.takenAt), asc(items.id))
+        .where(and(around, older))
+        .orderBy(desc(items.takenAt), desc(items.id))
         .limit(1),
       this.db
         .select({ position: count() })
         .from(items)
         .innerJoin(albumItems, eq(albumItems.itemId, items.id))
-        .where(and(around, before)),
+        .where(and(around, newer)),
     ]);
     const placed = await this.placed(row, prev, next, counted?.position);
     return placed && { ...placed, albumId };

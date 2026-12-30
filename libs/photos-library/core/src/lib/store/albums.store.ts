@@ -208,7 +208,7 @@ export class AlbumsStore {
       .where(listed)
       .groupBy(albumItems.albumId)
       .as('stats');
-    // The chosen cover while it's listed, else the first listed item, by the grid's order.
+    // The chosen cover while it's listed, else the earliest listed item.
     const coverId = sql`coalesce(
       (select ${items.id} from ${items}
         where ${items.id} = ${albums.coverItemId} and ${listed}),

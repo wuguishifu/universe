@@ -73,7 +73,7 @@ export const albumsRoutes = {
       method: 'GET',
       path: '/{albumId}/items',
       description:
-        "A page of the album's listed items, by when they were taken, with what the grid needs.",
+        "A page of the album's listed items, newest first by when they were taken, with what the grid needs.",
     })
     .input(
       z.object({

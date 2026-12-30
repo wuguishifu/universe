@@ -16,7 +16,7 @@ export const EMPTY_ALBUM = {
 };
 
 /**
- * A page of an album's items, oldest first. Opening an item stays on this page: `@modal/(.)[itemId]`
+ * A page of an album's items, newest first. Opening an item stays on this page: `@modal/(.)[itemId]`
  * shows it over the grid, so closing it comes straight back to the same scroll position.
  */
 export function AlbumItems({ slug, page }: { slug: string; page: number }) {

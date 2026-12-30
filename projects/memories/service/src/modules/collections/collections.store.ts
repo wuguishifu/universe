@@ -38,7 +38,7 @@ export type CollectionRecord = {
   itemCount: number;
   startAt: Date | null;
   endAt: Date | null;
-  /** Its first few items' thumbnails. */
+  /** Its earliest few items' thumbnails. */
   covers: DerivativeRow[];
 };
 
@@ -127,7 +127,7 @@ export class CollectionsStore {
   }
 
   /**
-   * A page of what's in an album with each collection as one entry, oldest first, and how many
+   * A page of what's in an album with each collection as one entry, newest first, and how many
    * entries there are. Check that the viewer can see the album first.
    */
   public async entriesPage(
@@ -162,8 +162,8 @@ export class CollectionsStore {
   }
 
   /**
-   * A page of a collection's listed items, by when they were taken, and how many it has. Check that
-   * the viewer can see it first.
+   * A page of a collection's listed items, newest first by when they were taken, and how many it has.
+   * Check that the viewer can see it first.
    */
   public async itemsPage(
     collectionId: string,
@@ -340,7 +340,7 @@ export class CollectionsStore {
         itemId: sql<string | null>`null::uuid`.as('item_id'),
         collectionId: sql<string | null>`${collections.id}`.as('collection_id'),
         at: placedAt(stats).as('at'),
-        // Its first item's, so it's exactly where that would be.
+        // Its earliest item's, so it's exactly where that would be.
         tie: sql<string>`coalesce(${stats.firstItemId}, ${collections.id})`.as(
           'tie',
         ),
@@ -368,7 +368,7 @@ export class CollectionsStore {
       this.db
         .select({ itemId: list.itemId, collectionId: list.collectionId })
         .from(list)
-        .orderBy(asc(list.at), asc(list.tie))
+        .orderBy(desc(list.at), desc(list.tie))
         .limit(pageSize)
         .offset((page - 1) * pageSize),
       this.db.select({ total: count() }).from(list),
@@ -381,8 +381,8 @@ export class CollectionsStore {
     itemId: string,
   ): Promise<Place> {
     const here = sql`(select ${items.takenAt}, ${items.id} from ${items} where ${items.id} = ${itemId})`;
-    const before = sql`(${list.at}, ${list.tie}) < ${here}`;
-    const after = sql`(${list.at}, ${list.tie}) > ${here}`;
+    const newer = sql`(${list.at}, ${list.tie}) > ${here}`;
+    const older = sql`(${list.at}, ${list.tie}) < ${here}`;
     const neighbor = (side: SQL, order: typeof asc) =>
       this.db
         .select({ itemId: list.itemId })
@@ -391,9 +391,9 @@ export class CollectionsStore {
         .orderBy(order(list.at), order(list.tie))
         .limit(1);
     const [[prev], [next], [counted]] = await Promise.all([
-      neighbor(before, desc),
-      neighbor(after, asc),
-      this.db.select({ position: count() }).from(list).where(before),
+      neighbor(newer, asc),
+      neighbor(older, desc),
+      this.db.select({ position: count() }).from(list).where(newer),
     ]);
     return {
       prevId: prev?.itemId ?? null,
@@ -457,7 +457,7 @@ export class CollectionsStore {
     return rows.map((row) => ({ ...row, covers: covers.get(row.id) ?? [] }));
   }
 
-  /** Each collection's first few thumbnails. */
+  /** Each collection's earliest few thumbnails. */
   private async covers(
     collectionIds: string[],
   ): Promise<Map<string, DerivativeRow[]>> {
@@ -495,7 +495,7 @@ export class CollectionsStore {
   }
 }
 
-/** An item as an entry, in the order of `(at, tie)`, which is the library's for an album. */
+/** An item as an entry. They're listed by `(at, tie)`, newest first, as the library does an album. */
 const itemEntry = {
   itemId: sql<string | null>`${items.id}`.as('item_id'),
   collectionId: sql<string | null>`null::uuid`.as('collection_id'),
