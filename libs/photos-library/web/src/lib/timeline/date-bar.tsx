@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -69,6 +70,14 @@ export function DateBar({
       clearTimeout(timer);
       window.removeEventListener('scroll', onScroll);
     };
+  }, []);
+
+  // It does what the browser's scrollbar does, and they'd be side by side.
+  // `no-scrollbar` is from `shadcn/tailwind.css`, which `@libs/web-ui/styles.css` imports.
+  useLayoutEffect(() => {
+    const { classList } = document.documentElement;
+    classList.add('no-scrollbar');
+    return () => classList.remove('no-scrollbar');
   }, []);
 
   /** How far it can scroll. */

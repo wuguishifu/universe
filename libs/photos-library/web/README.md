@@ -33,7 +33,8 @@ service client, queries, and the upload queue) are
   - Everything is square, so how many each month has is enough to lay out the whole list
     ([`layout.ts`](src/lib/timeline/layout.ts)). Only the rows on screen exist, and they load once they've
     stayed there a moment, so nothing scrolled past does.
-  - A long list has a date bar down its side, to drag or to click a date on.
+  - A long list has a date bar down its side, to drag or to click a date on. It stands in for the
+    browser's scrollbar, which is hidden while it's there.
   - What's on screen never moves by itself. What's added while the grid is open waits behind a button
     ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once.
   - A shift-click selects a range and a month's checkbox selects the month, both as the service has them

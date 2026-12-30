@@ -52,8 +52,8 @@ import { useTimelineItems } from './use-timeline-items';
 const MARGIN = 600;
 /** The rows are worked out again each time the grid has scrolled this far. */
 const STEP = 200;
-/** A list this many screens tall gets a date bar. */
-const DATE_BAR_SCREENS = 4;
+/** A list this many screens tall gets a date bar, and keeps it until it's under the second. */
+const DATE_BAR_SCREENS = [4, 2] as const;
 /** What the selection's bar covers under the app's header. */
 const SELECTION_BAR_HEIGHT = 72;
 
@@ -159,7 +159,12 @@ export function Timeline({
   );
 
   // By the width without the bar: it makes the grid narrower, and so another height.
-  const isLong = heightAt(shown, fullWidth) > height * DATE_BAR_SCREENS;
+  // The bar also hides the browser's scrollbar, which can make room for another column, and so a list
+  // too short for the bar: it takes far less than that to lose it, or it would come and go forever.
+  const [isLong, setIsLong] = useState(false);
+  const [longFrom, longUntil] = DATE_BAR_SCREENS;
+  const screens = height === 0 ? 0 : heightAt(shown, fullWidth) / height;
+  if (isLong ? screens < longUntil : screens > longFrom) setIsLong(!isLong);
 
   const [showingAll, setShowingAll] = useState(false);
   const [justSelected, setJustSelected] = useState<readonly SelectedRange[]>(
