@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   DiscordAPIError,
+  type RawFile,
   REST,
   RESTJSONErrorCodes,
   type RESTPatchAPIWebhookWithTokenMessageJSONBody,
@@ -90,6 +91,7 @@ export class DiscordRestService {
       'applicationId' | 'token'
     >,
     reply: InteractionReply,
+    files?: RawFile[],
   ): Promise<void> {
     await this.rest.patch(
       Routes.webhookMessage(
@@ -97,7 +99,7 @@ export class DiscordRestService {
         interaction.token,
         '@original',
       ),
-      { body: reply, auth: false },
+      { body: reply, files, auth: false },
     );
   }
 }

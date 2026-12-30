@@ -1,0 +1,68 @@
+// No runtime imports from this repo or parameter properties, so the spec can run this file on Node's
+// type stripping.
+
+export interface HeardPacket {
+  /** Epoch ms when it arrived. */
+  at: number;
+  channelId: string;
+  userId: string;
+  /** Raw Opus, as received from Discord. */
+  opus: Buffer;
+}
+
+/** Dropping old packets moves the rest, so it's done for this much audio at a time, not per packet. */
+const PRUNE_EVERY_MS = 5_000;
+
+/**
+ * The last `keepMs` of audio heard in each guild, for `/clip`. Kept as compressed packets, so it's
+ * about 6KB per second of someone speaking. In memory only: a restart starts over.
+ */
+export class RecentAudio {
+  private readonly keepMs: number;
+  /** Per guild, in the order they arrived. */
+  private readonly packets = new Map<string, HeardPacket[]>();
+
+  constructor(keepMs: number) {
+    this.keepMs = keepMs;
+  }
+
+  add(guildId: string, packet: HeardPacket) {
+    const packets = this.packets.get(guildId);
+    if (!packets) {
+      this.packets.set(guildId, [packet]);
+      return;
+    }
+    packets.push(packet);
+
+    const keepFrom = packet.at - this.keepMs;
+    const oldest = packets[0];
+    if (oldest && oldest.at < keepFrom - PRUNE_EVERY_MS) {
+      const kept = packets.findIndex(({ at }) => at >= keepFrom);
+      packets.splice(0, kept);
+    }
+  }
+
+  /** What each person said in the channel from `startsAt` until `endsAt`, by user ID. */
+  between(
+    guildId: string,
+    {
+      channelId,
+      startsAt,
+      endsAt,
+    }: { channelId: string; startsAt: number; endsAt: number },
+  ): Map<string, HeardPacket[]> {
+    const speakers = new Map<string, HeardPacket[]>();
+    for (const packet of this.packets.get(guildId) ?? []) {
+      if (packet.channelId !== channelId) continue;
+      if (packet.at < startsAt || packet.at >= endsAt) continue;
+      const speaker = speakers.get(packet.userId);
+      if (speaker) speaker.push(packet);
+      else speakers.set(packet.userId, [packet]);
+    }
+    return speakers;
+  }
+
+  clear(guildId: string) {
+    this.packets.delete(guildId);
+  }
+}

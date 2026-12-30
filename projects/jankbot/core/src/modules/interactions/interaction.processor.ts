@@ -90,6 +90,6 @@ export class InteractionProcessor extends WorkerHost {
     const reply = handler
       ? await handler.handle(interaction)
       : { content: "I don't know that command." };
-    await this.discord.editReply(interaction, reply);
+    if (reply) await this.discord.editReply(interaction, reply);
   }
 }

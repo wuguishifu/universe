@@ -13,10 +13,11 @@ import {
 
 import { EnvironmentService } from '../../config/environment';
 
+import { ClipService } from './clip.service';
 import { VoiceSessionService } from './voice-session.service';
 
 /**
- * Runs the joins and leaves core sends to this voice bot. The queue is named after this bot (core
+ * Runs the joins, leaves and clips core sends to this voice bot. The queue is named after this bot (core
  * picks the bot), so it's a plain BullMQ worker rather than a static @Processor.
  */
 @Injectable()
@@ -27,6 +28,7 @@ export class VoiceCommandWorker implements BeforeApplicationShutdown {
   constructor(
     private readonly client: Client,
     private readonly voiceSessions: VoiceSessionService,
+    private readonly clips: ClipService,
     private readonly environmentService: EnvironmentService,
   ) {}
 
@@ -69,6 +71,10 @@ export class VoiceCommandWorker implements BeforeApplicationShutdown {
     if (command.action === 'leave') {
       const left = await this.voiceSessions.leave(guildId);
       return { status: left ? 'left' : 'not-connected' };
+    }
+
+    if (command.action === 'clip') {
+      return await this.clips.clip(guildId, command);
     }
 
     const channel = await this.client.channels

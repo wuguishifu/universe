@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { registerQueue } from '../../queues/queue';
+import { ClipsModule } from '../clips/clips.module';
 import { CompilationOptOutsModule } from '../compilation-opt-outs/compilation-opt-outs.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { TrackedWordsModule } from '../tracked-words/tracked-words.module';
@@ -16,6 +17,7 @@ import { InteractionProcessor } from './interaction.processor';
     TrackedWordsModule,
     LeaderboardModule,
     VoiceModule,
+    ClipsModule,
     CompilationOptOutsModule,
   ],
   providers: [

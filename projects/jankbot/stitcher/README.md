@@ -1,6 +1,11 @@
 # jankbot-stitcher
 
-Compiles every time someone said a tracked phrase during a voice session into one audio file per phrase.
+Makes jankbot's audio files:
+
+- **Compilations**: every time someone said a tracked phrase during a voice session, as one file per phrase.
+- **Clips**: the last few seconds of a voice channel, for `/clip`.
+
+## Compilations
 
 ```plaintext
 gateway: VoiceSessionService
@@ -34,6 +39,28 @@ and its compilations under the time it ended.
   once, and compilations are built on disk. A 6,000-recording test session peaked at ~200MB RSS; disk needs about
   115MB per hour of compiled audio, while that phrase is being encoded.
 - Compilations only go to S3 for now; nothing posts them anywhere.
+
+## Clips
+
+```plaintext
+gateway: ClipService
+  │
+  ▼  BullMQ "clips" queue (each speaker's raw Opus packets, with when each arrived)
+stitcher: ClipProcessor
+  1. decodes each speaker's packets and lays them on one timeline: back to back while they're speaking, so network
+     jitter isn't heard, and at the time they arrived after a pause (mix.ts)
+  2. encodes the mix with ffmpeg to Ogg Opus, and uploads it to clips/<end time>-<interactionId>.ogg in the same bucket
+  │
+  ▼  BullMQ "deliver-clips" queue
+core: DeliverClipProcessor posts it
+```
+
+- Clips are 48kHz stereo, straight from Discord's audio, where compilations are cut from core's 16kHz mono uploads.
+- Silence before the first sound and after the last is trimmed, so a clip can be shorter than what was asked for.
+- They're mixed in memory, about 50MB for the longest clip, one at a time.
+
+## Running it
+
 - ffmpeg isn't in the image; set `FFMPEG_PATH`. It must include libopus; the stitcher checks on startup and won't
   start otherwise.
 - The HTTP server only serves `/api/health` and `/api/version`.
