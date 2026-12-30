@@ -283,21 +283,28 @@ export function Timeline({
   };
 
   /** Whether all of a month is selected, or undefined until it's known what's in it. */
-  const selectedIn = (month: string): boolean | 'indeterminate' => {
-    const ids = shown.find((m) => m.month === month)?.ids ?? [];
+  const selectedIn = (month: string): boolean | 'indeterminate' | undefined => {
+    if (selection.items.length === 0) return false;
+    const ids = shown.find((m) => m.month === month)?.ids;
+    if (!ids) return undefined;
     const count = ids.filter(({ id }) => selection.has(id)).length;
     if (count === 0) return false;
     return count === ids.length ? true : 'indeterminate';
   };
   const onSelectMonth = (month: string) => {
-    if (selectedIn(month) === true) {
+    const was = selectedIn(month);
+    if (was === true) {
       const ids = shown.find((m) => m.month === month)?.ids ?? [];
       selection.remove(ids.map(({ id }) => id));
       return;
     }
-    void select({ month, timeZone }, [month, month], (found) =>
-      selection.addRange(found, selection.anchor),
-    );
+    void select({ month, timeZone }, [month, month], (found) => {
+      if (was === undefined && found.every(({ id }) => selection.has(id))) {
+        selection.remove(found.map(({ id }) => id));
+      } else {
+        selection.addRange(found, selection.anchor);
+      }
+    });
   };
 
   // Thumbnails that have been on screen, which the browser still has: they don't wait again.
@@ -344,10 +351,13 @@ export function Timeline({
               >
                 {selection.active && (
                   <Checkbox
-                    checked={selectedIn(row.month)}
+                    checked={selectedIn(row.month) ?? false}
                     onCheckedChange={() => onSelectMonth(row.month)}
                     aria-label={`Select ${formatMonth(row.month)}`}
-                    className="mb-1 size-5 rounded-full"
+                    className={cn(
+                      'mb-1 size-5 rounded-full',
+                      selectedIn(row.month) === undefined && 'opacity-50',
+                    )}
                   />
                 )}
                 <h2 className="font-display text-lg font-semibold">
