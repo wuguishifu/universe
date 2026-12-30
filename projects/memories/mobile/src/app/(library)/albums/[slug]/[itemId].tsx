@@ -1,6 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +21,7 @@ import {
 import Animated from 'react-native-reanimated';
 
 import {
+  loadedItems,
   useAlbum,
   useAlbumItem,
   useAlbumItemsInfinite,
@@ -58,7 +65,6 @@ export default function ViewerScreen() {
   const { width, height } = useWindowDimensions();
   const album = useAlbum(slug);
   const items = useAlbumItemsInfinite(album.data?.id);
-  const single = useAlbumItem(itemId);
   const [from] = useState(takeOpeningRect);
   const [current, setCurrent] = useState<AlbumItemSummary>();
   const [opened, setOpened] = useState(false);
@@ -68,8 +74,10 @@ export default function ViewerScreen() {
   const [closing, setClosing] = useState(false);
   const touchDragged = useRef(false);
   const handedOff = useRef(false);
-  // The item showing, as it's loaded (the page's query): what the album draws once this is gone.
-  const detail = useAlbumItem(current?.id ?? itemId);
+  // The item showing: the one it was opened on, until another is swiped to.
+  const shownId = current?.id ?? itemId;
+  // As it's loaded (the page's query): what the album draws once this is gone.
+  const detail = useAlbumItem(shownId);
 
   const transition = useZoomTransition({
     from,
@@ -128,19 +136,36 @@ export default function ViewerScreen() {
     if (!touchDragged.current) setChrome((shown) => !shown);
   };
 
-  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
-  const startIndex = list.findIndex((item) => item.id === itemId);
+  const list = loadedItems(items.data);
+  const index = list.findIndex((item) => item.id === shownId);
   // The items wait for the album: with none (gone, or failed) they never load, so the item is
   // shown on its own instead.
   const listLoading =
     album.isPending || (Boolean(album.data) && items.isPending);
 
+  // The grid had what it opened, but new items can push it past the pages loaded so far. It's shown
+  // on its own until they reach it again, or for good if it has left the album: asked for in this
+  // one, an item that isn't there comes with another's ID, and every page would be loaded for it.
+  const missing = from !== undefined && index < 0 && !listLoading;
+  const placed = useAlbumItem(shownId, slug, { enabled: missing });
+  const { fetchNextPage } = items;
+  const pushedOut =
+    missing &&
+    !placed.isFetching &&
+    placed.data?.albumId === album.data?.id &&
+    items.hasNextPage &&
+    !items.isFetching &&
+    !items.isError;
+  useEffect(() => {
+    if (pushedOut) void fetchNextPage();
+  }, [pushedOut, fetchNextPage]);
+
   let content;
-  if (startIndex >= 0) {
+  if (index >= 0) {
     content = (
       <Pager
         list={list}
-        startIndex={startIndex}
+        index={index}
         onTap={toggleChrome}
         onCurrent={setCurrent}
         onZoomedChange={setZoomed}
@@ -152,19 +177,19 @@ export default function ViewerScreen() {
         }}
       />
     );
-  } else if (listLoading || single.isPending) {
+  } else if (listLoading || detail.isPending) {
     content = <ActivityIndicator color="#ffffff" style={styles.fill} />;
-  } else if (single.data) {
+  } else if (detail.data) {
     content = (
       <Single
-        item={single.data}
+        item={detail.data}
         onTap={toggleChrome}
         onCurrent={setCurrent}
         onZoomedChange={setZoomed}
         onShown={startOpening}
       />
     );
-  } else if (single.data === null) {
+  } else if (detail.data === null) {
     content = (
       <Message
         onDark
@@ -177,9 +202,9 @@ export default function ViewerScreen() {
       <Message
         onDark
         title="Couldn't load this photo"
-        body={describeLoadError(single.error)}
+        body={describeLoadError(detail.error)}
         action={
-          <Button title="Try again" onPress={() => void single.refetch()} />
+          <Button title="Try again" onPress={() => void detail.refetch()} />
         }
       />
     );
@@ -215,9 +240,10 @@ export default function ViewerScreen() {
   );
 }
 
+/** The album's items side by side, at `index`. `onCurrent` gets the one a swipe ends on. */
 function Pager({
   list,
-  startIndex,
+  index,
   onTap,
   onCurrent,
   onZoomedChange,
@@ -225,7 +251,7 @@ function Pager({
   onNearEnd,
 }: {
   list: AlbumItemSummary[];
-  startIndex: number;
+  index: number;
   onTap: () => void;
   onCurrent: (item: AlbumItemSummary) => void;
   onZoomedChange: (zoomed: boolean) => void;
@@ -233,13 +259,23 @@ function Pager({
   onNearEnd: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const [index, setIndex] = useState(startIndex);
   const ref = useRef<FlatList<AlbumItemSummary>>(null);
+  const [initialIndex] = useState(index);
+  /** The index it's scrolled to. */
+  const scrolledTo = useRef(index);
   const current = list[index];
 
   useEffect(() => {
     if (current) onCurrent(current);
   }, [current, onCurrent]);
+
+  // Items added to the album go in front, which moves the current one along. Before it's drawn, so it
+  // doesn't change under the user. A swipe is there already.
+  useLayoutEffect(() => {
+    if (scrolledTo.current === index) return;
+    scrolledTo.current = index;
+    ref.current?.scrollToIndex({ index, animated: false });
+  }, [index]);
 
   // A turned phone changes the page width: stay on the same item.
   useEffect(() => {
@@ -260,7 +296,7 @@ function Pager({
       horizontal
       pagingEnabled
       showsHorizontalScrollIndicator={false}
-      initialScrollIndex={startIndex}
+      initialScrollIndex={initialIndex}
       getItemLayout={(_, i) => ({
         length: width,
         offset: width * i,
@@ -270,9 +306,13 @@ function Pager({
       windowSize={3}
       initialNumToRender={1}
       maxToRenderPerBatch={2}
-      onMomentumScrollEnd={(event) =>
-        setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
-      }
+      onMomentumScrollEnd={(event) => {
+        const to = Math.round(event.nativeEvent.contentOffset.x / width);
+        const item = list[to];
+        if (!item) return;
+        scrolledTo.current = to;
+        onCurrent(item);
+      }}
       renderItem={({ item, index: i }) => (
         <ViewerPage
           summary={item}
@@ -281,7 +321,7 @@ function Pager({
           active={i === index}
           onTap={onTap}
           onZoomedChange={onZoomedChange}
-          onShown={i === startIndex ? onShown : undefined}
+          onShown={i === index ? onShown : undefined}
         />
       )}
     />

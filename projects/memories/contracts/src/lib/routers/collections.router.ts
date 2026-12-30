@@ -31,9 +31,9 @@ export const collectionSchema = z.object({
   /** The first and last listed items' capture times; null while it has none. */
   startAt: z.number().nullable(),
   endAt: z.number().nullable(),
-  /** When it was made. It's placed by this while it has no listed items, or by `startAt`. */
+  /** When it was made. It's placed by this while it has no listed items, or by `endAt`. */
   createdAt: z.number(),
-  /** Its first few listed items' thumbnails, in order. */
+  /** Its earliest few listed items' thumbnails, oldest first. */
   covers: z.array(signedMediaSchema).max(COLLECTION_COVERS),
 });
 export type Collection = z.infer<typeof collectionSchema>;
@@ -72,7 +72,7 @@ export const albumEntriesRoutes = {
       method: 'GET',
       path: '/{albumId}/entries',
       description:
-        "A page of the album with each collection as one entry, among the items that are in none. Oldest first: items by when they were taken, and a collection by its earliest item's time, or by when it was made while it has none. `not_found` for an album the caller can't see.",
+        "A page of the album with each collection as one entry, among the items that are in none. Newest first: items by when they were taken, and a collection by its latest item's time, or by when it was made while it has none. `not_found` for an album the caller can't see.",
     })
     .input(
       z.object({
@@ -112,7 +112,7 @@ export const collectionsRoutes = {
       method: 'GET',
       path: '/',
       description:
-        "A page of the caller's collections, or one album's (`albumId`), newest first by their earliest item, or by when they were made while they have none.",
+        "A page of the caller's collections, or one album's (`albumId`), newest first by their latest item, or by when they were made while they have none.",
     })
     .input(
       z.object({
@@ -182,7 +182,7 @@ export const collectionsRoutes = {
       method: 'GET',
       path: '/{collectionId}/items',
       description:
-        "A page of the collection's listed items, by when they were taken, with what the grid needs.",
+        "A page of the collection's listed items, newest first by when they were taken, with what the grid needs.",
     })
     .input(z.object({ params: collectionParams, query: albumItemsQuerySchema }))
     .output(albumItemsPageSchema)

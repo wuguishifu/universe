@@ -17,6 +17,7 @@ import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import {
   formatCount,
   formatDateRange,
+  loadedItems,
   useAlbum,
   useAlbumItemsInfinite,
   useItemSelection,
@@ -72,7 +73,7 @@ export default function AlbumScreen() {
 
   const columns = Math.max(3, Math.round(width / TILE_TARGET));
   const size = (width - GAP * (columns - 1)) / columns;
-  const list = items.data?.pages.flatMap((page) => page.items) ?? [];
+  const list = loadedItems(items.data);
   useFollowViewer(
     listRef,
     list.map((item) => item.id),

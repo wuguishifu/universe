@@ -70,7 +70,7 @@ tables, buckets and queues, and keeps its own controllers.
 - **Moving items** (`AlbumsService.moveItems`) to another album the viewer sees is for whoever
   uploaded them too, since it shows them to that album's members. An album holds each file once, so
   one the other album already has stays where it is and is returned as a duplicate. An album whose
-  chosen cover leaves it goes back to its first item's.
+  chosen cover leaves it goes back to its earliest item's.
 - **Locks:** anything that changes what's in an album locks the items first, then the albums, each in
   order by ID ([`album-items.ts`](src/lib/store/album-items.ts)), so changes take turns and can't
   deadlock. An unfinished upload is locked before either, and a finished one after its item.

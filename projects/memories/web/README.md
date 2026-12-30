@@ -21,8 +21,8 @@ user's Convex token. Everything needs a `memories` grant.
   and an item opened there links to the albums it's in. It's memories' own page, made of the photos
   library's grid, viewer and upload queue; every section shares a layout, so uploads keep going
   from one to another.
-- **Collections** are named parts of an album. In the album each is one square, where its earliest photo
-  goes; **Everything** (`?all=1`) shows every item by itself instead. **Group** puts what's selected
+- **Collections** are named parts of an album. An album is newest first, with each one a square where its
+  latest photo goes; **Everything** (`?all=1`) shows every item by itself instead. **Group** puts what's selected
   in one: a new one, by its name, or one the album has. A collection has a page of its own, at
   `/collections/<id>`, where files can be uploaded straight into it, and `/collections` lists them all,
   newest first. Any of the album's members can change them, and deleting one leaves its items in the

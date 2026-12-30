@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { albumKeys, dropAlbumItems } from './album-queries';
+import { albumKeys, dropAlbumItems, loadedItems } from './album-queries';
 
 const page = (...ids: string[]) => ({
   items: ids.map((id) => ({ id })),
@@ -37,5 +37,19 @@ describe('dropAlbumItems', () => {
     assert.deepEqual(client.getQueryData(other), page('a'));
     assert.equal(client.getQueryState(paged)?.isInvalidated, true);
     assert.equal(client.getQueryState(other)?.isInvalidated, false);
+  });
+});
+
+describe('loadedItems', () => {
+  it('has an item once when a new one pushed it onto the next page', () => {
+    const pages = [page('d', 'c'), page('c', 'b'), page('a')];
+    assert.deepEqual(
+      loadedItems({ pages }).map((item) => item.id),
+      ['d', 'c', 'b', 'a'],
+    );
+  });
+
+  it('is empty until something has loaded', () => {
+    assert.deepEqual(loadedItems(undefined), []);
   });
 });
