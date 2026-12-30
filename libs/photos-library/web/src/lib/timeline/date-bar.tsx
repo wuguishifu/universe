@@ -73,6 +73,7 @@ export function DateBar({
   }, []);
 
   // It does what the browser's scrollbar does, and they'd be side by side.
+  // `no-scrollbar` is from `shadcn/tailwind.css`, which `@libs/web-ui/styles.css` imports.
   useLayoutEffect(() => {
     const { classList } = document.documentElement;
     classList.add('no-scrollbar');
