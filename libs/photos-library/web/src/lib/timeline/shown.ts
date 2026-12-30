@@ -6,30 +6,33 @@ import { type Months, placesOf, type ShownMonth } from './layout';
 export type LoadedMonths = ReadonlyMap<string, readonly SelectableItem[]>;
 
 /**
- * Those of `loaded` to start showing a month from. One read before the list last changed may be missing
- * what's new, which would then wait although the month has only just come on screen. If it has as many
- * as there are now, it's taken as it is, so that going back to a month doesn't empty it.
+ * A month as it is now, for one that wasn't shown by its items. A list read before the last change
+ * (`outdated`) stands in until it has been read again if it has as many, so that going back to a month
+ * doesn't empty it; otherwise the squares wait.
  */
-export function upToDate(
+function showMonth(
+  month: string,
+  count: number,
   loaded: LoadedMonths,
   outdated: ReadonlySet<string>,
-  latest: Months,
-): LoadedMonths {
-  const counts = new Map(latest.map(({ month, count }) => [month, count]));
-  return new Map(
-    [...loaded].filter(
-      ([month, ids]) =>
-        !outdated.has(month) || ids.length === counts.get(month),
-    ),
-  );
+): ShownMonth {
+  const ids = loaded.get(month);
+  if (!ids) return { month, count };
+  if (!outdated.has(month)) return { month, count: ids.length, ids };
+  return ids.length === count
+    ? { month, count, ids, outdated: true }
+    : { month, count };
 }
 
-/** Everything there is now, with `loaded` as `upToDate` gives it. */
-export function showAll(latest: Months, loaded: LoadedMonths): ShownMonth[] {
-  return latest.map(({ month, count }) => {
-    const ids = loaded.get(month);
-    return ids ? { month, count: ids.length, ids } : { month, count };
-  });
+/** Everything there is now. */
+export function showAll(
+  latest: Months,
+  loaded: LoadedMonths,
+  outdated: ReadonlySet<string>,
+): ShownMonth[] {
+  return latest.map(({ month, count }) =>
+    showMonth(month, count, loaded, outdated),
+  );
 }
 
 /** A range or a month that was selected: the months it's in, and its items. */
@@ -40,13 +43,14 @@ export type SelectedRange = {
 };
 
 /**
- * With what was waiting in the range (and `loaded` as `upToDate` gives it), so nothing's selected unseen. What else is waiting still does,
+ * With what was waiting in the range, so nothing's selected unseen. What else is waiting still does,
  * except in a month at either end that's off screen, which is shown as it is once it's back anyway.
  */
 export function showSelected(
   shown: readonly ShownMonth[],
   latest: Months,
   loaded: LoadedMonths,
+  outdated: ReadonlySet<string>,
   { newest, oldest, ids: selected }: SelectedRange,
 ): ShownMonth[] {
   const before = new Map(shown.map((was) => [was.month, was]));
@@ -54,11 +58,11 @@ export function showSelected(
     const was = before.get(month);
     if (month > newest || month < oldest) return was ? [was] : [];
     const now = loaded.get(month);
-    if (!now) return [{ month, count }];
-    const places = was?.ids && placesOf(was.ids);
-    const ids = places
-      ? now.filter(({ id }) => places.has(id) || selected.has(id))
-      : now;
+    if (!now || !was?.ids || was.outdated || outdated.has(month)) {
+      return [showMonth(month, count, loaded, outdated)];
+    }
+    const places = placesOf(was.ids);
+    const ids = now.filter(({ id }) => places.has(id) || selected.has(id));
     return ids.length > 0 ? [{ month, count: ids.length, ids }] : [];
   });
 }
@@ -72,13 +76,12 @@ export function keepUp(
   shown: ShownMonth[],
   latest: Months,
   loaded: LoadedMonths,
+  outdated: ReadonlySet<string>,
   onScreen: ReadonlySet<string>,
-  /** `loaded`, by `upToDate`. */
-  current: LoadedMonths = loaded,
 ): ShownMonth[] {
   // There's nothing to move.
   if (shown.length === 0) {
-    return latest.length === 0 ? shown : showAll(latest, current);
+    return latest.length === 0 ? shown : showAll(latest, loaded, outdated);
   }
   const counts = new Map(latest.map(({ month, count }) => [month, count]));
   const next = shown
@@ -86,8 +89,8 @@ export function keepUp(
       keepUpMonth(
         was,
         counts.get(was.month) ?? 0,
-        // One that isn't shown by its items yet starts from what's current.
-        (was.ids ? loaded : current).get(was.month),
+        loaded,
+        outdated,
         onScreen.has(was.month),
       ),
     )
@@ -101,18 +104,22 @@ export function keepUp(
 function keepUpMonth(
   was: ShownMonth,
   latestCount: number,
-  loaded: readonly SelectableItem[] | undefined,
+  loaded: LoadedMonths,
+  outdated: ReadonlySet<string>,
   onScreen: boolean,
 ): ShownMonth {
   const { month, count, ids } = was;
-  if (loaded) {
-    if (ids === loaded) return was;
-    if (!ids) return { month, count: loaded.length, ids: loaded };
-    const places = placesOf(loaded);
+  const now = loaded.get(month);
+  if (now && (!ids || (was.outdated && !outdated.has(month)))) {
+    const next = showMonth(month, latestCount, loaded, outdated);
+    if (next.ids) return next;
+  } else if (now && ids) {
+    if (ids === now) return was;
+    const places = placesOf(now);
     const left = ids.filter(({ id }) => places.has(id));
     return left.length === ids.length
       ? was
-      : { month, count: left.length, ids: left };
+      : { ...was, count: left.length, ids: left };
   }
   if (ids && onScreen && latestCount > 0) return was;
   const left = Math.min(count, latestCount);

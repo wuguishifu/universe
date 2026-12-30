@@ -14,6 +14,8 @@ export type ShownMonth = {
   month: string;
   count: number;
   ids?: readonly SelectableItem[];
+  /** `ids` are from before the list last changed, until they've been read again. */
+  outdated?: boolean;
 };
 
 /** Between squares, and between rows of them. */

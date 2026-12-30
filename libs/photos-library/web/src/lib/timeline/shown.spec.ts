@@ -3,31 +3,26 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { countAdded, type Months } from './layout';
-import {
-  keepUp,
-  type LoadedMonths,
-  showAll,
-  showSelected,
-  upToDate,
-} from './shown';
+import { keepUp, type LoadedMonths, showAll, showSelected } from './shown';
 
 const ids = (...names: string[]) =>
   names.map((id) => ({ id, canDelete: true }));
 const loaded = (months: Record<string, string[]>): LoadedMonths =>
   new Map(Object.entries(months).map(([m, names]) => [m, ids(...names)]));
 const none: LoadedMonths = new Map();
+const fresh = new Set<string>();
 
 const december = new Set(['2025-12']);
 const latest: Months = [
   { month: '2025-12', count: 3 },
   { month: '2025-10', count: 5 },
 ];
-const shown = showAll(latest, loaded({ '2025-12': ['a', 'b', 'c'] }));
+const shown = showAll(latest, loaded({ '2025-12': ['a', 'b', 'c'] }), fresh);
 
 describe('keepUp', () => {
   it('is the same when nothing has changed', () => {
     const same = loaded({ '2025-12': ['a', 'b', 'c'] });
-    assert.equal(keepUp(shown, latest, same, december), shown);
+    assert.equal(keepUp(shown, latest, same, fresh, december), shown);
   });
 
   it("leaves what's new to wait", () => {
@@ -40,6 +35,7 @@ describe('keepUp', () => {
       shown,
       now,
       loaded({ '2025-12': ['new', 'a', 'b', 'c'] }),
+      fresh,
       december,
     );
     assert.equal(next, shown);
@@ -51,6 +47,7 @@ describe('keepUp', () => {
       shown,
       latest,
       loaded({ '2025-12': ['new', 'a', 'c'] }),
+      fresh,
       december,
     );
     assert.deepEqual(next[0], {
@@ -66,6 +63,7 @@ describe('keepUp', () => {
       shown,
       [{ month: '2025-10', count: 5 }],
       none,
+      fresh,
       december,
     );
     assert.deepEqual(next, [{ month: '2025-10', count: 5 }]);
@@ -73,7 +71,7 @@ describe('keepUp', () => {
 
   it('shows a month as it is when it comes on screen', () => {
     const october = loaded({ '2025-10': ['1', '2', '3', '4', '5', '6'] });
-    const next = keepUp(shown, latest, october, new Set(['2025-10']));
+    const next = keepUp(shown, latest, october, fresh, new Set(['2025-10']));
     assert.deepEqual(
       next.map(({ month, count, ids: items }) => [month, count, items?.length]),
       [
@@ -83,7 +81,7 @@ describe('keepUp', () => {
       ],
     );
     assert.equal(
-      keepUp(next, latest, october, new Set(['2025-10'])),
+      keepUp(next, latest, october, fresh, new Set(['2025-10'])),
       next,
       'and settles there',
     );
@@ -94,37 +92,55 @@ describe('keepUp', () => {
       { month: '2025-12', count: 61 },
       { month: '2025-10', count: 5 },
     ];
-    assert.equal(keepUp(shown, now, none, december), shown);
+    assert.equal(keepUp(shown, now, none, fresh, december), shown);
   });
 
   it('shows everything at once in an empty grid', () => {
-    assert.deepEqual(keepUp([], latest, none, new Set()), latest);
+    assert.deepEqual(keepUp([], latest, none, fresh, new Set()), latest);
     const empty: never[] = [];
-    assert.equal(keepUp(empty, [], none, new Set()), empty);
+    assert.equal(keepUp(empty, [], none, fresh, new Set()), empty);
   });
 });
 
-describe('upToDate', () => {
+describe('a list from before the last change', () => {
   const october = new Set(['2025-10']);
-  const old = loaded({ '2025-10': ['1', '2', '3', '4'] });
+  const before = keepUp(shown, latest, none, fresh, october);
 
-  it("doesn't start a month from a list that's behind", () => {
-    const current = upToDate(old, october, latest);
-    assert.equal(current.size, 0);
-    // It keeps its room until it has been read again, and then has them all.
-    const before = keepUp(shown, latest, none, october);
-    const waiting = keepUp(before, latest, old, october, current);
+  it("isn't shown if it has fewer than there are now", () => {
+    const old = loaded({ '2025-10': ['1', '2', '3', '4'] });
+    const waiting = keepUp(before, latest, old, october, october);
     assert.equal(waiting, before);
     const now = loaded({ '2025-10': ['new', '1', '2', '3', '4'] });
-    const next = keepUp(waiting, latest, now, october, now);
+    const next = keepUp(waiting, latest, now, fresh, october);
     assert.equal(next[1]?.ids?.length, 5);
     assert.equal(countAdded(next, latest), 0);
   });
 
-  it('starts from one that has as many, or was read since', () => {
+  it('stands in if it has as many, until it has been read again', () => {
+    const old = loaded({ '2025-10': ['1', '2', '3', '4', 'gone'] });
+    const now = loaded({ '2025-10': ['new', '1', '2', '3', '4'] });
+    for (const standIn of [
+      keepUp(before, latest, old, october, october),
+      showAll(latest, old, october),
+    ]) {
+      assert.equal(standIn[1]?.ids?.length, 5);
+      assert.equal(keepUp(standIn, latest, old, october, october), standIn);
+      const next = keepUp(standIn, latest, now, fresh, october);
+      assert.deepEqual(next[1], {
+        month: '2025-10',
+        count: 5,
+        ids: ids('new', '1', '2', '3', '4'),
+      });
+      assert.equal(keepUp(next, latest, now, fresh, october), next);
+    }
+  });
+
+  it('settles if nothing in it had changed', () => {
     const same = loaded({ '2025-10': ['1', '2', '3', '4', '5'] });
-    assert.deepEqual(upToDate(same, october, latest), same);
-    assert.deepEqual(upToDate(old, new Set(), latest), old);
+    const standIn = keepUp(before, latest, same, october, october);
+    const next = keepUp(standIn, latest, same, fresh, october);
+    assert.equal(next[1]?.outdated, undefined);
+    assert.equal(keepUp(next, latest, same, fresh, october), next);
   });
 });
 
@@ -138,7 +154,7 @@ describe('showSelected', () => {
   ];
   const decemberNow = loaded({ '2025-12': ['new', 'a', 'between', 'b', 'c'] });
   const select = (newest: string, oldest: string, ...names: string[]) =>
-    showSelected(shown, now, decemberNow, {
+    showSelected(shown, now, decemberNow, fresh, {
       newest,
       oldest,
       ids: new Set(names),
@@ -151,7 +167,7 @@ describe('showSelected', () => {
       { month: '2025-10', count: 5 },
     ]);
     assert.equal(countAdded(next, now), 6);
-    assert.equal(keepUp(next, now, decemberNow, december), next);
+    assert.equal(keepUp(next, now, decemberNow, fresh, december), next);
   });
 
   it('brings in the months between its ends, and none outside them', () => {
