@@ -1,5 +1,6 @@
 import { OnWorkerEvent, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
+import { UnrecoverableError } from 'bullmq';
 import OpusScript from 'opusscript';
 
 import { createReadStream } from 'fs';
@@ -60,8 +61,10 @@ export class ClipProcessor extends WorkerHost {
     const startedAt = Date.now();
 
     const { samples, undecodable } = await mixSpeakers(job.data);
-    if (samples.length === 0)
-      throw new Error('None of the audio was decodable');
+    // The gateway doesn't send clips nobody spoke in, and decoding again wouldn't go any better.
+    if (samples.length === 0) {
+      throw new UnrecoverableError('None of the audio was decodable');
+    }
 
     const s3Key = createClipS3Key(interactionId, endsAt);
     const durationMs = clipDurationMs(samples);

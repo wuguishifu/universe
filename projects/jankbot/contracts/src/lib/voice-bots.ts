@@ -62,7 +62,7 @@ export const VOICE_COMMANDS = {
     z.object({ status: z.literal('clip-queued') }),
     /** /clip: nobody spoke, or the gateway restarted since. */
     z.object({ status: z.literal('nothing-heard') }),
-    /** The command expired before the gateway got to it. */
+    /** The command expired before the gateway got to it, or for /clip, all of its audio did. */
     z.object({ status: z.literal('expired') }),
   ]),
 };

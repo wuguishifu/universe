@@ -54,6 +54,15 @@ describe('RecentAudio', () => {
     assert.equal(alice.at(-1), 100_000);
   });
 
+  it('still has everything since keptSince', () => {
+    const audio = new RecentAudio(10_000);
+    for (let at = 0; at <= 100_000; at += 20) audio.add(GUILD, packet(at));
+    const startsAt = audio.keptSince(100_000);
+    const { alice } = heardAt(audio, { startsAt, endsAt: 100_001 });
+    assert.equal(startsAt, 90_000);
+    assert.equal(alice?.[0], startsAt);
+  });
+
   it('forgets a guild when told to', () => {
     const audio = new RecentAudio(60_000);
     audio.add(GUILD, packet(1000));

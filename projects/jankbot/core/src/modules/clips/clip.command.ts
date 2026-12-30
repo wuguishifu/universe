@@ -85,12 +85,16 @@ export class ClipCommand implements CommandHandler {
         },
       },
     });
-    if (result === 'timeout' || result.status === 'expired') {
+    if (result === 'timeout') {
       return { content: `${bot.name} didn't respond in time. Try again?` };
     }
     switch (result.status) {
       case 'clip-queued':
         return null;
+      case 'expired':
+        return {
+          content: `That took too long to reach ${bot.name}, so the audio is gone.`,
+        };
       case 'nothing-heard':
         return {
           content: `${bot.name} didn't hear anything in the last ${seconds} seconds.`,

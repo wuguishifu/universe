@@ -28,8 +28,16 @@ export class ClipService {
 
   async clip(
     guildId: string,
-    { channelId, startsAt, endsAt, reply }: ClipCommand,
+    { channelId, startsAt: requestedFrom, endsAt, reply }: ClipCommand,
   ): Promise<VoiceCommandResult> {
+    // Commands wait while core is down, and the audio doesn't. What's left is still worth posting,
+    // as long as the reply doesn't claim to go back further than it does.
+    const startsAt = Math.max(
+      requestedFrom,
+      this.recentAudio.keptSince(Date.now()),
+    );
+    if (startsAt >= endsAt) return { status: 'expired' };
+
     const heard = this.recentAudio.between(guildId, {
       channelId,
       startsAt,

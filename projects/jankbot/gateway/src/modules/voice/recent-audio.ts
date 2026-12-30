@@ -42,6 +42,11 @@ export class RecentAudio {
     }
   }
 
+  /** Epoch ms from which audio is sure to still be here. */
+  keptSince(now: number): number {
+    return now - this.keepMs;
+  }
+
   /** What each person said in the channel from `startsAt` until `endsAt`, by user ID. */
   between(
     guildId: string,

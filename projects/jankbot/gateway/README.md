@@ -14,8 +14,8 @@ What it does:
   `voice-commands-<name>` queue, and captures each speaker's audio onto the `utterances` queue.
 - **Recent audio**: keeps the last couple of minutes of each server's audio in memory, as the
   compressed packets Discord sent, for `/clip`. When core asks for a clip, it hands those seconds to
-  the [stitcher](../stitcher) through the `clips` queue. It's forgotten when the bot leaves, and a
-  restart starts over.
+  the [stitcher](../stitcher) through the `clips` queue. A command that waited too long (core was
+  down) gets what's left. The audio is forgotten when the bot leaves, and a restart starts over.
 - **Heartbeat**: keeps `jankbot:voice-bots:<name>` (its name and Discord user ID) in Redis while
   running, so core knows the bot is online and which user it is.
 - **Command routing** (primary only): every slash command is deferred and forwarded to core on the
