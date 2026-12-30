@@ -4,12 +4,9 @@ import { cn } from 'cn';
 import { PlayIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, useState } from 'react';
 
-import {
-  formatDuration,
-  type ItemSelection,
-} from '@libs/photos-library-client';
+import { formatDuration } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import {
   buttonVariants,
@@ -29,80 +26,9 @@ import {
 } from '@libs/web-ui';
 
 const GRID =
-  'grid grid-cols-3 gap-1 transition-opacity sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7';
+  'grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7';
 
-/** The grid itself, for `ItemGridTile`s and any squares of an app's own, each in an `li`. */
-export function TileGrid({
-  stale = false,
-  children,
-}: {
-  /** The previous page, while this one loads. */
-  stale?: boolean;
-  children: ReactNode;
-}) {
-  return <ul className={cn(GRID, stale && 'opacity-60')}>{children}</ul>;
-}
-
-/** One item's square: it opens at `href`, or while selecting, is selected. */
-export function ItemGridTile({
-  item,
-  selection,
-  pageItems,
-  href,
-}: {
-  item: AlbumItemSummary;
-  /** Without it, it can't be selected. */
-  selection?: ItemSelection;
-  /** Everything on the page, for a range. */
-  pageItems: readonly AlbumItemSummary[];
-  href: string;
-}) {
-  if (!selection?.active) return <ItemTile item={item} href={href} />;
-  return (
-    <SelectableTile
-      item={item}
-      selected={selection.has(item.id)}
-      onToggle={(range) =>
-        range ? selection.extendTo(item, pageItems) : selection.toggle(item)
-      }
-    />
-  );
-}
-
-/** Items as squares: each opens at `hrefFor`, or while selecting, is selected. */
-export function ItemGrid({
-  items,
-  selection,
-  pageItems = items,
-  hrefFor,
-  stale = false,
-}: {
-  items: readonly AlbumItemSummary[];
-  /** Without it items can't be selected. */
-  selection?: ItemSelection;
-  /** Everything on the page, for a range across its grids. Default `items`: there's one grid. */
-  pageItems?: readonly AlbumItemSummary[];
-  hrefFor: (item: AlbumItemSummary) => string;
-  /** The previous page, while this one loads. */
-  stale?: boolean;
-}) {
-  return (
-    <TileGrid stale={stale}>
-      {items.map((item) => (
-        <li key={item.id}>
-          <ItemGridTile
-            item={item}
-            selection={selection}
-            pageItems={pageItems}
-            href={hrefFor(item)}
-          />
-        </li>
-      ))}
-    </TileGrid>
-  );
-}
-
-/** Where an `ItemGrid` goes, until its items load. */
+/** Where a grid of items goes, until it's known what's in it. */
 export function ItemGridSkeleton() {
   return (
     <ul className={GRID}>

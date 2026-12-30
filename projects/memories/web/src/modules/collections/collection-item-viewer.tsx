@@ -25,7 +25,7 @@ export function CollectionItemViewer({
       item={item}
       mode={mode}
       back={{
-        href: collectionHref(collectionId, item?.page),
+        href: collectionHref(collectionId),
         label: 'Back to the collection',
       }}
       hrefFor={(id) => collectionItemHref(collectionId, id)}

@@ -24,8 +24,7 @@ service client, queries, and the upload queue) are
   `<basePath>`, `<basePath>/[slug]`, `<basePath>/[slug]/[itemId]`, and the
   `@modal/(.)[itemId]` route that opens an item over the grid.
 - **For an app's own pages** there are the parts those are made of: `AlbumFrame` (an album's header,
-  around whatever the app shows in it) and `PageHeader`, `Timeline`, `PagedList`, `ItemGrid`, or `TileGrid` and
-  `ItemGridTile` to put squares of its own among the items, `PageLinks`, `SelectButton` and
+  around whatever the app shows in it) and `PageHeader`, `Timeline`, `EmptyList`, `PageLinks`, `SelectButton` and
   `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
   library, if the service takes those), `ItemLightbox`, and `NewAlbumForm` for making an album inside
   another dialog.
@@ -39,6 +38,8 @@ service client, queries, and the upload queue) are
     ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once.
   - A shift-click selects a range and a month's checkbox selects the month, both as the service has them
     just then, so nothing added later is selected.
+  - An app can put squares of its own among the items (`renderOther`). They can't be selected, and
+    don't wait to show: one can hold items that were on screen until then.
 - **Parts of an album:** an app whose albums have parts of their own (memories' collections) can upload
   straight into one: `UploadButton` takes the part's ID (`album.part`), and `startPartUpload` starts
   the upload on the app's own route.

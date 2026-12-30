@@ -1,50 +1,39 @@
 'use client';
 
-import { isNotFound, useAlbumItems } from '@libs/photos-library-client';
+import {
+  useAlbumTimeline,
+  useItemSelection,
+} from '@libs/photos-library-client';
 import type { Album } from '@libs/photos-library-contracts';
 
 import { AlbumFrame } from './album-frame';
-import { ItemGrid } from './item-grid';
-import { PagedList } from './paged-list';
-import { albumHref, itemHref } from './paths';
+import { EmptyList } from './empty-list';
+import { itemHref } from './paths';
 import { usePhotosLibrary } from './photos-library-context';
-
-/** What an album with nothing in it says. */
-export const EMPTY_ALBUM = {
-  title: 'Nothing here yet!',
-  description: 'Upload photos and videos to get this album started.',
-};
+import { Timeline } from './timeline/timeline';
 
 /**
- * A page of an album's items, newest first. Opening an item stays on this page: `@modal/(.)[itemId]`
- * shows it over the grid, so closing it comes straight back to the same scroll position.
+ * All of an album, newest first. Opening an item stays on this page: `@modal/(.)[itemId]` shows it over
+ * the grid, so closing it comes straight back to the same scroll position.
  */
-export function AlbumItems({ slug, page }: { slug: string; page: number }) {
+export function AlbumItems({ slug }: { slug: string }) {
   return (
-    <AlbumFrame slug={slug}>
-      {(album) => <ItemsPage album={album} page={page} />}
-    </AlbumFrame>
+    <AlbumFrame slug={slug}>{(album) => <AllItems album={album} />}</AlbumFrame>
   );
 }
 
-function ItemsPage({ album, page }: { album: Album; page: number }) {
+function AllItems({ album }: { album: Album }) {
   const { basePath } = usePhotosLibrary();
-  const { data, error, isPlaceholderData } = useAlbumItems(album.id, page);
-  // Its items are gone when the album is, which its own query is about to say.
-  if (error && !isNotFound(error)) throw error;
-
+  const source = useAlbumTimeline(album.id);
+  // Never started: there's nothing to do with what's selected.
+  const selection = useItemSelection();
   return (
-    <PagedList
-      list={data}
-      page={page}
-      hrefFor={(n) => albumHref(basePath, album.slug, n)}
-      empty={EMPTY_ALBUM}
-    >
-      <ItemGrid
-        items={data?.items ?? []}
-        hrefFor={(item) => itemHref(basePath, album.slug, item.id)}
-        stale={isPlaceholderData}
-      />
-    </PagedList>
+    <Timeline
+      key={album.id}
+      source={source}
+      selection={selection}
+      hrefFor={(item) => itemHref(basePath, album.slug, item.id)}
+      empty={<EmptyList />}
+    />
   );
 }

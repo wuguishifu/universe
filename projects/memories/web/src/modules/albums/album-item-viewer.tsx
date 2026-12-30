@@ -32,7 +32,7 @@ export function AlbumItemViewer({
       item={item}
       mode={mode}
       back={{
-        href: albumViewHref(slug, { all, page: item?.page }),
+        href: albumViewHref(slug, { all }),
         label: 'Back to the album',
       }}
       hrefFor={(id) => albumItemHref(slug, id, { all })}

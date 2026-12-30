@@ -42,7 +42,7 @@ export function ItemViewer({
       item={item}
       mode={mode}
       back={{
-        href: albumHref(basePath, slug, item?.page),
+        href: albumHref(basePath, slug),
         label: 'Back to the album',
       }}
       hrefFor={(id) => itemHref(basePath, slug, id)}
@@ -53,7 +53,7 @@ export function ItemViewer({
 /**
  * One item, full screen, always dark, on the app's `--album-viewer-background`. As a modal (opened
  * from a grid) closing goes back in history, to the grid as it was; as a page (a direct link) it
- * links to `back`, the grid's page with the item on it. Moving between items replaces the history
+ * links to `back`, the grid. Moving between items replaces the history
  * entry either way, so one Back always leaves the viewer.
  */
 export function ItemLightbox({

@@ -11,14 +11,15 @@ the DOM.
   app's own router, sending the signed-in user's Convex token (`useAuthToken`). An answer that isn't
   a success is thrown as an `ORPCError`, with its `status` and `code`. Anything typed
   against its router works with it, so the app can call its own routes beside the library's.
-- **Queries** (`useAlbums`, `useAlbum`, `useAlbumItems`, `useAlbumItem`, `useUploadStatuses`,
+- **Queries** (`useAlbums`, `useAlbum`, `useAlbumItems`, `useAlbumTimeline`, `useAlbumItem`, `useUploadStatuses`,
   `useCreateAlbum`, `useSetAlbumDate`) read the service from `PhotosLibraryServiceContext`, which
   the platform's provider fills in, under a `QueryClientProvider`. `albumKeys` are their keys, by
   what changes them, for invalidating. Media URLs are signed for a window, so media queries are
   keyed by it (`useSigningWindow`) and refetch before they expire. `dropAlbumItems` takes items that
   left an album out of its loaded pages at once.
 - **Long lists** (`TimelineSource`): how a grid that never loads all of a list reads one: how many items
-  each month has (`timelineMonths`), a page of a month, and the IDs in a range or a month.
+  each month has (`timelineMonths`), a page of a month, and the squares in a range or a month. An app's
+  own can have squares that aren't items among them (`TimelinePage`'s `order`).
 - **Selecting** (`useItemSelection`): which of a grid's items are selected, by ID, to do something with
   them all. Each platform draws its own.
 - **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT

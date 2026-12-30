@@ -1,9 +1,9 @@
-import type { SelectableItem } from '@libs/photos-library-contracts';
+import type { TimelineSquare } from '@libs/photos-library-client';
 
 import { type Months, placesOf, type ShownMonth } from './layout';
 
-/** The items now in each month on screen that has loaded, newest first. */
-export type LoadedMonths = ReadonlyMap<string, readonly SelectableItem[]>;
+/** The squares now in each month on screen that has loaded, newest first. */
+export type LoadedMonths = ReadonlyMap<string, readonly TimelineSquare[]>;
 
 /**
  * A month as it is now, for one that wasn't shown by its items. A list read before the last change
@@ -23,6 +23,12 @@ function showMonth(
     ? { month, count, ids, outdated: true }
     : { month, count };
 }
+
+/**
+ * A square of the app's own doesn't wait: it can hold items that were on screen until then, which would
+ * seem to be gone, and it moves as what's in it changes.
+ */
+const isOther = ({ selectable }: TimelineSquare) => selectable === false;
 
 /** Everything there is now. */
 export function showAll(
@@ -62,7 +68,10 @@ export function showSelected(
       return [showMonth(month, count, loaded, outdated)];
     }
     const places = placesOf(was.ids);
-    const ids = now.filter(({ id }) => places.has(id) || selected.has(id));
+    const ids = now.filter(
+      (square) =>
+        places.has(square.id) || selected.has(square.id) || isOther(square),
+    );
     return ids.length > 0 ? [{ month, count: ids.length, ids }] : [];
   });
 }
@@ -115,11 +124,14 @@ function keepUpMonth(
     if (next.ids) return next;
   } else if (now && ids) {
     if (ids === now) return was;
-    const places = placesOf(now);
-    const left = ids.filter(({ id }) => places.has(id));
-    return left.length === ids.length
+    const places = placesOf(ids);
+    const next = now.filter(
+      (square) => places.has(square.id) || isOther(square),
+    );
+    return next.length === ids.length &&
+      next.every(({ id }, i) => id === ids[i]?.id)
       ? was
-      : { ...was, count: left.length, ids: left };
+      : { ...was, count: next.length, ids: next };
   }
   if (ids && onScreen && latestCount > 0) return was;
   const left = Math.min(count, latestCount);

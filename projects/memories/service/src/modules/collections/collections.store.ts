@@ -61,6 +61,9 @@ export type CollectionRecord = {
 /** An item that's in no collection, or a collection: one of the two is set. */
 export type EntryIds = { itemId: string | null; collectionId: string | null };
 
+/** With who uploaded the item, if that's known. */
+export type EntryOwner = EntryIds & Pick<ItemOwner, 'uploadedBy'>;
+
 /** Where an item is in a list: the ones either side of it, and how many entries come before it. */
 export type Place = {
   prevId: string | null;
@@ -162,13 +165,13 @@ export class CollectionsStore {
   }
 
   /**
-   * Some of `entriesPage`'s items, without its collections, or null if either end of the range isn't
-   * one of them. Check as for that.
+   * Some of `entriesPage`'s entries, or null if either end of the range isn't an item among them. Check
+   * as for that.
    */
-  public async entryItemIds(
+  public async entryIds(
     albumId: string,
     which: ItemIdsQuery,
-  ): Promise<ItemOwner[] | null> {
+  ): Promise<EntryOwner[] | null> {
     return await this.ownersOf(this.entriesOf(albumId), which);
   }
 
@@ -222,12 +225,20 @@ export class CollectionsStore {
     );
   }
 
-  /** Some of `itemsPage`'s items, or null as `entryItemIds` does. Check as for that. */
+  /** Some of `itemsPage`'s items, or null as `entryIds` does. Check as for that. */
   public async itemIds(
     collectionId: string,
     which: ItemIdsQuery,
   ): Promise<ItemOwner[] | null> {
-    return await this.ownersOf(this.itemsOf(collectionId).as('entries'), which);
+    const found = await this.ownersOf(
+      this.itemsOf(collectionId).as('entries'),
+      which,
+    );
+    return (
+      found?.flatMap(({ itemId, uploadedBy }) =>
+        itemId === null ? [] : [{ id: itemId, uploadedBy }],
+      ) ?? null
+    );
   }
 
   /** Where a listed item is in a collection, or null. Check that the viewer can see it first. */
@@ -455,13 +466,17 @@ export class CollectionsStore {
   private async ownersOf(
     list: ReturnType<CollectionsStore['entriesOf']>,
     which: ItemIdsQuery,
-  ): Promise<ItemOwner[] | null> {
+  ): Promise<EntryOwner[] | null> {
     const read = (db: Db, within: SQL | undefined) =>
       db
-        .select({ id: items.id, uploadedBy: items.uploadedBy })
+        .select({
+          itemId: list.itemId,
+          collectionId: list.collectionId,
+          uploadedBy: items.uploadedBy,
+        })
         .from(list)
-        // Only items have one, so this leaves the collections out.
-        .innerJoin(items, eq(items.id, list.itemId))
+        // A collection has none.
+        .leftJoin(items, eq(items.id, list.itemId))
         .where(within)
         .orderBy(desc(list.at), desc(list.tie));
     if ('month' in which) return await read(this.db, inMonth(list.at, which));

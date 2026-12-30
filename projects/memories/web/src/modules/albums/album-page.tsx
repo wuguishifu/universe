@@ -4,24 +4,20 @@ import { useRouter } from 'next/navigation';
 
 import {
   formatCount,
-  isNotFound,
   type ItemSelection,
-  useAlbumItems,
+  useAlbumTimeline,
   useItemSelection,
 } from '@libs/photos-library-client';
 import {
   AlbumFrame,
-  EMPTY_ALBUM,
-  ItemGrid,
-  ItemGridTile,
-  PagedList,
-  TileGrid,
+  EmptyList,
+  SelectionBar,
+  Timeline,
 } from '@libs/photos-library-web';
 import { Tabs, TabsList, TabsTrigger } from '@libs/web-ui';
 import {
-  entriesOf,
   useAlbumCollections,
-  useAlbumEntries,
+  useEntriesTimeline,
 } from '@projects/memories-client';
 import type { Album } from '@projects/memories-contracts';
 
@@ -36,26 +32,17 @@ import { RemoveItemsButton } from '../items/remove-items-button';
 import { albumItemHref, type AlbumView, albumViewHref } from './paths';
 
 /**
- * A page of an album, newest first: each collection is one square, where its latest item goes, or
+ * All of an album, newest first: each collection is one square, where its latest item goes, or
  * with `all`, every item is there by itself. Opening an item shows it over the grid.
  */
-export function AlbumPage({
-  slug,
-  all,
-  page,
-}: AlbumView & { slug: string; page: number }) {
+export function AlbumPage({ slug, all }: AlbumView & { slug: string }) {
   const selection = useItemSelection();
   return (
     <AlbumFrame slug={slug} selection={selection}>
       {(album) => (
         <>
           <ViewBar album={album} all={all} selection={selection} />
-          <AlbumList
-            album={album}
-            all={all}
-            page={page}
-            selection={selection}
-          />
+          <AlbumList album={album} all={all} selection={selection} />
         </>
       )}
     </AlbumFrame>
@@ -100,88 +87,36 @@ function ViewBar({
 function AlbumList({
   album,
   all,
-  page,
   selection,
-}: AlbumView & { album: Album; page: number; selection: ItemSelection }) {
-  const items = useAlbumItems(album.id, page, { enabled: all });
-  const entries = useAlbumEntries(album.id, page, { enabled: !all });
-  const { data, error, isPlaceholderData: stale } = all ? items : entries;
-  // They're gone when the album is, which its own query is about to say.
-  if (error && !isNotFound(error)) throw error;
-  const pageItems = data?.items ?? [];
-  const hrefFor = (item: { id: string }) =>
-    albumItemHref(album.slug, item.id, { all });
-
+}: AlbumView & { album: Album; selection: ItemSelection }) {
+  const everything = useAlbumTimeline(album.id);
+  const grouped = useEntriesTimeline(album.id);
+  const { items, end } = selection;
   return (
-    <PagedList
-      list={data}
-      page={page}
-      pageItems={pageItems}
-      selection={selection}
-      selectionActions={({ items: selected, onRemoved }) => (
-        <>
-          <GroupItemsButton
-            album={album}
-            items={selected}
-            onGrouped={() => onRemoved(0)}
-          />
-          <AddItemsButton
-            album={album}
-            items={selected}
-            // Adding leaves them here.
-            onAdded={() => onRemoved(0)}
-          />
-          <MoveItemsButton
-            album={album}
-            items={selected}
-            onRemoved={onRemoved}
-          />
-          <RemoveItemsButton
-            album={album}
-            items={selected}
-            onRemoved={onRemoved}
-          />
-          <DeleteItemsButton
-            album={album}
-            items={selected}
-            onRemoved={onRemoved}
-          />
-        </>
+    <>
+      {selection.active && (
+        <SelectionBar selection={selection}>
+          <GroupItemsButton album={album} items={items} onGrouped={end} />
+          <AddItemsButton album={album} items={items} onAdded={end} />
+          <MoveItemsButton album={album} items={items} onRemoved={end} />
+          <RemoveItemsButton album={album} items={items} onRemoved={end} />
+          <DeleteItemsButton album={album} items={items} onRemoved={end} />
+        </SelectionBar>
       )}
-      hrefFor={(n) => albumViewHref(album.slug, { all, page: n })}
-      empty={EMPTY_ALBUM}
-    >
-      {all ? (
-        <ItemGrid
-          items={pageItems}
-          selection={selection}
-          hrefFor={hrefFor}
-          stale={stale}
-        />
-      ) : (
-        <TileGrid stale={stale}>
-          {entries.data &&
-            entriesOf(entries.data).map((entry) =>
-              entry.type === 'collection' ? (
-                <li key={entry.collection.id}>
-                  <CollectionTile
-                    collection={entry.collection}
-                    disabled={selection.active}
-                  />
-                </li>
-              ) : (
-                <li key={entry.item.id}>
-                  <ItemGridTile
-                    item={entry.item}
-                    selection={selection}
-                    pageItems={pageItems}
-                    href={hrefFor(entry.item)}
-                  />
-                </li>
-              ),
-            )}
-        </TileGrid>
-      )}
-    </PagedList>
+      <Timeline
+        key={`${album.id} ${all ? 'all' : 'grouped'}`}
+        source={all ? everything : grouped}
+        selection={selection}
+        hrefFor={(item) => albumItemHref(album.slug, item.id, { all })}
+        renderOther={(collection, { waiting, selecting }) => (
+          <CollectionTile
+            collection={collection}
+            waiting={waiting}
+            disabled={selecting}
+          />
+        )}
+        empty={<EmptyList />}
+      />
+    </>
   );
 }

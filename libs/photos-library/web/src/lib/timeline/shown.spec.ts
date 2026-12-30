@@ -102,6 +102,38 @@ describe('keepUp', () => {
   });
 });
 
+describe("a square of the app's own", () => {
+  const group = { id: 'group', canDelete: false, selectable: false as const };
+  const now = (...squares: LoadedMonth): LoadedMonths =>
+    new Map([['2025-12', squares]]);
+  type LoadedMonth = NonNullable<ReturnType<LoadedMonths['get']>>;
+  const [a, b, c, added] = ids('a', 'b', 'c', 'new');
+  assert.ok(a && b && c && added);
+
+  it('shows at once, as what went in it goes, while new items wait', () => {
+    const next = keepUp(
+      shown,
+      [
+        { month: '2025-12', count: 3 },
+        { month: '2025-10', count: 5 },
+      ],
+      now(added, group, c),
+      fresh,
+      december,
+    );
+    assert.deepEqual(next[0]?.ids, [group, c]);
+    assert.equal(next[0]?.count, 2);
+  });
+
+  it('moves with what is in it', () => {
+    const before = keepUp(shown, latest, now(a, b, c, group), fresh, december);
+    const after = keepUp(before, latest, now(a, group, b, c), fresh, december);
+    assert.deepEqual(after[0]?.ids, [a, group, b, c]);
+    const same = now(a, group, b, c);
+    assert.equal(keepUp(after, latest, same, fresh, december), after);
+  });
+});
+
 describe('a list from before the last change', () => {
   const october = new Set(['2025-10']);
   const before = keepUp(shown, latest, none, fresh, october);

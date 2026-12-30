@@ -70,6 +70,20 @@ export const albumEntriesPageSchema = z.object({
 });
 export type AlbumEntriesPage = z.infer<typeof albumEntriesPageSchema>;
 
+/** Which of an album's entries are in a range or a month, with what selecting its items needs. */
+export const albumEntryIdsSchema = z.object({
+  /** In the album's order, as many as there are. */
+  entries: z.array(
+    z.discriminatedUnion('type', [
+      selectableItemsSchema.shape.items.element.extend({
+        type: z.literal('item'),
+      }),
+      z.object({ type: z.literal('collection'), id: z.string() }),
+    ]),
+  ),
+});
+export type AlbumEntryIds = z.infer<typeof albumEntryIdsSchema>;
+
 /** An album with each of its collections shown as one thing, next to `albums.items`' every item. */
 export const albumEntriesRoutes = {
   entries: oc
@@ -102,12 +116,12 @@ export const albumEntriesRoutes = {
     )
     .output(listMonthsSchema)
     .errors({ not_found: { status: 404 } }),
-  entryItemIds: oc
+  entryIds: oc
     .route({
       method: 'GET',
       path: '/{albumId}/entries/ids',
       description:
-        "Which items of the album's `entries` are from one to another, or in a month, as it is now, skipping collections. `not_found` for an album the caller can't see, or if either item isn't one of them (it was just put in a collection, say).",
+        "Which of the album's `entries` are from one item to another, or in a month, as it is now, with the collections among them. `not_found` for an album the caller can't see, or if either item isn't one of them (it was just put in a collection, say).",
     })
     .input(
       z.object({
@@ -115,7 +129,7 @@ export const albumEntriesRoutes = {
         query: itemIdsQuerySchema,
       }),
     )
-    .output(selectableItemsSchema)
+    .output(albumEntryIdsSchema)
     .errors({ not_found: { status: 404 } }),
   entryItem: oc
     .route({

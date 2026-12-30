@@ -5,13 +5,8 @@ import { describe, it } from 'node:test';
 import { albumHref, itemHref } from './paths';
 
 describe('albumHref', () => {
-  it('leaves page 1 off', () => {
+  it('puts the album under the base path', () => {
     assert.equal(albumHref('/album', 'beach'), '/album/beach');
-    assert.equal(albumHref('/albums', 'beach', 1), '/albums/beach');
-  });
-
-  it('adds later pages as ?page=', () => {
-    assert.equal(albumHref('/album', 'beach', 3), '/album/beach?page=3');
   });
 });
 

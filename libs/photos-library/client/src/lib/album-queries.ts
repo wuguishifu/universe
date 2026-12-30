@@ -10,15 +10,18 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import {
   ALBUM_PAGE_SIZE,
   type AlbumItemsPage,
   type AlbumItemSummary,
+  type ListMonths,
 } from '@libs/photos-library-contracts';
 
 import { isNotFound } from './errors';
 import { usePhotosLibraryService } from './photos-library-service';
+import type { TimelineSource } from './timeline';
 import { useSigningWindow } from './use-signing-window';
 
 /**
@@ -81,6 +84,27 @@ export function useAlbumItems(
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === albumId ? previous : undefined,
   });
+}
+
+/** All of the album's items, newest first, for a `Timeline`. */
+export function useAlbumTimeline(albumId: string): TimelineSource {
+  const { client, userId } = usePhotosLibraryService();
+  const ready = userId !== null;
+  return useMemo(() => {
+    const params = { albumId };
+    const key = [...albumKeys.items(albumId), 'timeline'];
+    return {
+      ready,
+      monthsKey: [...key, 'months'],
+      itemsKey: [...key, 'items'],
+      months: (query, signal) =>
+        client.albums.months({ params, query }, { signal }),
+      items: (query, signal) =>
+        client.albums.items({ params, query }, { signal }),
+      ids: (query, signal) =>
+        client.albums.itemIds({ params, query }, { signal }),
+    };
+  }, [client, ready, albumId]);
 }
 
 /**
@@ -223,15 +247,15 @@ export function dropListedItems(
   itemIds: readonly string[],
 ): void {
   const gone = new Set(itemIds);
-  queryClient.setQueriesData<AlbumItemsPage | InfiniteData<AlbumItemsPage>>(
-    { queryKey },
-    (data) => {
-      if (!data) return data;
-      return 'pages' in data
-        ? { ...data, pages: data.pages.map((page) => without(page, gone)) }
-        : without(data, gone);
-    },
-  );
+  queryClient.setQueriesData<
+    AlbumItemsPage | InfiniteData<AlbumItemsPage> | ListMonths
+  >({ queryKey }, (data) => {
+    // How many each month has is refetched.
+    if (!data || 'months' in data) return data;
+    return 'pages' in data
+      ? { ...data, pages: data.pages.map((page) => without(page, gone)) }
+      : without(data, gone);
+  });
 }
 
 function without(

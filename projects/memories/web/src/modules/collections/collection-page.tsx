@@ -7,15 +7,15 @@ import {
   displayTitle,
   formatCount,
   formatDateRange,
-  isNotFound,
   useItemSelection,
 } from '@libs/photos-library-client';
 import {
   albumHref,
-  ItemGrid,
-  PagedList,
+  EmptyList,
   PageHeader,
   SelectButton,
+  SelectionBar,
+  Timeline,
   UploadButton,
   useWatchAlbum,
 } from '@libs/photos-library-web';
@@ -28,7 +28,10 @@ import {
   EmptyTitle,
   Spinner,
 } from '@libs/web-ui';
-import { useCollection, useCollectionItems } from '@projects/memories-client';
+import {
+  useCollection,
+  useCollectionTimeline,
+} from '@projects/memories-client';
 import type { Collection } from '@projects/memories-contracts';
 
 import { ALBUMS_PATH } from '../albums/paths';
@@ -39,17 +42,11 @@ import { DeleteItemsButton } from '../items/delete-items-button';
 import { DeleteCollectionButton } from './delete-collection-button';
 import { GroupItemsButton } from './group-items-button';
 import { RenameCollectionButton } from './name-collection-button';
-import { collectionHref, collectionItemHref, COLLECTIONS_PATH } from './paths';
+import { collectionItemHref, COLLECTIONS_PATH } from './paths';
 import { UngroupItemsButton } from './ungroup-items-button';
 
-/** A page of a collection's items, like an album's. */
-export function CollectionPage({
-  collectionId,
-  page,
-}: {
-  collectionId: string;
-  page: number;
-}) {
+/** All of a collection's items, like an album's. */
+export function CollectionPage({ collectionId }: { collectionId: string }) {
   const { data: collection, error } = useCollection(collectionId);
   useWatchAlbum(collection?.album.id);
   const [leaving, setLeaving] = useState(false);
@@ -85,34 +82,20 @@ export function CollectionPage({
       </Empty>
     );
   }
-  return (
-    <CollectionItems
-      collection={collection}
-      page={page}
-      setLeaving={setLeaving}
-    />
-  );
+  return <CollectionItems collection={collection} setLeaving={setLeaving} />;
 }
 
 function CollectionItems({
   collection,
-  page,
   setLeaving,
 }: {
   collection: Collection;
-  page: number;
   setLeaving: (leaving: boolean) => void;
 }) {
   const { id, album, title, itemCount } = collection;
-  const { data, error, isPlaceholderData } = useCollectionItems(
-    album.id,
-    id,
-    page,
-  );
+  const source = useCollectionTimeline(collection);
   const selection = useItemSelection();
-  // They're gone when it is, which its own query is about to say.
-  if (error && !isNotFound(error)) throw error;
-  const pageItems = data?.items ?? [];
+  const { items, end } = selection;
 
   return (
     <>
@@ -137,50 +120,34 @@ function CollectionItems({
         />
         <UploadButton album={{ id: album.id, title, part: id }} />
       </PageHeader>
-      <PagedList
-        list={data}
-        page={page}
-        pageItems={pageItems}
+      {selection.active && (
+        <SelectionBar selection={selection}>
+          <GroupItemsButton
+            album={album}
+            items={items}
+            except={id}
+            onGrouped={end}
+          />
+          <UngroupItemsButton
+            collection={collection}
+            items={items}
+            onRemoved={end}
+          />
+          <AddItemsButton album={album} items={items} onAdded={end} />
+          <DeleteItemsButton album={album} items={items} onRemoved={end} />
+        </SelectionBar>
+      )}
+      <Timeline
+        key={id}
+        source={source}
         selection={selection}
-        selectionActions={({ items, onRemoved }) => (
-          <>
-            <GroupItemsButton
-              album={album}
-              items={items}
-              except={id}
-              onGrouped={() => onRemoved(0)}
-            />
-            <UngroupItemsButton
-              collection={collection}
-              items={items}
-              onRemoved={onRemoved}
-            />
-            <AddItemsButton
-              album={album}
-              items={items}
-              // Adding leaves them here.
-              onAdded={() => onRemoved(0)}
-            />
-            <DeleteItemsButton
-              album={album}
-              items={items}
-              onRemoved={onRemoved}
-            />
-          </>
-        )}
-        hrefFor={(n) => collectionHref(id, n)}
-        empty={{
-          title: 'Nothing here yet!',
-          description: `Upload photos and videos here, or select some in ${displayTitle(album.title)} and group them into it.`,
-        }}
-      >
-        <ItemGrid
-          items={pageItems}
-          selection={selection}
-          hrefFor={(item) => collectionItemHref(id, item.id)}
-          stale={isPlaceholderData}
-        />
-      </PagedList>
+        hrefFor={(item) => collectionItemHref(id, item.id)}
+        empty={
+          <EmptyList
+            description={`Upload photos and videos here, or select some in ${displayTitle(album.title)} and group them into it.`}
+          />
+        }
+      />
     </>
   );
 }

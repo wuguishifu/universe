@@ -31,36 +31,6 @@ export function toggleItem(
   return { items: next, anchor: item.id };
 }
 
-/** Selects all of these, beside what's already selected. */
-export function addItems(
-  { items, anchor }: SelectionState,
-  added: readonly SelectableItem[],
-): SelectionState {
-  return {
-    items: new Map([
-      ...items,
-      ...added.map((item) => [item.id, item] as const),
-    ]),
-    anchor,
-  };
-}
-
-/**
- * Selects everything in `list` from the last item touched through this one, as a shift-click does.
- * When that one isn't in `list` (it's on another page), this only toggles the item.
- */
-export function extendTo(
-  state: SelectionState,
-  item: SelectableItem,
-  list: readonly SelectableItem[],
-): SelectionState {
-  const from = list.findIndex((other) => other.id === state.anchor);
-  const to = list.findIndex((other) => other.id === item.id);
-  if (from < 0 || to < 0) return toggleItem(state, item);
-  const range = list.slice(Math.min(from, to), Math.max(from, to) + 1);
-  return { ...addItems(state, range), anchor: item.id };
-}
-
 /** Starts a drag across the grid from this item. */
 export function startDrag(
   state: SelectionState,
@@ -95,13 +65,19 @@ export function dragTo(
   return { items, anchor: item.id, drag };
 }
 
-/** Selects a range or a month the service gave, and starts the next range from `anchor`. */
+/** Selects a range or a month the service gave, beside what's already selected, and starts the next range from `anchor`. */
 export function addRange(
-  state: SelectionState,
+  { items }: SelectionState,
   range: readonly SelectableItem[],
   anchor: string | null,
 ): SelectionState {
-  return { ...addItems(state, range), anchor };
+  return {
+    items: new Map([
+      ...items,
+      ...range.map((item) => [item.id, item] as const),
+    ]),
+    anchor,
+  };
 }
 
 export function removeItems(
@@ -122,8 +98,6 @@ type SelectionActions = {
   /** Starts selecting, with `item` selected if there's one. */
   start: (item?: SelectableItem) => void;
   toggle: (item: SelectableItem) => void;
-  add: (items: readonly SelectableItem[]) => void;
-  extendTo: (item: SelectableItem, list: readonly SelectableItem[]) => void;
   /** `addRange`, unless selecting stopped while the service was asked for it. */
   addRange: (range: readonly SelectableItem[], anchor: string | null) => void;
   remove: (itemIds: readonly string[]) => void;
@@ -157,9 +131,6 @@ export function useItemSelection(): ItemSelection {
       start: (item) =>
         setState(item ? toggleItem(EMPTY_SELECTION, item) : EMPTY_SELECTION),
       toggle: (item) => change((current) => toggleItem(current, item)),
-      add: (items) => change((current) => addItems(current, items)),
-      extendTo: (item, list) =>
-        change((current) => extendTo(current, item, list)),
       addRange: (range, anchor) =>
         setState((current) => current && addRange(current, range, anchor)),
       remove: (itemIds) => change((current) => removeItems(current, itemIds)),

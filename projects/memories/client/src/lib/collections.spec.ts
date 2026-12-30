@@ -4,15 +4,13 @@ import { QueryClient } from '@tanstack/react-query';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { dropAlbumItems } from '@libs/photos-library-client';
-import type { AlbumEntriesPage } from '@projects/memories-contracts';
+import { dropAlbumItems, type TimelinePage } from '@libs/photos-library-client';
+import type {
+  AlbumEntriesPage,
+  Collection,
+} from '@projects/memories-contracts';
 
-import {
-  type AlbumEntriesData,
-  collectionKeys,
-  entriesOf,
-  toEntriesData,
-} from './collections';
+import { collectionKeys, toTimelinePage } from './collections';
 
 const item = (id: string): AlbumEntriesPage['entries'][number] => ({
   type: 'item',
@@ -52,18 +50,34 @@ const page: AlbumEntriesPage = {
   total: 4,
 };
 
-describe('album entries', () => {
-  it('keeps items and collections in order', () => {
-    assert.deepEqual(entriesOf(toEntriesData(page)), page.entries);
+describe('toTimelinePage', () => {
+  it('has the items, and where everything goes', () => {
+    const { items, order } = toTimelinePage(page);
+    assert.deepEqual(
+      items.map(({ id }) => id),
+      ['a', 'b', 'c'],
+    );
+    assert.deepEqual(
+      order?.map((entry) =>
+        entry.type === 'item' ? entry.itemId : entry.other.id,
+      ),
+      ['a', 'bowling', 'b', 'c'],
+    );
   });
 
-  it('loses items that leave the album, and keeps its collections', () => {
+  it('loses items that leave the album', () => {
     const client = new QueryClient();
-    const key = [...collectionKeys.entries('album'), 1, 0];
-    client.setQueryData(key, toEntriesData(page));
+    const key = [...collectionKeys.entries('album'), 'items', 1];
+    const monthsKey = [...collectionKeys.entries('album'), 'months'];
+    const months = { months: [{ month: '2025-12', count: 4 }] };
+    client.setQueryData(key, toTimelinePage(page));
+    client.setQueryData(monthsKey, months);
     dropAlbumItems(client, 'album', ['a', 'c']);
-    const data = client.getQueryData<AlbumEntriesData>(key);
-    assert.ok(data);
-    assert.deepEqual(entriesOf(data), [collection('bowling'), item('b')]);
+    const left = client.getQueryData<TimelinePage<Collection>>(key);
+    assert.deepEqual(
+      left?.items.map(({ id }) => id),
+      ['b'],
+    );
+    assert.equal(client.getQueryData(monthsKey), months);
   });
 });

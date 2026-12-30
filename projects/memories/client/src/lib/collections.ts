@@ -7,17 +7,21 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import {
   albumKeys,
   dropListedItems,
   isNotFound,
+  type TimelinePage,
+  type TimelineSource,
+  type TimelineSquare,
   useSigningWindow,
 } from '@libs/photos-library-client';
 import {
   ALBUM_PAGE_SIZE,
   type AlbumEntriesPage,
-  type AlbumItemsPage,
+  type AlbumEntryIds,
   type Collection,
   MAX_ALBUM_PAGE_SIZE,
   MAX_COLLECTION_ITEMS,
@@ -85,30 +89,28 @@ export function useCollection(collectionId: string) {
   });
 }
 
-/** A page of a collection's items, from 1. It needs the album's ID, which the collection has. */
-export function useCollectionItems(
-  albumId: string,
-  collectionId: string,
-  page: number,
-) {
+/** All of a collection's items, newest first, for a `Timeline`. */
+export function useCollectionTimeline({
+  id: collectionId,
+  album: { id: albumId },
+}: Pick<Collection, 'id' | 'album'>): TimelineSource {
   const { client, userId } = useMemoriesService();
-  const signingWindow = useSigningWindow();
-  return useQuery({
-    queryKey: [
-      ...collectionKeys.items(albumId, collectionId),
-      page,
-      signingWindow,
-    ],
-    queryFn: () =>
-      client.collections.items({
-        params: { collectionId },
-        query: { page, pageSize: ALBUM_PAGE_SIZE },
-      }),
-    enabled: userId !== null,
-    // The page before stays up while this one loads, but not another collection's.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[4] === collectionId ? previous : undefined,
-  });
+  const ready = userId !== null;
+  return useMemo(() => {
+    const params = { collectionId };
+    const key = collectionKeys.items(albumId, collectionId);
+    return {
+      ready,
+      monthsKey: [...key, 'months'],
+      itemsKey: [...key, 'items'],
+      months: (query, signal) =>
+        client.collections.months({ params, query }, { signal }),
+      items: (query, signal) =>
+        client.collections.items({ params, query }, { signal }),
+      ids: (query, signal) =>
+        client.collections.itemIds({ params, query }, { signal }),
+    };
+  }, [client, ready, albumId, collectionId]);
 }
 
 /** One of a collection's items and its neighbors in it, or null when it isn't in it. */
@@ -131,21 +133,37 @@ export function useCollectionItem(collectionId: string, itemId: string) {
   });
 }
 
-/**
- * A page of an album with its collections among its other items. `items` are those, as in the album's
- * own pages, so `dropListedItems` takes items out of this too; `order` is where everything goes.
- */
-export type AlbumEntriesData = AlbumItemsPage & {
-  order: (
-    | { type: 'item'; itemId: string }
-    | { type: 'collection'; collection: Collection }
-  )[];
-};
+/** All of an album, newest first, with each collection as one square in it, for a `Timeline`. */
+export function useEntriesTimeline(
+  albumId: string,
+): TimelineSource<Collection> {
+  const { client, userId } = useMemoriesService();
+  const ready = userId !== null;
+  return useMemo(() => {
+    const params = { albumId };
+    const key = collectionKeys.entries(albumId);
+    return {
+      ready,
+      monthsKey: [...key, 'months'],
+      itemsKey: [...key, 'items'],
+      months: (query, signal) =>
+        client.albums.entryMonths({ params, query }, { signal }),
+      items: async (query, signal) =>
+        toTimelinePage(
+          await client.albums.entries({ params, query }, { signal }),
+        ),
+      ids: async (query, signal) =>
+        toTimelineSquares(
+          await client.albums.entryIds({ params, query }, { signal }),
+        ),
+    };
+  }, [client, ready, albumId]);
+}
 
-export function toEntriesData({
+export function toTimelinePage({
   entries,
   ...page
-}: AlbumEntriesPage): AlbumEntriesData {
+}: AlbumEntriesPage): TimelinePage<Collection> {
   return {
     ...page,
     items: entries.flatMap((entry) =>
@@ -154,45 +172,21 @@ export function toEntriesData({
     order: entries.map((entry) =>
       entry.type === 'item'
         ? { type: 'item', itemId: entry.item.id }
-        : { type: 'collection', collection: entry.collection },
+        : { type: 'other', other: entry.collection },
     ),
   };
 }
 
-/** What's on the page, in order, without items that have been dropped from it. */
-export function entriesOf({
-  items,
-  order,
-}: Pick<AlbumEntriesData, 'items' | 'order'>): AlbumEntriesPage['entries'] {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  return order.flatMap((entry): AlbumEntriesPage['entries'] => {
-    if (entry.type === 'collection') return [entry];
-    const item = byId.get(entry.itemId);
-    return item ? [{ type: 'item', item }] : [];
-  });
-}
-
-/** A page of an album with each collection as one thing in it, from 1. */
-export function useAlbumEntries(
-  albumId: string,
-  page: number,
-  { enabled = true } = {},
-) {
-  const { client, userId } = useMemoriesService();
-  const signingWindow = useSigningWindow();
-  return useQuery({
-    queryKey: [...collectionKeys.entries(albumId), page, signingWindow],
-    queryFn: async () =>
-      toEntriesData(
-        await client.albums.entries({
-          params: { albumId },
-          query: { page, pageSize: ALBUM_PAGE_SIZE },
-        }),
-      ),
-    enabled: enabled && userId !== null,
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === albumId ? previous : undefined,
-  });
+function toTimelineSquares({ entries }: AlbumEntryIds): {
+  items: TimelineSquare[];
+} {
+  return {
+    items: entries.map((entry) =>
+      entry.type === 'item'
+        ? { id: entry.id, canDelete: entry.canDelete }
+        : { id: entry.id, canDelete: false, selectable: false },
+    ),
+  };
 }
 
 /** One of an album's items, with its neighbors among those in no collection, or null. */
