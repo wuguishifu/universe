@@ -19,6 +19,12 @@ export type ItemRow = PhotosLibrarySchema['items']['$inferSelect'];
 export type DerivativeRow = PhotosLibrarySchema['derivatives']['$inferSelect'];
 export type UploadRow = PhotosLibrarySchema['uploads']['$inferSelect'];
 
+/** For a transaction whose reads all see the database as it was at the first of them. */
+export const ONE_SNAPSHOT = {
+  isolationLevel: 'repeatable read',
+  accessMode: 'read only',
+} as const;
+
 /**
  * Every ID is a UUID, and Postgres refuses to compare a uuid column with anything else, so an ID
  * from a URL is checked first: one that isn't a UUID is one that doesn't exist.

@@ -16,6 +16,7 @@ import { unionAll } from 'drizzle-orm/pg-core';
 import { UNIVERSE_DB, type UniverseDb } from '@libs/nest-universe-db';
 import {
   countsByMonth,
+  type Db,
   type DerivativeRow,
   inMonth,
   isUuid,
@@ -23,6 +24,7 @@ import {
   type ListPage,
   monthNumber,
   monthStarts,
+  ONE_SNAPSHOT,
   type Tx,
 } from '@libs/photos-library-core';
 import {
@@ -454,13 +456,21 @@ export class CollectionsStore {
     list: ReturnType<CollectionsStore['entriesOf']>,
     which: ItemIdsQuery,
   ): Promise<ItemOwner[] | null> {
-    let within: SQL | undefined;
-    if ('month' in which) {
-      within = inMonth(list.at, which);
-    } else {
-      const { from, to } = which;
-      if (!isUuid(from) || !isUuid(to)) return null;
-      const ends = await this.db
+    const read = (db: Db, within: SQL | undefined) =>
+      db
+        .select({ id: items.id, uploadedBy: items.uploadedBy })
+        .from(list)
+        // Only items have one, so this leaves the collections out.
+        .innerJoin(items, eq(items.id, list.itemId))
+        .where(within)
+        .orderBy(desc(list.at), desc(list.tie));
+    if ('month' in which) return await read(this.db, inMonth(list.at, which));
+
+    const { from, to } = which;
+    if (!isUuid(from) || !isUuid(to)) return null;
+    // An end that goes between the two reads would otherwise be missing from the range.
+    return await this.db.transaction(async (tx) => {
+      const ends = await tx
         .select({ itemId: list.itemId })
         .from(list)
         .where(inArray(list.itemId, [from, to]))
@@ -469,18 +479,14 @@ export class CollectionsStore {
       const oldest = ends.at(-1)?.itemId;
       const asked = from.toLowerCase() === to.toLowerCase() ? 1 : 2;
       if (!newest || !oldest || ends.length < asked) return null;
-      within = and(
-        sql`(${list.at}, ${list.tie}) <= ${placeOf(newest)}`,
-        sql`(${list.at}, ${list.tie}) >= ${placeOf(oldest)}`,
+      return await read(
+        tx,
+        and(
+          sql`(${list.at}, ${list.tie}) <= ${placeOf(newest)}`,
+          sql`(${list.at}, ${list.tie}) >= ${placeOf(oldest)}`,
+        ),
       );
-    }
-    return await this.db
-      .select({ id: items.id, uploadedBy: items.uploadedBy })
-      .from(list)
-      // Only items have one, so this leaves the collections out.
-      .innerJoin(items, eq(items.id, list.itemId))
-      .where(within)
-      .orderBy(desc(list.at), desc(list.tie));
+    }, ONE_SNAPSHOT);
   }
 
   private async placeIn(

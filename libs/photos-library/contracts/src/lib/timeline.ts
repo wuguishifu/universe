@@ -43,11 +43,16 @@ export type ListMonths = z.infer<typeof listMonthsSchema>;
  * A page of a list, or with `month`, of that month of it: `page`, `pageCount` and `total` are then
  * the month's.
  */
-export const monthItemsQuerySchema = albumItemsQuerySchema.extend({
-  month: monthSchema.optional(),
-  /** Whose month it is. Only read with `month`. */
-  timeZone: timeZoneSchema.default('UTC'),
-});
+export const monthItemsQuerySchema = albumItemsQuerySchema
+  .extend({
+    month: monthSchema.optional(),
+    /** Whose month it is: `month` needs it. */
+    timeZone: timeZoneSchema.optional(),
+  })
+  .refine(({ month, timeZone }) => month === undefined || timeZone, {
+    path: ['timeZone'],
+    message: 'A month needs a time zone',
+  });
 
 /** Which of a list's items to select: those from one to another, both included, or a month's. */
 export const itemIdsQuerySchema = z.union([

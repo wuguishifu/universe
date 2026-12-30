@@ -10,9 +10,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Whether `at` is in this month, or no condition without one. */
 export function inMonth(
   at: SQLWrapper,
-  { month, timeZone }: { month?: string; timeZone: string },
+  { month, timeZone }: { month?: string; timeZone?: string },
 ): SQL | undefined {
   if (month === undefined) return undefined;
+  if (timeZone === undefined) throw new Error('A month needs a time zone');
   // Raw SQL takes no Date.
   const start = startOfMonth(month, timeZone).toISOString();
   const end = startOfMonth(monthAfter(month), timeZone).toISOString();

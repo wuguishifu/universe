@@ -42,7 +42,7 @@ export const libraryRoutes = {
     })
     .input(
       z.object({
-        query: monthItemsQuerySchema.extend({ unfiled: unfiledSchema }),
+        query: unfiledQuerySchema.and(monthItemsQuerySchema),
       }),
     )
     .output(albumItemsPageSchema),

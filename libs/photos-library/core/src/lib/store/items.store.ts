@@ -30,7 +30,14 @@ import { LibraryTables } from '../tables';
 
 import { albumsOf, lockAlbums, takeOut } from './album-items';
 import { STUCK_AFTER_MS } from './backups.store';
-import { type DerivativeRow, isUuid, type ItemRow, type Tx } from './db';
+import {
+  type Db,
+  type DerivativeRow,
+  isUuid,
+  type ItemRow,
+  ONE_SNAPSHOT,
+  type Tx,
+} from './db';
 import { countsByMonth, inMonth, monthNumber, monthStarts } from './months';
 
 /** A listed item and its derivatives, by kind. */
@@ -51,7 +58,7 @@ export type ListPage = {
   page: number;
   pageSize: number;
   month?: string;
-  timeZone: string;
+  timeZone?: string;
 };
 
 /** An item to select, and whose it is. */
@@ -644,13 +651,21 @@ export class ItemsStore {
   ): Promise<ItemOwner[] | null> {
     const { items, columns } = this.t;
     const newestFirst = [desc(items.takenAt), desc(items.id)];
-    let within: SQL | undefined;
+    const read = (db: Db, within: SQL | undefined) =>
+      db
+        .select({ id: items.id, uploadedBy: items.uploadedBy })
+        .from(items)
+        .where(and(where, within))
+        .orderBy(...newestFirst);
     if ('month' in which) {
-      within = inMonth(items.takenAt, which);
-    } else {
-      const { from, to } = which;
-      if (!isUuid(from) || !isUuid(to)) return null;
-      const ends = await this.db
+      return await read(this.db, inMonth(items.takenAt, which));
+    }
+
+    const { from, to } = which;
+    if (!isUuid(from) || !isUuid(to)) return null;
+    // An end that goes between the two reads would otherwise be missing from the range.
+    return await this.db.transaction(async (tx) => {
+      const ends = await tx
         .select(columns.items)
         .from(items)
         .where(and(where, inArray(items.id, [from, to])))
@@ -659,16 +674,14 @@ export class ItemsStore {
       const oldest = ends.at(-1);
       const asked = from.toLowerCase() === to.toLowerCase() ? 1 : 2;
       if (!newest || !oldest || ends.length < asked) return null;
-      within = and(
-        sql`(${items.takenAt}, ${items.id}) <= ${placeOf(newest)}`,
-        sql`(${items.takenAt}, ${items.id}) >= ${placeOf(oldest)}`,
+      return await read(
+        tx,
+        and(
+          sql`(${items.takenAt}, ${items.id}) <= ${placeOf(newest)}`,
+          sql`(${items.takenAt}, ${items.id}) >= ${placeOf(oldest)}`,
+        ),
       );
-    }
-    return await this.db
-      .select({ id: items.id, uploadedBy: items.uploadedBy })
-      .from(items)
-      .where(and(where, within))
-      .orderBy(...newestFirst);
+    }, ONE_SNAPSHOT);
   }
 
   /** The listed items of an album. */
