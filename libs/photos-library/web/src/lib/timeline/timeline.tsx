@@ -24,6 +24,7 @@ import type {
   AlbumItemSummary,
   ItemIdsQuery,
   SelectableItem,
+  SelectableItems,
 } from '@libs/photos-library-contracts';
 import { Button, Checkbox } from '@libs/web-ui';
 
@@ -43,7 +44,13 @@ import {
   samePlace,
   type ShownMonth,
 } from './layout';
-import { keepUp, showAll } from './shown';
+import {
+  keepUp,
+  type SelectedRange,
+  showAll,
+  showSelected,
+  upToDate,
+} from './shown';
 import { useSettled } from './use-settled';
 import { useTimelineItems } from './use-timeline-items';
 
@@ -143,7 +150,7 @@ export function Timeline({
   }, [layout, width, height, step]);
 
   const settled = useSettled(rows.map(rowKey));
-  const { items, loaded, onScreen, retry } = useTimelineItems(
+  const { items, loaded, outdated, onScreen, retry } = useTimelineItems(
     source,
     timeZone,
     {
@@ -161,10 +168,20 @@ export function Timeline({
   const isLong = heightAt(shown, fullWidth) > height * DATE_BAR_SCREENS;
 
   const [showingAll, setShowingAll] = useState(false);
+  const [justSelected, setJustSelected] = useState<readonly SelectedRange[]>(
+    [],
+  );
+  const current = upToDate(loaded, outdated, latest);
   const next = showingAll
-    ? showAll(latest, loaded)
-    : keepUp(shown, latest, loaded, onScreen);
+    ? showAll(latest, current)
+    : justSelected.length > 0
+      ? justSelected.reduce(
+          (all, range) => showSelected(all, latest, current, range),
+          shown,
+        )
+      : keepUp(shown, latest, loaded, onScreen, current);
   if (showingAll) setShowingAll(false);
+  if (justSelected.length > 0) setJustSelected([]);
   if (next !== shown) setShown(next);
 
   const goTo = (offset: number) => {
@@ -219,15 +236,19 @@ export function Timeline({
       setSelecting(undefined);
     };
   }, [selection.active]);
-  /** Selects what the service says is there now, and shows it all, so nothing's selected unseen. */
+  /** The month of the selection's anchor, which may be off screen by now. */
+  const anchorMonth = useRef<string>(null);
+  /** Selects what the service says is there now, from one month to another, and shows all of it. */
   const select = async (
     query: ItemIdsQuery,
+    [from, to]: [string, string],
     apply: (found: SelectableItem[]) => void,
   ) => {
     const signal = session.current?.signal;
     setSelecting('busy');
+    let found: SelectableItems;
     try {
-      const found = await source.ids(query, signal);
+      found = await source.ids(query, signal);
       if (signal?.aborted) return;
       apply(found.items);
       setSelecting(undefined);
@@ -240,19 +261,31 @@ export function Timeline({
         queryClient.refetchQueries({ queryKey, type: 'active' }),
       ),
     );
-    setShowingAll(true);
+    if (signal?.aborted) return;
+    const range: SelectedRange = {
+      newest: from > to ? from : to,
+      oldest: from > to ? to : from,
+      ids: new Set(found.items.map(({ id }) => id)),
+    };
+    setJustSelected((others) => [...others, range]);
   };
 
   /** A click on a square while selecting. */
-  const onSelect = (item: AlbumItemSummary, range: boolean) => {
+  const onSelect = (item: AlbumItemSummary, month: string, range: boolean) => {
     const { anchor } = selection;
     if (!range || anchor === null || anchor === item.id) {
       setSelecting(undefined);
       selection.toggle(item);
+      anchorMonth.current = month;
       return;
     }
-    void select({ from: anchor, to: item.id }, (found) =>
-      selection.addRange(found, item.id),
+    void select(
+      { from: anchor, to: item.id },
+      [anchorMonth.current ?? month, month],
+      (found) => {
+        selection.addRange(found, item.id);
+        anchorMonth.current = month;
+      },
     );
   };
 
@@ -269,7 +302,7 @@ export function Timeline({
       selection.remove(ids.map(({ id }) => id));
       return;
     }
-    void select({ month, timeZone }, (found) =>
+    void select({ month, timeZone }, [month, month], (found) =>
       selection.addRange(found, selection.anchor),
     );
   };
@@ -360,7 +393,7 @@ export function Timeline({
                           item={item}
                           waiting={waiting}
                           selected={selection.has(item.id)}
-                          onToggle={(range) => onSelect(item, range)}
+                          onToggle={(range) => onSelect(item, row.month, range)}
                         />
                       ) : (
                         <ItemTile

@@ -1,4 +1,8 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryKey,
+  useQueries,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import {
   type TimelineSource,
@@ -52,18 +56,30 @@ export function useTimelineItems(
   const long = latest.filter(
     ({ month, count }) => months.has(month) && count > PAGE_SIZE,
   );
+  const idsKey = (month: string) => [
+    ...source.itemsKey,
+    'ids',
+    month,
+    timeZone,
+  ];
   const idQueries = useQueries({
     queries: long.map(({ month }) => ({
-      queryKey: [...source.itemsKey, 'ids', month, timeZone],
+      queryKey: idsKey(month),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         source.ids({ month, timeZone }, signal),
       enabled: months.get(month),
     })),
   });
   const loaded = new Map<string, readonly SelectableItem[]>();
+  // Kept from before the list changed. A month that hasn't settled isn't being read again yet.
+  const outdated = new Set<string>();
+  const isOutdated = (queryKey: QueryKey) =>
+    queryClient.getQueryState(queryKey)?.isInvalidated === true;
   long.forEach(({ month }, i) => {
-    const ids = idQueries[i]?.data?.items;
-    if (ids) loaded.set(month, ids);
+    const query = idQueries[i];
+    if (!query?.data) return;
+    loaded.set(month, query.data.items);
+    if (query.isFetching || isOutdated(idsKey(month))) outdated.add(month);
   });
 
   const pages = new Map<
@@ -86,35 +102,43 @@ export function useTimelineItems(
     }
   }
   const wanted = [...pages.values()];
+  const pageKey = (month: string, page: number, window: number) => [
+    ...source.itemsKey,
+    'page',
+    month,
+    timeZone,
+    page,
+    window,
+  ];
   const pageQueries = useQueries({
-    queries: wanted.map(({ month, page, settled }) => {
-      const keyFor = (window: number) => [
-        ...source.itemsKey,
-        'page',
-        month,
-        timeZone,
-        page,
-        window,
-      ];
-      return {
-        queryKey: keyFor(signingWindow),
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          source.items({ month, timeZone, page, pageSize: PAGE_SIZE }, signal),
-        enabled: settled,
-        // Its URLs work for a while yet.
-        placeholderData: () =>
-          queryClient.getQueryData<AlbumItemsPage>(keyFor(signingWindow - 1)),
-      };
-    }),
+    queries: wanted.map(({ month, page, settled }) => ({
+      queryKey: pageKey(month, page, signingWindow),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        source.items({ month, timeZone, page, pageSize: PAGE_SIZE }, signal),
+      enabled: settled,
+      // Its URLs work for a while yet.
+      placeholderData: () =>
+        queryClient.getQueryData<AlbumItemsPage>(
+          pageKey(month, page, signingWindow - 1),
+        ),
+    })),
   });
 
   const items = new Map<string, AlbumItemSummary>();
-  wanted.forEach(({ month }, i) => {
-    const page = pageQueries[i]?.data;
+  wanted.forEach(({ month, page: number }, i) => {
+    const query = pageQueries[i];
+    const page = query?.data;
     if (!page) return;
     for (const item of page.items) items.set(item.id, item);
     if (page.pageCount <= 1 && !isLong.has(month)) {
       loaded.set(month, page.items);
+      if (
+        query.isFetching ||
+        query.isPlaceholderData ||
+        isOutdated(pageKey(month, number, signingWindow))
+      ) {
+        outdated.add(month);
+      }
     }
   });
 
@@ -123,6 +147,8 @@ export function useTimelineItems(
     /** By ID, those that have loaded. */
     items,
     loaded,
+    /** Those of `loaded` that may be behind the list. */
+    outdated,
     /** The months with any squares on screen. */
     onScreen: new Set(months.keys()),
     /** Loads what couldn't be again, or undefined if everything could. */
