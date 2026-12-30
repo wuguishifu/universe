@@ -7,7 +7,7 @@ import {
 } from './queues';
 
 /** How far back `/clip` can reach. */
-export const CLIP_SECONDS = { min: 5, max: 120, default: 30 } as const;
+export const CLIP_SECONDS = { min: 5, max: 120, default: 60 } as const;
 
 /** The stitcher's half of `/clip`, as a step of the pipe the gateway adds and core ends. */
 export const CLIP_BUILDER = defineFlowService({

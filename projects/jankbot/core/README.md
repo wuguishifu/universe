@@ -80,7 +80,7 @@ core: DeliverClipProcessor edits the deferred reply, with the file attached
 | -------------------------- | ---------- | ----------------------------------------------------- |
 | `/join [bot]`              | core       | Sends a voice bot to the caller's voice channel       |
 | `/leave [bot]`             | core       | Disconnects the named bot, or the one in your channel |
-| `/clip [seconds]`          | core       | Post the last 5–120s (default 30) of your channel     |
+| `/clip [seconds]`          | core       | Post the last 5–120s (default 60) of your channel     |
 | `/words list\|add\|remove` | core       | Manage tracked phrases (50 per server)                |
 | `/leaderboard phrase:<..>` | core       | Top speakers for a phrase                             |
 | `/optout`                  | core       | Leave the caller out of compilations, in every server |
