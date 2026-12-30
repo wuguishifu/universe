@@ -129,6 +129,10 @@ describe('samePlace', () => {
     assert.equal(samePlace(layout, next, row.top), next.months[1]?.top);
   });
 
+  it('stays as far down when there was nothing before', () => {
+    assert.equal(samePlace(layOut([], WIDTH), layout, 250), 250);
+  });
+
   it('finds the row with the square at another width', () => {
     const next = layOut(months, 800);
     const offset = samePlace(layout, next, row.top);

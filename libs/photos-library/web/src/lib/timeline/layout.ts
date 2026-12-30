@@ -129,6 +129,8 @@ export function samePlace(
   next: Layout,
   offset: number,
 ): number {
+  // What's there until the months have loaded isn't any of them, so there's nothing to follow.
+  if (previous.rows.length === 0) return offset;
   const [index] = rowsBetween(previous, offset, offset);
   const row = previous.rows[index];
   if (!row) return next.height - (previous.height - offset);
