@@ -144,12 +144,15 @@ export default function ViewerScreen() {
     album.isPending || (Boolean(album.data) && items.isPending);
 
   // The grid had what it opened, but new items can push it past the pages loaded so far. It's shown
-  // on its own until they reach it again.
+  // on its own until they reach it again, or for good if it has left the album: asked for in this
+  // one, an item that isn't there comes with another's ID, and every page would be loaded for it.
+  const missing = from !== undefined && index < 0 && !listLoading;
+  const placed = useAlbumItem(shownId, slug, { enabled: missing });
   const { fetchNextPage } = items;
   const pushedOut =
-    from !== undefined &&
-    index < 0 &&
-    detail.data !== null &&
+    missing &&
+    !placed.isFetching &&
+    placed.data?.albumId === album.data?.id &&
     items.hasNextPage &&
     !items.isFetching &&
     !items.isError;
