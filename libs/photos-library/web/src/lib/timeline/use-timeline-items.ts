@@ -10,8 +10,7 @@ import type {
   SelectableItem,
 } from '@libs/photos-library-contracts';
 
-import type { Months } from './layout';
-import { placesOf, type ShownMonth } from './shown';
+import { type Months, placesOf, type ShownMonth } from './layout';
 
 const PAGE_SIZE = 60;
 

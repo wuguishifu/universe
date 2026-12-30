@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   countAdded,
   GAP,
+  heightAt,
   type Layout,
   layOut,
   monthAt,
@@ -131,21 +132,78 @@ describe('samePlace', () => {
   it('finds the row with the square at another width', () => {
     const next = layOut(months, 800);
     const offset = samePlace(layout, next, row.top);
-    const target = next.rows.find(({ top }) => top === offset);
+    const target = next.rows.find(({ top }) => Math.abs(top - offset) < 0.001);
     assert.ok(target?.type === 'squares');
     assert.equal(target.month, '2025-10');
     assert.ok(target.start <= 3 && target.end > 3);
   });
 });
 
+describe('samePlace, knowing which squares they are', () => {
+  const ids = (numbers: number[]) =>
+    numbers.map((n) => ({ id: String(n), canDelete: true }));
+  const month = (numbers: number[]) => [
+    { month: '2025-10', count: numbers.length, ids: ids(numbers) },
+  ];
+  const all = Array.from({ length: 30 }, (_, i) => i);
+  const before = layOut(month(all), WIDTH);
+  // Squares 12, 13, and 14.
+  const row = before.rows.find((r) => r.type === 'squares' && r.start === 12);
+  assert.ok(row);
+  const rowNow = (left: number[]) => {
+    const next = layOut(month(left), WIDTH);
+    const offset = samePlace(before, next, row.top + 7) - 7;
+    return next.rows.find(({ top }) => top === offset);
+  };
+
+  it('stays when squares after it go', () => {
+    const now = rowNow(all.filter((n) => n < 18));
+    assert.ok(now?.type === 'squares');
+    assert.equal(now.start, 12);
+  });
+
+  it('moves up with rows that go before it', () => {
+    const now = rowNow(all.filter((n) => n >= 6));
+    assert.ok(now?.type === 'squares');
+    assert.equal(now.start, 6);
+  });
+
+  it('stays in its row when one before it goes', () => {
+    const now = rowNow(all.filter((n) => n !== 2));
+    assert.ok(now?.type === 'squares');
+    assert.equal(now.start, 12);
+  });
+
+  it('goes by the nearest left when its own go', () => {
+    const next = layOut(month(all.filter((n) => n < 12 || n > 14)), WIDTH);
+    // Square 15 was a row down, and has moved up into this one.
+    assert.equal(
+      samePlace(before, next, row.top),
+      row.top - (before.size + GAP),
+    );
+  });
+});
+
+describe('heightAt', () => {
+  it('is as tall as it lays out', () => {
+    for (const width of [WIDTH, 700, 1300]) {
+      const { height } = layOut(months, width);
+      assert.ok(Math.abs(heightAt(months, width) - height) < 0.001);
+    }
+  });
+});
+
 describe('yearMarks', () => {
   it('has each year where it starts, if there is room', () => {
+    const range = layout.height - 100;
     const years = (barHeight: number) =>
-      yearMarks(layout, barHeight).map(({ year }) => year);
+      yearMarks(layout, range, barHeight).map(({ year }) => year);
     assert.deepEqual(years(800), ['2025', '2024']);
     assert.deepEqual(years(20), ['2025']);
-    const [, last] = yearMarks(layout, 800);
-    assert.equal(last?.at, (layout.months[2]?.top ?? 0) / layout.height);
+    const [, last] = yearMarks(layout, 1000, 800);
+    assert.equal(last?.at, (layout.months[2]?.top ?? 0) / 1000);
+    // It can't scroll as far as this one.
+    assert.equal(yearMarks(layout, 300, 800)[1]?.at, 1);
   });
 });
 

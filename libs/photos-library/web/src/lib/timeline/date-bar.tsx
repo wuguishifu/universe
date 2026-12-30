@@ -29,12 +29,15 @@ const LINGER_MS = 1500;
 export function DateBar({
   layout,
   grid,
+  covered,
   offsetOf,
   goTo,
   goToMonth,
 }: {
   layout: Layout;
   grid: HTMLElement;
+  /** How much of the top of the grid on screen is under something. */
+  covered: number;
   /** How far down the grid the screen is. */
   offsetOf: (grid: HTMLElement) => number;
   goTo: (offset: number) => void;
@@ -71,9 +74,10 @@ export function DateBar({
   /** How far it can scroll. */
   const range = Math.max(1, layout.height - screenHeight);
   const at = clamp(offset / range);
-  const current = monthAt(layout, at * layout.height);
+  // A pixel more, as scrolling to a heading can stop short of it by part of one.
+  const current = monthAt(layout, offset + covered + 1);
 
-  const years = yearMarks(layout, height);
+  const years = yearMarks(layout, range, height);
   /** What a click would go to, and where on the bar that is, while the pointer's over it. */
   const [hover, setHover] = useState<Target | null>(null);
   const drag = useRef<{ from: number; grip: number; moved: boolean }>(null);
@@ -91,7 +95,7 @@ export function DateBar({
     const year = name && years.find((mark) => mark.year === name.textContent);
     if (year) return year;
     const pointer = pointerAt(event);
-    return { at: pointer, month: monthAt(layout, pointer * layout.height) };
+    return { at: pointer, month: monthAt(layout, pointer * range) };
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

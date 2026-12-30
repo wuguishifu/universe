@@ -33,6 +33,7 @@ import { DateBar } from './date-bar';
 import {
   countAdded,
   GAP,
+  heightAt,
   type Layout,
   layOut,
   type Months,
@@ -40,8 +41,9 @@ import {
   type Row,
   rowsBetween,
   samePlace,
+  type ShownMonth,
 } from './layout';
-import { keepUp, showAll, type ShownMonth } from './shown';
+import { keepUp, showAll } from './shown';
 import { useSettled } from './use-settled';
 import { useTimelineItems } from './use-timeline-items';
 
@@ -91,14 +93,28 @@ export function Timeline({
   const latest = months.data?.months ?? NO_MONTHS;
 
   const [grid, setGrid] = useState<HTMLElement | null>(null);
-  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const [{ width, height, fullWidth }, setSize] = useState({
+    width: 0,
+    height: 0,
+    /** With the date bar's part. */
+    fullWidth: 0,
+  });
+  const frame = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   useLayoutEffect(() => {
     if (!grid) return;
     const measure = () =>
       setSize((was) => {
-        const now = { width: grid.clientWidth, height: window.innerHeight };
-        return was.width === now.width && was.height === now.height ? was : now;
+        const now = {
+          width: grid.clientWidth,
+          height: window.innerHeight,
+          fullWidth: frame.current?.clientWidth ?? 0,
+        };
+        return was.width === now.width &&
+          was.height === now.height &&
+          was.fullWidth === now.fullWidth
+          ? was
+          : now;
       });
     const onScroll = () => setStep(Math.floor(offsetOf(grid) / STEP));
     measure();
@@ -141,6 +157,9 @@ export function Timeline({
     },
   );
 
+  // By the width without the bar: it makes the grid narrower, and so another height.
+  const isLong = heightAt(shown, fullWidth) > height * DATE_BAR_SCREENS;
+
   const [showingAll, setShowingAll] = useState(false);
   const next = showingAll
     ? showAll(latest, loaded)
@@ -152,9 +171,9 @@ export function Timeline({
     if (!grid) return;
     window.scrollBy({ top: offset - offsetOf(grid), behavior: 'instant' });
   };
-  /** Under the selection's bar too, if it's there. */
-  const goToMonth = (top: number) =>
-    goTo(top - (selection.active && top > 0 ? SELECTION_BAR_HEIGHT : 0));
+  /** What the selection's bar covers, if it's there. */
+  const covered = selection.active ? SELECTION_BAR_HEIGHT : 0;
+  const goToMonth = (top: number) => goTo(top - (top > 0 ? covered : 0));
 
   // What's on screen stays where it is when squares above it come or go, the grid changes width, or
   // something over the grid (the selection's bar) does.
@@ -189,18 +208,31 @@ export function Timeline({
   };
 
   const [selecting, setSelecting] = useState<'busy' | 'failed'>();
+  // What was asked for before selecting stopped isn't for the next time.
+  const session = useRef<AbortController>(null);
+  useEffect(() => {
+    if (!selection.active) return;
+    const controller = new AbortController();
+    session.current = controller;
+    return () => {
+      controller.abort();
+      setSelecting(undefined);
+    };
+  }, [selection.active]);
   /** Selects what the service says is there now, and shows it all, so nothing's selected unseen. */
   const select = async (
     query: ItemIdsQuery,
     apply: (found: SelectableItem[]) => void,
   ) => {
+    const signal = session.current?.signal;
     setSelecting('busy');
     try {
-      const found = await source.ids(query);
+      const found = await source.ids(query, signal);
+      if (signal?.aborted) return;
       apply(found.items);
       setSelecting(undefined);
     } catch {
-      setSelecting('failed');
+      if (!signal?.aborted) setSelecting('failed');
       return;
     }
     await Promise.all(
@@ -215,6 +247,7 @@ export function Timeline({
   const onSelect = (item: AlbumItemSummary, range: boolean) => {
     const { anchor } = selection;
     if (!range || anchor === null || anchor === item.id) {
+      setSelecting(undefined);
       selection.toggle(item);
       return;
     }
@@ -258,13 +291,13 @@ export function Timeline({
 
   return (
     // The browser would keep its place too, moving it twice.
-    <div className="flex [overflow-anchor:none]">
+    <div ref={frame} className="flex [overflow-anchor:none]">
       <div className="min-w-0 flex-1">
         <Notices
           lower={selection.active}
           added={added}
           onShowAdded={showAdded}
-          onRetry={selecting === 'failed' ? undefined : retry}
+          onRetry={retry}
           problem={
             selecting === 'failed' ? "Couldn't select those. Try again?" : null
           }
@@ -344,10 +377,11 @@ export function Timeline({
           )}
         </div>
       </div>
-      {grid && layout.height > height * DATE_BAR_SCREENS && (
+      {grid && isLong && (
         <DateBar
           layout={layout}
           grid={grid}
+          covered={covered}
           offsetOf={offsetOf}
           goTo={goTo}
           goToMonth={goToMonth}

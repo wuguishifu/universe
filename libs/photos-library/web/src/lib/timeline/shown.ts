@@ -1,16 +1,6 @@
 import type { SelectableItem } from '@libs/photos-library-contracts';
 
-import type { Months } from './layout';
-
-/**
- * What the grid shows of a month. While it's on screen that's exactly which items, so that it stays
- * the same as others arrive; otherwise only how many.
- */
-export type ShownMonth = {
-  month: string;
-  count: number;
-  ids?: readonly SelectableItem[];
-};
+import { type Months, placesOf, type ShownMonth } from './layout';
 
 /** The items now in each month on screen that has loaded, newest first. */
 export type LoadedMonths = ReadonlyMap<string, readonly SelectableItem[]>;
@@ -74,21 +64,4 @@ function keepUpMonth(
   if (ids && onScreen && latestCount > 0) return was;
   const left = Math.min(count, latestCount);
   return !ids && left === count ? was : { month, count: left };
-}
-
-const places = new WeakMap<
-  readonly SelectableItem[],
-  ReadonlyMap<string, number>
->();
-
-/** Where each item is in the list. Worked out once for each list: this is asked on every scroll. */
-export function placesOf(
-  items: readonly SelectableItem[],
-): ReadonlyMap<string, number> {
-  let found = places.get(items);
-  if (!found) {
-    found = new Map(items.map(({ id }, i) => [id, i]));
-    places.set(items, found);
-  }
-  return found;
 }
