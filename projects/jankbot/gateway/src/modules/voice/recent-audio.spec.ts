@@ -44,23 +44,32 @@ describe('RecentAudio', () => {
     });
   });
 
-  it('forgets old audio, but never any it should still have', () => {
+  it('forgets old audio, but none since keptSince', () => {
     const audio = new RecentAudio(10_000);
     for (let at = 0; at <= 100_000; at += 20) audio.add(GUILD, packet(at));
+    audio.prune(100_000);
     const { alice } = heardAt(audio, { startsAt: 0, endsAt: 200_000 });
-    assert.ok(alice?.[0] !== undefined);
-    assert.ok(alice[0] <= 90_000, `kept from ${alice[0]}`);
-    assert.ok(alice[0] >= 84_000, `kept from ${alice[0]}`);
-    assert.equal(alice.at(-1), 100_000);
+    assert.equal(alice?.[0], audio.keptSince(100_000));
+    assert.equal(alice?.at(-1), 100_000);
   });
 
-  it('still has everything since keptSince', () => {
+  it('forgets old audio when nobody has spoken since', () => {
     const audio = new RecentAudio(10_000);
-    for (let at = 0; at <= 100_000; at += 20) audio.add(GUILD, packet(at));
-    const startsAt = audio.keptSince(100_000);
-    const { alice } = heardAt(audio, { startsAt, endsAt: 100_001 });
-    assert.equal(startsAt, 90_000);
-    assert.equal(alice?.[0], startsAt);
+    audio.add(GUILD, packet(1000));
+    audio.prune(11_001);
+    assert.deepEqual(heardAt(audio, { startsAt: 0, endsAt: 200_000 }), {});
+  });
+
+  it('prunes by itself', (t) => {
+    t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+    const audio = new RecentAudio(10_000);
+    audio.add(GUILD, packet(0));
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(heardAt(audio, { startsAt: 0, endsAt: 1 }), {
+      alice: [0],
+    });
+    t.mock.timers.tick(5_000);
+    assert.deepEqual(heardAt(audio, { startsAt: 0, endsAt: 1 }), {});
   });
 
   it('forgets a guild when told to', () => {

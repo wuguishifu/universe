@@ -10,7 +10,7 @@ export interface HeardPacket {
   opus: Buffer;
 }
 
-/** Dropping old packets moves the rest, so it's done for this much audio at a time, not per packet. */
+/** On a timer rather than as packets arrive, so old audio also goes when nobody is speaking. */
 const PRUNE_EVERY_MS = 5_000;
 
 /**
@@ -24,21 +24,23 @@ export class RecentAudio {
 
   constructor(keepMs: number) {
     this.keepMs = keepMs;
+    // unref: this alone shouldn't keep the process running.
+    setInterval(() => this.prune(Date.now()), PRUNE_EVERY_MS).unref();
   }
 
   add(guildId: string, packet: HeardPacket) {
     const packets = this.packets.get(guildId);
-    if (!packets) {
-      this.packets.set(guildId, [packet]);
-      return;
-    }
-    packets.push(packet);
+    if (packets) packets.push(packet);
+    else this.packets.set(guildId, [packet]);
+  }
 
-    const keepFrom = packet.at - this.keepMs;
-    const oldest = packets[0];
-    if (oldest && oldest.at < keepFrom - PRUNE_EVERY_MS) {
+  /** Forgets everything from before keptSince. */
+  prune(now: number) {
+    const keepFrom = this.keptSince(now);
+    for (const [guildId, packets] of this.packets) {
       const kept = packets.findIndex(({ at }) => at >= keepFrom);
-      packets.splice(0, kept);
+      if (kept === -1) this.packets.delete(guildId);
+      else packets.splice(0, kept);
     }
   }
 
