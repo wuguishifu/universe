@@ -77,6 +77,7 @@ export function Timeline<Other extends { id: string } = never>({
   source,
   selection,
   hrefFor,
+  renderMark,
   renderOther,
   empty,
 }: {
@@ -84,6 +85,8 @@ export function Timeline<Other extends { id: string } = never>({
   source: TimelineSource<Other>;
   selection: ItemSelection;
   hrefFor: (item: AlbumItemSummary) => string;
+  /** The app's own badge over an item, if it has one. */
+  renderMark?: (item: AlbumItemSummary) => ReactNode;
   /** A square of the app's own, if the source has any. */
   renderOther?: (
     other: Other,
@@ -382,6 +385,7 @@ export function Timeline<Other extends { id: string } = never>({
                       {selection.active ? (
                         <SelectableTile
                           item={item}
+                          mark={renderMark?.(item)}
                           waiting={waiting}
                           selected={selection.has(item.id)}
                           onToggle={(range) => onSelect(item, row.month, range)}
@@ -389,6 +393,7 @@ export function Timeline<Other extends { id: string } = never>({
                       ) : (
                         <ItemTile
                           item={item}
+                          mark={renderMark?.(item)}
                           waiting={waiting}
                           href={hrefFor(item)}
                         />

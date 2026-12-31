@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { preload } from 'react-dom';
 
 import { formatTakenAt, useAlbumItem } from '@libs/photos-library-client';
@@ -61,6 +61,7 @@ export function ItemLightbox({
   mode,
   back,
   hrefFor,
+  buttons,
   children,
 }: {
   /** Undefined while it loads, and null if there's none. */
@@ -68,6 +69,8 @@ export function ItemLightbox({
   mode: 'modal' | 'page';
   back: { href: string; label: string };
   hrefFor: (itemId: string) => string;
+  /** More buttons for the item, before Download. They start afresh with each item. */
+  buttons?: ReactNode;
   /** More about the item, under its name. */
   children?: ReactNode;
 }) {
@@ -158,7 +161,12 @@ export function ItemLightbox({
             </>
           )}
         </div>
-        {item && <DownloadButton key={item.id} item={item} />}
+        {item && (
+          <Fragment key={item.id}>
+            {buttons}
+            <DownloadButton item={item} />
+          </Fragment>
+        )}
       </header>
 
       <div

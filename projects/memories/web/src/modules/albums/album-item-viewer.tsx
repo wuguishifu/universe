@@ -4,6 +4,8 @@ import { useAlbum, useAlbumItem } from '@libs/photos-library-client';
 import { ItemLightbox, useWatchAlbum } from '@libs/photos-library-web';
 import { useEntryItem } from '@projects/memories-client';
 
+import { FavoriteButton } from '../favorites/favorite-button';
+
 import { albumItemHref, type AlbumView, albumViewHref } from './paths';
 
 /**
@@ -36,6 +38,7 @@ export function AlbumItemViewer({
         label: 'Back to the album',
       }}
       hrefFor={(id) => albumItemHref(slug, id, { all })}
+      buttons={item && <FavoriteButton item={item} />}
     />
   );
 }

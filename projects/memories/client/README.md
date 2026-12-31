@@ -3,7 +3,7 @@
 memories' own client code, beside the photos library's
 ([`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)), for
 [memories-web](../web/README.md) and [memories-mobile](../mobile/README.md): who an album is shared
-with, its collections, changing its items, and the user's own library. It doesn't use the DOM.
+with, its collections, changing its items, and the user's own library and favorites. It doesn't use the DOM.
 
 ## How it works
 
@@ -15,6 +15,9 @@ with, its collections, changing its items, and the user's own library. It doesn'
   screen shows: whether the viewer owns the album, each member's name and what the viewer can do to
   them, and who can still be added. `describeMemberError` words the routes' errors.
 - **Library:** `useLibraryTimeline` and `useLibraryItem` read what the user uploaded. Their keys are under `albumKeys.library()`, which the library's live events refresh.
+- **Favorites** (`favorites.ts`): `useFavorites` is which items the user marked, so a heart can show wherever
+  an item does, and `useSetFavorites` changes that, showing it at once. `describeFavoriting` says what the
+  Favorite button would do to a selection: only the user's own items can be favorites.
 - **Collections** (`collections.ts`): the lists of them, one and its items, and an album with each as one
   square in it (`useEntriesTimeline`), and grouping items, taking them out, renaming, and deleting. Their
   keys are under the album's, so the library's live events refresh them, and items that leave an album

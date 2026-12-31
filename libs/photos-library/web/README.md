@@ -26,7 +26,7 @@ service client, queries, and the upload queue) are
 - **For an app's own pages** there are the parts those are made of: `AlbumFrame` (an album's header,
   around whatever the app shows in it) and `PageHeader`, `Timeline`, `EmptyList`, `PageLinks`, `SelectButton` and
   `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
-  library, if the service takes those), `ItemLightbox`, and `NewAlbumForm` for making an album inside
+  library, if the service takes those), `ItemLightbox` (with room for `buttons` of the app's own), and `NewAlbumForm` for making an album inside
   another dialog.
 - **`Timeline`** shows all of a long list in one scrolling grid, from a `TimelineSource`. What's in it,
   and where, is [`@libs/photos-library-client`](../client/README.md)'s `useTimeline`:
@@ -36,7 +36,8 @@ service client, queries, and the upload queue) are
   - A shift-click selects a range and a month's checkbox selects the month, both as the service has them
     just then, so nothing added later is selected.
   - An app can put squares of its own among the items (`renderOther`). They can't be selected, and
-    don't wait to show: one can hold items that were on screen until then.
+    don't wait to show: one can hold items that were on screen until then. It can also put a badge of its
+    own on an item (`renderMark`).
 - **Parts of an album:** an app whose albums have parts of their own (memories' collections) can upload
   straight into one: `UploadButton` takes the part's ID (`album.part`), and `startPartUpload` starts
   the upload on the app's own route.

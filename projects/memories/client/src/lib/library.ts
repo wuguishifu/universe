@@ -19,23 +19,33 @@ export const libraryKeys = {
   item: () => [...albumKeys.library(), 'item'] as const,
 };
 
-/**
- * Everything the user uploaded, newest first, for a `Timeline`; `unfiled` is what's in none of their
- * albums.
- */
+/** Which of the user's library: everything, unless it's narrowed. */
+export type LibraryFilter = {
+  /** Only what's in none of their albums. */
+  unfiled?: boolean;
+  /** Only their favorites. */
+  favorites?: boolean;
+};
+
+const flag = (on: boolean) => (on ? 'true' : 'false');
+
+/** What the user uploaded, newest first, for a `Timeline`. */
 export function useLibraryTimeline({
-  unfiled,
-}: {
-  unfiled: boolean;
-}): TimelineSource {
+  unfiled = false,
+  favorites = false,
+}: LibraryFilter = {}): TimelineSource {
   const { client, userId } = useMemoriesService();
   const ready = userId !== null;
   return useMemo(() => {
-    const list = { unfiled: unfiled ? 'true' : 'false' } as const;
+    const filter = { unfiled, favorites };
+    const list = {
+      unfiled: flag(unfiled),
+      favorites: flag(favorites),
+    } as const;
     return {
       ready,
-      monthsKey: [...libraryKeys.months(), unfiled],
-      itemsKey: [...libraryKeys.items(), unfiled],
+      monthsKey: [...libraryKeys.months(), filter],
+      itemsKey: [...libraryKeys.items(), filter],
       months: (query, signal) =>
         client.library.months({ query: { ...query, ...list } }, { signal }),
       items: (query, signal) =>
@@ -43,23 +53,32 @@ export function useLibraryTimeline({
       ids: (query, signal) =>
         client.library.itemIds({ query: { ...query, ...list } }, { signal }),
     };
-  }, [client, ready, unfiled]);
+  }, [client, ready, unfiled, favorites]);
 }
 
 /** One of the user's items and its neighbors in that list, or null when it's gone or not theirs. */
 export function useLibraryItem(
   itemId: string,
-  { unfiled, enabled = true }: { unfiled: boolean; enabled?: boolean },
+  {
+    unfiled = false,
+    favorites = false,
+    enabled = true,
+  }: LibraryFilter & { enabled?: boolean } = {},
 ) {
   const { client, userId } = useMemoriesService();
   const signingWindow = useSigningWindow();
   return useQuery({
-    queryKey: [...libraryKeys.item(), itemId, unfiled, signingWindow],
+    queryKey: [
+      ...libraryKeys.item(),
+      itemId,
+      { unfiled, favorites },
+      signingWindow,
+    ],
     queryFn: async () => {
       try {
         return await client.library.item({
           params: { itemId },
-          query: { unfiled: unfiled ? 'true' : 'false' },
+          query: { unfiled: flag(unfiled), favorites: flag(favorites) },
         });
       } catch (error) {
         if (error instanceof ORPCError && error.status === 404) {

@@ -36,6 +36,8 @@ import type { Collection } from '@projects/memories-contracts';
 
 import { ALBUMS_PATH } from '../albums/paths';
 import { MemoriesMark } from '../brand/mark';
+import { FavoriteItemsButton } from '../favorites/favorite-items-button';
+import { useFavoriteMark } from '../favorites/use-favorite-mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
 
@@ -96,6 +98,7 @@ function CollectionItems({
   const source = useCollectionTimeline(collection);
   const selection = useItemSelection();
   const { items, end } = selection;
+  const renderMark = useFavoriteMark();
 
   return (
     <>
@@ -122,6 +125,7 @@ function CollectionItems({
       </PageHeader>
       {selection.active && (
         <SelectionBar selection={selection}>
+          <FavoriteItemsButton items={items} onDone={end} />
           <GroupItemsButton
             album={album}
             items={items}
@@ -142,6 +146,7 @@ function CollectionItems({
         source={source}
         selection={selection}
         hrefFor={(item) => collectionItemHref(id, item.id)}
+        renderMark={renderMark}
         empty={
           <EmptyList
             description={`Upload photos and videos here, or select some in ${displayTitle(album.title)} and group them into it.`}
