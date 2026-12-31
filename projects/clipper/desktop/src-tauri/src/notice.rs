@@ -186,6 +186,8 @@ fn show(app: &AppHandle, notice: &Notice, shortcut: &str, corner: Corner) {
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("notice.html".into()))
         .title("Clipper")
         .initialization_script(script)
+        // The main window's: with others, it wouldn't open while that one is.
+        .additional_browser_args(crate::tray::BROWSER_ARGS)
         .inner_size(SIZE.0, SIZE.1)
         .decorations(false)
         .transparent(true)

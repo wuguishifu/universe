@@ -15,6 +15,14 @@ use crate::settings;
 
 /// The main window's label, as in tauri.conf.json.
 pub const MAIN: &str = "main";
+/// WebView2's arguments, for every webview: ones that share a data folder can't be opened with
+/// different arguments. Setting any replaces wry's defaults, so those are repeated here.
+///
+/// Turning `AudioServiceOutOfProcess` off is what gives Clipper's window sound when it's shared in
+/// Discord. Apps like it capture a window's process and those under it, but Windows misses
+/// WebView2's audio service, two levels down. Off, the audio plays from WebView2's main process,
+/// which is captured, but outside the audio service's sandbox.
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AudioServiceOutOfProcess --autoplay-policy=no-user-gesture-required";
 /// Sent to the main window when it's hidden or shown, so the UI stops polling while hidden.
 const VISIBILITY_EVENT: &str = "window-visibility";
 /// Set in the settings' store once the "still running" notice has been shown.
@@ -229,7 +237,8 @@ pub fn show_main(app: &AppHandle) {
     // Making a window from the main thread (a tray click, a menu item) deadlocks on Windows: the
     // webview waits on the event loop that's waiting on it.
     std::thread::spawn(move || {
-        let built = WebviewWindowBuilder::from_config(&app, &config).and_then(|b| b.build());
+        let built = WebviewWindowBuilder::from_config(&app, &config)
+            .and_then(|b| b.additional_browser_args(BROWSER_ARGS).build());
         // Once it's built, `get_webview_window` finds it, so the flag isn't needed after this.
         OPENING.store(false, Ordering::Release);
         match built {
