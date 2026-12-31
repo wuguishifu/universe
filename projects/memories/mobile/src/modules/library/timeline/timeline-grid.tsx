@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   type ReactNode,
   useEffect,
@@ -395,24 +396,43 @@ export function TimelineGrid({
   );
 }
 
-/** Each month's squares as one, for where the rows aren't drawn yet. Its last row may not be full. */
+/** Each month's squares as one, and those of a last row that isn't full, for where rows aren't drawn yet. */
 const Blocks = memo(function Blocks({ layout }: { layout: Layout }) {
   const colors = useColors();
+  const { columns, size, sizes } = layout;
   return layout.months.map((month) => {
     const top = squareTop(layout, month, 0);
     const lastRow = squareTop(layout, month, month.count);
+    const left = month.count % columns;
     return (
-      <View
-        key={month.month}
-        style={[
-          styles.block,
-          {
-            top,
-            height: Math.max(0, lastRow - top - layout.sizes.gap),
-            backgroundColor: colors.surface,
-          },
-        ]}
-      />
+      <Fragment key={month.month}>
+        {lastRow > top && (
+          <View
+            style={[
+              styles.block,
+              {
+                top,
+                height: lastRow - top - sizes.gap,
+                right: 0,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          />
+        )}
+        {left > 0 && (
+          <View
+            style={[
+              styles.block,
+              {
+                top: lastRow,
+                height: size,
+                width: left * (size + sizes.gap) - sizes.gap,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          />
+        )}
+      </Fragment>
     );
   });
 });
@@ -454,7 +474,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: GRID_SIZES.gap,
   },
-  block: { position: 'absolute', left: 0, right: 0 },
+  block: { position: 'absolute', left: 0 },
   notices: {
     position: 'absolute',
     left: 0,

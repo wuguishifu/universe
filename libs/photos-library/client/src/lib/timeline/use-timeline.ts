@@ -132,7 +132,10 @@ export function useTimeline<Other extends { id: string } = never>(
     [queryClient, source],
   );
 
-  /** Which squares a month has, on screen or not. It's only asked for if it hasn't been lately. */
+  /**
+   * Which squares the grid shows of a month, without those waiting to be shown (`added`). One it hasn't
+   * shown the squares of is asked for, if it hasn't been lately.
+   */
   const squaresIn = async (
     month: string,
   ): Promise<readonly TimelineSquare[]> => {

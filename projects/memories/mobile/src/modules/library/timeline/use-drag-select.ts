@@ -123,6 +123,14 @@ export function useDragSelect({
   const from = useRef<string>(undefined);
   const moving = useRef<{ position: number; done?: Promise<void> }>(undefined);
 
+  // Once selecting stops, a move still waiting for its squares would start it again.
+  const { active } = selection;
+  useEffect(() => {
+    if (active) return;
+    from.current = undefined;
+    moving.current = undefined;
+  }, [active]);
+
   /**
    * Selects from where the drag started to here. Which squares are between may have to be asked for, if
    * the grid went past them quickly: then only the last place it was dragged to counts.
@@ -152,7 +160,8 @@ export function useDragSelect({
   const onMove = (position: number) => {
     const move: typeof moving.current = { position };
     moving.current = move;
-    // What couldn't be read isn't selected, as the squares on screen show.
+    // If a month can't be read, what's selected stays as it was: a range with a gap off screen would be
+    // easy to miss.
     move.done = selectTo(move).catch(() => undefined);
   };
   const onStart = (position: number) => {

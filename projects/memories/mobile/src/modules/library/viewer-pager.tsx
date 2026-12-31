@@ -21,6 +21,8 @@ import {
 } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
+import { Button, Message } from '../ui/ui';
+
 import type { ViewedList } from './timeline/viewed-list';
 import { ViewerPage } from './viewer-page';
 
@@ -84,7 +86,7 @@ export function ViewerPager({
       });
     }
   }
-  const { contents, loaded } = useTimelineItems(source, timeZone, {
+  const { contents, loaded, retry } = useTimelineItems(source, timeZone, {
     shown,
     latest,
     squares: around,
@@ -96,7 +98,7 @@ export function ViewerPager({
         month.ids ? month : { ...month, ids: loaded.get(month.month) },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shown, [...loaded.values()].map((ids) => ids.length).join()],
+    [shown, [...loaded].map(([month, ids]) => `${month}:${ids.length}`).join()],
   );
   const idAt = (position: number) => {
     const found = placeAt(known, position);
@@ -191,7 +193,15 @@ export function ViewerPager({
           />
         ) : (
           <View style={[styles.loading, { width, height }]}>
-            <ActivityIndicator color="#ffffff" />
+            {retry ? (
+              <Message
+                onDark
+                title="Couldn't load this photo"
+                action={<Button title="Try again" onPress={retry} />}
+              />
+            ) : (
+              <ActivityIndicator color="#ffffff" />
+            )}
           </View>
         );
       }}
