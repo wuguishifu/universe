@@ -26,10 +26,11 @@ import {
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by
  * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts already made of
- * it as bands (a check on the ones that were kept), auto detect's suggestions as bands that pick their moment, and the playhead.
- * Pressing anywhere else, a cut's band included, seeks there. A cut's band is deleted from its
- * menu (a right-click, or the menu key or Delete while it's focused), which `onDeleteCut` asks
- * about before anything's deleted.
+ * it as bands (a check on the ones that were kept), auto detect's suggestions as bands that pick
+ * their moment, and the playhead. Pressing anywhere else, a cut's band included, seeks there. Any
+ * press takes focus from a field outside it, so the editor's keys work again. A cut's band is
+ * deleted from its menu (a right-click, or the menu key or Delete while it's focused), which
+ * `onDeleteCut` asks about before anything's deleted.
  */
 export function Timeline({
   durationSec,
@@ -70,6 +71,15 @@ export function Timeline({
     return ((clientX - rect.left) / rect.width) * durationSec;
   };
 
+  // Preventing a press's default keeps focus where it was, so whatever's focused outside the
+  // timeline (the title, say) is left here, for the editor's keys to work. A handle keeps it.
+  const leaveField = () => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && !track.current?.contains(focused)) {
+      focused.blur();
+    }
+  };
+
   // A press keeps hold of the pointer, so a drag carries on past the track's ends.
   const drag = (
     event: PointerEvent<HTMLElement>,
@@ -77,6 +87,7 @@ export function Timeline({
   ) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    leaveField();
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     to(secAt(event.clientX));
