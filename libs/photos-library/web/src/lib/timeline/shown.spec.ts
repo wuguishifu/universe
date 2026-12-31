@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { countAdded, type Months } from './layout';
-import { keepUp, type LoadedMonths, showAll, showSelected } from './shown';
+import {
+  addOthers,
+  keepUp,
+  type LoadedMonths,
+  showAll,
+  showSelected,
+} from './shown';
 
 const ids = (...names: string[]) =>
   names.map((id) => ({ id, canDelete: true }));
@@ -99,6 +105,90 @@ describe('keepUp', () => {
     assert.deepEqual(keepUp([], latest, none, fresh, new Set()), latest);
     const empty: never[] = [];
     assert.equal(keepUp(empty, [], none, fresh, new Set()), empty);
+  });
+});
+
+describe("a square of the app's own", () => {
+  const group = { id: 'group', canDelete: false, selectable: false as const };
+  const now = (...squares: LoadedMonth): LoadedMonths =>
+    new Map([['2025-12', squares]]);
+  type LoadedMonth = NonNullable<ReturnType<LoadedMonths['get']>>;
+  const [a, b, c, added] = ids('a', 'b', 'c', 'new');
+  assert.ok(a && b && c && added);
+
+  it('shows at once, as what went in it goes, while new items wait', () => {
+    const next = keepUp(
+      shown,
+      [
+        { month: '2025-12', count: 3 },
+        { month: '2025-10', count: 5 },
+      ],
+      now(added, group, c),
+      fresh,
+      december,
+    );
+    assert.deepEqual(next[0]?.ids, [group, c]);
+    assert.equal(next[0]?.count, 2);
+  });
+
+  it('moves with what is in it', () => {
+    const before = keepUp(shown, latest, now(a, b, c, group), fresh, december);
+    const after = keepUp(before, latest, now(a, group, b, c), fresh, december);
+    assert.deepEqual(after[0]?.ids, [a, group, b, c]);
+    const same = now(a, group, b, c);
+    assert.equal(keepUp(after, latest, same, fresh, december), after);
+  });
+});
+
+describe('addOthers', () => {
+  const stub = (id: string) => ({ id, canDelete: false, selectable: false });
+  const now: Months = [
+    { month: '2026-01', count: 3, others: ['group'] },
+    { month: '2025-12', count: 3 },
+    { month: '2025-11', count: 2, others: [] },
+    { month: '2025-10', count: 5 },
+  ];
+  const january = new Set(['2026-01']);
+  const both = new Set(['2026-01', '2025-12']);
+  const added = addOthers(shown, now);
+
+  it("shows the app's own squares in a month that isn't shown, and no more", () => {
+    assert.deepEqual(
+      added.map(({ month, count }) => [month, count]),
+      [
+        ['2026-01', 1],
+        ['2025-12', 3],
+        ['2025-10', 5],
+      ],
+    );
+    assert.deepEqual(added[0]?.ids, [stub('group')]);
+    assert.equal(countAdded(added, now), 4);
+  });
+
+  it('is the same when they all are', () => {
+    assert.equal(addOthers(added, now), added);
+    assert.equal(addOthers(shown, latest), shown);
+  });
+
+  it('still leaves what is new to wait once the month has loaded', () => {
+    const group = { id: 'group', canDelete: false, selectable: false as const };
+    const read: LoadedMonths = new Map([
+      ['2026-01', [...ids('new'), group, ...ids('newer')]],
+    ]);
+    assert.equal(keepUp(added, now, read, fresh, both), added);
+  });
+
+  it('keeps them while the month has a list from before they were in it', () => {
+    const old = loaded({ '2026-01': ['gone'] });
+    assert.equal(keepUp(added, now, old, january, both), added);
+  });
+
+  it('loses the month when they go', () => {
+    const next = keepUp(added, latest, none, fresh, january);
+    assert.deepEqual(
+      next.map(({ month }) => month),
+      ['2025-12', '2025-10'],
+    );
   });
 });
 

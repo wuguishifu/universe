@@ -16,7 +16,7 @@ with, its collections, changing its items, and the user's own library. It doesn'
   them, and who can still be added. `describeMemberError` words the routes' errors.
 - **Library:** `useLibraryTimeline` and `useLibraryItem` read what the user uploaded. Their keys are under `albumKeys.library()`, which the library's live events refresh.
 - **Collections** (`collections.ts`): the lists of them, one and its items, and an album with each as one
-  thing in it (`useAlbumEntries`), and grouping items, taking them out, renaming, and deleting. Their
+  square in it (`useEntriesTimeline`), and grouping items, taking them out, renaming, and deleting. Their
   keys are under the album's, so the library's live events refresh them, and items that leave an album
   leave its collections' loaded pages too.
 - **Adding and removing items:** `useAddItems` adds a batch to an album, and `useRemoveItems` takes one

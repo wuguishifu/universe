@@ -1,10 +1,9 @@
 'use client';
 
-import { CircleCheckIcon, ListChecksIcon, XIcon } from 'lucide-react';
+import { CircleCheckIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 
 import type { ItemSelection } from '@libs/photos-library-client';
-import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 import { Button } from '@libs/web-ui';
 
 /** Starts and stops selecting. */
@@ -28,16 +27,13 @@ export function SelectButton({ selection }: { selection: ItemSelection }) {
  */
 export function SelectionBar({
   selection,
-  pageItems,
   children,
 }: {
   selection: ItemSelection;
-  /** The items on the page showing, for selecting them all, if the grid has pages. */
-  pageItems?: readonly AlbumItemSummary[];
   /** What can be done with them, shown while anything is selected. */
   children: ReactNode;
 }) {
-  const { items, has, add, end } = selection;
+  const { items, end } = selection;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // An open dialog or menu has handled it, closing itself.
@@ -73,16 +69,6 @@ export function SelectionBar({
         )}
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-        {pageItems && (
-          <Button
-            variant="ghost"
-            disabled={pageItems.every((item) => has(item.id))}
-            onClick={() => add(pageItems)}
-          >
-            <ListChecksIcon data-icon="inline-start" className="sm:hidden" />
-            <span className="max-sm:sr-only">Select page</span>
-          </Button>
-        )}
         {items.length > 0 && children}
       </div>
     </div>

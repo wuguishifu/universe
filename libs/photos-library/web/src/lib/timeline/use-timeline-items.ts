@@ -5,16 +5,14 @@ import {
 } from '@tanstack/react-query';
 
 import {
+  type TimelinePage,
   type TimelineSource,
+  type TimelineSquare,
   useSigningWindow,
 } from '@libs/photos-library-client';
-import type {
-  AlbumItemsPage,
-  AlbumItemSummary,
-  SelectableItem,
-} from '@libs/photos-library-contracts';
 
 import { type Months, placesOf, type ShownMonth } from './layout';
+import { contentsOf, type SquareContents, squaresOf } from './page';
 
 const PAGE_SIZE = 60;
 
@@ -32,8 +30,8 @@ export type SquaresOnScreen = {
  * month may be behind that (see `keepUp`), so a long month's IDs are read too, to know which page each
  * square is on. A short one is a single page, which has them all.
  */
-export function useTimelineItems(
-  source: TimelineSource,
+export function useTimelineItems<Other extends { id: string }>(
+  source: TimelineSource<Other>,
   timeZone: string,
   {
     shown,
@@ -70,7 +68,7 @@ export function useTimelineItems(
       enabled: months.get(month),
     })),
   });
-  const loaded = new Map<string, readonly SelectableItem[]>();
+  const loaded = new Map<string, readonly TimelineSquare[]>();
   // Kept from before the list changed. A month that hasn't settled isn't being read again yet.
   const outdated = new Set<string>();
   const isOutdated = (queryKey: QueryKey) =>
@@ -118,20 +116,23 @@ export function useTimelineItems(
       enabled: settled,
       // Its URLs work for a while yet.
       placeholderData: () =>
-        queryClient.getQueryData<AlbumItemsPage>(
+        queryClient.getQueryData<TimelinePage<Other>>(
           pageKey(month, page, signingWindow - 1),
         ),
     })),
   });
 
-  const items = new Map<string, AlbumItemSummary>();
+  const contents = new Map<string, SquareContents<Other>>();
   wanted.forEach(({ month, page: number }, i) => {
     const query = pageQueries[i];
     const page = query?.data;
     if (!page) return;
-    for (const item of page.items) items.set(item.id, item);
+    for (const square of contentsOf(page)) {
+      const { id } = square.type === 'item' ? square.item : square.other;
+      contents.set(id, square);
+    }
     if (page.pageCount <= 1 && !isLong.has(month)) {
-      loaded.set(month, page.items);
+      loaded.set(month, squaresOf(page));
       if (
         query.isFetching ||
         query.isPlaceholderData ||
@@ -144,8 +145,8 @@ export function useTimelineItems(
 
   const failed = [...idQueries, ...pageQueries].filter(({ error }) => error);
   return {
-    /** By ID, those that have loaded. */
-    items,
+    /** What's in each square that has loaded, by its ID. */
+    contents,
     loaded,
     /** Those of `loaded` that may be behind the list. */
     outdated,

@@ -1,19 +1,19 @@
 import type {
-  ListMonths,
-  SelectableItem,
-} from '@libs/photos-library-contracts';
+  TimelineMonths,
+  TimelineSquare,
+} from '@libs/photos-library-client';
 
 /** How many squares each month has, newest first. */
-export type Months = ListMonths['months'];
+export type Months = TimelineMonths['months'];
 
 /**
- * What the grid shows of a month. While it's on screen that's exactly which items, so that it stays
+ * What the grid shows of a month. While it's on screen that's exactly which squares, so that it stays
  * the same as others arrive; otherwise only how many.
  */
 export type ShownMonth = {
   month: string;
   count: number;
-  ids?: readonly SelectableItem[];
+  ids?: readonly TimelineSquare[];
   /** `ids` are from before the list last changed, until they've been read again. */
   outdated?: boolean;
 };
@@ -178,13 +178,13 @@ function squareTop(
 }
 
 const places = new WeakMap<
-  readonly SelectableItem[],
+  readonly TimelineSquare[],
   ReadonlyMap<string, number>
 >();
 
 /** Where each item is in the list. Worked out once for each list: this is asked on every scroll. */
 export function placesOf(
-  items: readonly SelectableItem[],
+  items: readonly TimelineSquare[],
 ): ReadonlyMap<string, number> {
   let found = places.get(items);
   if (!found) {

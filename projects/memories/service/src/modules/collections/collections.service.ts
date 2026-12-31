@@ -13,6 +13,8 @@ import {
 import {
   type AlbumEntriesPage,
   type AlbumEntry,
+  type AlbumEntryIds,
+  type AlbumEntryMonths,
   type AlbumItem,
   type AlbumItemsPage,
   type Collection,
@@ -258,21 +260,35 @@ export class CollectionsService {
     albumId: string,
     timeZone: string,
     viewer: string,
-  ): Promise<ListMonths> {
+  ): Promise<AlbumEntryMonths> {
     await this.checkAlbum(albumId, viewer);
     return { months: await this.collections.entryMonths(albumId, timeZone) };
   }
 
-  /** Some of `entriesPage`'s items, to select, as `AlbumsService.itemIds` does. */
-  public async entryItemIds(
+  /** Which entries of `entriesPage`'s, as `AlbumsService.itemIds` does its items. */
+  public async entryIds(
     albumId: string,
     which: ItemIdsQuery,
     viewer: string,
-  ): Promise<SelectableItems> {
+  ): Promise<AlbumEntryIds> {
     await this.checkAlbum(albumId, viewer);
-    const found = await this.collections.entryItemIds(albumId, which);
+    const found = await this.collections.entryIds(albumId, which);
     if (!found) throw notFound('One of those items is not in the album');
-    return this.presenter.ids(found, viewer);
+    return {
+      entries: found.flatMap(
+        ({ itemId, collectionId, uploadedBy }): AlbumEntryIds['entries'] => {
+          if (collectionId !== null) {
+            return [{ type: 'collection', id: collectionId }];
+          }
+          if (itemId === null) return [];
+          const { items } = this.presenter.ids(
+            [{ id: itemId, uploadedBy }],
+            viewer,
+          );
+          return items.map((item) => ({ type: 'item', ...item }));
+        },
+      ),
+    };
   }
 
   /** An item of the album, among those of `entriesPage`'s that aren't in a collection. */

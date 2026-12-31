@@ -6,8 +6,8 @@ export function collectionsHref(page?: number): string {
   return withQuery(COLLECTIONS_PATH, page);
 }
 
-export function collectionHref(collectionId: string, page?: number): string {
-  return withQuery(`${COLLECTIONS_PATH}/${collectionId}`, page);
+export function collectionHref(collectionId: string): string {
+  return `${COLLECTIONS_PATH}/${collectionId}`;
 }
 
 export function collectionItemHref(

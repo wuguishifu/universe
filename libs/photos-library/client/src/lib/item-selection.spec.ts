@@ -5,12 +5,10 @@ import { describe, it } from 'node:test';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import {
-  addItems,
   addRange,
   dragTo,
   EMPTY_SELECTION,
   endDrag,
-  extendTo,
   removeItems,
   type SelectionState,
   startDrag,
@@ -61,32 +59,10 @@ describe('toggleItem', () => {
   });
 });
 
-describe('addItems', () => {
+describe('addRange', () => {
   it('keeps what was selected, once each', () => {
-    const state = addItems(toggleItem(EMPTY_SELECTION, b), [a, b]);
+    const state = addRange(toggleItem(EMPTY_SELECTION, b), [a, b], 'b');
     assert.deepEqual(ids(state).sort(), ['a', 'b']);
-  });
-});
-
-describe('extendTo', () => {
-  it('selects from the last item touched through this one', () => {
-    const state = extendTo(toggleItem(EMPTY_SELECTION, b), d, list);
-    assert.deepEqual(ids(state), ['b', 'c', 'd']);
-  });
-
-  it('goes backward too, and on from where it ended', () => {
-    const back = extendTo(toggleItem(EMPTY_SELECTION, d), b, list);
-    assert.deepEqual(ids(back).sort(), ['b', 'c', 'd']);
-    assert.deepEqual(ids(extendTo(back, a, list)).sort(), ['a', 'b', 'c', 'd']);
-  });
-
-  it('only toggles the item when the last one is on another page', () => {
-    const state = extendTo(toggleItem(EMPTY_SELECTION, item('z')), b, list);
-    assert.deepEqual(ids(state), ['z', 'b']);
-  });
-
-  it('only toggles the item when nothing was touched yet', () => {
-    assert.deepEqual(ids(extendTo(EMPTY_SELECTION, b, list)), ['b']);
   });
 });
 
@@ -110,7 +86,7 @@ describe('dragging', () => {
   });
 
   it('unselects when it starts on a selected item', () => {
-    const all = addItems(EMPTY_SELECTION, list);
+    const all = addRange(EMPTY_SELECTION, list, null);
     const dragged = dragTo(startDrag(all, b), d, list);
     assert.deepEqual(ids(dragged), ['a', 'e']);
     assert.deepEqual(ids(dragTo(dragged, b, list)), ['a', 'c', 'd', 'e']);

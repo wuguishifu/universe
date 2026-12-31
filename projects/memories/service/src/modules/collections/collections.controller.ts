@@ -36,11 +36,10 @@ export class CollectionsController {
     );
   }
 
-  @Implement(albums.entryItemIds)
-  public entryItemIds(@UserId() userId: string) {
-    return implement(albums.entryItemIds).handler(
-      ({ input: { params, query } }) =>
-        this.collectionsService.entryItemIds(params.albumId, query, userId),
+  @Implement(albums.entryIds)
+  public entryIds(@UserId() userId: string) {
+    return implement(albums.entryIds).handler(({ input: { params, query } }) =>
+      this.collectionsService.entryIds(params.albumId, query, userId),
     );
   }
 

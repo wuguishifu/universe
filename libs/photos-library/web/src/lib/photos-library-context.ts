@@ -12,7 +12,7 @@ import type { Album, SelectableItem } from '@libs/photos-library-contracts';
 /** What's selected in an album's grid, for the buttons an app has for it. */
 export type SelectedItems = {
   album: Album;
-  /** At least one, from any of the album's pages. */
+  /** At least one, from anywhere in the album. */
   items: SelectableItem[];
   /** Call once some have left the album, with how many: it stops selecting. */
   onRemoved: (count: number) => void;

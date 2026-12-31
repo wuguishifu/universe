@@ -20,7 +20,7 @@ user's Convex token. Everything needs a `memories` grant.
   only what's in no album (`?unfiled=1`). Only they see it. Uploading there puts files in no album,
   and an item opened there links to the albums it's in. It all
   scrolls in one grid, with a date bar to jump by. It's memories' own page, made of the photos
-  library's `Timeline`, viewer and upload queue; every section shares a layout, so uploads keep going
+  library's `Timeline`, viewer and upload queue, as the album pages are; every section shares a layout, so uploads keep going
   from one to another.
 - **Collections** are named parts of an album. An album is newest first, with each one a square where its
   latest photo goes; **Everything** (`?all=1`) shows every item by itself instead. **Group** puts what's selected
@@ -28,8 +28,8 @@ user's Convex token. Everything needs a `memories` grant.
   `/collections/<id>`, where files can be uploaded straight into it, and `/collections` lists them all,
   newest first. Any of the album's members can change them, and deleting one leaves its items in the
   album. The album pages are memories' own, made of the photos library's parts.
-- **Selecting:** **Select** in an album's header or the library's lets items be selected, across an album's
-  pages or all of the library (shift-click for a range, and in the library, a month's checkbox for all of it), and added to an album (one of theirs, or a **New album**) or deleted from every
+- **Selecting:** **Select** in an album's header or the library's lets items be selected,
+  however many there are (shift-click for a range, or a month's checkbox for all of it), and added to an album (one of theirs, or a **New album**) or deleted from every
   album they're in; in an album, also grouped, moved to another, or removed from it without being deleted.
   Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's
   from it.

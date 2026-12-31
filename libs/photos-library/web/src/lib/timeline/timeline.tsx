@@ -15,16 +15,17 @@ import {
 import {
   formatCount,
   formatMonth,
+  isNotFound,
   type ItemSelection,
   timelineMonths,
   type TimelineSource,
+  type TimelineSquare,
   viewerTimeZone,
 } from '@libs/photos-library-client';
 import type {
   AlbumItemSummary,
   ItemIdsQuery,
   SelectableItem,
-  SelectableItems,
 } from '@libs/photos-library-contracts';
 import { Button, Checkbox } from '@libs/web-ui';
 
@@ -44,7 +45,13 @@ import {
   samePlace,
   type ShownMonth,
 } from './layout';
-import { keepUp, type SelectedRange, showAll, showSelected } from './shown';
+import {
+  addOthers,
+  keepUp,
+  type SelectedRange,
+  showAll,
+  showSelected,
+} from './shown';
 import { useSettled } from './use-settled';
 import { useTimelineItems } from './use-timeline-items';
 
@@ -58,6 +65,8 @@ const DATE_BAR_SCREENS = [4, 2] as const;
 const SELECTION_BAR_HEIGHT = 72;
 
 const NO_MONTHS: Months = [];
+
+const isSelectable = ({ selectable }: TimelineSquare) => selectable !== false;
 
 const rowKey = (row: Row) =>
   row.type === 'heading' ? row.month : `${row.month}:${row.start}`;
@@ -73,24 +82,37 @@ function offsetOf(grid: HTMLElement): number {
  * and only what's on screen exists, or loads once it has stayed there. What's added while it's open
  * waits behind a button, since it would move what someone's looking at.
  */
-export function Timeline({
+export function Timeline<Other extends { id: string } = never>({
   source,
   selection,
   hrefFor,
+  renderOther,
   empty,
 }: {
   /** Give it a `key` that changes with the list. */
-  source: TimelineSource;
+  source: TimelineSource<Other>;
   selection: ItemSelection;
   hrefFor: (item: AlbumItemSummary) => string;
+  /** A square of the app's own, if the source has any. */
+  renderOther?: (
+    other: Other,
+    state: {
+      /** Whether to hold off loading its thumbnails. */
+      waiting: boolean;
+      /** Whether items are being selected, which it isn't one of. */
+      selecting: boolean;
+    },
+  ) => ReactNode;
   /** When there's nothing in it. */
   empty: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const [timeZone] = useState(viewerTimeZone);
   const months = useQuery(timelineMonths(source));
-  // The app's error.tsx offers to try again.
-  if (months.error && !months.data) throw months.error;
+  // The app's error.tsx offers to try again. If the whole list is gone, its page is about to say so.
+  if (months.error && !months.data && !isNotFound(months.error)) {
+    throw months.error;
+  }
   const latest = months.data?.months ?? NO_MONTHS;
 
   const [grid, setGrid] = useState<HTMLElement | null>(null);
@@ -144,7 +166,7 @@ export function Timeline({
   }, [layout, width, height, step]);
 
   const settled = useSettled(rows.map(rowKey));
-  const { items, loaded, outdated, onScreen, retry } = useTimelineItems(
+  const { contents, loaded, outdated, onScreen, retry } = useTimelineItems(
     source,
     timeZone,
     {
@@ -170,14 +192,22 @@ export function Timeline({
   const [justSelected, setJustSelected] = useState<readonly SelectedRange[]>(
     [],
   );
-  const next = showingAll
-    ? showAll(latest, loaded, outdated)
-    : justSelected.length > 0
-      ? justSelected.reduce(
-          (all, range) => showSelected(all, latest, loaded, outdated, range),
-          shown,
-        )
-      : keepUp(shown, latest, loaded, outdated, onScreen);
+  const [keptUpWith, setKeptUpWith] = useState(latest);
+  let next: ShownMonth[];
+  if (showingAll) {
+    next = showAll(latest, loaded, outdated);
+  } else if (justSelected.length > 0) {
+    next = justSelected.reduce(
+      (all, range) => showSelected(all, latest, loaded, outdated, range),
+      shown,
+    );
+  } else {
+    next = keepUp(shown, latest, loaded, outdated, onScreen);
+    if (latest !== keptUpWith) {
+      next = addOthers(next, latest);
+      setKeptUpWith(latest);
+    }
+  }
   if (showingAll) setShowingAll(false);
   if (justSelected.length > 0) setJustSelected([]);
   if (next !== shown) setShown(next);
@@ -244,11 +274,11 @@ export function Timeline({
   ) => {
     const signal = session.current?.signal;
     setSelecting('busy');
-    let found: SelectableItems;
+    let found: { items: TimelineSquare[] };
     try {
       found = await source.ids(query, signal);
       if (signal?.aborted) return;
-      apply(found.items);
+      apply(found.items.filter(isSelectable));
       setSelecting(undefined);
     } catch {
       if (!signal?.aborted) setSelecting('failed');
@@ -287,10 +317,13 @@ export function Timeline({
     );
   };
 
+  /** A month's items, if it's known which they are. */
+  const selectableIn = (month: string) =>
+    shown.find((m) => m.month === month)?.ids?.filter(isSelectable);
   /** Whether all of a month is selected, or undefined until it's known what's in it. */
   const selectedIn = (month: string): boolean | 'indeterminate' | undefined => {
     if (selection.items.length === 0) return false;
-    const ids = shown.find((m) => m.month === month)?.ids;
+    const ids = selectableIn(month);
     if (!ids) return undefined;
     const count = ids.filter(({ id }) => selection.has(id)).length;
     if (count === 0) return false;
@@ -299,8 +332,7 @@ export function Timeline({
   const onSelectMonth = (month: string) => {
     const was = selectedIn(month);
     if (was === true) {
-      const ids = shown.find((m) => m.month === month)?.ids ?? [];
-      selection.remove(ids.map(({ id }) => id));
+      selection.remove((selectableIn(month) ?? []).map(({ id }) => id));
       return;
     }
     void select({ month, timeZone }, [month, month], (found) => {
@@ -320,7 +352,7 @@ export function Timeline({
       if (row.type === 'heading' || !settled.has(rowKey(row))) continue;
       for (const { id } of idsOf.get(row.month)?.slice(row.start, row.end) ??
         []) {
-        if (items.has(id)) seen.add(id);
+        if (contents.has(id)) seen.add(id);
       }
     }
   });
@@ -357,6 +389,7 @@ export function Timeline({
                 {selection.active && (
                   <Checkbox
                     checked={selectedIn(row.month) ?? false}
+                    disabled={selectableIn(row.month)?.length === 0}
                     onCheckedChange={() => onSelectMonth(row.month)}
                     aria-label={`Select ${formatMonth(row.month)}`}
                     className={cn(
@@ -382,8 +415,9 @@ export function Timeline({
               >
                 {Array.from({ length: row.end - row.start }, (_, i) => {
                   const id = idsOf.get(row.month)?.[row.start + i]?.id;
-                  const item = id === undefined ? undefined : items.get(id);
-                  if (!item) {
+                  const square =
+                    id === undefined ? undefined : contents.get(id);
+                  if (id === undefined || !square) {
                     return (
                       <li
                         key={id ?? i}
@@ -392,8 +426,18 @@ export function Timeline({
                       />
                     );
                   }
-                  const waiting =
-                    !settled.has(rowKey(row)) && !seen.has(item.id);
+                  const waiting = !settled.has(rowKey(row)) && !seen.has(id);
+                  if (square.type === 'other') {
+                    return (
+                      <li key={id}>
+                        {renderOther?.(square.other, {
+                          waiting,
+                          selecting: selection.active,
+                        })}
+                      </li>
+                    );
+                  }
+                  const { item } = square;
                   return (
                     <li key={item.id}>
                       {selection.active ? (
