@@ -175,6 +175,11 @@ Starting Clipper again while it's running opens the running one's window
   in front, unless Clipper is as well. While another's being picked, pressing the current one
   doesn't save a clip.
 - **A failed save** shows a notification with why, unless the window's in front.
+- **Sharing the window** (e.g. in Discord) shares its sound too. WebView2 normally plays audio from
+  a process that per-app capture misses, so Clipper turns its `AudioServiceOutOfProcess` feature off
+  (`BROWSER_ARGS` in tray.rs), and it plays from WebView2's main process instead. The cost is that
+  audio output isn't sandboxed, and a crash in it takes the webview down. Every webview has to be
+  opened with the same arguments, as they share a data folder.
 
 ## What's recorded
 
