@@ -14,10 +14,19 @@ same `memories` grant.
 - **The library's data** comes from [`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)'s
   queries. There are no live events: what's shown is refetched when a screen opens and it's over 30s
   old, when the app comes back to the front, and on pull to refresh.
-- **Screens:** the album list (`/`), an album's grid (`/albums/[slug]`), which loads more as it
-  scrolls, and the viewer (`/albums/[slug]/[itemId]`), which swipes through the grid's items, zooms
-  photos, and plays videos' web-playable copies.
-
+- **Screens:** the album list (`/`), an album's grid (`/albums/[slug]`), and the viewer
+  (`/albums/[slug]/[itemId]`), which swipes through the grid's items, zooms photos, and plays videos'
+  web-playable copies.
+- **The grid** ([`timeline-grid.tsx`](src/modules/library/timeline/timeline-grid.tsx)) is all of a list by
+  month, laid out by `useTimeline` in `@libs/photos-library-client`. Only the rows on screen exist, and
+  they load once it stops there.
+  - A long one has a handle down its side while it scrolls
+    ([`date-scrubber.tsx`](src/modules/library/timeline/date-scrubber.tsx)). Dragging it goes from month
+    to month that has anything, with a tick for each. A month's rows are drawn before the grid jumps to it,
+    since rows drawn after a jump never catch up with the finger.
+  - The viewer reads the same list as the grid under it
+    ([`viewed-list.ts`](src/modules/library/timeline/viewed-list.ts)), loading items around the one
+    showing, so it can swipe past what the grid has loaded.
 - **An album's header** has the system's own buttons
   ([`album-header.tsx`](src/modules/library/album-header.tsx)): a menu (Share, Add Photos) and
   Select. On iOS 26 menus grow out of their button and the buttons blur into each other as they
@@ -37,7 +46,7 @@ same `memories` grant.
 - **Selecting:** Select, or holding an item down, starts selecting. The finger that held it down can
   drag on from there; after that, dragging sideways across the grid selects everything from where it
   started to the finger, scrolling at the edges
-  ([`use-drag-select.ts`](src/modules/library/use-drag-select.ts)). The trash button and the header's
+  ([`use-drag-select.ts`](src/modules/library/timeline/use-drag-select.ts)). The trash button and the header's
   menu delete what's selected, from every album and for everyone. The confirmation is the system's
   action sheet, coming out of the button it was asked from
   ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).

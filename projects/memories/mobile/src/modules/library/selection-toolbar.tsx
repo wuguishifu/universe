@@ -17,17 +17,19 @@ export function SelectionToolbar({
   onDelete: (from: string) => void;
 }) {
   const colors = useColors();
+  const label =
+    count === 0 ? 'Select Items' : `${formatCount(count, 'Item')} Selected`;
   return (
     <Stack.Toolbar>
       {/* As wide as the button across from it, so the count is centered. */}
       <Stack.Toolbar.Spacer width={BUTTON_SIZE} />
       <Stack.Toolbar.Spacer />
       <Stack.Toolbar.View hidesSharedBackground>
-        <View style={styles.count}>
+        {/* Labelled itself: to find a label for the text alone, React Native asks the views above it, and
+            the system's bar asks its text for one, without end. */}
+        <View accessible accessibilityLabel={label} style={styles.count}>
           <Text style={[styles.countText, { color: colors.text }]}>
-            {count === 0
-              ? 'Select Items'
-              : `${formatCount(count, 'Item')} Selected`}
+            {label}
           </Text>
         </View>
       </Stack.Toolbar.View>

@@ -1,11 +1,9 @@
 'use client';
 
 import {
-  type InfiniteData,
   keepPreviousData,
   type QueryClient,
   type QueryKey,
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -15,7 +13,6 @@ import { useMemo } from 'react';
 import {
   ALBUM_PAGE_SIZE,
   type AlbumItemsPage,
-  type AlbumItemSummary,
   type ListMonths,
 } from '@libs/photos-library-contracts';
 
@@ -105,46 +102,6 @@ export function useAlbumTimeline(albumId: string): TimelineSource {
         client.albums.itemIds({ params, query }, { signal }),
     };
   }, [client, ready, albumId]);
-}
-
-/**
- * The album's items a page at a time, for a list that loads more as it scrolls (a phone's grid).
- * Kept under the album's `items` key, so whatever refreshes its pages refreshes this too.
- */
-export function useAlbumItemsInfinite(
-  albumId: string | undefined,
-  { pageSize = ALBUM_PAGE_SIZE } = {},
-) {
-  const { client, userId } = usePhotosLibraryService();
-  const signingWindow = useSigningWindow();
-  return useInfiniteQuery({
-    queryKey: [
-      ...albumKeys.items(albumId),
-      'infinite',
-      { pageSize },
-      signingWindow,
-    ],
-    queryFn: ({ pageParam }) =>
-      client.albums.items({
-        params: { albumId: albumId ?? '' },
-        query: { page: pageParam, pageSize },
-      }),
-    initialPageParam: 1,
-    getNextPageParam: (last) =>
-      last.page < last.pageCount ? last.page + 1 : undefined,
-    enabled: userId !== null && albumId !== undefined,
-  });
-}
-
-/**
- * Everything `useAlbumItemsInfinite` has loaded, each item once: new ones go first, so one added
- * between loading two pages pushes the end of the first onto the second.
- */
-export function loadedItems<T extends { id: string } = AlbumItemSummary>(
-  data: { pages: { items: T[] }[] } | undefined,
-): T[] {
-  const items = data?.pages.flatMap((page) => page.items) ?? [];
-  return [...new Map(items.map((item) => [item.id, item])).values()];
 }
 
 /**
@@ -247,15 +204,14 @@ export function dropListedItems(
   itemIds: readonly string[],
 ): void {
   const gone = new Set(itemIds);
-  queryClient.setQueriesData<
-    AlbumItemsPage | InfiniteData<AlbumItemsPage> | ListMonths
-  >({ queryKey }, (data) => {
-    // How many each month has is refetched.
-    if (!data || 'months' in data) return data;
-    return 'pages' in data
-      ? { ...data, pages: data.pages.map((page) => without(page, gone)) }
-      : without(data, gone);
-  });
+  queryClient.setQueriesData<AlbumItemsPage | ListMonths>(
+    { queryKey },
+    (data) => {
+      // How many each month has is refetched.
+      if (!data || 'months' in data) return data;
+      return without(data, gone);
+    },
+  );
 }
 
 function without(

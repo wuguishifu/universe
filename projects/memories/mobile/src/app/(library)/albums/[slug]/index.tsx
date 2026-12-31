@@ -1,28 +1,16 @@
-import { useLocalSearchParams } from 'expo-router';
-import {
-  ActivityIndicator,
-  type FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import {
-  GestureDetector,
-  GestureHandlerRootView,
-} from 'react-native-gesture-handler';
-import Animated, { useAnimatedRef } from 'react-native-reanimated';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   formatCount,
   formatDateRange,
-  loadedItems,
+  type ItemSelection,
   useAlbum,
-  useAlbumItemsInfinite,
+  useAlbumTimeline,
   useItemSelection,
 } from '@libs/photos-library-client';
-import type { AlbumItemSummary } from '@libs/photos-library-contracts';
+import type { Album } from '@libs/photos-library-contracts';
 
 import { describeLoadError } from '../../../../modules/library/album-errors';
 import { AlbumHeader } from '../../../../modules/library/album-header';
@@ -30,64 +18,25 @@ import {
   GridSkeleton,
   Pulse,
   TextSkeleton,
-  TileSkeletons,
 } from '../../../../modules/library/grid-skeleton';
-import { ItemTile } from '../../../../modules/library/item-tile';
 import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
-import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
-import { useDragSelect } from '../../../../modules/library/use-drag-select';
-import { useMoveSelected } from '../../../../modules/library/use-move-selected';
-import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
-import { useFollowViewer } from '../../../../modules/library/viewer-transition';
 import {
-  useAlbumScroll,
-  useFinishLanding,
-} from '../../../../modules/library/zoom-transition';
+  GRID_SIZES,
+  TimelineGrid,
+} from '../../../../modules/library/timeline/timeline-grid';
+import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
+import { useMoveSelected } from '../../../../modules/library/use-move-selected';
 import { useColors } from '../../../../modules/theme';
 import { Button, Message } from '../../../../modules/ui/ui';
-import {
-  useHideUploadTray,
-  useUploadTrayInset,
-} from '../../../../modules/upload/upload-tray';
+import { useHideUploadTray } from '../../../../modules/upload/upload-tray';
 
-/** Tiles per row, by the screen's width: 3 upright, more on its side. */
-const TILE_TARGET = 130;
-const GAP = 2;
-
-/** An album's items in a grid, loading more as it scrolls, to open, or to select and move or delete. */
+/** All of an album's items in a grid, by month, to open, or to select and move or delete. */
 export default function AlbumScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const colors = useColors();
   const { width } = useWindowDimensions();
   const album = useAlbum(slug);
-  const items = useAlbumItemsInfinite(album.data?.id);
-  const pull = usePullToRefresh(() =>
-    Promise.all([album.refetch(), items.refetch()]),
-  );
-  const trayInset = useUploadTrayInset();
-  const listRef = useAnimatedRef<FlatList<AlbumItemSummary>>();
-  const finishLanding = useFinishLanding();
-  const onScroll = useAlbumScroll();
   const selection = useItemSelection();
   useHideUploadTray(selection.active);
-
-  const columns = Math.max(3, Math.round(width / TILE_TARGET));
-  const size = (width - GAP * (columns - 1)) / columns;
-  const list = loadedItems(items.data);
-  useFollowViewer(
-    listRef,
-    list.map((item) => item.id),
-    columns,
-  );
-
-  const dragSelect = useDragSelect({
-    selection,
-    list,
-    columns,
-    size,
-    gap: GAP,
-    listRef,
-  });
 
   const { deleting, confirmDelete } = useDeleteSelected(
     album.data?.id ?? '',
@@ -106,6 +55,7 @@ export default function AlbumScreen() {
 
   // Laid out as the album will be, so nothing moves when it arrives.
   if (album.isPending) {
+    const columns = GRID_SIZES.columnsFor(width);
     return (
       <>
         {header}
@@ -118,8 +68,8 @@ export default function AlbumScreen() {
             </View>
           }
           columns={columns}
-          size={size}
-          gap={GAP}
+          size={(width - GRID_SIZES.gap * (columns - 1)) / columns}
+          gap={GRID_SIZES.gap}
         />
       </>
     );
@@ -148,101 +98,15 @@ export default function AlbumScreen() {
     );
   }
 
-  const dates = formatDateRange(data.startAt, data.endAt);
-
   return (
     <>
       {header}
-      <GestureHandlerRootView style={styles.grid}>
-        <GestureDetector gesture={dragSelect.gesture}>
-          <Animated.FlatList
-            ref={listRef}
-            onScroll={onScroll}
-            key={columns}
-            data={list}
-            keyExtractor={(item) => item.id}
-            numColumns={columns}
-            contentInsetAdjustmentBehavior="automatic"
-            // A drag selecting scrolls to either end of the grid, which are under the bars: without this
-            // it can't go past the content's own edges.
-            scrollToOverflowEnabled={selection.active}
-            columnWrapperStyle={styles.row}
-            contentContainerStyle={[
-              styles.content,
-              { paddingBottom: trayInset },
-            ]}
-            refreshControl={<RefreshControl {...pull} />}
-            renderItem={({ item }) => (
-              <ItemTile
-                item={item}
-                slug={slug}
-                size={size}
-                selecting={selection.active}
-                selected={selection.has(item.id)}
-                onSelect={selection.toggle}
-              />
-            )}
-            // Following the viewer to a row that isn't laid out yet: about where it would be.
-            // A viewer's item still shrinking into its square when the grid moves lands at once.
-            onScrollBeginDrag={finishLanding}
-            onScrollToIndexFailed={(info) => {
-              listRef.current?.scrollToOffset({
-                offset: info.averageItemLength * info.index,
-                animated: false,
-              });
-            }}
-            onEndReachedThreshold={1.5}
-            onEndReached={() => {
-              if (items.hasNextPage && !items.isFetchingNextPage) {
-                void items.fetchNextPage();
-              }
-            }}
-            ListHeaderComponent={
-              <View
-                style={styles.meta}
-                ref={dragSelect.headerRef}
-                // Measured: it has to be a view of its own.
-                collapsable={false}
-              >
-                <Text style={{ color: colors.muted }}>
-                  {[dates, formatCount(data.itemCount, 'item')]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              </View>
-            }
-            ListEmptyComponent={
-              // With more to load, deleting all that was here only empties it until that's fetched.
-              items.isPending || items.hasNextPage ? (
-                <TileSkeletons columns={columns} size={size} gap={GAP} />
-              ) : items.isError ? (
-                <Message
-                  title="Couldn't load the photos"
-                  body={describeLoadError(items.error)}
-                  action={
-                    <Button
-                      title="Try again"
-                      onPress={() => void items.refetch()}
-                    />
-                  }
-                />
-              ) : (
-                <Message
-                  title="Nothing here yet"
-                  body="Photos and videos added to this album show up here once they're ready."
-                />
-              )
-            }
-            ListFooterComponent={
-              items.isFetchingNextPage ? (
-                <View style={styles.footer}>
-                  <ActivityIndicator />
-                </View>
-              ) : undefined
-            }
-          />
-        </GestureDetector>
-      </GestureHandlerRootView>
+      <AlbumGrid
+        key={data.id}
+        album={data}
+        selection={selection}
+        onRefresh={album.refetch}
+      />
       {selection.active && (
         <SelectionToolbar
           count={selection.items.length}
@@ -254,18 +118,62 @@ export default function AlbumScreen() {
   );
 }
 
+function AlbumGrid({
+  album,
+  selection,
+  onRefresh,
+}: {
+  album: Album;
+  selection: ItemSelection;
+  onRefresh: () => Promise<unknown>;
+}) {
+  const colors = useColors();
+  const router = useRouter();
+  const source = useAlbumTimeline(album.id);
+  const { slug } = album;
+  const open = useCallback(
+    (itemId: string) =>
+      router.push({
+        pathname: '/albums/[slug]/[itemId]',
+        params: { slug, itemId },
+      }),
+    [router, slug],
+  );
+  return (
+    <TimelineGrid
+      name={slug}
+      source={source}
+      selection={selection}
+      onOpen={open}
+      onRefresh={onRefresh}
+      header={
+        <View style={styles.meta}>
+          <Text style={{ color: colors.muted }}>
+            {[
+              formatDateRange(album.startAt, album.endAt),
+              formatCount(album.itemCount, 'item'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+      }
+      empty={
+        <Message
+          title="Nothing here yet"
+          body="Photos and videos added to this album show up here once they're ready."
+        />
+      }
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  grid: { flex: 1 },
-  content: { gap: GAP, flexGrow: 1 },
-  row: { gap: GAP },
   meta: {
-    fontSize: 15,
     paddingHorizontal: 16,
     paddingVertical: 12,
     width: '100%',
-    textAlign: 'center',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  footer: { padding: 24 },
 });

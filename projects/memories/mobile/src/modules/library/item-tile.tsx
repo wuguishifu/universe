@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { memo, useMemo } from 'react';
 import { StyleSheet, Text, TouchableWithoutFeedback, View } from 'react-native';
@@ -19,41 +18,57 @@ import {
 } from './viewer-transition';
 
 /**
- * A square in an album's grid, opening the item full screen: it grows out of the square, and is left
+ * A square in a grid, opening the item full screen: it grows out of the square, and is left
  * empty while the viewer is showing it (see `viewer-transition`). Holding it down starts selecting
  * with it, and while the grid is selecting a tap selects it instead.
  *
  * Memoized: a drag across the grid changes what's selected many times a second, and only the squares
- * it changes should draw again.
+ * it changes should draw again. Without an item yet it's only the square, and the same one shows
+ * another item once the grid scrolls (`RowSlots`).
  */
 export const ItemTile = memo(function ItemTile({
   item,
-  slug,
   size,
+  waiting,
   selecting,
   selected,
   onSelect,
+  onOpen,
 }: {
-  item: AlbumItemSummary;
-  slug: string;
+  /** Missing until it's loaded. */
+  item: AlbumItemSummary | undefined;
   size: number;
+  /** Whether to hold off loading its thumbnail. */
+  waiting: boolean;
   /** Whether the grid is selecting, and this is selected. */
   selecting: boolean;
   selected: boolean;
   /** Selects it, or unselects it. */
   onSelect: (item: AlbumItemSummary) => void;
+  /** Opens it in the viewer, once it's known where from. */
+  onOpen: (itemId: string) => void;
 }) {
   const colors = useColors();
-  const router = useRouter();
-  const showing = useIsShowing(item.id);
-  const track = useMemo(() => trackTile(item.id), [item.id]);
+  const itemId = item?.id;
+  const showing = useIsShowing(itemId);
+  const track = useMemo(
+    () => (itemId === undefined ? undefined : trackTile(itemId)),
+    [itemId],
+  );
+  if (!item) {
+    return (
+      <View
+        style={[
+          styles.square,
+          { width: size, height: size, backgroundColor: colors.surface },
+        ]}
+      />
+    );
+  }
   const open = async () => {
     if (!claimOpening()) return;
     setOpeningRect(await measureTile(item.id));
-    router.push({
-      pathname: '/albums/[slug]/[itemId]',
-      params: { slug, itemId: item.id },
-    });
+    onOpen(item.id);
   };
   return (
     <TouchableWithoutFeedback
@@ -64,16 +79,17 @@ export const ItemTile = memo(function ItemTile({
     >
       <View
         ref={track}
-        style={{
-          width: size,
-          height: size,
-          backgroundColor: colors.surface,
-          overflow: 'hidden',
-          borderRadius: 4,
-          opacity: showing ? 0 : 1,
-        }}
+        style={[
+          styles.square,
+          {
+            width: size,
+            height: size,
+            backgroundColor: colors.surface,
+            opacity: showing ? 0 : 1,
+          },
+        ]}
       >
-        {item.thumb && (
+        {item.thumb && !waiting && (
           <Image
             source={item.thumb.url}
             style={StyleSheet.absoluteFill}
@@ -133,7 +149,7 @@ function describeKind(item: AlbumItemSummary) {
 }
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.7 },
+  square: { overflow: 'hidden', borderRadius: 4 },
   selected: { backgroundColor: 'rgba(0, 0, 0, 0.35)' },
   // The shadow keeps the empty circle visible on a white photo.
   mark: {

@@ -16,7 +16,6 @@ import Animated, {
   interpolate,
   makeMutable,
   type SharedValue,
-  useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -67,7 +66,7 @@ type Geometry = {
   hasTarget: SharedValue<boolean>;
   /** 1 once the viewer is gone and the layer over the album is drawing the item. */
   handedOff: SharedValue<number>;
-  /** How far the album is scrolled, kept by the album as it scrolls (`useAlbumScroll`). */
+  /** How far the album is scrolled, kept by the album as it scrolls (`useLandingScroll`). */
   scroll: SharedValue<number>;
   /** How far it was scrolled when the viewer went: the item's square has moved since by the rest. */
   scrollAtHandOff: SharedValue<number>;
@@ -142,17 +141,14 @@ export function ZoomTransitionProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The album's scroll handler: keeps where it's scrolled to on the UI thread, for a closing viewer's
- * item to move with it. For the album's list, made with `Animated.FlatList`.
+ * Where the grid keeps how far it's scrolled, on the UI thread, for a closing viewer's item to move
+ * with it.
  */
-export function useAlbumScroll() {
+export function useLandingScroll() {
   const context = useContext(ZoomContext);
   if (!context)
-    throw new Error('useAlbumScroll needs a ZoomTransitionProvider');
-  const { scroll } = context;
-  return useAnimatedScrollHandler((event) => {
-    scroll.value = event.contentOffset.y;
-  });
+    throw new Error('useLandingScroll needs a ZoomTransitionProvider');
+  return context.scroll;
 }
 
 /**

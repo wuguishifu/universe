@@ -1,5 +1,6 @@
 import {
   type QueryKey,
+  queryOptions,
   useQueries,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -11,6 +12,18 @@ import { contentsOf, type SquareContents, squaresOf } from './page';
 import type { TimelinePage, TimelineSource, TimelineSquare } from './source';
 
 const PAGE_SIZE = 60;
+
+/** Which squares a month has. */
+export function monthIdsQuery(
+  source: Pick<TimelineSource, 'itemsKey' | 'ids'>,
+  month: string,
+  timeZone: string,
+) {
+  return queryOptions({
+    queryKey: [...source.itemsKey, 'ids', month, timeZone],
+    queryFn: ({ signal }) => source.ids({ month, timeZone }, signal),
+  });
+}
 
 /** Squares on screen: those from `start` up to `end`, counted in what's shown of the month. */
 export type SquaresOnScreen = {
@@ -50,17 +63,9 @@ export function useTimelineItems<Other extends { id: string }>(
   const long = latest.filter(
     ({ month, count }) => months.has(month) && count > PAGE_SIZE,
   );
-  const idsKey = (month: string) => [
-    ...source.itemsKey,
-    'ids',
-    month,
-    timeZone,
-  ];
   const idQueries = useQueries({
     queries: long.map(({ month }) => ({
-      queryKey: idsKey(month),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        source.ids({ month, timeZone }, signal),
+      ...monthIdsQuery(source, month, timeZone),
       enabled: months.get(month),
     })),
   });
@@ -73,7 +78,11 @@ export function useTimelineItems<Other extends { id: string }>(
     const query = idQueries[i];
     if (!query?.data) return;
     loaded.set(month, query.data.items);
-    if (query.isFetching || isOutdated(idsKey(month))) outdated.add(month);
+    if (
+      query.isFetching ||
+      isOutdated(monthIdsQuery(source, month, timeZone).queryKey)
+    )
+      outdated.add(month);
   });
 
   const pages = new Map<

@@ -27,6 +27,8 @@ the DOM.
   - What's on screen never moves by itself. What's added while the grid is open waits to be asked for
     ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once. `samePlace` says where
     to scroll to when something above goes.
+  - `dateStops` places the months on a date bar that's dragged from one to the next, far enough apart to
+    stop at each.
 - **Selecting** (`useItemSelection`): which of a grid's items are selected, by ID, to do something with
   them all. Each platform draws its own.
 - **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT

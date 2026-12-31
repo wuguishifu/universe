@@ -17,9 +17,14 @@ import {
   showAll,
   showSelected,
 } from './shown';
-import { timelineMonths, type TimelineSource, viewerTimeZone } from './source';
+import {
+  timelineMonths,
+  type TimelineSource,
+  type TimelineSquare,
+  viewerTimeZone,
+} from './source';
 import { useSettled } from './use-settled';
-import { useTimelineItems } from './use-timeline-items';
+import { monthIdsQuery, useTimelineItems } from './use-timeline-items';
 
 const NO_MONTHS: Months = [];
 
@@ -127,6 +132,18 @@ export function useTimeline<Other extends { id: string } = never>(
     [queryClient, source],
   );
 
+  /** Which squares a month has, on screen or not. It's only asked for if it hasn't been lately. */
+  const squaresIn = async (
+    month: string,
+  ): Promise<readonly TimelineSquare[]> => {
+    const ids = idsOf.get(month);
+    if (ids) return ids;
+    const { items } = await queryClient.ensureQueryData(
+      monthIdsQuery(source, month, timeZone),
+    );
+    return items;
+  };
+
   return {
     timeZone,
     /** How many squares each month has now, as it was read: `latest` is that, or none until it is. */
@@ -139,6 +156,7 @@ export function useTimeline<Other extends { id: string } = never>(
     rows,
     /** Which squares a month shows, if that's known. */
     idsOf,
+    squaresIn,
     /** What's in each square that has loaded, by its ID. */
     contents,
     /** Whether to hold off loading a square's thumbnail: its row may only be passing by. */
