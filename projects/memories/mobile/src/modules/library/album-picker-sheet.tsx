@@ -47,7 +47,7 @@ type Words = {
 type Done = {
   /** How many went in the album: some may have been there already. */
   count: number;
-  /** All those it's finished with. */
+  /** Those that don't need trying again. */
   itemIds: string[];
 };
 
