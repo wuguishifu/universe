@@ -74,9 +74,21 @@ function goneError(): ClipperServiceError {
   );
 }
 
+/** While a cut's original can't be deleted yet, its page is loaded again this often. */
+const BUSY_ORIGINAL_REFRESH_MS = 15_000;
+
+/** The cut's page, loaded again every so often while its original is busy, for its owner. */
 export function useShare(cutId: string) {
   const client = useClipperClient();
-  return useQuery(shareQuery(client, cutId));
+  return useQuery({
+    ...shareQuery(client, cutId),
+    refetchInterval: (query) => {
+      const original = query.state.data?.original;
+      return original && original.status !== 'ready'
+        ? BUSY_ORIGINAL_REFRESH_MS
+        : false;
+    },
+  });
 }
 
 /**

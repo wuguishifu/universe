@@ -11,6 +11,7 @@ import {
   fitEdit,
   originalFilename,
   originalStatus,
+  shareOriginal,
 } from './originals.ts';
 
 const uploaded = {
@@ -68,6 +69,60 @@ describe('originalStatus', () => {
   it('is cutting while its cut by hand is, and ready again after it failed', () => {
     assert.equal(originalStatus(uploaded, 'cutting'), 'cutting');
     assert.equal(originalStatus(uploaded, 'failed'), 'ready');
+  });
+});
+
+describe('shareOriginal', () => {
+  const original = {
+    clip: { ...uploaded, id: 'clip', userId: 'alice' },
+    edit: null,
+    detect: null,
+    aiCuts: [{ cut: { id: 'this' } }, { cut: { id: 'other' } }],
+  };
+
+  it('tells its owner which it is, and how many other cuts it has', () => {
+    assert.deepEqual(shareOriginal(original, 'this', 'alice'), {
+      clipId: 'clip',
+      status: 'ready',
+      otherCutCount: 1,
+    });
+  });
+
+  it('tells nobody else anything', () => {
+    assert.equal(shareOriginal(original, 'this', 'bob'), null);
+    assert.equal(shareOriginal(original, 'this', null), null);
+  });
+
+  it('is null once the original is gone', () => {
+    const { clip } = original;
+    for (const gone of [{ rawDeletedAt: new Date() }, { rawKey: null }]) {
+      assert.equal(
+        shareOriginal(
+          { ...original, clip: { ...clip, ...gone } },
+          'this',
+          'alice',
+        ),
+        null,
+      );
+    }
+    assert.equal(shareOriginal(null, 'this', 'alice'), null);
+  });
+
+  it('is null once it was cut by hand, though its delete may be to finish', () => {
+    const edit = { job: { state: 'done' as const } };
+    assert.equal(shareOriginal({ ...original, edit }, 'this', 'alice'), null);
+  });
+
+  it("says when it can't be deleted yet", () => {
+    const status = (changes: Partial<Parameters<typeof shareOriginal>[0]>) =>
+      shareOriginal({ ...original, ...changes }, 'this', 'alice')?.status;
+    const busy = { job: { state: 'queued' as const } };
+    assert.equal(status({ edit: busy }), 'cutting');
+    assert.equal(status({ detect: busy }), 'detecting');
+    assert.equal(
+      status({ clip: { ...original.clip, pipelineStage: 'cutting' } }),
+      'processing',
+    );
   });
 });
 

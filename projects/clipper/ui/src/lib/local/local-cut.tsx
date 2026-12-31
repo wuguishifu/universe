@@ -45,6 +45,7 @@ import {
 
 import { formatDuration, formatRecordedDate } from '../../format';
 import { Thumbnail } from '../library/thumbnail';
+import { OriginalButtons } from '../originals/original-buttons';
 import { persistVolume } from '../player/use-volume';
 import {
   type LocalCut,
@@ -52,11 +53,15 @@ import {
 } from '../providers/clipper-local-provider';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
-import { LocationBadge } from './local-original-card';
+import {
+  DeleteLocalOriginalDialog,
+  LocationBadge,
+} from './local-original-card';
 import {
   useDeleteLocalCut,
   useLocalCut,
   useLocalCuts,
+  useLocalOriginal,
   useRevealLocalCut,
   useSaveLocalCutAs,
 } from './queries';
@@ -219,7 +224,8 @@ function DeleteLocalCutDialog({
 
 /**
  * A cut on this device's page: its video, played from the device, what it's called and about,
- * and Show in folder and Delete. Share is there but off, saying why. `notFound` (or a plain "not
+ * Show in folder and Delete, and the recording it was cut from, to open or delete, while that's on
+ * the device. Share is there but off, saying why. `notFound` (or a plain "not
  * found") when it isn't there anymore.
  */
 export function LocalClip({
@@ -290,6 +296,9 @@ export function LocalClip({
             </Badge>
             <Badge variant="secondary">On this device</Badge>
           </div>
+          {cut.data.originalId !== null && (
+            <LocalOriginalControls id={cut.data.originalId} />
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <TooltipProvider>
@@ -339,6 +348,38 @@ export function LocalClip({
         open={deleting}
         onOpenChange={setDeleting}
         onDeleted={() => navigate(routes.library, { replace: true })}
+      />
+    </div>
+  );
+}
+
+/**
+ * Opens the recording a cut was made from in the editor, or deletes it, staying on the cut. Nothing
+ * once the recording isn't on the device. One being uploaded is deleted after, so it has neither.
+ */
+function LocalOriginalControls({ id }: { id: string }) {
+  const local = useClipperLocal();
+  const original = useLocalOriginal(id);
+  const [deleting, setDeleting] = useState(false);
+  if (!local || !original.data) return null;
+  const uploading = original.data.upload !== null;
+  return (
+    <div className="mt-2">
+      <OriginalButtons
+        href={uploading ? null : local.routes.original(id)}
+        openLabel="Open recording"
+        deleteLabel="Delete recording"
+        whyNot={
+          uploading
+            ? "The recording is being uploaded, and then it's deleted from this device."
+            : null
+        }
+        onDelete={() => setDeleting(true)}
+      />
+      <DeleteLocalOriginalDialog
+        id={id}
+        open={deleting}
+        onOpenChange={setDeleting}
       />
     </div>
   );

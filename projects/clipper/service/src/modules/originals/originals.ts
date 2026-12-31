@@ -6,6 +6,7 @@ import type {
   OriginalStatus,
   OriginalViewStatus,
   PipelineStage,
+  ShareOriginal,
 } from '@projects/clipper-contracts';
 
 /** The pipeline's final stages; an original isn't cut by hand before its pipeline ends. */
@@ -70,6 +71,44 @@ export function originalStatus(
  */
 export function clipOriginalStatus(status: OriginalViewStatus): OriginalStatus {
   return status === 'detecting' ? 'processing' : status;
+}
+
+/**
+ * The original `cutId` was made from, for its share page: only for the original's owner, and only
+ * while there's one to open or delete. One already cut by hand counts as gone, since it's deleted
+ * right after its cut is saved.
+ */
+export function shareOriginal(
+  original: {
+    clip: {
+      id: string;
+      userId: string;
+      rawDeletedAt: Date | null;
+      rawKey: string | null;
+      pipelineStage: PipelineStage | null;
+    };
+    edit: { job: { state: ClipJobState } } | null;
+    detect: { job: { state: ClipJobState } } | null;
+    aiCuts: { cut: { id: string } }[];
+  } | null,
+  cutId: string,
+  viewerId: string | null,
+): ShareOriginal | null {
+  if (!original || original.clip.userId !== viewerId) return null;
+  const { clip, detect, aiCuts } = original;
+  const edit = original.edit && editStateOf(original.edit.job.state);
+  if (clip.rawKey === null || edit === 'done') return null;
+  const status = originalStatus(
+    clip,
+    edit,
+    detect && detectStateOf(detect.job.state),
+  );
+  if (status === 'deleted') return null;
+  return {
+    clipId: clip.id,
+    status,
+    otherCutCount: aiCuts.filter(({ cut }) => cut.id !== cutId).length,
+  };
 }
 
 /**

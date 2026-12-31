@@ -12,6 +12,7 @@ import type {
   OriginalGames,
   OriginalsPage,
   OriginalUrl,
+  Share,
 } from '@projects/clipper-contracts';
 
 import {
@@ -216,7 +217,7 @@ export function useDetectOriginal(clipId: string) {
 
 /**
  * Deletes the original without cutting it. Already gone is what was asked for. The list loads
- * again without it.
+ * again without it, and the pages of the cuts made from it stop offering it at once.
  */
 export function useDeleteOriginal(clipId: string) {
   const client = useClipperClient();
@@ -227,13 +228,31 @@ export function useDeleteOriginal(clipId: string) {
         client.originals.delete({ params: { clipId } }),
       );
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      const queryKey = clipperKeys.share._def;
+      // A load that started before it was deleted would say it's still there.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueriesData<Share | null>({ queryKey }, (share) =>
+        share?.original?.clipId === clipId
+          ? { ...share, original: null }
+          : share,
+      );
+      void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({
         queryKey: clipperKeys.originals.queryKey,
       });
       queryClient.removeQueries({
         queryKey: clipperKeys.originalUrl(clipId).queryKey,
       });
+    },
+    // It can be busy now (being cut in another window, say), or be gone with the answer lost.
+    onError: () => {
+      for (const queryKey of [
+        clipperKeys.share._def,
+        clipperKeys.originals.queryKey,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
 }

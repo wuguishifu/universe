@@ -14,6 +14,7 @@ import {
 
 import { useOpenExternal } from '../providers/clipper-ui-provider';
 
+import { type DeleteOriginalCopy, deleteOriginalCopy } from './delete-original';
 import { useDeleteOriginal, useDownloadOriginal } from './queries';
 
 /** Saves the original, through the app's `openExternal` (or by going to its URL). */
@@ -22,16 +23,22 @@ export function useSaveOriginal(clipId: string) {
   return { ...download, save: () => download.mutate() };
 }
 
-/** Asks before deleting the original without cutting it, then deletes it. */
+/**
+ * Asks before deleting the original without cutting it, then deletes it. `copy` says what that
+ * means where it's asked, when that's a cut's page.
+ */
 export function DeleteOriginalDialog({
   clipId,
-  aiCutCount,
+  aiCutCount = 0,
+  copy = deleteOriginalCopy(aiCutCount),
   open,
   onOpenChange,
   onDeleted,
 }: {
   clipId: string;
-  aiCutCount: number;
+  /** How many AI cuts it has left, for the default `copy`. */
+  aiCutCount?: number;
+  copy?: DeleteOriginalCopy;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void;
@@ -49,13 +56,8 @@ export function DeleteOriginalDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete this original?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The uploaded recording is deleted from Clips without a cut, so it
-            can&apos;t be cut by hand anymore.{' '}
-            {aiCutCount > 0 &&
-              `The ${aiCutCount === 1 ? 'clip' : `${aiCutCount} clips`} Clipper cut from it ${aiCutCount === 1 ? 'stays' : 'stay'}.`}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+          <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         </AlertDialogHeader>
         {remove.error && (
           <p className="text-sm text-destructive">{remove.error.message}</p>
@@ -79,7 +81,7 @@ export function DeleteOriginalDialog({
             }}
           >
             {remove.isPending && <Spinner />}
-            Delete
+            {copy.action}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
