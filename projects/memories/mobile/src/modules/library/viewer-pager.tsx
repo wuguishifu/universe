@@ -92,13 +92,8 @@ export function ViewerPager({
     squares: around,
   });
   // The grid only knows which squares are in the months it has on screen.
-  const known = useMemo(
-    () =>
-      shown.map((month) =>
-        month.ids ? month : { ...month, ids: loaded.get(month.month) },
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shown, [...loaded].map(([month, ids]) => `${month}:${ids.length}`).join()],
+  const known = shown.map((month) =>
+    month.ids ? month : { ...month, ids: loaded.get(month.month) },
   );
   const idAt = (position: number) => {
     const found = placeAt(known, position);
@@ -110,6 +105,8 @@ export function ViewerPager({
     return square?.type === 'item' ? square.item : undefined;
   };
 
+  const total = shown.reduce((sum, { count }) => sum + count, 0);
+
   // Squares can come and go before it: it stays on the same item, or once that's gone, on what's there.
   const position = at.id === undefined ? undefined : positionOf(known, at.id);
   const idHere = idAt(at.position);
@@ -117,9 +114,11 @@ export function ViewerPager({
     setAt({ position, id: at.id });
   } else if (position === undefined && idHere !== undefined) {
     setAt({ position: at.position, id: idHere });
+  } else if (total > 0 && at.position >= total) {
+    // It was the last one.
+    setAt({ position: total - 1, id: idAt(total - 1) });
   }
 
-  const total = shown.reduce((sum, { count }) => sum + count, 0);
   const [middle, setMiddle] = useState(at.position);
   const first = Math.max(0, middle - REACH);
   const end = Math.min(total, middle + REACH + 1);

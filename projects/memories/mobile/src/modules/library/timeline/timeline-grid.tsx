@@ -339,7 +339,7 @@ export function TimelineGrid({
           scrollEventThrottle={16}
           contentInsetAdjustmentBehavior="automatic"
           // The scrubber says where it is.
-          showsVerticalScrollIndicator={!isLong}
+          showsVerticalScrollIndicator={stops.length <= 1}
           // A drag selecting scrolls to either end of the grid, which are under the bars: without this
           // it can't go past the content's own edges.
           scrollToOverflowEnabled
