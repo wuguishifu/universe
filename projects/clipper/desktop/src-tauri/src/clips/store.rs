@@ -80,7 +80,7 @@ pub struct LocalCut {
     pub game: Option<String>,
     /// When the clip it's from was recorded, like `Clip::saved_at`.
     pub recorded_at: Option<String>,
-    /// The clip it's from, which may since have been deleted or uploaded.
+    /// The clip it's from, which may since have been uploaded. `None` once it's been deleted.
     pub source_clip_id: Option<i64>,
     pub source_path: String,
     /// Where in the clip it's from, in seconds.
@@ -93,7 +93,12 @@ pub struct LocalCut {
     pub created_at: String,
 }
 
-const CUT_COLUMNS: &str = "id, path, title, category, game, recorded_at, source_clip_id, \
+/// SQLite gives a deleted clip's ID to a later one, so the clip a cut's from is the one with that ID
+/// and its file.
+const CUT_COLUMNS: &str = "id, path, title, category, game, recorded_at, \
+                           (SELECT clips.id FROM clips \
+                            WHERE clips.id = local_cuts.source_clip_id \
+                            AND clips.path = local_cuts.source_path), \
                            source_path, start_sec, end_sec, duration_sec, thumbnail, created_at";
 
 fn local_cut(row: &Row) -> rusqlite::Result<LocalCut> {
@@ -470,24 +475,51 @@ mod tests {
         assert!(store.get(saved).unwrap().is_none());
     }
 
-    #[test]
-    fn keeps_the_cuts_made_on_this_pc() {
-        let store = Store::in_memory().unwrap();
-        let cut = LocalCut {
+    fn cut_from(source_clip_id: i64, source_path: &str) -> LocalCut {
+        LocalCut {
             id: 0,
             path: "cuts/Ace.mp4".into(),
             title: "Ace".into(),
             category: "clutch".into(),
             game: Some("Valorant".into()),
             recorded_at: Some("2026-12-05T20:00:00".into()),
-            source_clip_id: Some(4),
-            source_path: "originals/a.mp4".into(),
+            source_clip_id: Some(source_clip_id),
+            source_path: source_path.into(),
             start_sec: 10.5,
             end_sec: 20.25,
             duration_sec: 9.75,
             thumbnail: None,
             created_at: "2026-12-09T12:00:00".into(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_cut_isnt_from_a_later_clip_given_its_deleted_ones_id() {
+        let store = Store::in_memory().unwrap();
+        let deleted = store
+            .add("a.mp4", "2026-12-05T20:00:00", None, false)
+            .unwrap();
+        let cut = store.add_cut(&cut_from(deleted, "a.mp4")).unwrap().id;
+        let source = || store.cut(cut).unwrap().unwrap().source_clip_id;
+        assert_eq!(source(), Some(deleted));
+
+        assert!(store.remove_unsent(deleted).unwrap());
+        assert_eq!(source(), None);
+        let later = store
+            .add("b.mp4", "2026-12-06T20:00:00", None, false)
+            .unwrap();
+        assert_eq!(later, deleted, "SQLite reused the ID");
+        assert_eq!(source(), None);
+        assert_eq!(store.cuts().unwrap()[0].source_clip_id, None);
+    }
+
+    #[test]
+    fn keeps_the_cuts_made_on_this_pc() {
+        let store = Store::in_memory().unwrap();
+        let source = store
+            .add("originals/a.mp4", "2026-12-05T20:00:00", None, false)
+            .unwrap();
+        let cut = cut_from(source, "originals/a.mp4");
         let first = store.add_cut(&cut).unwrap();
         let second = store.add_cut(&cut).unwrap();
         assert_ne!(first.id, second.id);
