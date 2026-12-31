@@ -1,6 +1,5 @@
-import type { TimelineSquare } from '@libs/photos-library-client';
-
 import { type Months, placesOf, type ShownMonth } from './layout';
+import type { TimelineSquare } from './source';
 
 /** The squares now in each month on screen that has loaded, newest first. */
 export type LoadedMonths = ReadonlyMap<string, readonly TimelineSquare[]>;

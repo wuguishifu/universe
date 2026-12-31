@@ -21,7 +21,7 @@ import {
 
 import { isNotFound } from './errors';
 import { usePhotosLibraryService } from './photos-library-service';
-import type { TimelineSource } from './timeline';
+import type { TimelineSource } from './timeline/source';
 import { useSigningWindow } from './use-signing-window';
 
 /**

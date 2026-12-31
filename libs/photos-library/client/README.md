@@ -20,6 +20,13 @@ the DOM.
 - **Long lists** (`TimelineSource`): how a grid that never loads all of a list reads one: how many items
   each month has (`timelineMonths`), a page of a month, and the squares in a range or a month. An app's
   own can have squares that aren't items among them (`TimelinePage`'s `order`).
+- **`useTimeline`** says what such a grid draws, for each platform to draw and scroll its own way:
+  - Everything is square, so how many each month has is enough to lay out the whole list
+    ([`layout.ts`](src/lib/timeline/layout.ts)), at the platform's `GridSizes`. Only the rows on screen
+    are given, and they load once they've stayed there a moment, so nothing scrolled past does.
+  - What's on screen never moves by itself. What's added while the grid is open waits to be asked for
+    ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once. `samePlace` says where
+    to scroll to when something above goes.
 - **Selecting** (`useItemSelection`): which of a grid's items are selected, by ID, to do something with
   them all. Each platform draws its own.
 - **`UploadQueue`** sends files straight to storage on presigned URLs (big ones in parts), each PUT

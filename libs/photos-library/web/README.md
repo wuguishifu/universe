@@ -28,14 +28,11 @@ service client, queries, and the upload queue) are
   `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
   library, if the service takes those), `ItemLightbox`, and `NewAlbumForm` for making an album inside
   another dialog.
-- **`Timeline`** shows all of a long list in one scrolling grid, from a `TimelineSource`:
-  - Everything is square, so how many each month has is enough to lay out the whole list
-    ([`layout.ts`](src/lib/timeline/layout.ts)). Only the rows on screen exist, and they load once they've
-    stayed there a moment, so nothing scrolled past does.
+- **`Timeline`** shows all of a long list in one scrolling grid, from a `TimelineSource`. What's in it,
+  and where, is [`@libs/photos-library-client`](../client/README.md)'s `useTimeline`:
   - A long list has a date bar down its side, to drag or to click a date on. It stands in for the
     browser's scrollbar, which is hidden while it's there.
-  - What's on screen never moves by itself. What's added while the grid is open waits behind a button
-    ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once.
+  - What's added while the grid is open waits behind a button.
   - A shift-click selects a range and a month's checkbox selects the month, both as the service has them
     just then, so nothing added later is selected.
   - An app can put squares of its own among the items (`renderOther`). They can't be selected, and

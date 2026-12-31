@@ -1,7 +1,4 @@
-import type {
-  TimelineMonths,
-  TimelineSquare,
-} from '@libs/photos-library-client';
+import type { TimelineMonths, TimelineSquare } from './source';
 
 /** How many squares each month has, newest first. */
 export type Months = TimelineMonths['months'];
@@ -18,11 +15,16 @@ export type ShownMonth = {
   outdated?: boolean;
 };
 
-/** Between squares, and between rows of them. */
-export const GAP = 4;
-/** A month's name, with the space over it. The first has less. */
-const HEADING_HEIGHT = 72;
-const FIRST_HEADING_HEIGHT = 40;
+/** How big things are in a platform's grid. */
+export type GridSizes = {
+  /** Between squares, and between rows of them. */
+  gap: number;
+  /** A month's name, with the space over it. The first has its own, as there's nothing over it. */
+  headingHeight: number;
+  firstHeadingHeight: number;
+  /** Squares in a row, for a grid this wide. */
+  columnsFor: (width: number) => number;
+};
 
 /** A month's name, or a row of its squares: those from `start` up to `end`, counted in the month. */
 export type Row = {
@@ -41,55 +43,62 @@ export type Layout = {
   columns: number;
   /** A square's width and height. */
   size: number;
+  sizes: GridSizes;
   /** Each month, and where its heading is. */
   months: LaidOutMonth[];
 };
 
-/** Squares in a row, for a grid this wide. */
-export function columnsFor(width: number): number {
-  if (width >= 1200) return 7;
-  if (width >= 960) return 6;
-  if (width >= 704) return 5;
-  if (width >= 576) return 4;
-  return 3;
-}
-
-function squaresFor(width: number): { columns: number; size: number } {
+function squaresFor(
+  width: number,
+  { gap, columnsFor }: GridSizes,
+): { columns: number; size: number } {
   const columns = columnsFor(width);
-  return { columns, size: (width - GAP * (columns - 1)) / columns };
+  return { columns, size: (width - gap * (columns - 1)) / columns };
 }
 
-const headingHeight = (top: number) =>
-  top === 0 ? FIRST_HEADING_HEIGHT : HEADING_HEIGHT;
+const headingAt = (
+  top: number,
+  { headingHeight, firstHeadingHeight }: GridSizes,
+) => (top === 0 ? firstHeadingHeight : headingHeight);
 
 /** How tall the grid would be at this width, without laying it out. */
-export function heightAt(months: Months, width: number): number {
-  const { columns, size } = squaresFor(width);
+export function heightAt(
+  months: Months,
+  width: number,
+  sizes: GridSizes,
+): number {
+  const { columns, size } = squaresFor(width, sizes);
   return months.reduce(
     (top, { count }) =>
-      top + headingHeight(top) + Math.ceil(count / columns) * (size + GAP),
+      top +
+      headingAt(top, sizes) +
+      Math.ceil(count / columns) * (size + sizes.gap),
     0,
   );
 }
 
-export function layOut(months: readonly ShownMonth[], width: number): Layout {
-  const { columns, size } = squaresFor(width);
+export function layOut(
+  months: readonly ShownMonth[],
+  width: number,
+  sizes: GridSizes,
+): Layout {
+  const { columns, size } = squaresFor(width, sizes);
   const rows: Row[] = [];
   const tops: Layout['months'] = [];
   let top = 0;
   for (const shown of months) {
     const { month, count } = shown;
     tops.push({ ...shown, top });
-    const height = headingHeight(top);
+    const height = headingAt(top, sizes);
     rows.push({ type: 'heading', month, top, height });
     top += height;
     for (let start = 0; start < count; start += columns) {
       const end = Math.min(start + columns, count);
       rows.push({ type: 'squares', month, start, end, top, height: size });
-      top += size + GAP;
+      top += size + sizes.gap;
     }
   }
-  return { rows, height: top, columns, size, months: tops };
+  return { rows, height: top, columns, size, sizes, months: tops };
 }
 
 /** The rows with any part between two distances from the top: the first, and the one after the last. */
@@ -170,11 +179,15 @@ function sameSquare(
 }
 
 function squareTop(
-  { columns, size }: Layout,
+  { columns, size, sizes }: Layout,
   { top }: LaidOutMonth,
   square: number,
 ): number {
-  return top + headingHeight(top) + Math.floor(square / columns) * (size + GAP);
+  return (
+    top +
+    headingAt(top, sizes) +
+    Math.floor(square / columns) * (size + sizes.gap)
+  );
 }
 
 const places = new WeakMap<

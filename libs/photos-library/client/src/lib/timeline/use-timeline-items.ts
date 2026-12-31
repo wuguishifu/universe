@@ -4,15 +4,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import {
-  type TimelinePage,
-  type TimelineSource,
-  type TimelineSquare,
-  useSigningWindow,
-} from '@libs/photos-library-client';
+import { useSigningWindow } from '../use-signing-window';
 
 import { type Months, placesOf, type ShownMonth } from './layout';
 import { contentsOf, type SquareContents, squaresOf } from './page';
+import type { TimelinePage, TimelineSource, TimelineSquare } from './source';
 
 const PAGE_SIZE = 60;
 
