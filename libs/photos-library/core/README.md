@@ -28,7 +28,8 @@ tables, buckets and queues, and keeps its own controllers.
 - **Items and albums:** an item belongs to whoever uploaded it, and can be in any number of albums
   (`album_items`). Its files, processing and backup are its own, whichever albums it's in.
 - **Someone's library** (`LibraryService`) is everything they uploaded, newest first, whether it's in
-  albums or not (`unfiled` for only what's in none). Only they see it. With
+  albums or not (`unfiled` for only what's in none, and `only` for an app's own condition, such as
+  favorites). Only they see it. With
   `uploadsWithoutAlbum` in its config, an app also takes uploads that go into no album; by default each needs one.
 - **Long lists:** an album or a library can be too long to load, so a grid asks how many items each
   month has (`months`, in the viewer's time zone) and then only for the months on screen (`month` on a

@@ -145,6 +145,23 @@ export const collectionUploads = memoriesPgSchema.table(
   ],
 );
 
+/** The items in someone's own library that they marked as favorites. Only they see which. */
+export const favorites = memoriesPgSchema.table(
+  'favorites',
+  {
+    userId: text('user_id').notNull(),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => items.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.itemId] }),
+    // For deleting an item, which takes these with it.
+    index('favorites_item_id_idx').on(table.itemId),
+  ],
+);
+
 /**
  * Every item_embeddings vector has this many dimensions: the image embeddings worker's model at its
  * full size. Its vectors share a space with the text queries that search them.
