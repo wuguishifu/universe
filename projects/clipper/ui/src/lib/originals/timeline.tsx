@@ -71,8 +71,9 @@ export function Timeline({
     return ((clientX - rect.left) / rect.width) * durationSec;
   };
 
-  // Preventing a press's default keeps focus where it was, so whatever's focused outside the
-  // timeline (the title, say) is left here, for the editor's keys to work. A handle keeps it.
+  // `drag` prevents the press's default, which stops the browser from moving focus itself. So this
+  // blurs whatever's focused outside the timeline (the title, say), or the editor's keys would
+  // still type there. A handle that was just focused is inside it, and keeps focus.
   const leaveField = () => {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && !track.current?.contains(focused)) {
