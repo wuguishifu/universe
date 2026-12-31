@@ -122,6 +122,11 @@ export function ViewerPager({
   const [middle, setMiddle] = useState(at.position);
   const first = Math.max(0, middle - REACH);
   const end = Math.min(total, middle + REACH + 1);
+  // So many came or went before it that it's past the pages there are.
+  const isOutside = at.position < first || at.position >= end;
+  if (at.position >= 0 && at.position < total && isOutside) {
+    setMiddle(at.position);
+  }
   const positions = useMemo(
     () => Array.from({ length: Math.max(0, end - first) }, (_, i) => first + i),
     [first, end],
