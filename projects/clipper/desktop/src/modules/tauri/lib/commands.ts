@@ -129,7 +129,7 @@ export type CaptureStatus = {
   library: LibraryFolders;
   /** The shortcut that saves a clip, as it's written for people, like `Alt+F9`. */
   shortcut: string;
-  /** False when Windows wouldn't give Clipper the shortcut, so pressing it does nothing. */
+  /** False when another app has the shortcut, or Clipper can't listen for it. */
   shortcutAvailable: boolean;
 };
 
@@ -337,7 +337,7 @@ export const commands = {
    */
   setSaveShortcut: (shortcut: string | null) =>
     invoke<void>('set_save_shortcut', { shortcut }),
-  /** Lets go of the save shortcut while another's being picked, so pressing it reaches the UI. */
+  /** Stops the save shortcut from saving a clip while another's being picked. */
   pauseSaveShortcut: () => invoke<void>('pause_save_shortcut'),
   resumeSaveShortcut: () => invoke<void>('resume_save_shortcut'),
   /** The games Clipper detected and recorded, most recently seen first. */

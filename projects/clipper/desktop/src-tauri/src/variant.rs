@@ -3,7 +3,6 @@
 //! library, links and save shortcut apart from an installed Clipper running next to it.
 
 use tauri::Config;
-use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
 /// What tauri.dev.conf.json names a dev build.
 const DEV_IDENTIFIER: &str = "dev.wuguishifu.clipper.dev";
@@ -24,13 +23,12 @@ impl Variant {
     }
 
     /// The shortcut that saves a clip when none's picked in settings.
-    pub fn save_shortcut(self) -> Shortcut {
-        let modifiers = match self {
-            Self::Release => Modifiers::ALT,
-            // Not Alt+F9, which an installed Clipper running alongside has taken.
-            Self::Dev => Modifiers::ALT | Modifiers::SHIFT,
-        };
-        Shortcut::new(Some(modifiers), Code::F9)
+    pub fn save_shortcut(self) -> &'static str {
+        match self {
+            Self::Release => "Alt+F9",
+            // Not Alt+F9, which would save a clip in an installed Clipper running alongside too.
+            Self::Dev => "Alt+Shift+F9",
+        }
     }
 
     /// The folder in Videos that the library is in when none's picked in settings.

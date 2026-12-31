@@ -19,9 +19,9 @@ export type ShortcutRead =
 const MODIFIERS = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
 
 /**
- * Windows registers a shortcut by its virtual key, which is `keyCode`, and which key that is depends
+ * Clipper listens for a shortcut by its virtual key, which is `keyCode`, and which key that is depends
  * on the keyboard layout. `code` is where the key is, named as on a US keyboard, so on another
- * layout it'd register a different key from the one pressed. These are the names for the keys that
+ * layout it'd be a different key from the one pressed. These are the names for the keys that
  * move between layouts.
  */
 const PUNCTUATION: Record<number, string> = {
@@ -39,8 +39,8 @@ const PUNCTUATION: Record<number, string> = {
 };
 
 /**
- * Keys that don't type anything, so they can be used without Ctrl or Alt. Other apps don't get the
- * key while Clipper's running.
+ * Keys that don't type anything, so they can be used without Ctrl or Alt: others would save a clip
+ * whenever they're typed.
  */
 const ALONE =
   /^(F([1-9]|1\d|2[0-4])|Pause|ScrollLock|Insert|Delete|Home|End|PageUp|PageDown)$/;
