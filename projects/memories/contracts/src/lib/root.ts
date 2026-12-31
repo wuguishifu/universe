@@ -21,7 +21,8 @@ import { membersRoutes } from './routers/members.router';
  * is shared with (`albums.members`, `albums.addMember`, `albums.removeMember`), adding items to it,
  * deleting them, taking them out and moving them (`albums.addItems`, `albums.deleteItems`,
  * `albums.removeItems`, `albums.moveItems`), its named parts (`collections`, and `albums.entries` and `albums.entryItem` for
- * the album with each shown as one thing), and everything the caller uploaded (`library`).
+ * the album with each shown as one thing), and everything the caller uploaded, with their favorites
+ * (`library`).
  *
  * `albums`, `collections`, `library`, `uploads`, `items.get` and `items.original` are called on behalf of a signed-in user with a `memories`
  * grant, who only sees the albums they own or were added to. `backups` and the rest of `items` are

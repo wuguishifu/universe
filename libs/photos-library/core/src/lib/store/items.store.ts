@@ -61,6 +61,17 @@ export type ListPage = {
   timeZone?: string;
 };
 
+/** Which of someone's library to list. */
+export type LibraryFilter = {
+  /** Only what's in no album. */
+  unfiled: boolean;
+  /**
+   * Only what meets the app's own condition on the library's `items` table, for a list the library
+   * doesn't know about.
+   */
+  only?: SQL;
+};
+
 /** An item to select, and whose it is. */
 export type ItemOwner = { id: string; uploadedBy: string | null };
 
@@ -193,15 +204,16 @@ export class ItemsStore {
 
   /**
    * A page of the listed items `uploader` uploaded, whichever albums they're in, newest first by when
-   * they were taken, and how many there are in all. With `unfiled`, only those in no album.
+   * they were taken, and how many there are in all, or only those a filter picks.
    */
   public async libraryPage(
     uploader: string,
-    { page, pageSize, unfiled, ...when }: ListPage & { unfiled: boolean },
+    { page, pageSize, ...when }: ListPage,
+    filter: LibraryFilter,
   ): Promise<{ items: ItemRecord[]; total: number }> {
     const { items, columns } = this.t;
     const inLibrary = and(
-      this.inLibrary(uploader, unfiled),
+      this.inLibrary(uploader, filter),
       inMonth(items.takenAt, when),
     );
     const [rows, [counted]] = await Promise.all([
@@ -223,29 +235,30 @@ export class ItemsStore {
   /** How many of `libraryPage`'s items were taken each month. */
   public async libraryMonths(
     uploader: string,
-    { unfiled, timeZone }: { unfiled: boolean; timeZone: string },
+    timeZone: string,
+    filter: LibraryFilter,
   ): Promise<ListMonths['months']> {
-    return await this.countByMonth(this.inLibrary(uploader, unfiled), timeZone);
+    return await this.countByMonth(this.inLibrary(uploader, filter), timeZone);
   }
 
   /** Some of `libraryPage`'s items, or null if either end of the range isn't one of them. */
   public async libraryIds(
     uploader: string,
     which: ItemIdsQuery,
-    { unfiled }: { unfiled: boolean },
+    filter: LibraryFilter,
   ): Promise<ItemOwner[] | null> {
-    return await this.owners(this.inLibrary(uploader, unfiled), which);
+    return await this.owners(this.inLibrary(uploader, filter), which);
   }
 
   /**
    * A listed item `uploader` uploaded, placed in `libraryPage`'s order, and the albums it's in that
-   * they can see. With `unfiled`, it's placed among those, even if it isn't one itself (it was just
-   * added to an album, say). Null if it isn't listed or isn't theirs.
+   * they can see. With a filter, it's placed among those it picks, even if it isn't one itself (it was
+   * just added to an album, say). Null if it isn't listed or isn't theirs.
    */
   public async libraryItem(
     itemId: string,
     uploader: string,
-    { unfiled }: { unfiled: boolean },
+    filter: LibraryFilter,
   ): Promise<
     | (PlacedItem & { albums: { id: string; slug: string; title: string }[] })
     | null
@@ -255,10 +268,10 @@ export class ItemsStore {
     const [row] = await this.db
       .select(columns.items)
       .from(items)
-      .where(and(eq(items.id, itemId), this.inLibrary(uploader, false)));
+      .where(and(eq(items.id, itemId), this.inLibrary(uploader)));
     if (!row) return null;
 
-    const inLibrary = this.inLibrary(uploader, unfiled);
+    const inLibrary = this.inLibrary(uploader, filter);
     const here = placeOf(row);
     const newer = sql`(${items.takenAt}, ${items.id}) > ${here}`;
     const older = sql`(${items.takenAt}, ${items.id}) < ${here}`;
@@ -699,8 +712,11 @@ export class ItemsStore {
     );
   }
 
-  /** The listed items `uploader` uploaded; with `unfiled`, only those in no album. */
-  private inLibrary(uploader: string, unfiled: boolean) {
+  /** The listed items `uploader` uploaded, or only those a filter picks. */
+  private inLibrary(
+    uploader: string,
+    { unfiled, only }: LibraryFilter = { unfiled: false },
+  ) {
     const { items, albumItems } = this.t;
     return and(
       eq(items.uploadedBy, uploader),
@@ -713,6 +729,7 @@ export class ItemsStore {
               .where(eq(albumItems.itemId, items.id)),
           )
         : undefined,
+      only,
     );
   }
 

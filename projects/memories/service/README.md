@@ -28,7 +28,11 @@ processing and backups work as they do in janktm-service.
 - **Items** belong to whoever uploaded them, and can be in several albums. Only they can delete one,
   which takes it out of every album, or add or move it to another.
 - **Library** (`/api/library`): everything the signed-in user uploaded, newest first, or only what's in
-  no album (`unfiled=true`). Uploads can go straight there, without an album.
+  no album (`unfiled=true`) or their favorites (`favorites=true`). Uploads can go straight there,
+  without an album.
+- **Favorites** (`/api/library/favorites`): the items someone marked in their own library, which only
+  they see. `favoriteIds` is all of them at once, for an app to mark them wherever they show up, such as
+  in an album. The photos library doesn't know about them: they're memories' own table.
 - **Live events**: `GET /api/events` streams the library's topics as Server-Sent Events. A stream
   can only follow the albums its user can see, and their own uploads. Events don't leave the
   process, so the service runs as one instance.
