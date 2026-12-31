@@ -4,16 +4,20 @@ import { describe, it } from 'node:test';
 
 import {
   countAdded,
+  dateStops,
   type GridSizes,
   heightAt,
   type Layout,
   layOut,
   monthAt,
   newestAdded,
+  placeAt,
+  positionOf,
   rowsBetween,
   samePlace,
   type ShownMonth,
   yearMarks,
+  yearsOf,
 } from './layout';
 
 const GAP = 4;
@@ -214,6 +218,80 @@ describe('yearMarks', () => {
     assert.equal(last?.at, (layout.months[2]?.top ?? 0) / 1000);
     // It can't scroll as far as this one.
     assert.equal(yearMarks(layout, 300, 800)[1]?.at, 1);
+  });
+});
+
+describe('dateStops', () => {
+  // Two months with a square each, between two with thousands.
+  const uneven = layOutAt([
+    { month: '2025-12', count: 9000 },
+    { month: '2025-10', count: 1 },
+    { month: '2024-01', count: 1 },
+    { month: '2023-05', count: 9000 },
+  ]);
+  const range = uneven.height - 800;
+
+  it('keeps small months apart, in order, on the bar', () => {
+    const at = dateStops(uneven, range, 0.01).map((stop) => stop.at);
+    assert.equal(at[0], 0);
+    for (const [i, here] of at.entries()) {
+      const above = at[i - 1];
+      if (above !== undefined) assert.ok(here - above >= 0.01 - 1e-9);
+    }
+    assert.ok((at.at(-1) ?? 2) <= 1);
+    // The big ones still have most of it.
+    assert.ok((at[1] ?? 0) > 0.45);
+  });
+
+  it('fits more months than there is room for', () => {
+    const many = layOutAt(
+      Array.from({ length: 300 }, (_, i) => ({
+        month: `${2025 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`,
+        count: 1,
+      })),
+    );
+    const at = dateStops(many, many.height, 0.01).map((stop) => stop.at);
+    assert.ok(at.every((here, i) => i === 0 || here > (at[i - 1] ?? 0)));
+    assert.ok((at.at(-1) ?? 2) <= 1);
+  });
+
+  it('has the first of each year with room for its name', () => {
+    const stops = dateStops(uneven, range, 0.01);
+    assert.deepEqual(
+      yearsOf(stops, 0).map(({ year, month }) => [year, month.month]),
+      [
+        ['2025', '2025-12'],
+        ['2024', '2024-01'],
+        ['2023', '2023-05'],
+      ],
+    );
+    assert.deepEqual(
+      yearsOf(stops, 0.05).map(({ year }) => year),
+      ['2025', '2024'],
+    );
+  });
+});
+
+describe('a square among all of them', () => {
+  const shown: ShownMonth[] = [
+    { month: '2025-12', count: 2 },
+    {
+      month: '2025-10',
+      count: 2,
+      ids: ['a', 'b'].map((id) => ({ id, canDelete: true })),
+    },
+  ];
+
+  it('is found by its position', () => {
+    assert.deepEqual(placeAt(shown, 1), { month: shown[0], place: 1 });
+    assert.deepEqual(placeAt(shown, 2), { month: shown[1], place: 0 });
+    assert.equal(placeAt(shown, 4), undefined);
+    assert.equal(placeAt(shown, -1), undefined);
+  });
+
+  it('has the position it is found by', () => {
+    assert.equal(positionOf(shown, 'b'), 3);
+    assert.equal(positionOf(shown, 'c'), undefined);
   });
 });
 

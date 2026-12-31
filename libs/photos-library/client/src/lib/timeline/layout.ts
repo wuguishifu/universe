@@ -178,7 +178,8 @@ function sameSquare(
   return [square, Math.min(Math.max(0, is), now.count - 1)];
 }
 
-function squareTop(
+/** How far down the grid a square's row is. */
+export function squareTop(
   { columns, size, sizes }: Layout,
   { top }: LaidOutMonth,
   square: number,
@@ -188,6 +189,37 @@ function squareTop(
     headingAt(top, sizes) +
     Math.floor(square / columns) * (size + sizes.gap)
   );
+}
+
+/** Where a square is among all of them, from 0: its month, and where it is in that. */
+export function placeAt<M extends ShownMonth>(
+  months: readonly M[],
+  position: number,
+): { month: M; place: number } | undefined {
+  let before = 0;
+  for (const month of months) {
+    if (position < before + month.count) {
+      return position < before
+        ? undefined
+        : { month, place: position - before };
+    }
+    before += month.count;
+  }
+  return undefined;
+}
+
+/** Which of all the squares this is, from 0, if its month is shown by its squares. */
+export function positionOf(
+  months: readonly ShownMonth[],
+  id: string,
+): number | undefined {
+  let before = 0;
+  for (const { ids, count } of months) {
+    const place = ids && placesOf(ids).get(id);
+    if (place !== undefined) return before + place;
+    before += count;
+  }
+  return undefined;
 }
 
 const places = new WeakMap<
@@ -210,6 +242,9 @@ export function placesOf(
 /** Years closer than this on the date bar would run into each other. */
 const YEAR_HEIGHT = 20;
 
+/** Somewhere on a date bar: a month, and how far down the bar it is, from 0 to 1. */
+export type DateStop = { month: Layout['months'][number]; at: number };
+
 /**
  * Where each year starts on a bar this tall, from 0 to 1 at the furthest the list scrolls (`range`),
  * leaving out those without room.
@@ -218,21 +253,52 @@ export function yearMarks(
   { months }: Layout,
   range: number,
   barHeight: number,
-): { year: string; at: number; month: Layout['months'][number] }[] {
-  const marks: ReturnType<typeof yearMarks> = [];
+): (DateStop & { year: string })[] {
+  return yearsOf(
+    months.map((month) => ({ month, at: Math.min(1, month.top / range) })),
+    YEAR_HEIGHT / barHeight,
+  );
+}
+
+/** The first of each year's stops, leaving out those closer than `spacing` to the one before. */
+export function yearsOf(
+  stops: readonly DateStop[],
+  spacing: number,
+): (DateStop & { year: string })[] {
+  const years: ReturnType<typeof yearsOf> = [];
   let last: string | undefined;
-  for (const month of months) {
-    const year = month.month.slice(0, 4);
+  for (const stop of stops) {
+    const year = stop.month.month.slice(0, 4);
     if (year === last) continue;
     last = year;
-    const at = Math.min(1, month.top / range);
-    const above = marks.at(-1);
-    if (!above || (at - above.at) * barHeight >= YEAR_HEIGHT) {
-      marks.push({ year, at, month });
-    }
+    const above = years.at(-1);
+    if (!above || stop.at - above.at >= spacing) years.push({ ...stop, year });
   }
-  return marks;
+  return years;
 }
+
+/**
+ * Where each month is on a date bar that's dragged from month to month. By how far down the list alone,
+ * a finger couldn't stop at a month with a few squares in a list of thousands, so each is at least
+ * `spacing` from the next, as long as that leaves some of the bar to go by the list.
+ */
+export function dateStops(
+  { months }: Layout,
+  range: number,
+  spacing: number,
+): DateStop[] {
+  const between = Math.max(1, months.length - 1);
+  const least = Math.min(spacing, MOST_SPACING / between);
+  return months.map((month, i) => ({
+    month,
+    at:
+      i * least +
+      (1 - between * least) * Math.min(1, month.top / Math.max(1, range)),
+  }));
+}
+
+/** How much of a date bar goes on keeping its months apart, at most. */
+const MOST_SPACING = 0.7;
 
 /** How many squares `latest` has that `shown` doesn't, by its months. */
 export function countAdded(shown: Months, latest: Months): number {

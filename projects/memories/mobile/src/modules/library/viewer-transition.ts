@@ -1,10 +1,8 @@
-import { useEffect, useSyncExternalStore, type RefObject } from 'react';
-import {
-  type FlatList,
-  useWindowDimensions,
-  type ViewInstance,
-} from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useWindowDimensions, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { HEADER_HEIGHT } from './timeline/bars';
 
 /** A box on screen, in the window's points. */
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -21,7 +19,12 @@ const tiles = new Map<string, ViewInstance>();
 let opening: Rect | undefined;
 // When a square last started opening the viewer, until the viewer takes it.
 let openingAt = 0;
-let showing: string | undefined;
+type Showing = {
+  itemId: string;
+  /** Which of the grid's squares it is, from 0, if it's in the grid. */
+  position: number | undefined;
+};
+let showing: Showing | undefined;
 const listeners = new Set<() => void>();
 
 /** Tracks a grid square as long as it's mounted: a ref callback. */
@@ -70,9 +73,9 @@ export function takeOpeningRect() {
 }
 
 /** The item the viewer is showing, or nothing once it's closed. */
-export function setShowingItem(itemId: string | undefined) {
-  if (showing === itemId) return;
-  showing = itemId;
+export function setShowingItem(itemId: string | undefined, position?: number) {
+  if (showing?.itemId === itemId && showing?.position === position) return;
+  showing = itemId === undefined ? undefined : { itemId, position };
   for (const listener of listeners) listener();
 }
 
@@ -84,8 +87,11 @@ function subscribe(listener: () => void) {
 }
 
 /** Whether the viewer is showing this item: its square is left empty for it. */
-export function useIsShowing(itemId: string) {
-  return useSyncExternalStore(subscribe, () => showing === itemId);
+export function useIsShowing(itemId: string | undefined) {
+  return useSyncExternalStore(
+    subscribe,
+    () => itemId !== undefined && showing?.itemId === itemId,
+  );
 }
 
 function useShowingItem() {
@@ -94,33 +100,24 @@ function useShowingItem() {
 
 /**
  * Keeps the item the viewer is showing on screen in the grid under it, so swiping to another item and
- * closing shrinks it into its own square, as Photos does.
+ * closing shrinks it into its own square, as Photos does. `scrollTo` puts the square at a position in
+ * the middle of the screen.
  */
-export function useFollowViewer<T>(
-  ref: RefObject<FlatList<T> | null>,
-  ids: string[],
-  columns: number,
-) {
-  const itemId = useShowingItem();
+export function useFollowViewer(scrollTo: (position: number) => void) {
+  const current = useShowingItem();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   useEffect(() => {
-    if (!itemId) return;
-    const index = ids.indexOf(itemId);
-    if (index < 0) return;
+    if (current?.position === undefined) return;
+    const { itemId, position } = current;
     void measureTile(itemId).then((rect) => {
       // Under the header or the home indicator counts as off screen.
-      const top = insets.top + 52;
+      const top = insets.top + HEADER_HEIGHT;
       const bottom = height - insets.bottom;
       if (rect && rect.y >= top && rect.y + rect.height <= bottom) return;
-      // The list's rows are its items: each holds `columns` squares.
-      ref.current?.scrollToIndex({
-        index: Math.floor(index / columns),
-        viewPosition: 0.5,
-        animated: false,
-      });
+      scrollTo(position);
     });
     // Only when the viewer moves to another item.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemId]);
+  }, [current]);
 }

@@ -1,28 +1,32 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
-import { type FlatList, useWindowDimensions, type View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useWindowDimensions, type View } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
+import type Animated from 'react-native-reanimated';
 import {
   type AnimatedRef,
   measure,
   scrollTo,
-  useAnimatedRef,
   useFrameCallback,
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import type { ItemSelection } from '@libs/photos-library-client';
-import type { AlbumItemSummary } from '@libs/photos-library-contracts';
+import {
+  type ItemSelection,
+  type Layout,
+  placeAt,
+  squareTop,
+  type TimelineSquare,
+} from '@libs/photos-library-client';
+
+import { HEADER_HEIGHT, TOOLBAR_HEIGHT } from './bars';
 
 /** How far sideways a finger goes to start selecting, or up or down to scroll instead. */
 const DECIDE_DISTANCE = 10;
 /** How long a finger stays down to start selecting, in milliseconds. */
 const HOLD_DURATION = 500;
-/** The system's bars, inside the safe area: the grid goes under them. */
-const HEADER_HEIGHT = 54;
-const TOOLBAR_HEIGHT = 52;
 /** How close to a bar the finger scrolls the grid, and how fast (points a second) right at it. */
 const SCROLL_ZONE = 90;
 const SCROLL_SPEED = 900;
@@ -38,30 +42,28 @@ const SCROLL_SPEED = 900;
  * back is only turned off for touches that start after selecting does: this one has to take the touch
  * for itself, or swiping right with it leaves the album.
  *
- * The list gets `gesture`, and what's above the squares in it gets `headerRef`. The list has to fill
- * the screen, and have `scrollToOverflowEnabled` while it's selecting.
+ * The list gets `gesture`, and what's above the grid in it is `headerRef`'s. The list has to fill the
+ * screen, and have `scrollToOverflowEnabled`.
  */
-export function useDragSelect<T extends AlbumItemSummary>({
+export function useDragSelect({
   selection,
-  list,
-  columns,
-  size,
-  gap,
+  layout,
+  squaresIn,
   listRef,
+  headerRef,
 }: {
   selection: ItemSelection;
-  list: T[];
-  columns: number;
-  size: number;
-  gap: number;
-  listRef: AnimatedRef<FlatList<T>>;
+  layout: Layout;
+  /** Which squares a month has, even one that's been scrolled past. */
+  squaresIn: (month: string) => Promise<readonly TimelineSquare[]>;
+  listRef: AnimatedRef<Animated.ScrollView>;
+  headerRef: AnimatedRef<View>;
 }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const top = insets.top + HEADER_HEIGHT;
   const bottom = height - insets.bottom - TOOLBAR_HEIGHT;
 
-  const headerRef = useAnimatedRef<View>();
   // Both as a drag starts, and only `scroll` changes during it. They're measured rather than kept
   // from scroll events: there are none for where a list that hasn't been scrolled starts.
   const headerHeight = useSharedValue(0);
@@ -72,60 +74,129 @@ export function useDragSelect<T extends AlbumItemSummary>({
   const downY = useSharedValue(0);
   /** Whether the finger has gone anywhere: one held still near an edge doesn't scroll. */
   const moved = useSharedValue(false);
-  /** The square last dragged to, or -1 when nothing's being dragged. */
+  /** The position (`placeAt`) of the square last dragged to, or -1 when nothing's being dragged. */
   const at = useSharedValue(-1);
 
-  const count = list.length;
-  /** The index of the square at a point on screen. Past the last one, or above the first: not one. */
-  const indexAt = (x: number, y: number) => {
+  const { columns, size, height: gridHeight } = layout;
+  const pitch = size + layout.sizes.gap;
+  /** Each month's first row, how many squares it has, and how many come before it. */
+  const months = useMemo(() => {
+    let before = 0;
+    return layout.months.map((month) => {
+      const found = {
+        top: squareTop(layout, month, 0),
+        count: month.count,
+        before,
+      };
+      before += month.count;
+      return found;
+    });
+  }, [layout]);
+  /**
+   * The position of the square at a point on screen, or -1 if it isn't on one. With `near`, the last
+   * one before a point that isn't, or the first of them all.
+   */
+  const positionAt = (x: number, y: number, near: boolean) => {
     'worklet';
-    const pitch = size + gap;
-    const row = Math.floor(
-      (y + scroll.value - headerHeight.value - gap) / pitch,
-    );
+    const down = y + scroll.value - headerHeight.value;
+    let low = 0;
+    let high = months.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((months[middle]?.top ?? 0) <= down) low = middle + 1;
+      else high = middle;
+    }
+    const month = months[low - 1];
+    if (!month) return near && months.length > 0 ? 0 : -1;
     const column = Math.min(columns - 1, Math.max(0, Math.floor(x / pitch)));
-    return row * columns + column;
+    const place = Math.floor((down - month.top) / pitch) * columns + column;
+    if (place < month.count) return month.before + place;
+    return near ? month.before + month.count - 1 : -1;
   };
 
-  // The drag outlives the render it started in: more of the album loads as it scrolls.
-  const latest = useRef({ list, selection });
+  // The drag outlives the render it started in: what's in the grid can change as it scrolls.
+  const latest = useRef({ layout, selection, squaresIn });
   useEffect(() => {
-    latest.current = { list, selection };
+    latest.current = { layout, selection, squaresIn };
   });
-  const onStart = (index: number) => {
-    const item = latest.current.list[index];
+  /** The month the drag started in, and the last move, for the next to wait for. */
+  const from = useRef<string>(undefined);
+  const moving = useRef<{ position: number; done?: Promise<void> }>(undefined);
+
+  // Once selecting stops, a move still waiting for its squares would start it again.
+  const { active } = selection;
+  useEffect(() => {
+    if (active) return;
+    from.current = undefined;
+    moving.current = undefined;
+  }, [active]);
+
+  /**
+   * Selects from where the drag started to here. Which squares are between may have to be asked for, if
+   * the grid went past them quickly: then only the last place it was dragged to counts.
+   */
+  const selectTo = async (move: { position: number }) => {
+    const { layout: grid, squaresIn: read } = latest.current;
+    const to = placeAt(grid.months, move.position);
+    if (!to || from.current === undefined) return;
+    const newest =
+      from.current > to.month.month ? from.current : to.month.month;
+    const oldest =
+      from.current > to.month.month ? to.month.month : from.current;
+    const between = grid.months.filter(
+      ({ month }) => month <= newest && month >= oldest,
+    );
+    const squares = between.every(({ ids }) => ids)
+      ? between.map(({ ids = [] }) => ids)
+      : await Promise.all(between.map(({ month }) => read(month)));
+    if (moving.current !== move) return;
+    const item = squares[between.indexOf(to.month)]?.[to.place];
     if (!item) return;
+    latest.current.selection.dragTo(
+      item,
+      squares.flat().filter(({ selectable }) => selectable !== false),
+    );
+  };
+  const onMove = (position: number) => {
+    const move: typeof moving.current = { position };
+    moving.current = move;
+    // If a month can't be read, what's selected stays as it was: a range with a gap off screen would be
+    // easy to miss.
+    move.done = selectTo(move).catch(() => undefined);
+  };
+  const onStart = (position: number) => {
+    const found = placeAt(latest.current.layout.months, position);
+    const item = found?.month.ids?.[found.place];
+    if (!found || !item || item.selectable === false) return;
+    from.current = found.month.month;
+    moving.current = undefined;
     latest.current.selection.startDrag(item);
     autoScroll.setActive(true);
   };
   // The touch that started selecting, which `hold` is kept on for until it's over.
   const [holding, setHolding] = useState(false);
-  const onHold = (index: number) => {
+  const onHold = (position: number) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setHolding(true);
-    onStart(index);
+    onStart(position);
   };
-  const onMove = (index: number) => {
-    const { list: items, selection: current } = latest.current;
-    const item = items[index];
-    if (item) current.dragTo(item, items);
-  };
-  const onEnd = () => {
+  const onEnd = async () => {
     autoScroll.setActive(false);
     setHolding(false);
+    const last = moving.current;
+    await last?.done;
+    // Another drag may have started meanwhile.
+    if (moving.current !== last) return;
+    from.current = undefined;
     latest.current.selection.endDrag();
   };
 
   const follow = () => {
     'worklet';
-    // Past either end of the grid, it's at that end.
-    const index = Math.min(
-      count - 1,
-      Math.max(0, indexAt(fingerX.value, fingerY.value)),
-    );
-    if (index === at.value) return;
-    at.value = index;
-    scheduleOnRN(onMove, index);
+    const position = positionAt(fingerX.value, fingerY.value, true);
+    if (position === at.value) return;
+    at.value = position;
+    scheduleOnRN(onMove, position);
   };
 
   const autoScroll = useFrameCallback(({ timeSincePreviousFrame }) => {
@@ -138,8 +209,7 @@ export function useDragSelect<T extends AlbumItemSummary>({
     const distance = (speed * (timeSincePreviousFrame ?? 16)) / 1000;
     // To the last row above the toolbar, or the first under the header. Never back the other way,
     // if it's somehow past that already.
-    const rows = Math.ceil(count / columns);
-    const last = headerHeight.value + rows * (size + gap) - bottom;
+    const last = headerHeight.value + gridHeight - bottom;
     const next =
       distance > 0
         ? Math.max(scroll.value, Math.min(last, scroll.value + distance))
@@ -163,17 +233,17 @@ export function useDragSelect<T extends AlbumItemSummary>({
   /** Starts a drag from the square the finger went down on, if it was on one. */
   const begin = (
     event: { absoluteX: number; absoluteY: number },
-    started: (index: number) => void,
+    started: (position: number) => void,
   ) => {
     'worklet';
     const header = measure(headerRef);
     if (!header) return;
     headerHeight.value = header.height;
     scroll.value = -header.pageY;
-    const index = indexAt(downX.value, downY.value);
-    if (index < 0 || index >= count) return;
-    at.value = index;
-    scheduleOnRN(started, index);
+    const position = positionAt(downX.value, downY.value, false);
+    if (position < 0) return;
+    at.value = position;
+    scheduleOnRN(started, position);
     move(event);
   };
   const finish = () => {
@@ -200,7 +270,7 @@ export function useDragSelect<T extends AlbumItemSummary>({
     .onUpdate(move)
     .onFinalize(finish);
   const hold = Gesture.Pan()
-    .enabled(count > 0 && (!selection.active || holding))
+    .enabled(months.length > 0 && (!selection.active || holding))
     .maxPointers(1)
     .activateAfterLongPress(HOLD_DURATION)
     .onBegin(down)
@@ -208,5 +278,5 @@ export function useDragSelect<T extends AlbumItemSummary>({
     .onUpdate(move)
     .onFinalize(finish);
 
-  return { gesture: Gesture.Race(hold, swipe), headerRef };
+  return { gesture: Gesture.Race(hold, swipe) };
 }
