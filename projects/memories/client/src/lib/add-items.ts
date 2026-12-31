@@ -25,9 +25,11 @@ export type Added = {
 
 /**
  * Adds items the user uploaded to an album; they stay wherever else they are. Many go in batches:
- * `onBatch` gets how many each added, so they're known if a later one fails.
+ * `onBatch` gets how many each added, and the items it was of, so they're known if a later one fails.
  */
-export function useAddItems(onBatch?: (added: number) => void) {
+export function useAddItems(
+  onBatch?: (added: number, itemIds: string[]) => void,
+) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
   return useMutation({
@@ -40,9 +42,10 @@ export function useAddItems(onBatch?: (added: number) => void) {
     }): Promise<Added> => {
       const total: Added = { added: 0, duplicates: 0 };
       for (let i = 0; i < itemIds.length; i += MAX_ADD_ITEMS) {
+        const batch = itemIds.slice(i, i + MAX_ADD_ITEMS);
         const { added, duplicates } = await client.albums.addItems({
           params: { albumId: toAlbumId },
-          body: { itemIds: itemIds.slice(i, i + MAX_ADD_ITEMS) },
+          body: { itemIds: batch },
         });
         total.added += added;
         total.duplicates += duplicates.length;
@@ -55,7 +58,7 @@ export function useAddItems(onBatch?: (added: number) => void) {
         ]) {
           void queryClient.invalidateQueries({ queryKey });
         }
-        onBatch?.(added);
+        onBatch?.(added, batch);
       }
       return total;
     },

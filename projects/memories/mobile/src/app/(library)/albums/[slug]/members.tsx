@@ -121,7 +121,8 @@ export default function MembersScreen() {
             void run(async () => {
               if (!userId) return;
               await remove.mutateAsync(userId);
-              router.dismissTo('/');
+              // The album under the sheet is gone too: back to the list.
+              router.dismissTo('/albums');
             }),
         },
       ],

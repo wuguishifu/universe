@@ -12,23 +12,24 @@ import {
 } from '@libs/photos-library-client';
 import type { Album } from '@libs/photos-library-contracts';
 
-import { describeLoadError } from '../../../../modules/library/album-errors';
-import { AlbumHeader } from '../../../../modules/library/album-header';
+import { describeLoadError } from '../../../../../modules/library/album-errors';
+import { AlbumHeader } from '../../../../../modules/library/album-header';
+import { useHideBottomBar } from '../../../../../modules/library/bottom-bar';
 import {
   GridSkeleton,
   Pulse,
   TextSkeleton,
-} from '../../../../modules/library/grid-skeleton';
-import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
+} from '../../../../../modules/library/grid-skeleton';
+import { SelectionToolbar } from '../../../../../modules/library/selection-toolbar';
 import {
   GRID_SIZES,
   TimelineGrid,
-} from '../../../../modules/library/timeline/timeline-grid';
-import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
-import { useMoveSelected } from '../../../../modules/library/use-move-selected';
-import { useColors } from '../../../../modules/theme';
-import { Button, Message } from '../../../../modules/ui/ui';
-import { useHideUploadTray } from '../../../../modules/upload/upload-tray';
+} from '../../../../../modules/library/timeline/timeline-grid';
+import { albumList } from '../../../../../modules/library/timeline/viewed-list';
+import { useDeleteSelected } from '../../../../../modules/library/use-delete-selected';
+import { useMoveSelected } from '../../../../../modules/library/use-move-selected';
+import { useColors } from '../../../../../modules/theme';
+import { Button, Message } from '../../../../../modules/ui/ui';
 
 /** All of an album's items in a grid, by month, to open, or to select and move or delete. */
 export default function AlbumScreen() {
@@ -36,13 +37,12 @@ export default function AlbumScreen() {
   const { width } = useWindowDimensions();
   const album = useAlbum(slug);
   const selection = useItemSelection();
-  useHideUploadTray(selection.active);
+  useHideBottomBar(selection.active);
 
-  const { deleting, confirmDelete } = useDeleteSelected(
-    album.data?.id ?? '',
-    selection,
-  );
-  const moveSelected = useMoveSelected(slug, selection);
+  // Without the album there's nothing to select.
+  const id = album.data?.id ?? '';
+  const { deleting, confirmDelete } = useDeleteSelected(id, selection);
+  const moveSelected = useMoveSelected({ id, slug }, selection);
   const header = (
     <AlbumHeader
       album={album.data ?? undefined}
@@ -141,7 +141,7 @@ function AlbumGrid({
   );
   return (
     <TimelineGrid
-      name={slug}
+      name={albumList(slug)}
       source={source}
       selection={selection}
       onOpen={open}

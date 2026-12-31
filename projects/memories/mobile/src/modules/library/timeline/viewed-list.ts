@@ -14,6 +14,10 @@ export type ViewedList = {
   latest: Months;
 };
 
+/** The library's grid, and an album's. */
+export const LIBRARY_LIST = 'library';
+export const albumList = (slug: string) => `album ${slug}`;
+
 const lists = new Map<string, ViewedList>();
 const listeners = new Set<() => void>();
 

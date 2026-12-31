@@ -49,7 +49,7 @@ export function useLibraryTimeline({
 /** One of the user's items and its neighbors in that list, or null when it's gone or not theirs. */
 export function useLibraryItem(
   itemId: string,
-  { unfiled }: { unfiled: boolean },
+  { unfiled, enabled = true }: { unfiled: boolean; enabled?: boolean },
 ) {
   const { client, userId } = useMemoriesService();
   const signingWindow = useSigningWindow();
@@ -68,6 +68,6 @@ export function useLibraryItem(
         throw error;
       }
     },
-    enabled: userId !== null,
+    enabled: enabled && userId !== null,
   });
 }

@@ -12,8 +12,9 @@ import {
   View,
 } from 'react-native';
 
-import { useAlbumItem } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
+
+import { useViewerItem } from './viewer-item';
 
 const MAX_ZOOM = 4;
 /** How long a press is held before a Live Photo plays: shorter is a tap. */
@@ -25,7 +26,7 @@ const SPINNER_DELAY_MS = 200;
 
 /**
  * One item, full screen: a photo to pinch and zoom, or a video with the system's controls. It shows
- * the grid's thumbnail until the item's own media (`items.get`) arrives. A Live Photo plays its
+ * the grid's thumbnail until the item's own media (`useViewerItem`) arrives. A Live Photo plays its
  * motion while it's held down, and stops the moment it's let go.
  */
 export function ViewerPage({
@@ -48,7 +49,7 @@ export function ViewerPage({
   /** Once something of it is on screen: what the viewer opening on it waits for. */
   onShown?: () => void;
 }) {
-  const { data: item } = useAlbumItem(summary.id);
+  const { data: item } = useViewerItem(summary.id);
   const [zoomed, setZoomed] = useState(false);
   useEffect(() => {
     if (active) onZoomedChange(zoomed);

@@ -1,6 +1,5 @@
 import { useRouter, useSegments } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -10,6 +9,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBottomBarHidden } from '../library/bottom-bar';
+import { TAB_BAR_HEIGHT } from '../library/timeline/bars';
 import { useColors } from '../theme';
 
 import { ProgressBar } from './progress-bar';
@@ -18,32 +19,6 @@ import { useUploads } from './uploads';
 const TRAY_HEIGHT = 72;
 const MARGIN = 12;
 
-// The tray is above every screen, so one that needs the bottom of the screen says so here.
-let hidden = false;
-const listeners = new Set<() => void>();
-
-function setHidden(next: boolean) {
-  if (hidden === next) return;
-  hidden = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** Keeps the tray out of the way of a screen's own bottom bar while `hide` is true. */
-export function useHideUploadTray(hide: boolean) {
-  useEffect(() => {
-    if (!hide) return;
-    setHidden(true);
-    return () => setHidden(false);
-  }, [hide]);
-}
-
 /** Room a list leaves at its end while the tray is up, so it never covers the last row. */
 export function useUploadTrayInset(): number {
   const { rows } = useUploads();
@@ -51,9 +26,9 @@ export function useUploadTrayInset(): number {
 }
 
 /**
- * The upload queue's progress, floating above the library's screens while there's anything in it.
+ * The upload queue's progress, floating above the tab bar while there's anything in it.
  * A tap opens the files (`/uploads`). Out of the way over a photo opened full screen, and while a
- * screen hides it (`useHideUploadTray`).
+ * screen hides it (`useHideBottomBar`).
  */
 export function UploadTray() {
   const colors = useColors();
@@ -62,7 +37,7 @@ export function UploadTray() {
   const insets = useSafeAreaInsets();
   const { queue, rows, summary } = useUploads();
 
-  const hiddenByScreen = useSyncExternalStore(subscribe, () => hidden);
+  const hiddenByScreen = useBottomBarHidden();
   const covered = segments.some(
     (segment) => segment === '[itemId]' || segment === 'uploads',
   );
@@ -76,7 +51,7 @@ export function UploadTray() {
       style={[
         styles.tray,
         {
-          bottom: insets.bottom + MARGIN,
+          bottom: insets.bottom + TAB_BAR_HEIGHT + MARGIN,
           backgroundColor: colors.surface,
           borderColor: colors.border,
         },
