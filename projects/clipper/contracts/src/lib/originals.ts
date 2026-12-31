@@ -174,6 +174,8 @@ export const originalDetailSchema = originalSchema.extend({
       /** Of the moment in the original, without the cut's padding. */
       startSec: z.number(),
       endSec: z.number(),
+      /** Whether it's been kept: by its owner, by an edit of it, or by time. */
+      kept: z.boolean(),
     })
     .array(),
 });

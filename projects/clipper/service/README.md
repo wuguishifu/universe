@@ -297,7 +297,8 @@ original, its proxy and its thumbnail are deleted; the clip and its cuts stay.
 clipper-web or clipper-desktop (as the signed-in user)
   GET    /api/originals?game&page        ─► a page of the originals still uploaded (48), newest first
   GET    /api/originals/games            ─► the games they're of
-  GET    /api/originals/:clipId          ─► one, with its cut by hand and the pipeline's cuts in it
+  GET    /api/originals/:clipId          ─► one, with its cut by hand and the pipeline's cuts in it,
+                                            and which of those were kept
   GET    /api/originals/:clipId/url      ─► a URL to play it from (?download=true: to save it)
   POST   /api/originals/:clipId/edit     ─► cut it (start, end, title, category, visibility), then
                                             a pipe:

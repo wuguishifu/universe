@@ -546,6 +546,7 @@ export class OriginalsService {
         title: cut.title,
         startSec: segment.startSec,
         endSec: segment.endSec,
+        kept: cut.keptAt !== null,
       })),
     };
   }

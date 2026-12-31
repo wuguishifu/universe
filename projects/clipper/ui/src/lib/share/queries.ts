@@ -12,7 +12,7 @@ import type {
   UpdateCut,
 } from '@projects/clipper-contracts';
 
-import { withoutAiCut } from '../originals/view';
+import { withKeptAiCut, withoutAiCut } from '../originals/view';
 import {
   type ClipperClient,
   useClipperClient,
@@ -93,8 +93,8 @@ export function useShare(cutId: string) {
 
 /**
  * Renames the cut, rewrites its description, or makes it public or private. The cut's page shows
- * the change at once, and the library (whose cards show it) loads again. A new cut's page does
- * too, since most changes keep it.
+ * the change at once, and the library (whose cards show it) and its original (whose timeline does)
+ * load again. A new cut's page does too, since most changes keep it.
  */
 export function useUpdateCut(cutId: string) {
   const client = useClipperClient();
@@ -121,25 +121,35 @@ export function useUpdateCut(cutId: string) {
           queryKey: clipperKeys.share(cutId).queryKey,
         });
       }
-      void queryClient.invalidateQueries({
-        queryKey: clipperKeys.library.queryKey,
-      });
+      for (const queryKey of [
+        clipperKeys.library.queryKey,
+        clipperKeys.originals._ctx.detail._def,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
     onError: () => reloadCut(queryClient, cutId),
   });
 }
 
 /**
- * Loads the cut's page and the library again after a change failed: it can have been saved before
+ * Loads the cut's page, the library and the originals' timelines again after a change failed: it can have been saved before
  * whatever failed, or its answer lost on the way.
  */
 function reloadCut(queryClient: QueryClient, cutId: string) {
-  for (const { queryKey } of [clipperKeys.share(cutId), clipperKeys.library]) {
+  for (const queryKey of [
+    clipperKeys.share(cutId).queryKey,
+    clipperKeys.library.queryKey,
+    clipperKeys.originals._ctx.detail._def,
+  ]) {
     void queryClient.invalidateQueries({ queryKey });
   }
 }
 
-/** Keeps the new cut: its page says so at once, and the library loads again. */
+/**
+ * Keeps the new cut: its page and its original's timeline say so at once, and the library and the
+ * original load again.
+ */
 export function useKeepCut(cutId: string) {
   const client = useClipperClient();
   const queryClient = useQueryClient();
@@ -159,9 +169,16 @@ export function useKeepCut(cutId: string) {
         queryKey,
         (share) => share && { ...share, autoKeepAt: null },
       );
-      void queryClient.invalidateQueries({
-        queryKey: clipperKeys.library.queryKey,
-      });
+      queryClient.setQueriesData<OriginalDetail | null>(
+        { queryKey: clipperKeys.originals._ctx.detail._def },
+        (original) => original && withKeptAiCut(original, cutId),
+      );
+      for (const key of [
+        clipperKeys.library.queryKey,
+        clipperKeys.originals._ctx.detail._def,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
     },
     onError: () => reloadCut(queryClient, cutId),
   });

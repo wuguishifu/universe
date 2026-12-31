@@ -136,18 +136,39 @@ export function formatCutRange(cut: CutRange): string {
 }
 
 /** A cut drawn on an original's timeline: one Clipper made, or one made on the device. */
-export type TimelineCut = CutRange & { id: string; title: string };
+export type TimelineCut = CutRange & {
+  id: string;
+  title: string;
+  /** One of Clipper's that's been kept, which its band marks. */
+  kept?: boolean;
+};
 
 /** The cuts Clipper made of an original, as its timeline draws them. */
 export function aiCutsOf(
   original: Pick<OriginalDetail, 'aiCuts'>,
 ): TimelineCut[] {
-  return original.aiCuts.map(({ cutId, title, startSec, endSec }) => ({
+  return original.aiCuts.map(({ cutId, title, startSec, endSec, kept }) => ({
     id: cutId,
     title,
     startSec,
     endSec,
+    // A service that doesn't say yet isn't taken to mean it's kept.
+    kept: kept === true,
   }));
+}
+
+/** The original once the cut `cutId` is kept. */
+export function withKeptAiCut(
+  original: OriginalDetail,
+  cutId: string,
+): OriginalDetail {
+  if (!original.aiCuts.some((cut) => cut.cutId === cutId)) return original;
+  return {
+    ...original,
+    aiCuts: original.aiCuts.map((cut) =>
+      cut.cutId === cutId ? { ...cut, kept: true } : cut,
+    ),
+  };
 }
 
 /** The original once the cut `cutId` is deleted: without it, and counting one cut fewer. */
