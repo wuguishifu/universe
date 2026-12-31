@@ -24,6 +24,8 @@ import type { Album } from '@projects/memories-contracts';
 import { CollectionTile } from '../collections/collection-tile';
 import { GroupItemsButton } from '../collections/group-items-button';
 import { NewCollectionButton } from '../collections/name-collection-button';
+import { FavoriteItemsButton } from '../favorites/favorite-items-button';
+import { useFavoriteMark } from '../favorites/use-favorite-mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
 import { MoveItemsButton } from '../items/move-items-button';
@@ -92,10 +94,12 @@ function AlbumList({
   const everything = useAlbumTimeline(album.id);
   const grouped = useEntriesTimeline(album.id);
   const { items, end } = selection;
+  const renderMark = useFavoriteMark();
   return (
     <>
       {selection.active && (
         <SelectionBar selection={selection}>
+          <FavoriteItemsButton items={items} onDone={end} />
           <GroupItemsButton album={album} items={items} onGrouped={end} />
           <AddItemsButton album={album} items={items} onAdded={end} />
           <MoveItemsButton album={album} items={items} onRemoved={end} />
@@ -108,6 +112,7 @@ function AlbumList({
         source={all ? everything : grouped}
         selection={selection}
         hrefFor={(item) => albumItemHref(album.slug, item.id, { all })}
+        renderMark={renderMark}
         renderOther={(collection, { waiting, selecting }) => (
           <CollectionTile
             collection={collection}

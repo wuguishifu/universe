@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { PlayIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 
 import { formatDuration } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
@@ -132,10 +132,13 @@ export function PageLinks({
 export function ItemTile({
   item,
   href,
+  mark,
   waiting = false,
 }: {
   item: AlbumItemSummary;
   href: string;
+  /** The app's own badge, in the bottom left corner. */
+  mark?: ReactNode;
   /** Whether to hold off loading its thumbnail. */
   waiting?: boolean;
 }) {
@@ -180,7 +183,7 @@ export function ItemTile({
         />
       )}
       <TileHighlight />
-      <TileBadges item={item} />
+      <TileBadges item={item} mark={mark} />
     </Link>
   );
 }
@@ -192,10 +195,12 @@ export function ItemTile({
 export function SelectableTile({
   item,
   selected,
+  mark,
   waiting = false,
   onToggle,
 }: {
   item: AlbumItemSummary;
+  mark?: ReactNode;
   /** Whether to hold off loading its thumbnail. */
   waiting?: boolean;
   selected: boolean;
@@ -225,7 +230,7 @@ export function SelectableTile({
         />
       )}
       <TileHighlight />
-      <TileBadges item={item} />
+      <TileBadges item={item} mark={mark} />
       <Checkbox
         checked={selected}
         aria-label={item.name}
@@ -245,7 +250,13 @@ function TileHighlight() {
  * What kind of item it is, over its square. Nothing drawn on every tile uses `backdrop-blur`: each
  * one is its own blur pass on the GPU every frame the grid scrolls, and a page of them drops frames.
  */
-function TileBadges({ item }: { item: AlbumItemSummary }) {
+function TileBadges({
+  item,
+  mark,
+}: {
+  item: AlbumItemSummary;
+  mark: ReactNode;
+}) {
   return (
     <>
       {item.kind === 'video' && (
@@ -255,6 +266,7 @@ function TileBadges({ item }: { item: AlbumItemSummary }) {
         </span>
       )}
       {item.isLivePhoto && <LiveBadge className="absolute top-1.5 left-1.5" />}
+      {mark && <span className="absolute bottom-1.5 left-1.5">{mark}</span>}
     </>
   );
 }

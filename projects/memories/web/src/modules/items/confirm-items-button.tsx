@@ -80,38 +80,69 @@ export function ConfirmItemsButton({
           <span className="max-lg:sr-only">{label}</span>
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{plan?.title ?? label}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {plan?.body ?? 'One moment…'}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {!plan && <Spinner className="mx-auto size-5 text-muted-foreground" />}
-        {action.error && (
-          <p role="alert" className="text-sm font-medium text-destructive">
-            {describeError(action.error)}
-          </p>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>
-            {plan && itemIds.length === 0 ? 'OK' : 'Cancel'}
-          </AlertDialogCancel>
-          {itemIds.length > 0 && (
-            <AlertDialogAction
-              variant={variant === 'destructive' ? 'destructive' : 'default'}
-              disabled={busy}
-              onClick={(event) => {
-                // Open until it's done, or to say why it isn't.
-                event.preventDefault();
-                void confirm();
-              }}
-            >
-              {busy ? busyLabel : label}
-            </AlertDialogAction>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
+      <ConfirmItemsContent
+        label={label}
+        busyLabel={busyLabel}
+        variant={variant === 'destructive' ? 'destructive' : 'default'}
+        plan={plan}
+        busy={busy}
+        error={action.error && describeError(action.error)}
+        onConfirm={() => void confirm()}
+      />
     </AlertDialog>
+  );
+}
+
+/** What the dialog says: what it would do, why it can't, or what went wrong. */
+export function ConfirmItemsContent({
+  label,
+  busyLabel,
+  variant,
+  plan,
+  busy,
+  error,
+  onConfirm,
+}: {
+  label: string;
+  busyLabel: string;
+  variant: 'destructive' | 'default';
+  plan: { itemIds: string[]; title: string; body: string } | undefined;
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{plan?.title ?? label}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {plan?.body ?? 'One moment…'}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      {!plan && <Spinner className="mx-auto size-5 text-muted-foreground" />}
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={busy}>
+          {plan?.itemIds.length === 0 ? 'OK' : 'Cancel'}
+        </AlertDialogCancel>
+        {!!plan?.itemIds.length && (
+          <AlertDialogAction
+            variant={variant}
+            disabled={busy}
+            onClick={(event) => {
+              // Open until it's done, or to say why it isn't.
+              event.preventDefault();
+              onConfirm();
+            }}
+          >
+            {busy ? busyLabel : label}
+          </AlertDialogAction>
+        )}
+      </AlertDialogFooter>
+    </AlertDialogContent>
   );
 }

@@ -30,21 +30,35 @@ import {
 import { useLibraryTimeline } from '@projects/memories-client';
 
 import { MemoriesMark } from '../brand/mark';
+import { FavoriteItemsButton } from '../favorites/favorite-items-button';
+import { useFavoriteMark } from '../favorites/use-favorite-mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
 
-import { libraryHref, libraryItemHref } from './paths';
+import {
+  filterOf,
+  libraryHref,
+  libraryItemHref,
+  type LibraryView,
+} from './paths';
+
+const TABS: { view: LibraryView; label: string }[] = [
+  { view: 'all', label: 'Everything' },
+  { view: 'favorites', label: 'Favorites' },
+  { view: 'unfiled', label: 'Not in an album' },
+];
 
 /**
- * Everything the user uploaded, newest first, by month; or with `unfiled`, only what's in no album.
+ * Everything the user uploaded, newest first, by month; or only their favorites, or what's in no album.
  * Opening an item shows it over the grid, as an album's does.
  */
-export function LibraryItems({ unfiled }: { unfiled: boolean }) {
+export function LibraryItems({ view }: { view: LibraryView }) {
   const router = useRouter();
-  const source = useLibraryTimeline({ unfiled });
+  const source = useLibraryTimeline(filterOf(view));
   const { data } = useQuery(timelineMonths(source));
   const total = data?.months.reduce((sum, { count }) => sum + count, 0);
   const selection = useItemSelection();
+  const renderMark = useFavoriteMark();
 
   return (
     <>
@@ -55,21 +69,27 @@ export function LibraryItems({ unfiled }: { unfiled: boolean }) {
           </h1>
           <div className="flex shrink-0 flex-wrap gap-2">
             {!!total && <SelectButton selection={selection} />}
-            <UploadButton album={null} />
+            {/* What's uploaded wouldn't show up among the favorites. */}
+            {view !== 'favorites' && <UploadButton album={null} />}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Tabs
-            value={unfiled ? 'unfiled' : 'all'}
+            value={view}
             onValueChange={(value) => {
+              const next = TABS.find((tab) => tab.view === value);
+              if (!next) return;
               // What's selected may not be in the other list.
               selection.end();
-              router.push(libraryHref({ unfiled: value === 'unfiled' }));
+              router.push(libraryHref(next.view));
             }}
           >
             <TabsList>
-              <TabsTrigger value="all">Everything</TabsTrigger>
-              <TabsTrigger value="unfiled">Not in an album</TabsTrigger>
+              {TABS.map((tab) => (
+                <TabsTrigger key={tab.view} value={tab.view}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           {!!total && (
@@ -82,6 +102,7 @@ export function LibraryItems({ unfiled }: { unfiled: boolean }) {
 
       {selection.active && (
         <SelectionBar selection={selection}>
+          <FavoriteItemsButton items={selection.items} onDone={selection.end} />
           <AddItemsButton
             album={null}
             items={selection.items}
@@ -96,17 +117,35 @@ export function LibraryItems({ unfiled }: { unfiled: boolean }) {
       )}
 
       <Timeline
-        key={unfiled ? 'unfiled' : 'all'}
+        key={view}
         source={source}
         selection={selection}
-        hrefFor={(item) => libraryItemHref(item.id, { unfiled })}
-        empty={<NothingHere unfiled={unfiled} />}
+        hrefFor={(item) => libraryItemHref(item.id, view)}
+        // Everything there is one.
+        renderMark={view === 'favorites' ? undefined : renderMark}
+        empty={<NothingHere view={view} />}
       />
     </>
   );
 }
 
-function NothingHere({ unfiled }: { unfiled: boolean }) {
+const NOTHING_HERE: Record<LibraryView, { title: string; body: string }> = {
+  all: {
+    title: 'Nothing here yet!',
+    body: 'Upload photos and videos here, then add them to albums whenever you like. Only you can see your library.',
+  },
+  favorites: {
+    title: 'No favorites yet',
+    body: 'Open something you uploaded and click its heart, or select a few and choose Favorite. Only you can see your favorites.',
+  },
+  unfiled: {
+    title: 'Everything is in an album',
+    body: "Anything you upload here that isn't in an album shows up in this list.",
+  },
+};
+
+function NothingHere({ view }: { view: LibraryView }) {
+  const { title, body } = NOTHING_HERE[view];
   return (
     <Empty className="py-24">
       <EmptyHeader>
@@ -114,18 +153,14 @@ function NothingHere({ unfiled }: { unfiled: boolean }) {
           <MemoriesMark className="h-12 w-auto text-muted-foreground" />
         </EmptyMedia>
         <EmptyTitle className="font-display text-xl font-semibold">
-          {unfiled ? 'Everything is in an album' : 'Nothing here yet!'}
+          {title}
         </EmptyTitle>
-        <EmptyDescription className="text-base">
-          {unfiled
-            ? "Anything you upload here that isn't in an album shows up in this list."
-            : 'Upload photos and videos here, then add them to albums whenever you like. Only you can see your library.'}
-        </EmptyDescription>
+        <EmptyDescription className="text-base">{body}</EmptyDescription>
       </EmptyHeader>
-      {unfiled && (
+      {view !== 'all' && (
         <EmptyContent>
           <Link
-            href={libraryHref({ unfiled: false })}
+            href={libraryHref('all')}
             className={buttonVariants({ variant: 'link' })}
           >
             See everything

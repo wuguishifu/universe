@@ -8,20 +8,26 @@ import { albumHref, ItemLightbox } from '@libs/photos-library-web';
 import { useLibraryItem } from '@projects/memories-client';
 
 import { ALBUMS_PATH } from '../albums/paths';
+import { FavoriteButton } from '../favorites/favorite-button';
 
-import { libraryHref, libraryItemHref } from './paths';
+import {
+  filterOf,
+  libraryHref,
+  libraryItemHref,
+  type LibraryView,
+} from './paths';
 
 /** One of the user's items, full screen, with links to the albums it's in. */
 export function LibraryItemViewer({
   itemId,
-  unfiled,
+  view,
   mode,
 }: {
   itemId: string;
-  unfiled: boolean;
+  view: LibraryView;
   mode: 'modal' | 'page';
 }) {
-  const { data: item, error } = useLibraryItem(itemId, { unfiled });
+  const { data: item, error } = useLibraryItem(itemId, filterOf(view));
   // library/error.tsx offers to try again.
   if (error) throw error;
   return (
@@ -29,10 +35,11 @@ export function LibraryItemViewer({
       item={item}
       mode={mode}
       back={{
-        href: libraryHref({ unfiled }),
+        href: libraryHref(view),
         label: 'Back to your library',
       }}
-      hrefFor={(id) => libraryItemHref(id, { unfiled })}
+      hrefFor={(id) => libraryItemHref(id, view)}
+      buttons={item && <FavoriteButton item={item} />}
     >
       {item && (
         <p className="truncate text-xs text-muted-foreground">

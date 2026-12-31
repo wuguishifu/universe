@@ -3,6 +3,8 @@
 import { ItemLightbox, useWatchAlbum } from '@libs/photos-library-web';
 import { useCollectionItem } from '@projects/memories-client';
 
+import { FavoriteButton } from '../favorites/favorite-button';
+
 import { collectionHref, collectionItemHref } from './paths';
 
 /** One of a collection's items, full screen, going through the collection's others. */
@@ -29,6 +31,7 @@ export function CollectionItemViewer({
         label: 'Back to the collection',
       }}
       hrefFor={(id) => collectionItemHref(collectionId, id)}
+      buttons={item && <FavoriteButton item={item} />}
     />
   );
 }
