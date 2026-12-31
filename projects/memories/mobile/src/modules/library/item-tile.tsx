@@ -27,6 +27,7 @@ import {
  * another item once the grid scrolls (`RowSlots`).
  */
 export const ItemTile = memo(function ItemTile({
+  listName,
   item,
   size,
   waiting,
@@ -35,6 +36,8 @@ export const ItemTile = memo(function ItemTile({
   onSelect,
   onOpen,
 }: {
+  /** The grid it's in (`viewed-list`). */
+  listName: string;
   /** Missing until it's loaded. */
   item: AlbumItemSummary | undefined;
   size: number;
@@ -50,10 +53,10 @@ export const ItemTile = memo(function ItemTile({
 }) {
   const colors = useColors();
   const itemId = item?.id;
-  const showing = useIsShowing(itemId);
+  const showing = useIsShowing(listName, itemId);
   const track = useMemo(
-    () => (itemId === undefined ? undefined : trackTile(itemId)),
-    [itemId],
+    () => (itemId === undefined ? undefined : trackTile(listName, itemId)),
+    [listName, itemId],
   );
   if (!item) {
     return (
@@ -67,7 +70,7 @@ export const ItemTile = memo(function ItemTile({
   }
   const open = async () => {
     if (!claimOpening()) return;
-    setOpeningRect(await measureTile(item.id));
+    setOpeningRect(await measureTile(listName, item.id));
     onOpen(item.id);
   };
   return (

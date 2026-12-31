@@ -10,13 +10,16 @@ import {
 
 import { useAlbums } from '@libs/photos-library-client';
 
-import { AccountButton } from '../../modules/library/account-button';
-import { AlbumCard, AlbumCardSkeleton } from '../../modules/library/album-card';
-import { Pulse } from '../../modules/library/grid-skeleton';
-import { NewAlbumButton } from '../../modules/library/new-album-button';
-import { usePullToRefresh } from '../../modules/library/use-pull-to-refresh';
-import { Button, Message } from '../../modules/ui/ui';
-import { useUploadTrayInset } from '../../modules/upload/upload-tray';
+import { AccountButton } from '../../../../modules/library/account-button';
+import {
+  AlbumCard,
+  AlbumCardSkeleton,
+} from '../../../../modules/library/album-card';
+import { Pulse } from '../../../../modules/library/grid-skeleton';
+import { NewAlbumButton } from '../../../../modules/library/new-album-button';
+import { usePullToRefresh } from '../../../../modules/library/use-pull-to-refresh';
+import { Button, Message } from '../../../../modules/ui/ui';
+import { useUploadTrayInset } from '../../../../modules/upload/upload-tray';
 
 const COLUMNS = 2;
 const PADDING = 16;

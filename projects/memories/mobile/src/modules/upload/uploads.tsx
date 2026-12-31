@@ -52,7 +52,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   const summary = summarizeUploads(rows, { keepOpen: 'Keep the app open' });
 
   useKeepAwake(summary.sending > 0);
-  useRefreshAlbumsAsAdded(rows);
+  useRefreshAsAdded(rows);
   useDeletePickedFiles(entries, rows);
   useEffect(() => () => queue.cancelAll(), [queue]);
 
@@ -81,18 +81,22 @@ function useKeepAwake(active: boolean): void {
 
 /**
  * There are no live events, so an album is refetched once files become its items, along with the
- * album list (counts, covers).
+ * album list (counts, covers), and the library, which has them all.
  */
-function useRefreshAlbumsAsAdded(rows: readonly UploadRow<PickedFile>[]): void {
+function useRefreshAsAdded(rows: readonly UploadRow<PickedFile>[]): void {
   const queryClient = useQueryClient();
   const seen = useRef(new Set<string>());
   useEffect(() => {
     const albums = new Set<string>();
+    let added = false;
     for (const { entry, status } of rows) {
       if (status !== 'added' || seen.current.has(entry.key)) continue;
       seen.current.add(entry.key);
+      added = true;
       if (entry.album) albums.add(entry.album.id);
     }
+    if (!added) return;
+    void queryClient.invalidateQueries({ queryKey: albumKeys.library() });
     if (albums.size === 0) return;
     for (const albumId of albums) {
       void queryClient.invalidateQueries({

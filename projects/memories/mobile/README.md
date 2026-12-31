@@ -1,7 +1,7 @@
 # memories-mobile
 
-The memories photo library as an iPhone app: the albums someone made or was added to, an album's
-photos and videos, and each one full screen. It calls [memories-service](../service/README.md)
+The memories photo library as an iPhone app: everything someone uploaded, the albums they made or were
+added to, and each photo and video full screen. It calls [memories-service](../service/README.md)
 directly with the signed-in user's Convex token, like [memories-web](../web/README.md), and needs the
 same `memories` grant.
 
@@ -14,9 +14,11 @@ same `memories` grant.
 - **The library's data** comes from [`@libs/photos-library-client`](../../../libs/photos-library/client/README.md)'s
   queries. There are no live events: what's shown is refetched when a screen opens and it's over 30s
   old, when the app comes back to the front, and on pull to refresh.
-- **Screens:** the album list (`/`), an album's grid (`/albums/[slug]`), and the viewer
-  (`/albums/[slug]/[itemId]`), which swipes through the grid's items, zooms photos, and plays videos'
-  web-playable copies.
+- **Screens:** the system's tab bar has the library (`/`: everything the user uploaded, or only what's in
+  no album) and the albums (`/albums`, and an album's grid, `/albums/[slug]`), each with a stack of its
+  own ([`(tabs)`](<src/app/(library)/(tabs)/_layout.tsx>)). The viewer (`/library/[itemId]`,
+  `/albums/[slug]/[itemId]`) and the sheets are outside the tabs, so they cover the bar. The viewer
+  swipes through the grid's items, zooms photos, and plays videos' web-playable copies.
 - **The grid** ([`timeline-grid.tsx`](src/modules/library/timeline/timeline-grid.tsx)) is all of a list by
   month, laid out by `useTimeline` in `@libs/photos-library-client`. Only the rows on screen exist, and
   they load once it stops there.
@@ -26,19 +28,21 @@ same `memories` grant.
     since rows drawn after a jump never catch up with the finger.
   - The viewer reads the same list as the grid under it
     ([`viewed-list.ts`](src/modules/library/timeline/viewed-list.ts)), loading items around the one
-    showing, so it can swipe past what the grid has loaded.
-- **An album's header** has the system's own buttons
-  ([`album-header.tsx`](src/modules/library/album-header.tsx)): a menu (Share, Add Photos) and
-  Select. On iOS 26 menus grow out of their button and the buttons blur into each other as they
+    showing, so it can swipe past what the grid has loaded. Both tabs' grids can be open, with the same
+    item in each, so a grid has a name that says which one the viewer is over.
+- **A grid's header** has the system's own buttons
+  ([`header-items.tsx`](src/modules/library/header-items.tsx)): a menu (Add Photos, an album's Share, and
+  what the library shows) and Select. On iOS 26 menus grow out of their button and the buttons blur into each other as they
   change, which needs header changes to be animated: `patches/react-native-screens.patch` does that.
-- **Uploads:** Add Photos in an album's menu opens the system photo picker, which hands over the original files
-  (HEIC and video as they are, a Live Photo's still, iCloud originals downloaded). They go through
-  `@libs/photos-library-client`'s upload queue, like the web's, with the phone's own
-  `UploadPlatform` ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums and
-  part copies are native ([`modules/file-ranges`](modules/file-ranges), Swift, off the JS thread),
-  and PUTs are upload tasks on a background URL session. A tray follows each file until it's in its
-  album, polling `statuses` (there are no live events), and refreshes the album once its new items
-  are ready. The screen stays awake while files send, since leaving the app stops the queue.
+- **Uploads:** Add Photos, in an album's menu or the library's (for only the library), opens the system
+  photo picker, which hands over the original files (HEIC and video as they are, a Live Photo's still,
+  iCloud originals downloaded). They go through `@libs/photos-library-client`'s upload queue, like the
+  web's, with the phone's own `UploadPlatform`
+  ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums and part copies are native
+  ([`modules/file-ranges`](modules/file-ranges), Swift, off the JS thread), and PUTs are upload tasks
+  on a background URL session. A tray follows each file until it's in its album, polling `statuses`
+  (there are no live events), and refreshes the album and the library once its new items are ready. The
+  screen stays awake while files send, since leaving the app stops the queue.
 - **New albums:** the album list's **+** asks for a title; the album is the user's.
 - **Sharing:** Share in an album's menu opens who it's shared with
   ([`@projects/memories-client`](../client/README.md), like memories-web's Share): its owner adds
@@ -50,8 +54,10 @@ same `memories` grant.
   menu delete what's selected, from every album and for everyone. The confirmation is the system's
   action sheet, coming out of the button it was asked from
   ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
-- **Moving:** the menu's Move to Album opens a sheet of the other albums over the grid
-  ([`move.tsx`](<src/app/(library)/albums/[slug]/move.tsx>)); picking one moves what's selected there.
+  A toolbar takes the tab bar's place meanwhile.
+- **Moving and adding:** an album's Move to Album and the library's Add to Album open a sheet of albums
+  over the grid ([`album-picker-sheet.tsx`](src/modules/library/album-picker-sheet.tsx)). Picking one, or
+  making one there, puts what's selected in it.
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
   only to add to the library, never to read it. An original with no date of its own comes from
   memories-service, which puts it in, so Photos files it under the right day.

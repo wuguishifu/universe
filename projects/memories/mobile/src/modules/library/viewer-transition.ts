@@ -8,9 +8,10 @@ import { HEADER_HEIGHT } from './timeline/bars';
 export type Rect = { x: number; y: number; width: number; height: number };
 
 /**
- * What the album grid and the viewer over it share, so an item can grow out of its square and shrink
+ * What a grid and the viewer over it share, so an item can grow out of its square and shrink
  * back into it: where each square is, and which item the viewer is showing (its square is hidden,
- * since the viewer is drawing it). One viewer is open at a time.
+ * since the viewer is drawing it). One viewer is open at a time, but each tab has a grid, and an item can
+ * be in both: `listName` is which one (`viewed-list`).
  */
 /** How long a claim to open the viewer holds if the viewer never takes it. */
 const OPENING_CLAIM_MS = 1000;
@@ -20,6 +21,7 @@ let opening: Rect | undefined;
 // When a square last started opening the viewer, until the viewer takes it.
 let openingAt = 0;
 type Showing = {
+  listName: string;
   itemId: string;
   /** Which of the grid's squares it is, from 0, if it's in the grid. */
   position: number | undefined;
@@ -27,20 +29,26 @@ type Showing = {
 let showing: Showing | undefined;
 const listeners = new Set<() => void>();
 
+const tileKey = (listName: string, itemId: string) => `${listName} ${itemId}`;
+
 /** Tracks a grid square as long as it's mounted: a ref callback. */
-export function trackTile(itemId: string) {
+export function trackTile(listName: string, itemId: string) {
+  const key = tileKey(listName, itemId);
   return (view: ViewInstance | null) => {
     if (!view) return;
-    tiles.set(itemId, view);
+    tiles.set(key, view);
     return () => {
-      if (tiles.get(itemId) === view) tiles.delete(itemId);
+      if (tiles.get(key) === view) tiles.delete(key);
     };
   };
 }
 
 /** Where the item's square is now, or nothing when it isn't mounted. */
-export function measureTile(itemId: string): Promise<Rect | undefined> {
-  const view = tiles.get(itemId);
+export function measureTile(
+  listName: string,
+  itemId: string,
+): Promise<Rect | undefined> {
+  const view = tiles.get(tileKey(listName, itemId));
   if (!view) return Promise.resolve(undefined);
   return new Promise((resolve) => {
     view.measureInWindow((x, y, width, height) =>
@@ -73,9 +81,15 @@ export function takeOpeningRect() {
 }
 
 /** The item the viewer is showing, or nothing once it's closed. */
-export function setShowingItem(itemId: string | undefined, position?: number) {
-  if (showing?.itemId === itemId && showing?.position === position) return;
-  showing = itemId === undefined ? undefined : { itemId, position };
+export function setShowingItem(next: Showing | undefined) {
+  if (
+    showing?.listName === next?.listName &&
+    showing?.itemId === next?.itemId &&
+    showing?.position === next?.position
+  ) {
+    return;
+  }
+  showing = next;
   for (const listener of listeners) listener();
 }
 
@@ -87,15 +101,21 @@ function subscribe(listener: () => void) {
 }
 
 /** Whether the viewer is showing this item: its square is left empty for it. */
-export function useIsShowing(itemId: string | undefined) {
+export function useIsShowing(listName: string, itemId: string | undefined) {
   return useSyncExternalStore(
     subscribe,
-    () => itemId !== undefined && showing?.itemId === itemId,
+    () =>
+      itemId !== undefined &&
+      showing?.listName === listName &&
+      showing.itemId === itemId,
   );
 }
 
-function useShowingItem() {
-  return useSyncExternalStore(subscribe, () => showing);
+/** What it's showing of this grid's, if it's over it. */
+function useShowingItem(listName: string) {
+  return useSyncExternalStore(subscribe, () =>
+    showing?.listName === listName ? showing : undefined,
+  );
 }
 
 /**
@@ -103,14 +123,17 @@ function useShowingItem() {
  * closing shrinks it into its own square, as Photos does. `scrollTo` puts the square at a position in
  * the middle of the screen.
  */
-export function useFollowViewer(scrollTo: (position: number) => void) {
-  const current = useShowingItem();
+export function useFollowViewer(
+  listName: string,
+  scrollTo: (position: number) => void,
+) {
+  const current = useShowingItem(listName);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   useEffect(() => {
     if (current?.position === undefined) return;
     const { itemId, position } = current;
-    void measureTile(itemId).then((rect) => {
+    void measureTile(listName, itemId).then((rect) => {
       // Under the header or the home indicator counts as off screen.
       const top = insets.top + HEADER_HEIGHT;
       const bottom = height - insets.bottom;

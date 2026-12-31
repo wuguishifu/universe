@@ -96,7 +96,7 @@ export function TimelineGrid({
   onOpen,
   onRefresh,
 }: {
-  /** What the viewer knows its list by (`useViewedList`). */
+  /** Which grid it is (`viewed-list`), for the viewer over it. */
   name: string;
   /** Give it a `key` that changes with the list. */
   source: TimelineSource;
@@ -108,7 +108,7 @@ export function TimelineGrid({
   /** Opens an item in the viewer. It has to stay the same function. */
   onOpen: (itemId: string) => void;
   /** Refetches what else is on the screen, along with the list, on a pull down. */
-  onRefresh: () => Promise<unknown>;
+  onRefresh?: () => Promise<unknown>;
 }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
@@ -210,7 +210,7 @@ export function TimelineGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrubbedTo]);
 
-  useFollowViewer((position) => {
+  useFollowViewer(name, (position) => {
     const at = placeAt(layout.months, position);
     if (!at) return;
     const top = squareTop(layout, at.month, at.place) + headerHeight;
@@ -229,14 +229,13 @@ export function TimelineGrid({
   });
   const finishLanding = useFinishLanding();
   const refresh = usePullToRefresh(async () => {
-    await Promise.all([refetch(), onRefresh()]);
+    await Promise.all([refetch(), onRefresh?.()]);
     showAdded();
   });
 
   const isLong = layout.height > height * SCRUBBER_SCREENS;
   const scrubberTop = topInset + SCRUBBER_MARGIN;
-  const scrubberHeight =
-    height - insets.bottom - TOOLBAR_HEIGHT - SCRUBBER_MARGIN - scrubberTop;
+  const scrubberHeight = height - bottomInset - SCRUBBER_MARGIN - scrubberTop;
   const stops = useMemo(
     () =>
       isLong
@@ -313,6 +312,7 @@ export function TimelineGrid({
                 return (
                   <ItemTile
                     key={i}
+                    listName={name}
                     item={item}
                     size={layout.size}
                     waiting={id !== undefined && isWaiting(row, id)}

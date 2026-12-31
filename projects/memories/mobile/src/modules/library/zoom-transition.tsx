@@ -44,14 +44,14 @@ const OPEN_SPRING = { duration: 450, dampingRatio: 0.85 };
 const CLOSE_SPRING = { duration: 400, dampingRatio: 1 };
 const CANCEL_SPRING = { duration: 350, dampingRatio: 1 };
 const CHROME_FADE_MS = 200;
-/** How quickly a closing item still on its way to its square fades when the album is scrolled. */
+/** How quickly a closing item still on its way to its square fades when the grid is scrolled. */
 const LANDING_FADE_MS = 150;
 
 /** The item the viewer is showing, as the grid has it and once it's loaded. */
 type Flight = { thumb?: string; display?: string };
 
 /**
- * Where the viewer's item is, shared by the viewer and the layer over the album that finishes its
+ * Where the viewer's item is, shared by the viewer and the layer over the grid that finishes its
  * closing (`ZoomTransitionProvider`).
  */
 type Geometry = {
@@ -64,9 +64,9 @@ type Geometry = {
   /** The square it opens from and closes into, or where it fades to without one. */
   target: SharedValue<Rect>;
   hasTarget: SharedValue<boolean>;
-  /** 1 once the viewer is gone and the layer over the album is drawing the item. */
+  /** 1 once the viewer is gone and the layer over the grid is drawing the item. */
   handedOff: SharedValue<number>;
-  /** How far the album is scrolled, kept by the album as it scrolls (`useLandingScroll`). */
+  /** How far the grid is scrolled, kept by the grid as it scrolls (`useLandingScroll`). */
   scroll: SharedValue<number>;
   /** How far it was scrolled when the viewer went: the item's square has moved since by the rest. */
   scrollAtHandOff: SharedValue<number>;
@@ -82,9 +82,9 @@ const ZoomContext = createContext<
 >(null);
 
 /**
- * Holds the viewer's opening and closing, and draws the end of its closing over the album, so the
- * viewer can go as soon as a close starts and the album takes touches again at once (as Photos does)
- * instead of after the item lands in its square. Wraps the stack the viewer and the album are in.
+ * Holds the viewer's opening and closing, and draws the end of its closing over the grid, so the
+ * viewer can go as soon as a close starts and the grid takes touches again at once (as Photos does)
+ * instead of after the item lands in its square. Wraps the stack the viewer and the grids are in.
  */
 export function ZoomTransitionProvider({ children }: { children: ReactNode }) {
   const [geometry] = useState<Geometry>(() => ({
@@ -153,7 +153,7 @@ export function useLandingScroll() {
 
 /**
  * Fades out a closing viewer's item still on its way to its square, and shows the square: for the
- * album to call when it's scrolled, which moves the square out from under it.
+ * grid to call when it's scrolled, which moves the square out from under it.
  */
 export function useFinishLanding() {
   const context = useContext(ZoomContext);
@@ -163,7 +163,7 @@ export function useFinishLanding() {
 }
 
 /**
- * The item on its way back into its square once the viewer is gone, over the album and letting
+ * The item on its way back into its square once the viewer is gone, over the grid and letting
  * touches through. It's there all along, unseen, with the viewer's item loaded, so taking over from
  * the viewer doesn't show.
  */
@@ -180,7 +180,7 @@ function Landing({
   const shownStyle = useAnimatedStyle(() => ({
     opacity: geometry.handedOff.value,
   }));
-  // With the album, as it's scrolled under it: its square goes along, so it still lands in it.
+  // With the grid, as it's scrolled under it: its square goes along, so it still lands in it.
   const scrolledStyle = useAnimatedStyle(() => ({
     transform: [
       {
@@ -220,9 +220,9 @@ function Landing({
 
 /**
  * The viewer's opening and closing, like Photos: the item grows out of its square in the grid,
- * dragging it down shrinks it and lets the album show through, and letting go shrinks it back into
+ * dragging it down shrinks it and lets the grid show through, and letting go shrinks it back into
  * its square (or settles it back open). The viewer goes as soon as it starts closing
- * (`onHandOff`): the rest is drawn over the album.
+ * (`onHandOff`): the rest is drawn over the grid.
  *
  * All of it runs on the UI thread, by transforms alone: a frame (`frameStyle`, clipping) goes from
  * the square to the screen, and the screen inside it (`contentStyle`) is scaled back so the item
@@ -243,7 +243,7 @@ export function useZoomTransition({
   from: Rect | undefined;
   /** The item's size on screen: centred, shown whole. */
   fitted: Size;
-  /** The item showing, for the album to draw once the viewer is gone. */
+  /** The item showing, to draw over the grid once the viewer is gone. */
   flight: Flight;
   /** Whether the header and buttons are showing. */
   chrome: boolean;
@@ -252,7 +252,7 @@ export function useZoomTransition({
   findTarget: () => Promise<Rect | undefined>;
   onDrag: (dragging: boolean) => void;
   onClosing: () => void;
-  /** The close has started and is drawn over the album now: the viewer should go, at once. */
+  /** The close has started and is drawn over the grid now: the viewer should go, at once. */
   onHandOff: () => void;
 }) {
   const context = useContext(ZoomContext);
@@ -330,7 +330,7 @@ export function useZoomTransition({
   const settleClosed = () => {
     'worklet';
     scrollAtHandOff.value = scroll.value;
-    // Here, on the UI thread, so the album's layer shows on the same frame the viewer's black goes.
+    // Here, on the UI thread, so the layer over the grid shows on the same frame the viewer's black goes.
     handedOff.value = 1;
     progress.value = withSpring(0, CLOSE_SPRING, (finished) => {
       'worklet';
@@ -449,7 +449,7 @@ function useZoomStyles(
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity:
-      // The viewer's black goes once the album's layer draws it, until the viewer is gone: the two
+      // The viewer's black goes once the layer over the grid draws it, until the viewer is gone: the two
       // over each other, part faded, are darker than either.
       (viewer ? 1 - handedOff.value : 1) *
       clamp(progress.value) *
