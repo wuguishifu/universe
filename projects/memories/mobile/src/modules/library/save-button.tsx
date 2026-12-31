@@ -7,10 +7,11 @@ import { ActivityIndicator, Alert, Linking, Pressable } from 'react-native';
 
 import {
   type PhotosLibraryService,
-  useAlbumItem,
   usePhotosLibraryService,
 } from '@libs/photos-library-client';
 import type { AlbumItem } from '@libs/photos-library-contracts';
+
+import { useViewerItem } from './viewer-item';
 
 /** Originals are downloaded here, then handed to Photos and deleted. */
 const originalsDirectory = new Directory(Paths.cache, 'originals');
@@ -21,7 +22,7 @@ const originalsDirectory = new Directory(Paths.cache, 'originals');
  */
 export function SaveButton({ itemId }: { itemId: string }) {
   const service = usePhotosLibraryService();
-  const { data: item } = useAlbumItem(itemId);
+  const { data: item } = useViewerItem(itemId);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {

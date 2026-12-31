@@ -13,7 +13,6 @@ import {
 } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 
-import { useAlbumItem } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
 import { VIEWER_BACKGROUND } from '../theme';
@@ -22,6 +21,7 @@ import { Button, Message } from '../ui/ui';
 import { describeLoadError } from './album-errors';
 import { useViewedList } from './timeline/viewed-list';
 import { ViewerChrome } from './viewer-chrome';
+import { OwnItemsContext, useViewerItem } from './viewer-item';
 import { ViewerPage } from './viewer-page';
 import { ViewerPager } from './viewer-pager';
 import {
@@ -43,14 +43,27 @@ const OPEN_WAIT_MS = 150;
  * removes it, at once. It goes as soon as it starts closing, and the rest is drawn over the grid.
  */
 export function ItemViewer({
-  listName,
-  itemId,
-}: {
+  own = false,
+  ...viewer
+}: ViewerProps & {
+  /** Whether the grid is of the user's own items. */
+  own?: boolean;
+}) {
+  return (
+    <OwnItemsContext value={own}>
+      <Viewer {...viewer} />
+    </OwnItemsContext>
+  );
+}
+
+type ViewerProps = {
   /** The grid it's over (`viewed-list`). */
   listName: string;
   /** The one it's opened on. */
   itemId: string;
-}) {
+};
+
+function Viewer({ listName, itemId }: ViewerProps) {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const list = useViewedList(listName);
@@ -75,7 +88,7 @@ export function ItemViewer({
   // The item showing: the one it was opened on, until another is swiped to.
   const shownId = current?.id ?? itemId;
   // As it's loaded (the page's query): what's drawn over the grid once this is gone.
-  const detail = useAlbumItem(shownId);
+  const detail = useViewerItem(shownId);
 
   const transition = useZoomTransition({
     from,
