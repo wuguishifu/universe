@@ -119,6 +119,26 @@ export const libraryFiltersSchema = z.object({
 });
 export type LibraryFilters = z.infer<typeof libraryFiltersSchema>;
 
+/**
+ * Where the original a cut was made from is, while there's one to open or delete. It can't be
+ * deleted unless it's `ready`. Values as OriginalViewStatus has them (originals.ts).
+ */
+export const SHARE_ORIGINAL_STATUSES = [
+  'processing',
+  'detecting',
+  'cutting',
+  'ready',
+] as const;
+
+/** The original a cut was made from, as the cut's owner sees it. */
+export const shareOriginalSchema = z.object({
+  clipId: z.string(),
+  status: z.enum(SHARE_ORIGINAL_STATUSES),
+  /** How many other cuts the pipeline made of it are left. */
+  otherCutCount: z.number().int(),
+});
+export type ShareOriginal = z.infer<typeof shareOriginalSchema>;
+
 /** A cut's share page, as whoever's asking sees it. */
 export const shareSchema = z.object({
   cutId: z.string(),
@@ -148,6 +168,11 @@ export const shareSchema = z.object({
    * since it can quote voice chat. Null for anyone else, or until there is one.
    */
   description: z.string().nullable(),
+  /**
+   * The original it was cut from. Null once that's gone, and for anyone but the cut's owner. A
+   * clipper-service older than the app reading this leaves it out.
+   */
+  original: shareOriginalSchema.nullish(),
   videoUrl: z.string(),
   thumbnailUrl: z.string(),
 });

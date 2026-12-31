@@ -4,7 +4,7 @@ The clipper views that [clipper-web](../web/README.md) and [clipper-desktop](../
 share: the library (a page of the user's cuts, with a search, game, category and order pickers, and
 a filter for the AI's new ones), another user's public clips (the same, of their public cuts only,
 without what's new), a cut's page (its video and, for its owner, renaming, public or private, its
-share link, deleting it, and keeping it while it's new), the user's originals (their uploaded recordings, to
+share link, deleting it, keeping it while it's new, and opening or deleting the original it was cut from), the user's originals (their uploaded recordings, to
 download, auto detect or delete), the editor, which makes one cut of an original by hand (with
 auto detect's suggested moments marked on its timeline, to pick from), and the user's
 settings (finding clips with AI, what new cuts start as). The views
@@ -44,7 +44,8 @@ An app wraps the views in three providers (and an app that records, a fourth):
   when the service can't be reached, the device is offline, or nobody's signed in.
   `LocalOriginalEditor` opens one in the editor, played from the device, which cuts it on the
   device. The library lists the cuts on the device the same way, and `LocalClip` is one's page
-  (no share link: Share is greyed out, with Show in folder and Delete). clipper-web leaves it out,
+  (no share link: Share is greyed out, with Show in folder, Delete, and opening or deleting the
+  recording it was cut from). clipper-web leaves it out,
   and shows only what's uploaded.
 - The query hooks and their `queryOptions` factories (`libraryPageQuery`, `shareQuery`, …) take
   that client, so a server can prefetch with its own and hydrate. `clipperKeys` names their keys,

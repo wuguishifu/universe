@@ -29,6 +29,7 @@ import {
 } from '../../store/cuts.store';
 import { formatRecordedAt } from '../../store/db';
 import { DescriptionsStore } from '../../store/descriptions.store';
+import { OriginalsStore } from '../../store/originals.store';
 import { ConvexUsersService } from '../common/convex-users.service';
 import {
   MediaSigner,
@@ -38,6 +39,7 @@ import { messageOf } from '../common/message-of';
 import { DescriptionsService } from '../descriptions/descriptions.service';
 import { autoKeepAt } from '../keep/keep-rules';
 import { KeepService } from '../keep/keep.service';
+import { shareOriginal } from '../originals/originals';
 
 import { canDownloadCut, cutFilename } from './download';
 import { hasWords, SEARCH_INSTRUCTION } from './search';
@@ -59,6 +61,7 @@ export class CutsService {
     private readonly embeddings: EmbeddingsClient,
     private readonly descriptions: DescriptionsService,
     private readonly descriptionsStore: DescriptionsStore,
+    private readonly originalsStore: OriginalsStore,
     private readonly keepService: KeepService,
     private readonly environmentService: EnvironmentService,
   ) {}
@@ -183,13 +186,15 @@ export class CutsService {
     if (cut.visibility !== 'public' && !isOwner) return null;
 
     const now = Date.now();
-    const [videoUrl, thumbnailUrl, displayName, texts] = await Promise.all([
-      this.signer.sign(videoOf(cut), now),
-      this.signer.sign(thumbnailOf(cut), now),
-      this.displayName(clip.userId),
-      // Only its owner's to read: it can quote voice chat.
-      isOwner ? this.descriptionsStore.texts([cut.id]) : null,
-    ]);
+    const [videoUrl, thumbnailUrl, displayName, texts, original] =
+      await Promise.all([
+        this.signer.sign(videoOf(cut), now),
+        this.signer.sign(thumbnailOf(cut), now),
+        this.displayName(clip.userId),
+        // Only its owner's to read: it can quote voice chat.
+        isOwner ? this.descriptionsStore.texts([cut.id]) : null,
+        isOwner ? this.originalsStore.find(clip.userId, clip.id) : null,
+      ]);
     return {
       cutId: cut.id,
       title: cut.title,
@@ -211,6 +216,7 @@ export class CutsService {
         ? (autoKeepAt(cut, AUTO_KEEP_DAYS)?.toISOString() ?? null)
         : null,
       description: texts?.get(cut.id) ?? null,
+      original: shareOriginal(original, cut.id, viewerId),
       videoUrl,
       thumbnailUrl,
     };

@@ -220,6 +220,9 @@ media-embed-service (API_TOKEN)
   window and valid for two, so an object has one URL all through a window and browsers and link
   previews cache it ([media-signer.service.ts](src/modules/common/media-signer.service.ts)).
 - Share pages show who made the cut by the name they chose, which Convex has (`users.displayName`).
+- A share page tells the cut's owner, and nobody else, about the `original` it was cut from while
+  that's still uploaded: its ID, its status and how many other AI cuts it has, to open or delete it
+  from there.
 - Deleting a cut removes its files from S3 first, then its rows, so a delete that fails partway
   leaves a cut that can be deleted again. Its segment stays, so a clip job's costs still add up.
 

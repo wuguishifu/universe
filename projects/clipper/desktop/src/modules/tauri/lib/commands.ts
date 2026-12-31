@@ -197,7 +197,7 @@ export type LocalCut = {
   game: string | null;
   /** When the clip it's from was recorded, like `Clip.savedAt`. */
   recordedAt: string | null;
-  /** The clip it's from, which may since have been deleted or uploaded. */
+  /** The clip it's from, which may since have been uploaded. Null once it's been deleted. */
   sourceClipId: number | null;
   sourcePath: string;
   startSec: number;

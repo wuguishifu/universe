@@ -10,13 +10,14 @@ import { sharePath } from '../../format';
 import { useClipperUi } from '../providers/clipper-ui-provider';
 
 import { DeleteCutButton } from './delete-cut-button';
+import { OriginalControls } from './original-controls';
 import { useUpdateCut } from './queries';
 
 const MAX_TITLE_LENGTH = SEGMENT_LIMITS.maxTitleLength;
 
 /**
  * The owner's title (click to rename), who can see the cut, its share link, and deleting it (a new
- * cut's KeepNote has that instead).
+ * cut's KeepNote has that instead), and the original it was cut from while that's there.
  */
 export function OwnerControls({ share }: { share: Share }) {
   const { shareOrigin } = useClipperUi();
@@ -39,6 +40,7 @@ export function OwnerControls({ share }: { share: Share }) {
           <DeleteCutButton cutId={share.cutId} title={share.title} />
         )}
       </div>
+      {share.original && <OriginalControls original={share.original} />}
     </div>
   );
 }
