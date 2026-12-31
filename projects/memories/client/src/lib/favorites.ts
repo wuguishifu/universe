@@ -29,6 +29,8 @@ export type FavoriteChange = { itemIds: string[]; favorite: boolean };
 /** Under `albumKeys.library()`, so the library's live events refresh it too. */
 const favoriteIdsKey = [...albumKeys.library(), 'favorite-ids'];
 const setFavoritesKey = ['set-favorites'];
+/** How long after loading them has failed, retries and all, to try again. */
+const RETRY_FAILED_MS = 10_000;
 
 /**
  * Which items are the user's favorites, wherever they're shown, or undefined until that's known. A
@@ -40,6 +42,9 @@ export function useFavorites(): ReadonlySet<string> | undefined {
     queryKey: favoriteIdsKey,
     queryFn: ({ signal }) => client.library.favoriteIds({}, { signal }),
     enabled: userId !== null,
+    // Without them there's no telling what a heart should show, so nothing can be changed until it works.
+    refetchInterval: ({ state }) =>
+      state.status === 'error' ? RETRY_FAILED_MS : false,
   });
   const changes = useMutationState({
     filters: { mutationKey: setFavoritesKey, status: 'pending' },
