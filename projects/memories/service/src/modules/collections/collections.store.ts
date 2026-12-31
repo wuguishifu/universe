@@ -28,6 +28,7 @@ import {
   type Tx,
 } from '@libs/photos-library-core';
 import {
+  type AlbumEntryMonths,
   COLLECTION_COVERS,
   type ItemIdsQuery,
   type ListMonths,
@@ -156,11 +157,11 @@ export class CollectionsStore {
     return await this.pageOf(this.entriesOf(albumId), paging);
   }
 
-  /** How many of `entriesPage`'s entries each month has. Check as for that. */
+  /** How many of `entriesPage`'s entries each month has, and which are collections. Check as for that. */
   public async entryMonths(
     albumId: string,
     timeZone: string,
-  ): Promise<ListMonths['months']> {
+  ): Promise<AlbumEntryMonths['months']> {
     return await this.monthsOf(this.entriesOf(albumId), timeZone);
   }
 
@@ -446,7 +447,7 @@ export class CollectionsStore {
   private async monthsOf(
     list: ReturnType<CollectionsStore['entriesOf']>,
     timeZone: string,
-  ): Promise<ListMonths['months']> {
+  ): Promise<AlbumEntryMonths['months']> {
     const [span] = await this.db
       .select({
         from: sql<Date | null>`min(${list.at})`.mapWith(items.takenAt),
@@ -456,7 +457,13 @@ export class CollectionsStore {
     if (!span?.from || !span.to) return [];
     const months = monthStarts({ from: span.from, to: span.to }, timeZone);
     const counted = await this.db
-      .select({ number: monthNumber(list.at, months), count: count() })
+      .select({
+        number: monthNumber(list.at, months),
+        count: count(),
+        collectionIds: sql<
+          string[]
+        >`coalesce(array_agg(${list.collectionId}::text order by ${list.at} desc, ${list.tie} desc) filter (where ${list.collectionId} is not null), '{}')`,
+      })
       .from(list)
       // By position: written out again, the months are another parameter, and so another expression.
       .groupBy(sql`1`);

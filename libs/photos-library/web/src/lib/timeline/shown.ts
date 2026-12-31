@@ -110,6 +110,33 @@ export function keepUp(
     : next;
 }
 
+/**
+ * With the months that aren't shown but have squares of the app's own: those squares, since they don't
+ * wait, and nothing else. Only for when `latest` has changed: until it has been read again, it can
+ * still have a square that `keepUp` has just taken out. The same array if there are none.
+ */
+export function addOthers(shown: ShownMonth[], latest: Months): ShownMonth[] {
+  const known = new Set(shown.map(({ month }) => month));
+  const missing = latest.flatMap(({ month, others = [] }): ShownMonth[] =>
+    known.has(month) || others.length === 0
+      ? []
+      : [
+          {
+            month,
+            count: others.length,
+            ids: others.map((id) => ({
+              id,
+              canDelete: false,
+              selectable: false,
+            })),
+          },
+        ],
+  );
+  return missing.length === 0
+    ? shown
+    : [...shown, ...missing].sort((a, b) => (a.month < b.month ? 1 : -1));
+}
+
 function keepUpMonth(
   was: ShownMonth,
   latestCount: number,
@@ -122,7 +149,8 @@ function keepUpMonth(
   if (now && (!ids || (was.outdated && !outdated.has(month)))) {
     const next = showMonth(month, latestCount, loaded, outdated);
     if (next.ids) return next;
-  } else if (now && ids) {
+  } else if (now && ids && !(outdated.has(month) && ids.every(isOther))) {
+    // (`addOthers` can know of squares that an outdated list doesn't have yet.)
     if (ids === now) return was;
     const places = placesOf(ids);
     const next = now.filter(

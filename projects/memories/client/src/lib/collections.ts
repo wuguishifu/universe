@@ -14,6 +14,7 @@ import {
   dropListedItems,
   isNotFound,
   type TimelinePage,
+  type TimelineMonths,
   type TimelineSource,
   type TimelineSquare,
   useSigningWindow,
@@ -22,6 +23,7 @@ import {
   ALBUM_PAGE_SIZE,
   type AlbumEntriesPage,
   type AlbumEntryIds,
+  type AlbumEntryMonths,
   type Collection,
   MAX_ALBUM_PAGE_SIZE,
   MAX_COLLECTION_ITEMS,
@@ -146,8 +148,10 @@ export function useEntriesTimeline(
       ready,
       monthsKey: [...key, 'months'],
       itemsKey: [...key, 'items'],
-      months: (query, signal) =>
-        client.albums.entryMonths({ params, query }, { signal }),
+      months: async (query, signal) =>
+        toTimelineMonths(
+          await client.albums.entryMonths({ params, query }, { signal }),
+        ),
       items: async (query, signal) =>
         toTimelinePage(
           await client.albums.entries({ params, query }, { signal }),
@@ -174,6 +178,15 @@ export function toTimelinePage({
         ? { type: 'item', itemId: entry.item.id }
         : { type: 'other', other: entry.collection },
     ),
+  };
+}
+
+function toTimelineMonths({ months }: AlbumEntryMonths): TimelineMonths {
+  return {
+    months: months.map(({ collectionIds, ...month }) => ({
+      ...month,
+      others: collectionIds,
+    })),
   };
 }
 

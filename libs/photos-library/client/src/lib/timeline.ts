@@ -26,6 +26,14 @@ export type TimelinePage<Other = never> = AlbumItemsPage & {
   order?: readonly TimelineEntry<Other>[];
 };
 
+/** How many squares each month has, newest first. */
+export type TimelineMonths = {
+  months: (ListMonths['months'][number] & {
+    /** The IDs of those that are the app's own. */
+    others?: readonly string[];
+  })[];
+};
+
 /**
  * A list too long to load, for a grid that reads only what's on screen. `Other` is what it has besides
  * items, if anything.
@@ -42,7 +50,7 @@ export type TimelineSource<Other extends { id: string } = never> = {
   months: (
     query: { timeZone: string },
     signal?: AbortSignal,
-  ) => Promise<ListMonths>;
+  ) => Promise<TimelineMonths>;
   /** A page of a month. */
   items: (
     query: { month: string; timeZone: string; page: number; pageSize: number },

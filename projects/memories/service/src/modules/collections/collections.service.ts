@@ -14,6 +14,7 @@ import {
   type AlbumEntriesPage,
   type AlbumEntry,
   type AlbumEntryIds,
+  type AlbumEntryMonths,
   type AlbumItem,
   type AlbumItemsPage,
   type Collection,
@@ -259,7 +260,7 @@ export class CollectionsService {
     albumId: string,
     timeZone: string,
     viewer: string,
-  ): Promise<ListMonths> {
+  ): Promise<AlbumEntryMonths> {
     await this.checkAlbum(albumId, viewer);
     return { months: await this.collections.entryMonths(albumId, timeZone) };
   }

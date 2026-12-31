@@ -1,8 +1,10 @@
-import type { TimelineSquare } from '@libs/photos-library-client';
-import type { ListMonths } from '@libs/photos-library-contracts';
+import type {
+  TimelineMonths,
+  TimelineSquare,
+} from '@libs/photos-library-client';
 
 /** How many squares each month has, newest first. */
-export type Months = ListMonths['months'];
+export type Months = TimelineMonths['months'];
 
 /**
  * What the grid shows of a month. While it's on screen that's exactly which squares, so that it stays

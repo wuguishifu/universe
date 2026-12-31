@@ -84,6 +84,17 @@ export const albumEntryIdsSchema = z.object({
 });
 export type AlbumEntryIds = z.infer<typeof albumEntryIdsSchema>;
 
+export const albumEntryMonthsSchema = z.object({
+  /** As `listMonthsSchema`'s. */
+  months: z.array(
+    listMonthsSchema.shape.months.element.extend({
+      /** Which of its entries are collections, in the album's order. */
+      collectionIds: z.array(z.string()),
+    }),
+  ),
+});
+export type AlbumEntryMonths = z.infer<typeof albumEntryMonthsSchema>;
+
 /** An album with each of its collections shown as one thing, next to `albums.items`' every item. */
 export const albumEntriesRoutes = {
   entries: oc
@@ -114,7 +125,7 @@ export const albumEntriesRoutes = {
         query: monthsQuerySchema,
       }),
     )
-    .output(listMonthsSchema)
+    .output(albumEntryMonthsSchema)
     .errors({ not_found: { status: 404 } }),
   entryIds: oc
     .route({

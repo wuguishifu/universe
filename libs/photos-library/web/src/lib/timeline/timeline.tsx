@@ -45,7 +45,13 @@ import {
   samePlace,
   type ShownMonth,
 } from './layout';
-import { keepUp, type SelectedRange, showAll, showSelected } from './shown';
+import {
+  addOthers,
+  keepUp,
+  type SelectedRange,
+  showAll,
+  showSelected,
+} from './shown';
 import { useSettled } from './use-settled';
 import { useTimelineItems } from './use-timeline-items';
 
@@ -186,14 +192,22 @@ export function Timeline<Other extends { id: string } = never>({
   const [justSelected, setJustSelected] = useState<readonly SelectedRange[]>(
     [],
   );
-  const next = showingAll
-    ? showAll(latest, loaded, outdated)
-    : justSelected.length > 0
-      ? justSelected.reduce(
-          (all, range) => showSelected(all, latest, loaded, outdated, range),
-          shown,
-        )
-      : keepUp(shown, latest, loaded, outdated, onScreen);
+  const [keptUpWith, setKeptUpWith] = useState(latest);
+  let next: ShownMonth[];
+  if (showingAll) {
+    next = showAll(latest, loaded, outdated);
+  } else if (justSelected.length > 0) {
+    next = justSelected.reduce(
+      (all, range) => showSelected(all, latest, loaded, outdated, range),
+      shown,
+    );
+  } else {
+    next = keepUp(shown, latest, loaded, outdated, onScreen);
+    if (latest !== keptUpWith) {
+      next = addOthers(next, latest);
+      setKeptUpWith(latest);
+    }
+  }
   if (showingAll) setShowingAll(false);
   if (justSelected.length > 0) setJustSelected([]);
   if (next !== shown) setShown(next);

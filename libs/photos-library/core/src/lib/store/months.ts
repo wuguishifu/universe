@@ -47,18 +47,18 @@ export function monthNumber(at: SQLWrapper, months: MonthStart[]): SQL<number> {
   return sql<number>`width_bucket(${at}, ${`{${starts}}`}::timestamptz[])`;
 }
 
-/** What was counted by `monthNumber`, newest first. */
-export function countsByMonth(
-  counted: { number: number; count: number }[],
+/** What was counted by `monthNumber`, newest first, with anything else that was read by it. */
+export function countsByMonth<T extends { count: number }>(
+  counted: (T & { number: number })[],
   months: MonthStart[],
-): { month: string; count: number }[] {
+): (Omit<T, 'number'> & { month: string })[] {
   return (
     [...counted]
       .sort((a, b) => b.number - a.number)
       // Something added since `months` were read can be outside them: the last only ends the others.
-      .flatMap(({ number, count }) => {
+      .flatMap(({ number, ...rest }) => {
         const month = number < months.length && months[number - 1]?.month;
-        return month ? { month, count } : [];
+        return month ? { ...rest, month } : [];
       })
   );
 }
