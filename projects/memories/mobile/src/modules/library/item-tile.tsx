@@ -31,6 +31,7 @@ export const ItemTile = memo(function ItemTile({
   item,
   size,
   waiting,
+  favorite,
   selecting,
   selected,
   onSelect,
@@ -43,6 +44,8 @@ export const ItemTile = memo(function ItemTile({
   size: number;
   /** Whether to hold off loading its thumbnail. */
   waiting: boolean;
+  /** Whether to mark it as one of the user's favorites. */
+  favorite: boolean;
   /** Whether the grid is selecting, and this is selected. */
   selecting: boolean;
   selected: boolean;
@@ -77,7 +80,7 @@ export const ItemTile = memo(function ItemTile({
     <TouchableWithoutFeedback
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
-      accessibilityLabel={`${describeKind(item)}, ${formatTakenAt(item.takenAt)}`}
+      accessibilityLabel={`${describeKind(item)}, ${formatTakenAt(item.takenAt)}${favorite ? ', favorite' : ''}`}
       onPress={() => (selecting ? onSelect(item) : void open())}
     >
       <View
@@ -104,6 +107,11 @@ export const ItemTile = memo(function ItemTile({
         {item.isLivePhoto && (
           <View style={styles.live}>
             <LiveBadge />
+          </View>
+        )}
+        {favorite && (
+          <View style={styles.favorite}>
+            <SymbolView name="heart.fill" size={12} tintColor="#ffffff" />
           </View>
         )}
         {item.kind === 'video' && (
@@ -165,6 +173,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   live: { position: 'absolute', left: 4, top: 4 },
+  favorite: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    padding: 3,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
   badge: {
     position: 'absolute',
     right: 4,

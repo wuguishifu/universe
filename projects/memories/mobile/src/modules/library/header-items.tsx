@@ -43,6 +43,38 @@ export function menuButton(items: MenuItems): HeaderItem {
   };
 }
 
+/** The menu for what's selected of the user's own items, wherever they are. */
+export function ownItemsMenu({
+  count,
+  onAddToAlbum,
+  onDelete,
+}: {
+  /** How many are selected. */
+  count: number;
+  /** Asks which album to add them to, given the label of the button it's asked from. */
+  onAddToAlbum: (from: string) => void;
+  /** Deletes them, given the same. */
+  onDelete: (from: string) => void;
+}): MenuItems {
+  return [
+    {
+      type: 'action',
+      label: 'Add to Album',
+      icon: { type: 'sfSymbol', name: 'rectangle.stack.badge.plus' },
+      disabled: count === 0,
+      onPress: () => onAddToAlbum(MENU_LABEL),
+    },
+    {
+      type: 'action',
+      label: 'Delete',
+      icon: { type: 'sfSymbol', name: 'trash' },
+      destructive: true,
+      disabled: count === 0,
+      onPress: () => onDelete(MENU_LABEL),
+    },
+  ];
+}
+
 /** In the menu's place while the photo picker hands over what was picked. */
 export function addingIndicator(): HeaderItem {
   return {

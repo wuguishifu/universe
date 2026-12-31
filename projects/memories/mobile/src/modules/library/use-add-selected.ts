@@ -6,13 +6,15 @@ import { describeAddition } from '@projects/memories-client';
 import { BarButtonSheet } from '../../../modules/bar-button-sheet';
 
 import { setAlbumRequest } from './album-request';
-import { LIBRARY_LIST } from './timeline/viewed-list';
 
 /**
- * Adds the library's selected items to an album picked in a sheet (`library/add`), then stops
- * selecting. When none can be added, it says so out of the bar button it's given the label of instead.
+ * Adds the selected items to an album picked in a sheet (`library/add`), then stops selecting. When none can be added, it says so out of the bar button it's given the label of instead.
  */
-export function useAddSelected(selection: ItemSelection) {
+export function useAddSelected(
+  selection: ItemSelection,
+  /** The grid they're in (`viewed-list`): the library's, or its favorites'. */
+  listName: string,
+) {
   const router = useRouter();
   return async (from: string) => {
     const addition = describeAddition(selection.items);
@@ -28,9 +30,9 @@ export function useAddSelected(selection: ItemSelection) {
     }
     setAlbumRequest({
       ...addition,
-      listName: LIBRARY_LIST,
+      listName,
       onDone: selection.end,
     });
-    router.push('/library/add');
+    router.push({ pathname: '/library/add', params: { list: listName } });
   };
 }

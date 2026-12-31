@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import {
+  onlyItems,
   placeAt,
   positionOf,
   useTimelineItems,
@@ -46,7 +47,8 @@ type PageProps = {
 
 /**
  * A grid's items side by side, in its order, from the one it's opened on. It reads those around the one
- * showing as it goes, so it can go through all of a list the grid has only loaded some of.
+ * showing as it goes, so it can go through all of a list the grid has only loaded some of. Squares that
+ * aren't items (an album's collections) have no page.
  */
 export function ViewerPager({
   list,
@@ -57,34 +59,32 @@ export function ViewerPager({
 }: PageProps & {
   list: ViewedList;
   itemId: string;
-  /** Gets the item a swipe ends on, and where it is in the grid, or nothing while it loads. */
-  onCurrent: (item: AlbumItemSummary | undefined, position: number) => void;
+  /** Gets the item a swipe ends on, and which of the grid's squares it is, or nothing while it loads. */
+  onCurrent: (item: AlbumItemSummary | undefined, square?: number) => void;
   /** Instead, for an item that isn't in the grid. */
   fallback: ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const { source, timeZone, shown, latest } = list;
-  /** Which of the grid's squares is showing, and what was in it. */
+  const items = onlyItems(shown, latest);
+  /** Which of the grid's items is showing, from 0, and its ID. */
   const [at, setAt] = useState<{ position: number; id: string | undefined }>(
-    () => ({ position: positionOf(shown, itemId) ?? -1, id: itemId }),
+    () => ({ position: positionOf(items, itemId) ?? -1, id: itemId }),
   );
 
   const around: Parameters<typeof useTimelineItems>[2]['squares'][number][] =
     [];
   for (let i = -AHEAD; i <= AHEAD; i++) {
-    const found = at.position < 0 ? undefined : placeAt(shown, at.position + i);
+    const found = at.position < 0 ? undefined : placeAt(items, at.position + i);
     if (!found) continue;
     const { month, place } = found;
+    // Which square it is depends on how many that aren't items come before it.
+    const squares = shown.find((was) => was.month === month.month);
+    const others = (squares?.count ?? month.count) - month.count;
+    const end = place + others + 1;
     const last = around.at(-1);
-    if (last?.month === month.month) last.end = place + 1;
-    else {
-      around.push({
-        month: month.month,
-        start: place,
-        end: place + 1,
-        settled: true,
-      });
-    }
+    if (last?.month === month.month) last.end = end;
+    else around.push({ month: month.month, start: place, end, settled: true });
   }
   const { contents, loaded, retry } = useTimelineItems(source, timeZone, {
     shown,
@@ -95,8 +95,9 @@ export function ViewerPager({
   const known = shown.map((month) =>
     month.ids ? month : { ...month, ids: loaded.get(month.month) },
   );
+  const knownItems = onlyItems(known, latest);
   const idAt = (position: number) => {
-    const found = placeAt(known, position);
+    const found = placeAt(knownItems, position);
     return found?.month.ids?.[found.place]?.id;
   };
   const itemAt = (position: number) => {
@@ -105,10 +106,11 @@ export function ViewerPager({
     return square?.type === 'item' ? square.item : undefined;
   };
 
-  const total = shown.reduce((sum, { count }) => sum + count, 0);
+  const total = knownItems.reduce((sum, { count }) => sum + count, 0);
 
   // Squares can come and go before it: it stays on the same item, or once that's gone, on what's there.
-  const position = at.id === undefined ? undefined : positionOf(known, at.id);
+  const position =
+    at.id === undefined ? undefined : positionOf(knownItems, at.id);
   const idHere = idAt(at.position);
   if (position !== undefined && position !== at.position) {
     setAt({ position, id: at.id });
@@ -146,9 +148,10 @@ export function ViewerPager({
   }, [index, width]);
 
   const current = itemAt(at.position);
+  const square = current && positionOf(known, current.id);
   useEffect(() => {
-    onCurrent(current, at.position);
-  }, [current, at.position, onCurrent]);
+    onCurrent(current, square);
+  }, [current, square, onCurrent]);
 
   if (at.position < 0 || total === 0) return fallback;
   return (

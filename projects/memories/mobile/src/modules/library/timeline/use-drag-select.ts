@@ -164,10 +164,17 @@ export function useDragSelect({
     // easy to miss.
     move.done = selectTo(move).catch(() => undefined);
   };
-  const onStart = (position: number) => {
+  const itemAt = (position: number) => {
     const found = placeAt(latest.current.layout.months, position);
     const item = found?.month.ids?.[found.place];
-    if (!found || !item || item.selectable === false) return;
+    return found && item && item.selectable !== false
+      ? { month: found.month, item }
+      : undefined;
+  };
+  const onStart = (position: number) => {
+    const found = itemAt(position);
+    if (!found) return;
+    const { item } = found;
     from.current = found.month.month;
     moving.current = undefined;
     latest.current.selection.startDrag(item);
@@ -176,6 +183,7 @@ export function useDragSelect({
   // The touch that started selecting, which `hold` is kept on for until it's over.
   const [holding, setHolding] = useState(false);
   const onHold = (position: number) => {
+    if (!itemAt(position)) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setHolding(true);
     onStart(position);

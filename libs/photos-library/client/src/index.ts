@@ -13,6 +13,7 @@ export {
   monthAt,
   type Months,
   newestAdded,
+  onlyItems,
   placeAt,
   positionOf,
   type Row,

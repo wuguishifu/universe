@@ -3,6 +3,7 @@ const month = new Intl.DateTimeFormat(undefined, {
   month: 'long',
   year: 'numeric',
 });
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 const dayAndTime = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -62,6 +63,11 @@ export function fromDateInput(value: string): number | null {
 
 export function formatTakenAt(takenAt: number): string {
   return dayAndTime.format(takenAt);
+}
+
+/** "3:45 PM". */
+export function formatTime(at: number): string {
+  return time.format(at);
 }
 
 /** "0:07", "12:34", "1:02:03". */

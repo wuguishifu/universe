@@ -11,6 +11,7 @@ import {
   layOut,
   monthAt,
   newestAdded,
+  onlyItems,
   placeAt,
   positionOf,
   rowsBetween,
@@ -292,6 +293,41 @@ describe('a square among all of them', () => {
   it('has the position it is found by', () => {
     assert.equal(positionOf(shown, 'b'), 3);
     assert.equal(positionOf(shown, 'c'), undefined);
+  });
+});
+
+describe('only the items', () => {
+  const group = { id: 'group', canDelete: false, selectable: false as const };
+  const latest = [
+    { month: '2025-12', count: 3, others: ['other'] },
+    { month: '2025-10', count: 3, others: ['group'] },
+    { month: '2024-01', count: 1 },
+  ];
+  const ids = [
+    { id: 'a', canDelete: true },
+    group,
+    { id: 'b', canDelete: true },
+  ];
+
+  it("leaves the app's own squares out, known or not", () => {
+    const shown: ShownMonth[] = [
+      { month: '2025-12', count: 3 },
+      { month: '2025-10', count: 3, ids },
+      { month: '2024-01', count: 1 },
+    ];
+    const items = onlyItems(shown, latest);
+    assert.deepEqual(
+      items.map(({ count }) => count),
+      [2, 2, 1],
+    );
+    assert.equal(positionOf(items, 'b'), 3);
+    assert.equal(positionOf(items, 'group'), undefined);
+  });
+
+  it('has as many before and after a month loads', () => {
+    const before = onlyItems([{ month: '2025-10', count: 3 }], latest);
+    const after = onlyItems([{ month: '2025-10', count: 3, ids }], latest);
+    assert.equal(before[0]?.count, after[0]?.count);
   });
 });
 

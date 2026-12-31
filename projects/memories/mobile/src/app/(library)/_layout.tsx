@@ -42,7 +42,12 @@ export default function LibraryLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="library/[itemId]" options={VIEWER} />
             <Stack.Screen name="library/add" options={SHEET} />
+            <Stack.Screen name="favorites/[itemId]" options={VIEWER} />
             <Stack.Screen name="albums/[slug]/[itemId]" options={VIEWER} />
+            <Stack.Screen
+              name="collections/[collectionId]/[itemId]"
+              options={VIEWER}
+            />
             <Stack.Screen name="albums/[slug]/members" options={SHEET} />
             <Stack.Screen name="albums/[slug]/move" options={SHEET} />
             <Stack.Screen

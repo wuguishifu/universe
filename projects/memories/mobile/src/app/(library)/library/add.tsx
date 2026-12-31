@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from 'expo-router';
+
 import { formatCount } from '@libs/photos-library-client';
 import {
   describeAddError,
@@ -11,13 +13,14 @@ import {
 } from '../../../modules/library/album-picker-sheet';
 import { LIBRARY_LIST } from '../../../modules/library/timeline/viewed-list';
 
-/** Which album to add what's selected in the library to. */
+/** Which album to add what's selected in the library, or its favorites (`list`), to. */
 export default function AddToAlbumScreen() {
+  const { list = LIBRARY_LIST } = useLocalSearchParams<{ list?: string }>();
   const { done, onBatch } = useDone();
   const add = useAddItems(onBatch);
   return (
     <AlbumPickerSheet
-      listName={LIBRARY_LIST}
+      listName={list}
       action={add}
       done={done}
       describeLeft={describeNotAdded}

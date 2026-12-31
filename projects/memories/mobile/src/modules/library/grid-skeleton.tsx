@@ -16,6 +16,8 @@ import Animated, {
 
 import { useColors } from '../theme';
 
+import { GRID_SIZES } from './timeline/grid-sizes';
+
 /** One way of a pulse: from full to faint, or back. */
 const PULSE_MS = 900;
 
@@ -97,16 +99,14 @@ export function TileSkeletons({
  */
 export function GridSkeleton({
   header,
-  columns,
-  size,
-  gap,
 }: {
   /** The line above the grid, laid out as the real one is. */
   header: ReactNode;
-  columns: number;
-  size: number;
-  gap: number;
 }) {
+  const { width } = useWindowDimensions();
+  const { gap } = GRID_SIZES;
+  const columns = GRID_SIZES.columnsFor(width);
+  const size = (width - gap * (columns - 1)) / columns;
   return (
     <ScrollView
       scrollEnabled={false}

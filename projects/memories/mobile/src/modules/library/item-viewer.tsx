@@ -19,7 +19,7 @@ import { VIEWER_BACKGROUND } from '../theme';
 import { Button, Message } from '../ui/ui';
 
 import { describeLoadError } from './album-errors';
-import { useViewedList } from './timeline/viewed-list';
+import { FAVORITES_LIST, useViewedList } from './timeline/viewed-list';
 import { ViewerChrome } from './viewer-chrome';
 import { OwnItemsContext, useViewerItem } from './viewer-item';
 import { ViewerPage } from './viewer-page';
@@ -217,6 +217,7 @@ function Viewer({ listName, itemId }: ViewerProps) {
       </GestureDetector>
       <ViewerChrome
         item={current}
+        inFavorites={listName === FAVORITES_LIST}
         shown={chrome && !leaving}
         onBack={() => void transition.close()}
         style={transition.chromeStyle}

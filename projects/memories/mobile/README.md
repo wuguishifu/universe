@@ -16,9 +16,10 @@ same `memories` grant.
   old, when the app comes back to the front, and on pull to refresh.
 - **Screens:** the system's tab bar has the library (`/`: everything the user uploaded, or only what's in
   no album) and the albums (`/albums`, and an album's grid, `/albums/[slug]`), each with a stack of its
-  own ([`(tabs)`](<src/app/(library)/(tabs)/_layout.tsx>)). The viewer (`/library/[itemId]`,
-  `/albums/[slug]/[itemId]`) and the sheets are outside the tabs, so they cover the bar. The viewer
-  swipes through the grid's items, zooms photos, and plays videos' web-playable copies.
+  own ([`(tabs)`](<src/app/(library)/(tabs)/_layout.tsx>)). Rows over the albums open the user's favorites
+  (`/favorites`) and every album's collections (`/collections`). The viewer (`[itemId]` under each grid's
+  route) and the sheets are outside the tabs, so they cover the bar. The viewer swipes through the grid's
+  items, zooms photos, and plays videos' web-playable copies.
 - **The grid** ([`timeline-grid.tsx`](src/modules/library/timeline/timeline-grid.tsx)) is all of a list by
   month, laid out by `useTimeline` in `@libs/photos-library-client`. Only the rows on screen exist, and
   they load once it stops there.
@@ -28,12 +29,21 @@ same `memories` grant.
     since rows drawn after a jump never catch up with the finger.
   - The viewer reads the same list as the grid under it
     ([`viewed-list.ts`](src/modules/library/timeline/viewed-list.ts)), loading items around the one
-    showing, so it can swipe past what the grid has loaded. Both tabs' grids can be open, with the same
+    showing, so it can swipe past what the grid has loaded. More than one grid can be open, with the same
     item in each, so a grid has a name that says which one the viewer is over.
+- **Favorites:** the user's own items have a heart in the viewer, and a toolbar button marks or unmarks
+  what's selected. Favorites have a heart on their square, except in `/favorites`, where they all are. One
+  that's unmarked there leaves the list, and the viewer goes on to the next.
+- **Collections** can be seen, and their items selected, but not made or changed. An album's menu has
+  whether each is one square among its items
+  ([`collection-tile.tsx`](src/modules/library/collection-tile.tsx)) or everything is by itself. The viewer
+  skips those squares: it counts only items, which it can before a month has loaded
+  (`onlyItems` in `@libs/photos-library-client`).
 - **A grid's header** has the system's own buttons
   ([`header-items.tsx`](src/modules/library/header-items.tsx)): a menu (Add Photos, an album's Share, and
-  what the library shows) and Select. On iOS 26 menus grow out of their button and the buttons blur into each other as they
-  change, which needs header changes to be animated: `patches/react-native-screens.patch` does that.
+  what the library or an album shows) and Select. On iOS 26 menus grow out of their button and the
+  buttons blur into each other as they change, which needs header changes to be animated:
+  `patches/react-native-screens.patch` does that.
 - **Uploads:** Add Photos, in an album's menu or the library's (for only the library), opens the system
   photo picker, which hands over the original files (HEIC and video as they are, a Live Photo's still,
   iCloud originals downloaded). They go through `@libs/photos-library-client`'s upload queue, like the
@@ -55,9 +65,10 @@ same `memories` grant.
   action sheet, coming out of the button it was asked from
   ([`modules/bar-button-sheet`](modules/bar-button-sheet), Swift).
   A toolbar takes the tab bar's place meanwhile.
-- **Moving and adding:** an album's Move to Album and the library's Add to Album open a sheet of albums
-  over the grid ([`album-picker-sheet.tsx`](src/modules/library/album-picker-sheet.tsx)). Picking one, or
-  making one there, puts what's selected in it.
+- **Moving and adding:** an album's Move to Album, and Add to Album in the library and favorites,
+  open a sheet of albums over the grid
+  ([`album-picker-sheet.tsx`](src/modules/library/album-picker-sheet.tsx)). Picking one, or making one
+  there, puts what's selected in it.
 - **Saving:** the viewer's save button downloads the item's original and adds it to Photos, asking
   only to add to the library, never to read it. An original with no date of its own comes from
   memories-service, which puts it in, so Photos files it under the right day.

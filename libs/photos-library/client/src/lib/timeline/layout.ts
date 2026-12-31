@@ -222,6 +222,29 @@ export function positionOf(
   return undefined;
 }
 
+/**
+ * The months with only their items, for going through those one by one. How many a month has is known
+ * before its squares are, so the others stay where they are as it loads.
+ */
+export function onlyItems(
+  shown: readonly ShownMonth[],
+  latest: Months,
+): ShownMonth[] {
+  const others = new Map(
+    latest.map((month) => [month.month, month.others?.length ?? 0]),
+  );
+  return shown.map((was) => {
+    if (was.ids) {
+      const ids = was.ids.filter(({ selectable }) => selectable !== false);
+      return ids.length === was.count
+        ? was
+        : { ...was, count: ids.length, ids };
+    }
+    const left = Math.max(0, was.count - (others.get(was.month) ?? 0));
+    return left === was.count ? was : { ...was, count: left };
+  });
+}
+
 const places = new WeakMap<
   readonly TimelineSquare[],
   ReadonlyMap<string, number>

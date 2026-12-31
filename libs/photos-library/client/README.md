@@ -27,6 +27,8 @@ the DOM.
   - What's on screen never moves by itself. What's added while the grid is open waits to be asked for
     ([`shown.ts`](src/lib/timeline/shown.ts)), and what's deleted goes at once. `samePlace` says where
     to scroll to when something above goes.
+  - A month that turns out to have more than was read (someone added to it since) has the months read again.
+  - `onlyItems` leaves an app's own squares out, for a viewer that goes from item to item.
   - `dateStops` places the months on a date bar that's dragged from one to the next, far enough apart to
     stop at each.
 - **Selecting** (`useItemSelection`): which of a grid's items are selected, by ID, to do something with

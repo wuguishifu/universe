@@ -11,9 +11,10 @@ import {
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatTakenAt } from '@libs/photos-library-client';
+import { formatDay, formatTime } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
 
+import { FavoriteButton } from './favorite-button';
 import { LiveBadge } from './live-badge';
 import { SaveButton } from './save-button';
 
@@ -21,15 +22,19 @@ const BUTTON_SIZE = 44;
 
 /**
  * The viewer's header, drawn by the viewer rather than the stack's so it can fade as the item is
- * dragged closed: back, when it was taken, whether it's a Live Photo, and saving it to Photos.
+ * dragged closed: back, when it was taken, whether it's a Live Photo, its heart if the user uploaded it,
+ * and saving it to Photos.
  */
 export function ViewerChrome({
   item,
+  inFavorites,
   shown,
   onBack,
   style,
 }: {
   item: AlbumItemSummary | undefined;
+  /** Whether it's over the favorites. */
+  inFavorites: boolean;
   /** Hidden, it's faded out (`style`) and lets touches through. */
   shown: boolean;
   onBack: () => void;
@@ -60,12 +65,24 @@ export function ViewerChrome({
           </Glass>
           {item?.isLivePhoto && <LiveBadge label />}
         </View>
-        <Text style={styles.title} numberOfLines={1}>
-          {item ? formatTakenAt(item.takenAt) : ''}
-        </Text>
+        <View style={styles.taken} accessible>
+          <Text style={styles.day} numberOfLines={1}>
+            {item && formatDay(item.takenAt)}
+          </Text>
+          <Text style={styles.time} numberOfLines={1}>
+            {item && formatTime(item.takenAt)}
+          </Text>
+        </View>
         <View style={[styles.side, styles.end]} pointerEvents="box-none">
           {item && (
             <Glass>
+              {item.canDelete && (
+                <FavoriteButton
+                  item={item}
+                  leavesList={inFavorites}
+                  style={styles.button}
+                />
+              )}
               <View style={styles.button}>
                 <SaveButton itemId={item.id} />
               </View>
@@ -77,7 +94,7 @@ export function ViewerChrome({
   );
 }
 
-/** A round glass button, as the system's headers have, or a dark one before iOS 26. */
+/** Round glass around a button, or a few, as the system's headers have, or dark before iOS 26. */
 function Glass({ children }: { children: ReactNode }) {
   return (
     <GlassView
@@ -101,15 +118,11 @@ const styles = StyleSheet.create({
   },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   end: { justifyContent: 'flex-end' },
-  title: {
-    color: '#ffffff',
-    fontSize: 17,
-    fontWeight: '600',
-    textAlign: 'center',
-    flexShrink: 1,
-  },
+  taken: { alignItems: 'center', flexShrink: 1 },
+  day: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
+  time: { color: 'rgba(255, 255, 255, 0.8)', fontSize: 12 },
   glass: {
-    width: BUTTON_SIZE,
+    flexDirection: 'row',
     height: BUTTON_SIZE,
     borderRadius: BUTTON_SIZE / 2,
     overflow: 'hidden',
