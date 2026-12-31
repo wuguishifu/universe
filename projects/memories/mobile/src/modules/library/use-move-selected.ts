@@ -13,7 +13,10 @@ import { albumList } from './timeline/viewed-list';
  * selecting. When none are the viewer's to move, it says so out of the bar button it's given the
  * label of instead.
  */
-export function useMoveSelected(slug: string, selection: ItemSelection) {
+export function useMoveSelected(
+  { id, slug }: { id: string; slug: string },
+  selection: ItemSelection,
+) {
   const router = useRouter();
   return async (from: string) => {
     const move = describeMove(selection.items);
@@ -30,6 +33,7 @@ export function useMoveSelected(slug: string, selection: ItemSelection) {
     setAlbumRequest({
       ...move,
       listName: albumList(slug),
+      fromAlbumId: id,
       onDone: selection.end,
     });
     router.push({ pathname: '/albums/[slug]/move', params: { slug } });

@@ -1,5 +1,3 @@
-import { useRef } from 'react';
-
 import { formatCount } from '@libs/photos-library-client';
 import {
   describeAddError,
@@ -7,20 +5,21 @@ import {
   useAddItems,
 } from '@projects/memories-client';
 
-import { AlbumPickerSheet } from '../../../modules/library/album-picker-sheet';
+import {
+  AlbumPickerSheet,
+  useDone,
+} from '../../../modules/library/album-picker-sheet';
 import { LIBRARY_LIST } from '../../../modules/library/timeline/viewed-list';
 
 /** Which album to add what's selected in the library to. */
 export default function AddToAlbumScreen() {
-  const added = useRef(0);
-  const add = useAddItems((count) => {
-    added.current += count;
-  });
+  const { done, onBatch } = useDone();
+  const add = useAddItems(onBatch);
   return (
     <AlbumPickerSheet
       listName={LIBRARY_LIST}
       action={add}
-      doneCount={added}
+      done={done}
       describeLeft={describeNotAdded}
       describeError={describeAddError}
       words={{

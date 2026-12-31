@@ -26,11 +26,12 @@ export type Moved = {
 
 /**
  * Moves items from the album to another. They leave its loaded pages as soon as they've moved. A big
- * move goes in batches: `onBatch` gets how many each moved, so they're known if a later one fails.
+ * move goes in batches: `onBatch` gets how many each moved, and the items it was of, so they're known
+ * if a later one fails.
  */
 export function useMoveItems(
   albumId: string,
-  onBatch?: (moved: number) => void,
+  onBatch?: (moved: number, itemIds: string[]) => void,
 ) {
   const { client } = useMemoriesService();
   const queryClient = useQueryClient();
@@ -61,7 +62,7 @@ export function useMoveItems(
         void queryClient.invalidateQueries({
           queryKey: albumKeys.items(toAlbumId),
         });
-        onBatch?.(moved);
+        onBatch?.(moved, batch);
       }
       return total;
     },

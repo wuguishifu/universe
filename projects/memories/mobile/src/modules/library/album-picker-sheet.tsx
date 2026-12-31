@@ -2,7 +2,13 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,6 +43,26 @@ type Words = {
   some: (count: number) => { title: string; body: string };
 };
 
+/** What an action has done so far, for when a big one fails partway. */
+type Done = {
+  /** How many went in the album: some may have been there already. */
+  count: number;
+  /** All those it's finished with. */
+  itemIds: string[];
+};
+
+/** Keeps what's done for the sheet, from the action's batches. */
+export function useDone() {
+  const done = useRef<Done>({ count: 0, itemIds: [] });
+  const onBatch = (count: number, itemIds: string[]) => {
+    done.current = {
+      count: done.current.count + count,
+      itemIds: [...done.current.itemIds, ...itemIds],
+    };
+  };
+  return { done, onBatch };
+}
+
 /**
  * Which album to put the selected items in (`album-request`), as a sheet over their grid. Picking one,
  * or making one, puts them in it and closes the sheet.
@@ -45,7 +71,7 @@ export function AlbumPickerSheet<TResult>({
   listName,
   except,
   action,
-  doneCount,
+  done,
   describeLeft,
   describeError,
   words,
@@ -59,8 +85,8 @@ export function AlbumPickerSheet<TResult>({
     Error,
     { itemIds: string[]; toAlbumId: string }
   >;
-  /** How many `action` has put in the album so far, for when a big one fails partway. */
-  doneCount: RefObject<number>;
+  /** What `action` has done so far (`useDone`). */
+  done: RefObject<Done>;
   /** What to say about items the album had already, if it had any. */
   describeLeft: (
     result: TResult,
@@ -72,15 +98,17 @@ export function AlbumPickerSheet<TResult>({
   const colors = useColors();
   const router = useRouter();
   const [request] = useState(() => getAlbumRequest(listName));
+  // After one fails partway, only the others: they may be put in another album.
+  const itemIds = useRef(request?.itemIds ?? []);
   useEffect(clearAlbumRequest, []);
   const albums = useAlbums();
 
   const pick = async (to: Album) => {
     if (!request) return;
-    doneCount.current = 0;
+    done.current = { count: 0, itemIds: [] };
     try {
       const result = await action.mutateAsync({
-        itemIds: request.itemIds,
+        itemIds: itemIds.current,
         toAlbumId: to.id,
       });
       request.onDone();
@@ -88,13 +116,16 @@ export function AlbumPickerSheet<TResult>({
       const left = describeLeft(result, to);
       if (left) Alert.alert(left.title, left.body);
     } catch (error) {
-      if (doneCount.current === 0) {
+      const { count } = done.current;
+      if (count === 0) {
         Alert.alert(words.failed, describeError(error));
         return;
       }
+      const finished = new Set(done.current.itemIds);
+      itemIds.current = itemIds.current.filter((id) => !finished.has(id));
       // The sheet stays, to try the others again.
       request.onDone();
-      const some = words.some(doneCount.current);
+      const some = words.some(count);
       Alert.alert(some.title, `${some.body} ${describeError(error)}`);
     }
   };

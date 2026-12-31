@@ -1,6 +1,8 @@
 type AlbumRequest = {
   /** The grid they're selected in (`viewed-list`). */
   listName: string;
+  /** The album they're in, to take them out of it. */
+  fromAlbumId?: string;
   itemIds: string[];
   title: string;
   body: string;

@@ -1,31 +1,35 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
+import { useState } from 'react';
 
-import { formatCount, useAlbum } from '@libs/photos-library-client';
+import { formatCount } from '@libs/photos-library-client';
 import {
   describeMoveError,
   describeStayed,
   useMoveItems,
 } from '@projects/memories-client';
 
-import { AlbumPickerSheet } from '../../../../modules/library/album-picker-sheet';
+import {
+  AlbumPickerSheet,
+  useDone,
+} from '../../../../modules/library/album-picker-sheet';
+import { getAlbumRequest } from '../../../../modules/library/album-request';
 import { albumList } from '../../../../modules/library/timeline/viewed-list';
 
 /** Where to move what's selected in an album: every other album the viewer can see. */
 export default function MoveScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  // Loaded already, by the album under the sheet: without it, nothing was selected.
-  const album = useAlbum(slug);
-  const moved = useRef(0);
-  const move = useMoveItems(album.data?.id ?? '', (count) => {
-    moved.current += count;
-  });
+  // Opened without a request, the sheet says there's nothing to move.
+  const [from] = useState(
+    () => getAlbumRequest(albumList(slug))?.fromAlbumId ?? '',
+  );
+  const { done, onBatch } = useDone();
+  const move = useMoveItems(from, onBatch);
   return (
     <AlbumPickerSheet
       listName={albumList(slug)}
       except={slug}
       action={move}
-      doneCount={moved}
+      done={done}
       describeLeft={describeStayed}
       describeError={describeMoveError}
       words={{

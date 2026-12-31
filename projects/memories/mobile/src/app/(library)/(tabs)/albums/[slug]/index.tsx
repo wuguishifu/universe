@@ -39,11 +39,10 @@ export default function AlbumScreen() {
   const selection = useItemSelection();
   useHideBottomBar(selection.active);
 
-  const { deleting, confirmDelete } = useDeleteSelected(
-    album.data?.id ?? '',
-    selection,
-  );
-  const moveSelected = useMoveSelected(slug, selection);
+  // Without the album there's nothing to select.
+  const id = album.data?.id ?? '';
+  const { deleting, confirmDelete } = useDeleteSelected(id, selection);
+  const moveSelected = useMoveSelected({ id, slug }, selection);
   const header = (
     <AlbumHeader
       album={album.data ?? undefined}
