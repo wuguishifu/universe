@@ -134,14 +134,14 @@ export function useTimeline<Other extends { id: string } = never>(
 
   /**
    * Which squares the grid shows of a month, without those waiting to be shown (`added`). One it hasn't
-   * shown the squares of is asked for, if it hasn't been lately.
+   * shown the squares of is asked for, unless it has been lately and hasn't changed since.
    */
   const squaresIn = async (
     month: string,
   ): Promise<readonly TimelineSquare[]> => {
     const ids = idsOf.get(month);
     if (ids) return ids;
-    const { items } = await queryClient.ensureQueryData(
+    const { items } = await queryClient.fetchQuery(
       monthIdsQuery(source, month, timeZone),
     );
     return items;
