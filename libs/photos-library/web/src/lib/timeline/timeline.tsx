@@ -49,7 +49,8 @@ const GRID_SIZES: GridSizes = {
   gap: 4,
   headingHeight: 72,
   firstHeadingHeight: 40,
-  // As `ItemGridSkeleton`'s.
+  // About as many as `ItemGridSkeleton`, which goes by the window's width: the grid is narrower, by the
+  // page's padding.
   columnsFor: (width) => {
     if (width >= 1200) return 7;
     if (width >= 960) return 6;
