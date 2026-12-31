@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
-import { Trash2Icon } from 'lucide-react';
+import { CheckIcon, Trash2Icon } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
 
 import {
@@ -26,7 +26,7 @@ import {
 /**
  * The original from end to end: the cut's range, with a handle at each end to drag (or focus, by
  * clicking or Tab, and nudge with ←/→: a frame, or a second with Shift), the cuts already made of
- * it as bands, auto detect's suggestions as bands that pick their moment, and the playhead.
+ * it as bands (a check on the ones that were kept), auto detect's suggestions as bands that pick their moment, and the playhead.
  * Pressing anywhere else, a cut's band included, seeks there. A cut's band is deleted from its
  * menu (a right-click, or the menu key or Delete while it's focused), which `onDeleteCut` asks
  * about before anything's deleted.
@@ -147,6 +147,7 @@ export function Timeline({
           }}
         />
         {cuts.map((cut) => {
+          const label = cut.kept ? `${cutLabel} (kept)` : cutLabel;
           const band = (
             <button
               key={cut.id}
@@ -157,8 +158,8 @@ export function Timeline({
                 left: at(cut.startSec),
                 width: `calc(${at(cut.endSec)} - ${at(cut.startSec)})`,
               }}
-              title={`${cutLabel}: ${cut.title} (${formatCutRange(cut)})${onDeleteCut ? '. Right-click to delete it.' : ''}`}
-              aria-label={`${cutLabel}: ${cut.title}, ${formatCutRange(cut)}`}
+              title={`${label}: ${cut.title} (${formatCutRange(cut)})${onDeleteCut ? '. Right-click to delete it.' : ''}`}
+              aria-label={`${label}: ${cut.title}, ${formatCutRange(cut)}`}
               // A press goes on to the track, which seeks; a click does nothing else.
               onKeyDown={(event) => {
                 if (
@@ -171,6 +172,12 @@ export function Timeline({
               }}
             >
               <span className="h-2 w-full rounded-sm bg-amber-400/70 group-hover:bg-amber-300 group-data-[state=open]:bg-amber-300" />
+              {/* Wider than a short cut's band, so presses on it go to what's under it. */}
+              {cut.kept && (
+                <span className="pointer-events-none absolute bottom-px left-1/2 z-1 flex size-3.5 -translate-x-1/2 items-center justify-center rounded-full bg-amber-300 text-black ring-1 ring-black/60">
+                  <CheckIcon className="size-2.5" strokeWidth={4} aria-hidden />
+                </span>
+              )}
             </button>
           );
           if (!onDeleteCut) return band;
@@ -182,6 +189,7 @@ export function Timeline({
                   <span className="truncate">{cut.title}</span>
                   <span className="text-xs font-normal text-muted-foreground tabular-nums">
                     {formatCutRange(cut)}
+                    {cut.kept && ' · Kept'}
                   </span>
                 </ContextMenuLabel>
                 <ContextMenuSeparator />

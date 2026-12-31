@@ -20,6 +20,7 @@ import {
   originalsHref,
   parseOriginalsView,
   suggestionRange,
+  withKeptAiCut,
   withoutAiCut,
 } from './view.ts';
 
@@ -177,16 +178,35 @@ describe("an original's cuts", () => {
     edit: null,
     defaultVisibility: 'private',
     aiCuts: [
-      { cutId: 'a', title: 'Killcam', startSec: 10, endSec: 25 },
-      { cutId: 'b', title: 'Ace', startSec: 105, endSec: 120 },
+      { cutId: 'a', title: 'Killcam', startSec: 10, endSec: 25, kept: true },
+      { cutId: 'b', title: 'Ace', startSec: 105, endSec: 120, kept: false },
     ],
   };
 
   it('draws them on the timeline by their cut IDs', () => {
     assert.deepEqual(aiCutsOf(original), [
-      { id: 'a', title: 'Killcam', startSec: 10, endSec: 25 },
-      { id: 'b', title: 'Ace', startSec: 105, endSec: 120 },
+      { id: 'a', title: 'Killcam', startSec: 10, endSec: 25, kept: true },
+      { id: 'b', title: 'Ace', startSec: 105, endSec: 120, kept: false },
     ]);
+  });
+
+  it("doesn't mark them kept when the service doesn't say", () => {
+    const older = structuredClone(original);
+    for (const cut of older.aiCuts) Reflect.deleteProperty(cut, 'kept');
+    assert.deepEqual(
+      aiCutsOf(older).map((cut) => cut.kept),
+      [false, false],
+    );
+  });
+
+  it('marks one kept', () => {
+    const after = withKeptAiCut(original, 'b');
+    assert.deepEqual(
+      after.aiCuts.map((cut) => cut.kept),
+      [true, true],
+    );
+    assert.equal(original.aiCuts[1]?.kept, false);
+    assert.equal(withKeptAiCut(original, 'missing'), original);
   });
 
   it('says where one is', () => {
