@@ -12,9 +12,12 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import { formatMonth } from '@libs/photos-library-client';
-
-import { type Layout, monthAt, yearMarks } from './layout';
+import {
+  formatMonth,
+  type Layout,
+  monthAt,
+  yearMarks,
+} from '@libs/photos-library-client';
 
 type Target = { at: number; month: Layout['months'][number] | undefined };
 

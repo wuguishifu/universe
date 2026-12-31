@@ -1,5 +1,6 @@
-import type { TimelinePage, TimelineSquare } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
+
+import type { TimelinePage, TimelineSquare } from './source';
 
 /** What's in a square. */
 export type SquareContents<Other> =

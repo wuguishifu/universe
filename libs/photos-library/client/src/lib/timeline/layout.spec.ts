@@ -1,10 +1,10 @@
-// Run with `nx test photos-library-web` (Node's built-in test runner, with SWC).
+// Run with `nx test photos-library-client` (Node's built-in test runner, with SWC).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
   countAdded,
-  GAP,
+  type GridSizes,
   heightAt,
   type Layout,
   layOut,
@@ -12,11 +12,21 @@ import {
   newestAdded,
   rowsBetween,
   samePlace,
+  type ShownMonth,
   yearMarks,
 } from './layout';
 
+const GAP = 4;
+const SIZES: GridSizes = {
+  gap: GAP,
+  headingHeight: 72,
+  firstHeadingHeight: 40,
+  columnsFor: (width) => (width < 576 ? 3 : 5),
+};
 /** Three columns of 100. */
 const WIDTH = 300 + 2 * GAP;
+const layOutAt = (months: readonly ShownMonth[], width = WIDTH) =>
+  layOut(months, width, SIZES);
 
 const months = [
   { month: '2025-12', count: 4 },
@@ -24,7 +34,7 @@ const months = [
   { month: '2024-01', count: 1 },
 ];
 
-const layout = layOut(months, WIDTH);
+const layout = layOutAt(months);
 
 /** The square at the start of the row at `offset`, by how far from the end of its month it is. */
 function squareAt({ rows, months: counts }: Layout, offset: number) {
@@ -66,7 +76,7 @@ describe('layOut', () => {
   });
 
   it('is empty without months', () => {
-    assert.equal(layOut([], WIDTH).height, 0);
+    assert.equal(layOutAt([]).height, 0);
   });
 });
 
@@ -105,15 +115,14 @@ describe('samePlace', () => {
   assert.ok(row);
 
   it('moves down by what was added above', () => {
-    const next = layOut([{ month: '2026-01', count: 5 }, ...months], WIDTH);
+    const next = layOutAt([{ month: '2026-01', count: 5 }, ...months]);
     const offset = samePlace(layout, next, row.top + 20);
     assert.deepEqual(squareAt(next, offset - 20), ['2025-10', 6]);
   });
 
   it('follows a square when a whole row is added before it in its month', () => {
-    const next = layOut(
+    const next = layOutAt(
       months.map((m) => (m.month === '2025-10' ? { ...m, count: 12 } : m)),
-      WIDTH,
     );
     assert.deepEqual(squareAt(next, samePlace(layout, next, row.top)), [
       '2025-10',
@@ -122,19 +131,16 @@ describe('samePlace', () => {
   });
 
   it('goes to the next month down when its own is gone', () => {
-    const next = layOut(
-      months.filter(({ month }) => month !== '2025-10'),
-      WIDTH,
-    );
+    const next = layOutAt(months.filter(({ month }) => month !== '2025-10'));
     assert.equal(samePlace(layout, next, row.top), next.months[1]?.top);
   });
 
   it('stays as far down when there was nothing before', () => {
-    assert.equal(samePlace(layOut([], WIDTH), layout, 250), 250);
+    assert.equal(samePlace(layOutAt([]), layout, 250), 250);
   });
 
   it('finds the row with the square at another width', () => {
-    const next = layOut(months, 800);
+    const next = layOutAt(months, 800);
     const offset = samePlace(layout, next, row.top);
     const target = next.rows.find(({ top }) => Math.abs(top - offset) < 0.001);
     assert.ok(target?.type === 'squares');
@@ -150,12 +156,12 @@ describe('samePlace, knowing which squares they are', () => {
     { month: '2025-10', count: numbers.length, ids: ids(numbers) },
   ];
   const all = Array.from({ length: 30 }, (_, i) => i);
-  const before = layOut(month(all), WIDTH);
+  const before = layOutAt(month(all));
   // Squares 12, 13, and 14.
   const row = before.rows.find((r) => r.type === 'squares' && r.start === 12);
   assert.ok(row);
   const rowNow = (left: number[]) => {
-    const next = layOut(month(left), WIDTH);
+    const next = layOutAt(month(left));
     const offset = samePlace(before, next, row.top + 7) - 7;
     return next.rows.find(({ top }) => top === offset);
   };
@@ -179,7 +185,7 @@ describe('samePlace, knowing which squares they are', () => {
   });
 
   it('goes by the nearest left when its own go', () => {
-    const next = layOut(month(all.filter((n) => n < 12 || n > 14)), WIDTH);
+    const next = layOutAt(month(all.filter((n) => n < 12 || n > 14)));
     // Square 15 was a row down, and has moved up into this one.
     assert.equal(
       samePlace(before, next, row.top),
@@ -191,8 +197,8 @@ describe('samePlace, knowing which squares they are', () => {
 describe('heightAt', () => {
   it('is as tall as it lays out', () => {
     for (const width of [WIDTH, 700, 1300]) {
-      const { height } = layOut(months, width);
-      assert.ok(Math.abs(heightAt(months, width) - height) < 0.001);
+      const { height } = layOutAt(months, width);
+      assert.ok(Math.abs(heightAt(months, width, SIZES) - height) < 0.001);
     }
   });
 });

@@ -1,4 +1,4 @@
-// Run with `nx test photos-library-web` (Node's built-in test runner, with SWC).
+// Run with `nx test photos-library-client` (Node's built-in test runner, with SWC).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 

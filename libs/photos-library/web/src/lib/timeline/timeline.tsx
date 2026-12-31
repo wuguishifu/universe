@@ -1,13 +1,11 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { ArrowUpIcon, RotateCwIcon } from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -15,12 +13,17 @@ import {
 import {
   formatCount,
   formatMonth,
+  type GridSizes,
+  heightAt,
   isNotFound,
   type ItemSelection,
-  timelineMonths,
+  type Layout,
+  newestAdded,
+  rowKey,
+  samePlace,
   type TimelineSource,
   type TimelineSquare,
-  viewerTimeZone,
+  useTimeline,
 } from '@libs/photos-library-client';
 import type {
   AlbumItemSummary,
@@ -32,28 +35,6 @@ import { Button, Checkbox } from '@libs/web-ui';
 import { ItemGridSkeleton, ItemTile, SelectableTile } from '../item-grid';
 
 import { DateBar } from './date-bar';
-import {
-  countAdded,
-  GAP,
-  heightAt,
-  type Layout,
-  layOut,
-  type Months,
-  newestAdded,
-  type Row,
-  rowsBetween,
-  samePlace,
-  type ShownMonth,
-} from './layout';
-import {
-  addOthers,
-  keepUp,
-  type SelectedRange,
-  showAll,
-  showSelected,
-} from './shown';
-import { useSettled } from './use-settled';
-import { useTimelineItems } from './use-timeline-items';
 
 /** Rows this far off screen are there too, so scrolling gently doesn't catch them loading. */
 const MARGIN = 600;
@@ -64,12 +45,21 @@ const DATE_BAR_SCREENS = [4, 2] as const;
 /** What the selection's bar covers under the app's header. */
 const SELECTION_BAR_HEIGHT = 72;
 
-const NO_MONTHS: Months = [];
+const GRID_SIZES: GridSizes = {
+  gap: 4,
+  headingHeight: 72,
+  firstHeadingHeight: 40,
+  // As `ItemGridSkeleton`'s.
+  columnsFor: (width) => {
+    if (width >= 1200) return 7;
+    if (width >= 960) return 6;
+    if (width >= 704) return 5;
+    if (width >= 576) return 4;
+    return 3;
+  },
+};
 
 const isSelectable = ({ selectable }: TimelineSquare) => selectable !== false;
-
-const rowKey = (row: Row) =>
-  row.type === 'heading' ? row.month : `${row.month}:${row.start}`;
 
 /** How far down the grid the top of the screen is, under the app's header. */
 function offsetOf(grid: HTMLElement): number {
@@ -106,15 +96,6 @@ export function Timeline<Other extends { id: string } = never>({
   /** When there's nothing in it. */
   empty: ReactNode;
 }) {
-  const queryClient = useQueryClient();
-  const [timeZone] = useState(viewerTimeZone);
-  const months = useQuery(timelineMonths(source));
-  // The app's error.tsx offers to try again. If the whole list is gone, its page is about to say so.
-  if (months.error && !months.data && !isNotFound(months.error)) {
-    throw months.error;
-  }
-  const latest = months.data?.months ?? NO_MONTHS;
-
   const [grid, setGrid] = useState<HTMLElement | null>(null);
   const [{ width, height, fullWidth }, setSize] = useState({
     width: 0,
@@ -153,64 +134,40 @@ export function Timeline<Other extends { id: string } = never>({
     };
   }, [grid]);
 
-  const [shown, setShown] = useState<ShownMonth[]>([]);
-  const layout = useMemo(() => layOut(shown, width || 1), [shown, width]);
-  const rows = useMemo(() => {
-    if (width === 0) return [];
-    const [first, end] = rowsBetween(
-      layout,
-      step * STEP - MARGIN,
-      (step + 1) * STEP + height + MARGIN,
-    );
-    return layout.rows.slice(first, end);
-  }, [layout, width, height, step]);
-
-  const settled = useSettled(rows.map(rowKey));
-  const { contents, loaded, outdated, onScreen, retry } = useTimelineItems(
-    source,
+  const {
     timeZone,
-    {
-      shown,
-      latest,
-      squares: rows.flatMap((row) =>
-        row.type === 'squares'
-          ? [{ ...row, settled: settled.has(rowKey(row)) }]
-          : [],
-      ),
-    },
-  );
+    months,
+    latest,
+    shown,
+    layout,
+    rows,
+    idsOf,
+    contents,
+    isWaiting,
+    added,
+    showAdded,
+    showRange,
+    refetch,
+    retry,
+  } = useTimeline(source, {
+    sizes: GRID_SIZES,
+    width,
+    from: step * STEP - MARGIN,
+    to: (step + 1) * STEP + height + MARGIN,
+  });
+  // The app's error.tsx offers to try again. If the whole list is gone, its page is about to say so.
+  if (months.error && !months.data && !isNotFound(months.error)) {
+    throw months.error;
+  }
 
   // By the width without the bar: it makes the grid narrower, and so another height.
   // The bar also hides the browser's scrollbar, which can make room for another column, and so a list
   // too short for the bar: it takes far less than that to lose it, or it would come and go forever.
   const [isLong, setIsLong] = useState(false);
   const [longFrom, longUntil] = DATE_BAR_SCREENS;
-  const screens = height === 0 ? 0 : heightAt(shown, fullWidth) / height;
+  const screens =
+    height === 0 ? 0 : heightAt(shown, fullWidth, GRID_SIZES) / height;
   if (isLong ? screens < longUntil : screens > longFrom) setIsLong(!isLong);
-
-  const [showingAll, setShowingAll] = useState(false);
-  const [justSelected, setJustSelected] = useState<readonly SelectedRange[]>(
-    [],
-  );
-  const [keptUpWith, setKeptUpWith] = useState(latest);
-  let next: ShownMonth[];
-  if (showingAll) {
-    next = showAll(latest, loaded, outdated);
-  } else if (justSelected.length > 0) {
-    next = justSelected.reduce(
-      (all, range) => showSelected(all, latest, loaded, outdated, range),
-      shown,
-    );
-  } else {
-    next = keepUp(shown, latest, loaded, outdated, onScreen);
-    if (latest !== keptUpWith) {
-      next = addOthers(next, latest);
-      setKeptUpWith(latest);
-    }
-  }
-  if (showingAll) setShowingAll(false);
-  if (justSelected.length > 0) setJustSelected([]);
-  if (next !== shown) setShown(next);
 
   const goTo = (offset: number) => {
     if (!grid) return;
@@ -246,10 +203,9 @@ export function Timeline<Other extends { id: string } = never>({
     }
   });
 
-  const added = showingAll ? 0 : countAdded(shown, latest);
-  const showAdded = () => {
+  const onShowAdded = () => {
     goToNext.current = newestAdded(shown, latest) ?? null;
-    setShowingAll(true);
+    showAdded();
   };
 
   const [selecting, setSelecting] = useState<'busy' | 'failed'>();
@@ -284,18 +240,13 @@ export function Timeline<Other extends { id: string } = never>({
       if (!signal?.aborted) setSelecting('failed');
       return;
     }
-    await Promise.all(
-      [source.monthsKey, source.itemsKey].map((queryKey) =>
-        queryClient.refetchQueries({ queryKey, type: 'active' }),
-      ),
-    );
+    await refetch();
     if (signal?.aborted) return;
-    const range: SelectedRange = {
+    showRange({
       newest: from > to ? from : to,
       oldest: from > to ? to : from,
       ids: new Set(found.items.map(({ id }) => id)),
-    };
-    setJustSelected((others) => [...others, range]);
+    });
   };
 
   /** A click on a square while selecting. */
@@ -344,19 +295,6 @@ export function Timeline<Other extends { id: string } = never>({
     });
   };
 
-  // Thumbnails that have been on screen, which the browser still has: they don't wait again.
-  const [seen] = useState(() => new Set<string>());
-  const idsOf = new Map(shown.map(({ month, ids }) => [month, ids]));
-  useEffect(() => {
-    for (const row of rows) {
-      if (row.type === 'heading' || !settled.has(rowKey(row))) continue;
-      for (const { id } of idsOf.get(row.month)?.slice(row.start, row.end) ??
-        []) {
-        if (contents.has(id)) seen.add(id);
-      }
-    }
-  });
-
   if (months.data && latest.length === 0 && shown.length === 0) return empty;
 
   return (
@@ -366,7 +304,7 @@ export function Timeline<Other extends { id: string } = never>({
         <Notices
           lower={selection.active}
           added={added}
-          onShowAdded={showAdded}
+          onShowAdded={onShowAdded}
           onRetry={retry}
           problem={
             selecting === 'failed' ? "Couldn't select those. Try again?" : null
@@ -409,7 +347,7 @@ export function Timeline<Other extends { id: string } = never>({
                 style={{
                   top: row.top,
                   height: row.height,
-                  gap: GAP,
+                  gap: GRID_SIZES.gap,
                   gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
                 }}
               >
@@ -426,7 +364,7 @@ export function Timeline<Other extends { id: string } = never>({
                       />
                     );
                   }
-                  const waiting = !settled.has(rowKey(row)) && !seen.has(id);
+                  const waiting = isWaiting(row, id);
                   if (square.type === 'other') {
                     return (
                       <li key={id}>
