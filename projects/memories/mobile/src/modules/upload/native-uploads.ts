@@ -9,20 +9,28 @@ import {
 
 import { FileRanges } from '../../../modules/file-ranges';
 
-/** A file the picker copied into the app's cache, to upload. */
-export type PickedFile = { uri: string; name: string; size: number };
+/** A file the picker copied into the app's cache, to upload. A Live Photo is its still. */
+export type PickedFile = {
+  uri: string;
+  name: string;
+  size: number;
+  /** A Live Photo's video. */
+  motion?: PickedFile;
+};
 
 /** A big file's parts are copied here one at a time, since an upload task sends whole files. */
 const partsDirectory = new Directory(Paths.cache, 'upload-parts');
 let parts = 0;
 
 /**
- * The upload queue on the phone. Checksums and part copies are native (`FileRanges`), off the JS
+ * The upload queue on the phone. Checksums, part copies and Live Photo IDs are native (`FileRanges`), off the JS
  * thread. PUTs are upload tasks on a background URL session, so one that's going keeps going for a
  * while after the app is left (the queue starts the next only once it's back).
  */
 export const nativeUploads: UploadPlatform<PickedFile> = {
-  describe: ({ name, size }) => ({ name, size }),
+  describe: ({ name, size, motion }) => ({ name, size, motion }),
+  contentIdentifier: async ({ uri }) =>
+    (await FileRanges.contentIdentifier(uri)) ?? undefined,
   checksum: (file, { start, end }, signal) => {
     if (signal.aborted) return Promise.reject(abortReason(signal));
     return FileRanges.crc64nvme(file.uri, start, end);

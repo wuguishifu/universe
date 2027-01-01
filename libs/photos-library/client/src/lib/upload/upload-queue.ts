@@ -27,7 +27,9 @@ import {
  * A Live Photo exported as two files (a HEIC or JPEG, and a MOV of the same name) goes up as one
  * upload, if the platform can read the content identifier Apple gave each half
  * (`UploadPlatform.contentIdentifier`): files are paired by name as they're added, and sent together
- * only if their identifiers match. A pair that doesn't goes up as two files.
+ * only if their identifiers match. A pair that doesn't goes up as two files. A phone's photo picker
+ * hands over both halves of the photo that was picked (`describe`'s `motion`), so those aren't paired by
+ * name, and if the video can't go with its still, the still goes up alone.
  *
  * It sticks to what React Native has too: no `crypto.randomUUID`, `AbortSignal.any` or
  * `signal.throwIfAborted`, and an abort's `reason` may be missing.
@@ -61,8 +63,17 @@ export type UploadEntry<F> = {
   name: string;
   /** Bytes it sends: the file's, and its Live Photo video's. */
   size: number;
-  /** A Live Photo's video, sent with its still (`file`). */
-  motion?: { file: F; name: string; size: number; sidecar?: F };
+  /**
+   * A Live Photo's video, sent with its still (`file`). `picked` if it came with the still, rather than
+   * as a file of its own.
+   */
+  motion?: {
+    file: F;
+    name: string;
+    size: number;
+    picked?: boolean;
+    sidecar?: F;
+  };
   /** Its XMP sidecar, read for its date and not sent. */
   sidecar?: F;
   /** Bytes sent so far. */
@@ -106,7 +117,16 @@ export type ByteRange = { start: number; end: number };
  * to retry.
  */
 export type UploadPlatform<F> = {
-  describe(file: F): { name: string; size: number; lastModified?: number };
+  /**
+   * `motion` is a Live Photo's video, when what was picked is the photo and not its two files. It needs
+   * `contentIdentifier` too, and isn't sent without its still.
+   */
+  describe(file: F): {
+    name: string;
+    size: number;
+    lastModified?: number;
+    motion?: F;
+  };
   /** The range's CRC64NVME, base64, as S3 has it (`crc64nvme` computes it from the bytes). */
   checksum(file: F, range: ByteRange, signal: AbortSignal): Promise<string>;
   /** PUTs the range to `url` with `headers`, reporting bytes sent; resolves with the ETag. */
@@ -176,25 +196,36 @@ export function isUploadable(name: string): boolean {
 /** A Live Photo's still is a HEIC or JPEG, and its video a MOV. */
 const LIVE_PHOTO_STILLS = new Set(['.heic', '.heif', '.jpg', '.jpeg']);
 
+/** Which half of a Live Photo a file could be, if the service would take it as one. */
+function livePhotoHalf(file: {
+  name: string;
+  size: number;
+}): 'still' | 'video' | undefined {
+  const dot = file.name.lastIndexOf('.');
+  if (dot <= 0 || file.size <= 0) return undefined;
+  const extension = file.name.slice(dot).toLowerCase();
+  if (LIVE_PHOTO_STILLS.has(extension)) return 'still';
+  return extension === '.mov' && file.size <= MAX_MOTION_BYTES
+    ? 'video'
+    : undefined;
+}
+
 /**
  * Which files might be a Live Photo's two halves, by index: still to video. A still and a MOV
  * pair when their names differ only in extension (ignoring case), and no other file has that name.
- * Only a guess: their content identifiers decide.
+ * Only a guess: their content identifiers decide. A still that has its video already (`motion`) is left
+ * out.
  */
 export function livePhotoCandidates(
-  files: readonly { name: string; size: number }[],
+  files: readonly { name: string; size: number; motion?: unknown }[],
 ): Map<number, number> {
   const byName = new Map<string, { stills: number[]; videos: number[] }>();
-  files.forEach(({ name, size }, i) => {
-    const dot = name.lastIndexOf('.');
-    if (dot <= 0 || size <= 0) return;
-    const extension = name.slice(dot).toLowerCase();
-    const isStill = LIVE_PHOTO_STILLS.has(extension);
-    const isVideo = extension === '.mov' && size <= MAX_MOTION_BYTES;
-    if (!isStill && !isVideo) return;
-    const base = name.slice(0, dot).toLowerCase();
+  files.forEach((file, i) => {
+    const half = livePhotoHalf(file);
+    if (!half || file.motion !== undefined) return;
+    const base = stemOf(file.name);
     const group = byName.get(base) ?? { stills: [], videos: [] };
-    (isStill ? group.stills : group.videos).push(i);
+    (half === 'still' ? group.stills : group.videos).push(i);
     byName.set(base, group);
   });
   const pairs = new Map<number, number>();
@@ -299,16 +330,18 @@ export class UploadQueue<F> {
     };
     const paired = new Set(sidecarOf.values());
     const added = described.flatMap(
-      ({ file, name, size }, i): UploadEntry<F>[] => {
+      ({ file, name, size, motion: picked }, i): UploadEntry<F>[] => {
         // Goes with its still, or is read for its file's date.
         if (videos.has(i) || paired.has(i)) return [];
         const video = described[motionOf.get(i) ?? -1];
-        const motion = video && {
-          file: video.file,
-          name: video.name,
-          size: video.size,
-          ...sidecarFor(motionOf.get(i)),
-        };
+        const motion = video
+          ? {
+              file: video.file,
+              name: video.name,
+              size: video.size,
+              ...sidecarFor(motionOf.get(i)),
+            }
+          : this.pickedMotion({ name, size }, picked);
         const uploadable = isUploadable(name) && size > 0;
         return [
           {
@@ -436,7 +469,10 @@ export class UploadQueue<F> {
           : undefined;
       // Canceled while reading: the video mustn't go up on its own.
       throwIfAborted(signal);
-      if (entry.motion && !motion) this.unpair(key);
+      if (entry.motion?.picked && !motion) {
+        // It was never a file of its own, so the still goes up alone.
+        this.update(key, { motion: undefined, size });
+      } else if (entry.motion && !motion) this.unpair(key);
       // As it is now: unpairing can take its sidecar. A Live Photo's video was taken with its still.
       const sidecar = (this.find(key) ?? entry).sidecar ?? motion?.sidecar;
       // An unreadable one is only a date lost: the file still has its own clues.
@@ -581,9 +617,22 @@ export class UploadQueue<F> {
     }
   }
 
+  /** The video picked with a still, if the service would take them together. */
+  private pickedMotion(
+    still: { name: string; size: number },
+    file: F | undefined,
+  ): UploadEntry<F>['motion'] {
+    if (file === undefined) return undefined;
+    const { name, size } = this.platform.describe(file);
+    return livePhotoHalf(still) === 'still' &&
+      livePhotoHalf({ name, size }) === 'video'
+      ? { file, name, size, picked: true }
+      : undefined;
+  }
+
   /**
-   * Whether a still and a MOV paired by name are really a Live Photo: Apple gave both the same
-   * content identifier. A file that can't be read isn't one.
+   * Whether a still and a MOV are really a Live Photo: Apple gave both the same content identifier. A
+   * file that can't be read isn't one.
    */
   private async isLivePhoto(still: F, video: F): Promise<boolean> {
     const read = (file: F) =>

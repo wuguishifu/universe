@@ -40,7 +40,8 @@ the DOM.
   hidden, since phones drop requests then. A platform that can read a file's Live Photo ID
   (`contentIdentifier`) gets a Live Photo's HEIC or JPEG and its MOV sent as one upload: files are
   paired by name as they're added (`livePhotoCandidates`), and sent together only if their IDs
-  match. One that can read XMP sidecars (`sidecars`) gets a file's date from the sidecar added with
+  match. If what's picked is the photo itself, `describe` gives its video (`motion`), and the still goes up
+  alone if the two don't match. One that can read XMP sidecars (`sidecars`) gets a file's date from the sidecar added with
   it under the same name (`IMG_1.xmp` or `IMG_1.JPG.xmp` for `IMG_1.JPG`). The sidecar itself isn't sent.
   It sends three files at once unless it's told otherwise. A destination can be a part of an album
   (`part`), which starts on the app's own route (`createUploadsApi`'s `startInPart`).

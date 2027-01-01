@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'FileRanges'
   s.version        = '1.0.0'
-  s.summary        = 'Checksums and copies of byte ranges of files, for uploads in parts'
+  s.summary        = 'Checksums and copies of byte ranges of files, and Live Photo IDs, for uploads'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = ''

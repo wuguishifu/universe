@@ -116,23 +116,29 @@ function useDeletePickedFiles(
   entries: readonly UploadEntry<PickedFile>[],
   rows: readonly UploadRow<PickedFile>[],
 ): void {
-  const known = useRef(new Map<string, PickedFile>());
+  const known = useRef(new Map<string, PickedFile[]>());
   useEffect(() => {
     const current = new Set(entries.map((entry) => entry.key));
-    for (const [key, file] of known.current) {
+    for (const [key, files] of known.current) {
       if (!current.has(key)) {
-        deletePicked(file);
+        files.forEach(deletePicked);
         known.current.delete(key);
       }
     }
     for (const { entry, status } of rows) {
       if (status === 'added' || status === 'duplicate') {
-        deletePicked(entry.file);
+        filesOf(entry).forEach(deletePicked);
       } else {
-        known.current.set(entry.key, entry.file);
+        known.current.set(entry.key, filesOf(entry));
       }
     }
   }, [entries, rows]);
+}
+
+/** Its file, and a Live Photo's video, even one that wasn't sent with its still. */
+function filesOf({ file, motion }: UploadEntry<PickedFile>): PickedFile[] {
+  const video = file.motion ?? motion?.file;
+  return video ? [file, video] : [file];
 }
 
 /** Only ever a copy in the app's own cache. */
