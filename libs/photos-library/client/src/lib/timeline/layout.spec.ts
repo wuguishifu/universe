@@ -324,6 +324,14 @@ describe('only the items', () => {
     assert.equal(positionOf(items, 'group'), undefined);
   });
 
+  it('leaves them out when the count is behind', () => {
+    const [items] = onlyItems([{ month: '2025-10', count: 2, ids }], latest);
+    assert.deepEqual(
+      items?.ids?.map(({ id }) => id),
+      ['a', 'b'],
+    );
+  });
+
   it('has as many before and after a month loads', () => {
     const before = onlyItems([{ month: '2025-10', count: 3 }], latest);
     const after = onlyItems([{ month: '2025-10', count: 3, ids }], latest);

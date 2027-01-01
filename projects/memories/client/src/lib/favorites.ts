@@ -8,7 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   albumKeys,
@@ -54,6 +54,16 @@ export function useFavorites(): ReadonlySet<string> | undefined {
   return useMemo(
     () => data && withChanges(data.itemIds, changes),
     [data, changes],
+  );
+}
+
+/** Reads which items are favorites again, and resolves once it has. */
+export function useRefreshFavorites() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      queryClient.refetchQueries({ queryKey: favoriteIdsKey, type: 'active' }),
+    [queryClient],
   );
 }
 

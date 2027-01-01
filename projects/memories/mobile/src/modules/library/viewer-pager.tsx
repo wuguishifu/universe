@@ -78,13 +78,19 @@ export function ViewerPager({
     const found = at.position < 0 ? undefined : placeAt(items, at.position + i);
     if (!found) continue;
     const { month, place } = found;
-    // Which square it is depends on how many that aren't items come before it.
     const squares = shown.find((was) => was.month === month.month);
-    const others = (squares?.count ?? month.count) - month.count;
-    const end = place + others + 1;
-    const last = around.at(-1);
-    if (last?.month === month.month) last.end = end;
-    else around.push({ month: month.month, start: place, end, settled: true });
+    if (!squares) continue;
+    const id = month.ids?.[place]?.id;
+    const square = id === undefined ? undefined : positionOf([squares], id);
+    // Until the grid has the month's squares, any that aren't items could be before it.
+    const others = square === undefined ? squares.count - month.count : 0;
+    const start = square ?? place;
+    around.push({
+      month: month.month,
+      start,
+      end: start + others + 1,
+      settled: true,
+    });
   }
   const { contents, loaded, retry } = useTimelineItems(source, timeZone, {
     shown,

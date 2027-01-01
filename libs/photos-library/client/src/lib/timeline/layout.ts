@@ -236,9 +236,9 @@ export function onlyItems(
   return shown.map((was) => {
     if (was.ids) {
       const ids = was.ids.filter(({ selectable }) => selectable !== false);
-      return ids.length === was.count
-        ? was
-        : { ...was, count: ids.length, ids };
+      // The count alone doesn't say whether any were left out: it can be behind them.
+      const isSame = ids.length === was.ids.length && ids.length === was.count;
+      return isSame ? was : { ...was, count: ids.length, ids };
     }
     const left = Math.max(0, was.count - (others.get(was.month) ?? 0));
     return left === was.count ? was : { ...was, count: left };
