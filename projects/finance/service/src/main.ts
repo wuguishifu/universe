@@ -7,7 +7,7 @@ import {
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 
-import { withLoggerOptions } from '@libs/nest-core';
+import { acceptEmptyBodies, withLoggerOptions } from '@libs/nest-core';
 
 import { AppModule } from './app/app.module';
 
@@ -20,6 +20,8 @@ async function bootstrap() {
   );
 
   app.enableShutdownHooks();
+  // Body-less calls (Refresh, removing an item) can arrive chunked rather than as `Content-Length: 0`.
+  acceptEmptyBodies(app);
 
   const port = process.env.PORT || 3013;
   await app.listen(port, '0.0.0.0');
