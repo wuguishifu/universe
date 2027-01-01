@@ -83,7 +83,10 @@ export function ViewerPager({
     const id = month.ids?.[place]?.id;
     const square = id === undefined ? undefined : positionOf([squares], id);
     // Until the grid has the month's squares, any that aren't items could be before it.
-    const others = square === undefined ? squares.count - month.count : 0;
+    const others =
+      square === undefined
+        ? (latest.find((now) => now.month === month.month)?.others?.length ?? 0)
+        : 0;
     const start = square ?? place;
     around.push({
       month: month.month,

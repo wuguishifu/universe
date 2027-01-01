@@ -332,6 +332,13 @@ describe('only the items', () => {
     );
   });
 
+  it('counts what a month has now until it loads, not what it showed', () => {
+    const now = [{ month: '2025-10', count: 4, others: ['group', 'new'] }];
+    assert.deepEqual(onlyItems([{ month: '2025-10', count: 3 }], now), [
+      { month: '2025-10', count: 2 },
+    ]);
+  });
+
   it('has as many before and after a month loads', () => {
     const before = onlyItems([{ month: '2025-10', count: 3 }], latest);
     const after = onlyItems([{ month: '2025-10', count: 3, ids }], latest);

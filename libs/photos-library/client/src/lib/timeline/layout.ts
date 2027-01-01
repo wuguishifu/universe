@@ -230,8 +230,11 @@ export function onlyItems(
   shown: readonly ShownMonth[],
   latest: Months,
 ): ShownMonth[] {
-  const others = new Map(
-    latest.map((month) => [month.month, month.others?.length ?? 0]),
+  const now = new Map(
+    latest.map(({ month, count, others = [] }) => [
+      month,
+      count - others.length,
+    ]),
   );
   return shown.map((was) => {
     if (was.ids) {
@@ -240,8 +243,9 @@ export function onlyItems(
       const isSame = ids.length === was.ids.length && ids.length === was.count;
       return isSame ? was : { ...was, count: ids.length, ids };
     }
-    const left = Math.max(0, was.count - (others.get(was.month) ?? 0));
-    return left === was.count ? was : { ...was, count: left };
+    // What it shows can be behind `latest`, but it has everything there is once it loads.
+    const count = now.get(was.month) ?? was.count;
+    return count === was.count ? was : { ...was, count };
   });
 }
 
