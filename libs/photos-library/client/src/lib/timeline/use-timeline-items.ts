@@ -4,6 +4,7 @@ import {
   useQueries,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { useSigningWindow } from '../use-signing-window';
 
@@ -147,6 +148,20 @@ export function useTimelineItems<Other extends { id: string }>(
       }
     }
   });
+
+  // One with more than a page by now, though it was short when the months were read: its squares can't be
+  // told apart until they've been read again.
+  const { monthsKey } = source;
+  const outgrown = wanted
+    .filter(
+      ({ month }, i) =>
+        !isLong.has(month) && (pageQueries[i]?.data?.pageCount ?? 0) > 1,
+    )
+    .map(({ month }) => month)
+    .join();
+  useEffect(() => {
+    if (outgrown) void queryClient.invalidateQueries({ queryKey: monthsKey });
+  }, [outgrown, queryClient, monthsKey]);
 
   const failed = [...idQueries, ...pageQueries].filter(({ error }) => error);
   return {

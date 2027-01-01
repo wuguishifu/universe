@@ -34,7 +34,6 @@ import {
   dateStops,
   formatCount,
   formatMonth,
-  type GridSizes,
   type ItemSelection,
   type Layout,
   newestAdded,
@@ -58,18 +57,10 @@ import { useFinishLanding, useLandingScroll } from '../zoom-transition';
 
 import { HEADER_HEIGHT, TOOLBAR_HEIGHT } from './bars';
 import { DateScrubber } from './date-scrubber';
+import { GRID_SIZES } from './grid-sizes';
 import { RowSlots } from './row-slots';
 import { useDragSelect } from './use-drag-select';
 import { setViewedList } from './viewed-list';
-
-/** How wide a square is, about: 3 to a row upright, and more on its side. */
-const TILE_TARGET = 130;
-export const GRID_SIZES: GridSizes = {
-  gap: 2,
-  headingHeight: 56,
-  firstHeadingHeight: 40,
-  columnsFor: (width) => Math.max(3, Math.round(width / TILE_TARGET)),
-};
 
 /** Rows this far off screen are there too, so scrolling gently doesn't catch them loading. */
 const MARGIN = 600;
@@ -82,14 +73,25 @@ const STOP_SPACING = 4;
 /** Between the scrubber and the bars at either end. */
 const SCRUBBER_MARGIN = 36;
 
+/** What drawing a square that isn't an item takes. */
+type OtherSquare = {
+  size: number;
+  /** Whether to hold off loading its pictures. */
+  waiting: boolean;
+  /** Whether items are being selected, which it isn't one of. */
+  selecting: boolean;
+};
+
 /**
  * All of a list as squares, by month, however long it is (`useTimeline`): only the rows on screen
  * exist, and they load once they've stayed there. A long one has a date scrubber down its side. It
  * fills the screen, under the system's bars.
  */
-export function TimelineGrid({
+export function TimelineGrid<Other extends { id: string } = never>({
   name,
   source,
+  renderOther,
+  favorites,
   header,
   empty,
   selection,
@@ -99,7 +101,11 @@ export function TimelineGrid({
   /** Which grid it is (`viewed-list`), for the viewer over it. */
   name: string;
   /** Give it a `key` that changes with the list. */
-  source: TimelineSource;
+  source: TimelineSource<Other>;
+  /** Draws a square that isn't an item, for a list that has any. */
+  renderOther?: (other: Other, square: OtherSquare) => ReactNode;
+  /** Those to mark with a heart, if any. */
+  favorites?: ReadonlySet<string>;
   /** Over the squares, scrolling with them. */
   header: ReactNode;
   /** When there's nothing in it. */
@@ -308,14 +314,26 @@ export function TimelineGrid({
               {Array.from({ length: row.end - row.start }, (_, i) => {
                 const id = ids?.[row.start + i]?.id;
                 const square = id === undefined ? undefined : contents.get(id);
-                const item = square?.type === 'item' ? square.item : undefined;
+                const waiting = id !== undefined && isWaiting(row, id);
+                if (square?.type === 'other') {
+                  return (
+                    <Fragment key={i}>
+                      {renderOther?.(square.other, {
+                        size: layout.size,
+                        waiting,
+                        selecting: selection.active,
+                      })}
+                    </Fragment>
+                  );
+                }
                 return (
                   <ItemTile
                     key={i}
                     listName={name}
-                    item={item}
+                    item={square?.item}
                     size={layout.size}
-                    waiting={id !== undefined && isWaiting(row, id)}
+                    waiting={waiting}
+                    favorite={id !== undefined && !!favorites?.has(id)}
                     selecting={selection.active}
                     selected={id !== undefined && selection.has(id)}
                     onSelect={selection.toggle}

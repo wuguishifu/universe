@@ -5,8 +5,8 @@ import type { ItemSelection } from '@libs/photos-library-client';
 import { AccountButton } from './account-button';
 import {
   addingIndicator,
-  MENU_LABEL,
   menuButton,
+  ownItemsMenu,
   selectButton,
 } from './header-items';
 
@@ -39,23 +39,11 @@ export function LibraryHeader({
     ? addingIndicator()
     : menuButton(
         selection.active
-          ? [
-              {
-                type: 'action',
-                label: 'Add to Album',
-                icon: { type: 'sfSymbol', name: 'rectangle.stack.badge.plus' },
-                disabled: selection.items.length === 0,
-                onPress: () => onAddToAlbum(MENU_LABEL),
-              },
-              {
-                type: 'action',
-                label: 'Delete',
-                icon: { type: 'sfSymbol', name: 'trash' },
-                destructive: true,
-                disabled: selection.items.length === 0,
-                onPress: () => onDelete(MENU_LABEL),
-              },
-            ]
+          ? ownItemsMenu({
+              count: selection.items.length,
+              onAddToAlbum,
+              onDelete,
+            })
           : [
               {
                 type: 'action',

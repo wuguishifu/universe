@@ -2,7 +2,9 @@
 
 import { ORPCError } from '@orpc/client';
 import {
+  type InfiniteData,
   type QueryClient,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -25,6 +27,7 @@ import {
   type AlbumEntryIds,
   type AlbumEntryMonths,
   type Collection,
+  type CollectionsPage,
   MAX_ALBUM_PAGE_SIZE,
   MAX_COLLECTION_ITEMS,
 } from '@projects/memories-contracts';
@@ -53,6 +56,39 @@ export function useCollections(page: number) {
     enabled: userId !== null,
     placeholderData: (previous) => previous,
   });
+}
+
+/** Every collection the user can see, newest first, more of them with each `fetchNextPage`. */
+export function useCollectionPages() {
+  const { client, userId } = useMemoriesService();
+  const signingWindow = useSigningWindow();
+  return useInfiniteQuery({
+    queryKey: [...collectionKeys.lists(), 'pages', signingWindow],
+    queryFn: ({ pageParam }) =>
+      client.collections.list({
+        query: { page: pageParam, pageSize: ALBUM_PAGE_SIZE },
+      }),
+    initialPageParam: 1,
+    getNextPageParam: ({ page, pageCount }) =>
+      page < pageCount ? page + 1 : undefined,
+    select: joinPages,
+    enabled: userId !== null,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** The pages as one list. By ID, in case one moved to the next page between reading them. */
+export function joinPages({
+  pages,
+}: Pick<InfiniteData<CollectionsPage>, 'pages'>): {
+  total: number;
+  collections: Collection[];
+} {
+  const found = new Map<string, Collection>();
+  for (const { collections } of pages) {
+    for (const collection of collections) found.set(collection.id, collection);
+  }
+  return { total: pages.at(-1)?.total ?? 0, collections: [...found.values()] };
 }
 
 /** Every collection of an album, newest first. */

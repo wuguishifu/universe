@@ -1,24 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 
 import {
   formatCount,
   timelineMonths,
   useItemSelection,
 } from '@libs/photos-library-client';
-import { useLibraryTimeline } from '@projects/memories-client';
+import { useFavorites, useLibraryTimeline } from '@projects/memories-client';
 
 import { useHideBottomBar } from '../../../../modules/library/bottom-bar';
-import { Pulse, TextSkeleton } from '../../../../modules/library/grid-skeleton';
+import { GridMeta } from '../../../../modules/library/grid-meta';
 import { LibraryHeader } from '../../../../modules/library/library-header';
 import { SelectionToolbar } from '../../../../modules/library/selection-toolbar';
 import { TimelineGrid } from '../../../../modules/library/timeline/timeline-grid';
 import { LIBRARY_LIST } from '../../../../modules/library/timeline/viewed-list';
 import { useAddSelected } from '../../../../modules/library/use-add-selected';
 import { useDeleteSelected } from '../../../../modules/library/use-delete-selected';
-import { useColors } from '../../../../modules/theme';
+import { useFavoriteSelected } from '../../../../modules/library/use-favorite-selected';
 import { Button, Message } from '../../../../modules/ui/ui';
 import { useAddPhotos } from '../../../../modules/upload/use-add-photos';
 
@@ -27,19 +26,20 @@ import { useAddPhotos } from '../../../../modules/upload/use-add-photos';
  * and add to an album or delete.
  */
 export default function LibraryScreen() {
-  const colors = useColors();
   const router = useRouter();
   const [unfiled, setUnfiled] = useState(false);
   const source = useLibraryTimeline({ unfiled });
   // The grid's own query.
   const { data } = useQuery(timelineMonths(source));
   const total = data?.months.reduce((sum, { count }) => sum + count, 0);
+  const favorites = useFavorites();
   const selection = useItemSelection();
   useHideBottomBar(selection.active);
 
   const { adding, addPhotos } = useAddPhotos(null);
   const { deleting, confirmDelete } = useDeleteSelected(null, selection);
-  const addSelected = useAddSelected(selection);
+  const addSelected = useAddSelected(selection, LIBRARY_LIST);
+  const favoriting = useFavoriteSelected(selection);
   const open = useCallback(
     (itemId: string) =>
       router.push({ pathname: '/library/[itemId]', params: { itemId } }),
@@ -62,21 +62,14 @@ export default function LibraryScreen() {
         key={unfiled ? 'unfiled' : 'all'}
         name={LIBRARY_LIST}
         source={source}
+        favorites={favorites}
         selection={selection}
         onOpen={open}
         header={
-          <View style={styles.meta}>
-            {total === undefined ? (
-              <Pulse>
-                <TextSkeleton sample="1,234 items" />
-              </Pulse>
-            ) : (
-              <Text style={{ color: colors.muted }}>
-                {unfiled && 'Not in an album · '}
-                {formatCount(total, 'item')}
-              </Text>
-            )}
-          </View>
+          <GridMeta sample="1,234 items">
+            {total !== undefined &&
+              `${unfiled ? 'Not in an album · ' : ''}${formatCount(total, 'item')}`}
+          </GridMeta>
         }
         empty={
           unfiled ? (
@@ -110,18 +103,9 @@ export default function LibraryScreen() {
           count={selection.items.length}
           deleting={deleting}
           onDelete={(from) => void confirmDelete(from)}
+          favoriting={favoriting}
         />
       )}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  meta: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

@@ -8,15 +8,17 @@ import type {
 
 /** What a grid shows, for the viewer over it to go through in the same order. */
 export type ViewedList = {
-  source: TimelineSource;
+  source: TimelineSource<{ id: string }>;
   timeZone: string;
   shown: readonly ShownMonth[];
   latest: Months;
 };
 
-/** The library's grid, and an album's. */
+/** The library's grid, its favorites', an album's, and a collection's. */
 export const LIBRARY_LIST = 'library';
+export const FAVORITES_LIST = 'favorites';
 export const albumList = (slug: string) => `album ${slug}`;
+export const collectionList = (id: string) => `collection ${id}`;
 
 const lists = new Map<string, ViewedList>();
 const listeners = new Set<() => void>();

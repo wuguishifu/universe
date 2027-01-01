@@ -10,7 +10,7 @@ import type {
   Collection,
 } from '@projects/memories-contracts';
 
-import { collectionKeys, toTimelinePage } from './collections';
+import { collectionKeys, joinPages, toTimelinePage } from './collections';
 
 const item = (id: string): AlbumEntriesPage['entries'][number] => ({
   type: 'item',
@@ -79,5 +79,30 @@ describe('toTimelinePage', () => {
       ['b'],
     );
     assert.equal(client.getQueryData(monthsKey), months);
+  });
+});
+
+describe("the collections' pages as one list", () => {
+  const pageOf = (page: number, ids: string[]) => ({
+    collections: ids.map((id) => {
+      const entry = collection(id);
+      assert(entry.type === 'collection');
+      return entry.collection;
+    }),
+    page,
+    pageSize: 2,
+    pageCount: 2,
+    total: 3,
+  });
+
+  it('has one that moved to the next page only once', () => {
+    const { total, collections } = joinPages({
+      pages: [pageOf(1, ['a', 'b']), pageOf(2, ['b', 'c'])],
+    });
+    assert.equal(total, 3);
+    assert.deepEqual(
+      collections.map(({ id }) => id),
+      ['a', 'b', 'c'],
+    );
   });
 });
