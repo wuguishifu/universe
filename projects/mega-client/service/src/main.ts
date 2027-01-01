@@ -9,7 +9,7 @@ import {
 
 import { existsSync } from 'node:fs';
 
-import { withLoggerOptions } from '@libs/nest-core';
+import { acceptEmptyBodies, withLoggerOptions } from '@libs/nest-core';
 
 import { AppModule } from './app/app.module';
 
@@ -30,6 +30,8 @@ async function bootstrap() {
   }
 
   app.enableShutdownHooks();
+  // Body-less calls (pausing, resuming, or canceling a transfer) can arrive chunked rather than as `Content-Length: 0`.
+  acceptEmptyBodies(app);
 
   const port = process.env.PORT || 3010;
   await app.listen(port, '0.0.0.0');
