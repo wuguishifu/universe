@@ -34,8 +34,11 @@ export const PRESETS = {
   posterAtMs: 1000,
   /** Lower runs first: photos make the album browsable fast; video transcodes fill in after. */
   priority: { photo: 1, video: 10 },
-  /** Video jobs get this many times their duration, between the worker's default and cap. */
-  timeout: { perDuration: 3, minMs: 10 * 60_000, maxMs: 120 * 60_000 },
+  /**
+   * Video jobs get this many times their duration, between the worker's default and cap. Tone mapping
+   * 4K60 HDR runs on the CPU, and can take 10 times its duration while the worker is busy.
+   */
+  timeout: { perDuration: 15, minMs: 10 * 60_000, maxMs: 120 * 60_000 },
 } as const;
 
 // MARK: requests
