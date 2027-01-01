@@ -1,12 +1,16 @@
+import AVFoundation
 import ExpoModulesCore
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Reads a file a chunk at a time, so a big part is never in memory whole.
 private let chunkBytes = 1 << 20
 
 /// What the upload queue needs done to a byte range of a file that JS would do slowly: its
 /// CRC64NVME (Hermes hashes at a few dozen MB/s, blocking the UI as it goes), and a copy of it into a
-/// file of its own (an upload task sends whole files). Both run off the JS thread.
+/// file of its own (an upload task sends whole files). Also reads the ID that says which video is a Live
+/// Photo's. All of it runs off the JS thread.
 public class FileRangesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("FileRanges")
@@ -32,7 +36,35 @@ public class FileRangesModule: Module {
         try output.write(contentsOf: Data(bytes))
       }
     }
+
+    AsyncFunction("contentIdentifier") { (uri: String) async throws -> String? in
+      let url = try fileURL(uri)
+      let type = UTType(filenameExtension: url.pathExtension)
+      return type?.conforms(to: .movie) == true
+        ? try await movieContentIdentifier(url)
+        : stillContentIdentifier(url)
+    }
   }
+}
+
+/// Apple's MakerNote tag for the ID a Live Photo's still shares with its video.
+private let contentIdentifierTag = "17"
+
+private func stillContentIdentifier(_ url: URL) -> String? {
+  // Uncached: only the metadata is wanted, and the image would stay in memory.
+  let options = [kCGImageSourceShouldCache: false] as CFDictionary
+  guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
+    let makerNote = properties[kCGImagePropertyMakerAppleDictionary] as? [String: Any]
+  else { return nil }
+  return makerNote[contentIdentifierTag] as? String
+}
+
+private func movieContentIdentifier(_ url: URL) async throws -> String? {
+  let metadata = try await AVURLAsset(url: url).loadMetadata(for: .quickTimeMetadata)
+  let items = AVMetadataItem.metadataItems(
+    from: metadata, filteredByIdentifier: .quickTimeMetadataContentIdentifier)
+  return try await items.first?.load(.stringValue)
 }
 
 private func fileURL(_ uri: String) throws -> URL {

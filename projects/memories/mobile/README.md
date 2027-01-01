@@ -45,10 +45,11 @@ same `memories` grant.
   buttons blur into each other as they change, which needs header changes to be animated:
   `patches/react-native-screens.patch` does that.
 - **Uploads:** Add Photos, in an album's menu or the library's (for only the library), opens the system
-  photo picker, which hands over the original files (HEIC and video as they are, a Live Photo's still,
-  iCloud originals downloaded). They go through `@libs/photos-library-client`'s upload queue, like the
+  photo picker, which hands over the original files (HEIC and video as they are, a Live Photo's still and
+  video, iCloud originals downloaded). `patches/expo-image-picker.patch` makes the picker recognize Live
+  Photos, which it otherwise hands over as stills. They go through `@libs/photos-library-client`'s upload queue, like the
   web's, with the phone's own `UploadPlatform`
-  ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums and part copies are native
+  ([`native-uploads.ts`](src/modules/upload/native-uploads.ts)): checksums, part copies and Live Photo IDs are native
   ([`modules/file-ranges`](modules/file-ranges), Swift, off the JS thread), and PUTs are upload tasks
   on a background URL session. A tray follows each file until it's in its album, polling `statuses`
   (there are no live events), and refreshes the album and the library once its new items are ready. The

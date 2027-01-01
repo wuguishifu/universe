@@ -1,0 +1,54 @@
+diff --git a/ios/MediaHandler.swift b/ios/MediaHandler.swift
+index 9fd24aca40120d02a3d7d8a855ab889e43a892e3..1f6d24a3e6c54a1ef2f58affba7a4e16b742dd1e 100644
+--- a/ios/MediaHandler.swift
++++ b/ios/MediaHandler.swift
+@@ -33,7 +33,9 @@ internal struct MediaHandler {
+       // Match on the registered identifier rather than `canLoadObject(ofClass: PHLivePhoto.self)`,
+       // which raises NSInvalidArgumentException on iOS 27.1.
+       if options.mediaTypes.contains(.livePhotos)
+-        && itemProvider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier) {
++        && (itemProvider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier)
++          // What the picker registers a Live Photo as, which doesn't conform to `UTType.livePhoto`.
++          || itemProvider.hasItemConformingToTypeIdentifier("com.apple.live-photo-bundle")) {
+         return try await handleLivePhoto(from: selectedItem)
+       }
+       if itemProvider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+@@ -245,10 +247,13 @@ internal struct MediaHandler {
+       throw FailedToPickLivePhotoException()
+     }
+ 
+-    let fileName = photoResource.originalFilename
+-    let pairedVideoFileName = videoResource.originalFilename
+-    let photoFileExtension = getFileExtension(from: fileName)
+-    let pairedVideoFileExtension = getFileExtension(from: pairedVideoFileName)
++    let photoFileExtension = getFileExtension(from: photoResource.originalFilename)
++    let pairedVideoFileExtension = getFileExtension(from: videoResource.originalFilename)
++    // An edited Live Photo's resources are all named FullSizeRender.
++    let fileName = itemProvider.suggestedName.map { $0 + photoFileExtension }
++      ?? photoResource.originalFilename
++    let pairedVideoFileName = itemProvider.suggestedName.map { $0 + pairedVideoFileExtension }
++      ?? videoResource.originalFilename
+     let (photoUrl, pairedVideoUrl) = try generatePairedUrls(
+       photoFileExtension: photoFileExtension, videoFileExtension: pairedVideoFileExtension)
+ 
+@@ -271,7 +276,8 @@ internal struct MediaHandler {
+     let exif = options.exif ? ImageUtils.readExifFrom(data: imageData) : nil
+ 
+     let pairedVideoAssetInfo = try getPairedAssetInfo(
+-      from: videoResource, fileUrl: pairedVideoUrl, assetId: selectedImage.assetIdentifier)
++      from: videoResource, fileUrl: pairedVideoUrl, fileName: pairedVideoFileName,
++      assetId: selectedImage.assetIdentifier)
+ 
+     return AssetInfo(
+       assetId: selectedImage.assetIdentifier,
+@@ -289,9 +295,8 @@ internal struct MediaHandler {
+   }
+ 
+   private func getPairedAssetInfo(
+-    from videoResource: PHAssetResource, fileUrl: URL, assetId: String?
++    from videoResource: PHAssetResource, fileUrl: URL, fileName: String, assetId: String?
+   ) throws -> AssetInfo {
+-    let fileName = videoResource.originalFilename
+     guard let dimensions = VideoUtils.readSizeFrom(url: fileUrl) else {
+       throw FailedToReadVideoSizeException()
+     }

@@ -709,6 +709,7 @@ catalogs:
       version: 4.6.5
 
 patchedDependencies:
+  expo-image-picker: 9d02cc9ddef28b0fd71c03f3e4d9cd656277d4bb491462ad0c9300463deab39d
   react-native-screens: 2d57869ef211e6478cfdc0a20faee352b89b7b5ab43a465e70bff06b20d9fd24
 
 importers:
@@ -2610,7 +2611,7 @@ importers:
         version: 58.0.19(expo@58.1.5)(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-image-picker:
         specifier: 'catalog:'
-        version: 58.0.10(expo@58.1.5)
+        version: 58.0.10(patch_hash=9d02cc9ddef28b0fd71c03f3e4d9cd656277d4bb491462ad0c9300463deab39d)(expo@58.1.5)
       expo-keep-awake:
         specifier: 'catalog:'
         version: 58.0.4(expo@58.1.5)(react@19.3.0)
@@ -25647,7 +25648,7 @@ snapshots:
     dependencies:
       expo: 58.1.5(132af78c90a1f63f50032d8a6119c5c3)
 
-  expo-image-picker@58.0.10(expo@58.1.5):
+  expo-image-picker@58.0.10(patch_hash=9d02cc9ddef28b0fd71c03f3e4d9cd656277d4bb491462ad0c9300463deab39d)(expo@58.1.5):
     dependencies:
       expo: 58.1.5(132af78c90a1f63f50032d8a6119c5c3)
       expo-image-loader: 58.0.3(expo@58.1.5)

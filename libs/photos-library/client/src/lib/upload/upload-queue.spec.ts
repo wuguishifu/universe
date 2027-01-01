@@ -25,6 +25,8 @@ type FakeFile = {
   size: number;
   lastModified?: number;
   contentId?: string;
+  /** A Live Photo's video, picked with it. */
+  motion?: FakeFile;
   /** The date in it, for an XMP sidecar. */
   takenAt?: number;
 };
@@ -51,7 +53,12 @@ function fakePlatform(): FakePlatform {
   const platform: FakePlatform = {
     puts: [],
     putResult: (url) => Promise.resolve({ etag: `"etag ${url}"` }),
-    describe: ({ name, size, lastModified }) => ({ name, size, lastModified }),
+    describe: ({ name, size, lastModified, motion }) => ({
+      name,
+      size,
+      lastModified,
+      motion,
+    }),
     checksum: (_file, { start, end }) => Promise.resolve(`crc ${start}-${end}`),
     put: (url, _file, range, headers, onProgress) => {
       platform.puts.push({ url, range, headers });
@@ -445,6 +452,75 @@ describe('Live Photos', () => {
       [{ name: 'IMG_1.HEIC', phase: 'canceled' }],
     );
     assert.equal(calls.start.length, 0);
+  });
+
+  it('keeps picked videos with their stills, whatever else has their name', async () => {
+    const platform = livePlatform();
+    const { api, calls } = fakeApi(single);
+    const queue = new UploadQueue(api, platform);
+    queue.add(ALBUM, [
+      {
+        name: 'IMG_1.HEIC',
+        size: 1000,
+        contentId: 'live-1',
+        motion: { name: 'IMG_1.MOV', size: 300, contentId: 'live-1' },
+      },
+      {
+        name: 'IMG_1.HEIC',
+        size: 2000,
+        contentId: 'live-2',
+        motion: { name: 'IMG_1.MOV', size: 400, contentId: 'live-2' },
+      },
+      { name: 'IMG_1.MOV', size: 500 },
+    ]);
+
+    const entries = await settled(queue);
+    assert.deepEqual(
+      entries.map(({ size, loaded, phase }) => [size, loaded, phase]),
+      [
+        [1300, 1300, 'uploaded'],
+        [2400, 2400, 'uploaded'],
+        [500, 500, 'uploaded'],
+      ],
+    );
+    assert.deepEqual(
+      calls.start
+        .map((body) => [body.sizeBytes, body.motion?.sizeBytes])
+        .sort(([a = 0], [b = 0]) => a - b),
+      [
+        [500, undefined],
+        [1000, 300],
+        [2000, 400],
+      ],
+    );
+  });
+
+  it("sends only the still when its picked video can't go with it", async () => {
+    for (const [name, motion] of [
+      ['IMG_1.HEIC', { name: 'IMG_1.MOV', size: 300, contentId: 'live-2' }],
+      ['IMG_1.HEIC', { name: 'IMG_1.MOV', size: 300 }],
+      [
+        'IMG_1.HEIC',
+        { name: 'IMG_1.MOV', size: 32 * MiB + 1, contentId: 'live-1' },
+      ],
+      ['IMG_1.HEIC', { name: 'IMG_1.MOV', size: 0, contentId: 'live-1' }],
+      ['IMG_1.HEIC', { name: 'IMG_1.MP4', size: 300, contentId: 'live-1' }],
+      ['IMG_1.PNG', { name: 'IMG_1.MOV', size: 300, contentId: 'live-1' }],
+    ] satisfies [string, FakeFile][]) {
+      const { api, calls } = fakeApi(single);
+      const queue = new UploadQueue(api, livePlatform());
+      queue.add(ALBUM, [{ name, size: 1000, contentId: 'live-1', motion }]);
+
+      const entries = await settled(queue);
+      const message = JSON.stringify([name, motion]);
+      assert.deepEqual(
+        entries.map((e) => [e.name, e.size, e.loaded, e.phase, e.motion]),
+        [[name, 1000, 1000, 'uploaded', undefined]],
+        message,
+      );
+      assert.equal(calls.start.length, 1, message);
+      assert.equal(calls.start[0]?.motion, undefined, message);
+    }
   });
 
   it("doesn't pair on a platform that can't read IDs", async () => {
