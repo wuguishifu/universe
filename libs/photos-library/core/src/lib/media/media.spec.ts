@@ -360,6 +360,35 @@ describe('buildItemRequest', () => {
     assert.equal(built.request.timeoutMs, 30 * 60_000);
   });
 
+  it('tone maps HDR after scaling it down, and decodes it in hardware', () => {
+    const video = (hdr: boolean, derivatives: ItemJobInput['derivatives']) =>
+      build({
+        kind: 'video',
+        format: 'mov',
+        media: { durationMs: 40_000, hdr },
+        derivatives,
+      }).request.steps[0]?.args.join(' ') ?? '';
+    for (const kind of ['preview', 'hover'] as const) {
+      assert.match(
+        video(true, [kind]),
+        /^-hwaccel videotoolbox -i \{\{ in:src \}\}.*scale=w=.*tonemap=/,
+      );
+      assert.match(video(false, [kind]), /^-i .*scale=w=.*format=yuv420p/);
+    }
+    const motion = build({
+      motion: { bucket: 'originals', key: 'A/IMG_1.MOV' },
+      media: { motionHdr: true },
+      derivatives: ['hover', 'preview'],
+    });
+    assert.equal(motion.request.steps.length, 2);
+    for (const { args } of motion.request.steps) {
+      assert.match(
+        args.join(' '),
+        /^-hwaccel videotoolbox -i \{\{ in:motion \}\}.*scale=w=.*tonemap=/,
+      );
+    }
+  });
+
   it("caps a very long video's timeout", () => {
     const built = build({
       kind: 'video',

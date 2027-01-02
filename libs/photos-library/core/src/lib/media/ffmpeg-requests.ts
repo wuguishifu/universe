@@ -148,11 +148,10 @@ export function buildItemRequest(
   if (wants('hover')) {
     steps.push({
       args: [
-        '-i',
-        '{{ in:motion }}',
+        ...movingInput('{{ in:motion }}', input.media.motionHdr),
         '-an',
         '-vf',
-        toneMap(input.media.motionHdr) + fit(PRESETS.motion.maxSize, true),
+        `${fit(PRESETS.motion.maxSize, true)},${toSdr(input.media.motionHdr)}`,
         ...h264(PRESETS.motion.bitrate),
         '{{ out:hover }}',
       ],
@@ -160,7 +159,7 @@ export function buildItemRequest(
   }
   if (wants('preview')) {
     steps.push({
-      args: previewArgs('{{ in:motion }}', toneMap(input.media.motionHdr)),
+      args: previewArgs('{{ in:motion }}', input.media.motionHdr),
     });
   }
   // Only if a step reads it: the worker refuses an input nothing reads, and a reprocess can ask
@@ -184,14 +183,14 @@ function videoSteps(
   // Stills and the hover loop come from the preview when this job makes one: it's already SDR,
   // rotated and small. Otherwise they come from the original, tone mapped like the preview.
   let source = '{{ in:src }}';
-  let toSdr = toneMap(input.media.hdr);
+  let hdr = input.media.hdr;
   if (wants('preview')) {
     steps.push({
-      args: previewArgs('{{ in:src }}', toSdr),
+      args: previewArgs('{{ in:src }}', hdr),
       expectedDurationMs: durationMs,
     });
     source = '{{ out:preview }}';
-    toSdr = '';
+    hdr = false;
   }
   if (wants('thumb') || wants('display')) {
     const posterAt =
@@ -204,7 +203,7 @@ function videoSteps(
         { thumb: wants('thumb'), display: wants('display') },
         {
           seekSeconds: posterAt / 1000,
-          prefilter: toSdr,
+          prefilter: `${toSdr(hdr)},`,
         },
       ),
     });
@@ -217,11 +216,10 @@ function videoSteps(
       : '1';
     steps.push({
       args: [
-        '-i',
-        source,
+        ...movingInput(source, hdr),
         '-an',
         '-vf',
-        `${toSdr}fps=${rate},${fit(hover.maxSize, true)},setpts=N/(${hover.fps}*TB)`,
+        `fps=${rate},${fit(hover.maxSize, true)},${toSdr(hdr)},setpts=N/(${hover.fps}*TB)`,
         '-frames:v',
         String(hover.stills),
         '-r',
@@ -243,20 +241,19 @@ function videoSteps(
 }
 
 /**
- * A playable copy of `source`'s first video, and its first audio if it has any: tone mapped by
- * `toSdr`, and scaled down only past the preset's size.
+ * A playable copy of `source`'s first video, and its first audio if it has any: in SDR, and scaled
+ * down only past the preset's size.
  */
-function previewArgs(source: string, toSdr: string): string[] {
+function previewArgs(source: string, hdr: boolean | undefined): string[] {
   const { preview } = PRESETS;
   return [
-    '-i',
-    source,
+    ...movingInput(source, hdr),
     '-map',
     '0:v:0',
     '-map',
     '0:a:0?',
     '-vf',
-    toSdr + fit(preview.maxSize, true),
+    `${fit(preview.maxSize, true)},${toSdr(hdr)}`,
     '-fpsmax',
     String(preview.maxFps),
     ...h264(preview.bitrate, [
@@ -341,13 +338,22 @@ function fit(maxSize: number, even = false): string {
 }
 
 /**
- * HDR (HLG or PQ) to SDR BT.709, ending in 8-bit 4:2:0 for H.264; just the 8-bit conversion for
- * SDR. Goes before the scale, with a trailing comma.
+ * Reads all of a video. HDR is decoded by the media engine: it's mostly 4K HEVC, and tone mapping it
+ * needs the CPU. ffmpeg decodes what the media engine can't on the CPU.
  */
-function toneMap(hdr: boolean | undefined): string {
+function movingInput(source: string, hdr: boolean | undefined): string[] {
+  return [...(hdr ? ['-hwaccel', 'videotoolbox'] : []), '-i', source];
+}
+
+/**
+ * HDR (HLG or PQ) to SDR BT.709, ending in 8-bit 4:2:0 for H.264; just the 8-bit conversion for
+ * SDR. Goes after the scale when it's every frame of a video: tone mapping is most of the work, and
+ * 4K has four times the pixels of a preview.
+ */
+function toSdr(hdr: boolean | undefined): string {
   return hdr
-    ? 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
-    : 'format=yuv420p,';
+    ? 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
+    : 'format=yuv420p';
 }
 
 function h264(bitrate: string, extra: string[] = []): string[] {
