@@ -191,10 +191,12 @@ export function Timeline<Other extends { id: string } = never>({
   const fromSquare = useRef(false);
   const goToNext = useRef<string>(null);
   useLayoutEffect(() => {
+    const { active } = selection;
+    // Even if the grid went first, with the last of what was in it.
+    if (!active) fromSquare.current = false;
     if (!grid || width === 0) return;
     const top = grid.getBoundingClientRect().top + window.scrollY;
     const was = place.current;
-    const { active } = selection;
     place.current = { layout, top, active };
     if (was && (was.layout !== layout || was.top !== top)) {
       // Where it would be if the grid hadn't moved.
@@ -202,7 +204,6 @@ export function Timeline<Other extends { id: string } = never>({
       // At the top of the page, the grid can move with what's above it, other than for the selection's
       // bar when a square was clicked. Once that goes, the page goes back.
       const holds = was.active !== active && (!active || fromSquare.current);
-      if (!active) fromSquare.current = false;
       if (offset > 0 || holds) {
         goTo(
           was.layout === layout || offset <= 0
