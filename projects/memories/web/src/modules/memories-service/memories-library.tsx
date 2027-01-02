@@ -11,7 +11,7 @@ import { DeleteAlbumButton } from '../albums/delete-album-button';
 import { ALBUMS_PATH } from '../albums/paths';
 import { MemoriesMark } from '../brand/mark';
 import { COLLECTIONS_PATH } from '../collections/paths';
-import { LIBRARY_PATH } from '../library/paths';
+import { FAVORITES_PATH, LIBRARY_PATH } from '../library/paths';
 import { ShareButton } from '../members/share-button';
 
 /**
@@ -27,7 +27,7 @@ export function MemoriesLibrary({ children }: { children: ReactNode }) {
       <PhotosLibraryProvider
         service={service}
         basePath={ALBUMS_PATH}
-        otherPaths={[LIBRARY_PATH, COLLECTIONS_PATH]}
+        otherPaths={[LIBRARY_PATH, FAVORITES_PATH, COLLECTIONS_PATH]}
         Mark={MemoriesMark}
         albumActions={(album, { setLeaving }) => (
           <>

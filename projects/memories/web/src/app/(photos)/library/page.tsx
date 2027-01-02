@@ -2,8 +2,7 @@ import { LibraryItems } from '../../../modules/library/library-items';
 import { parseLibraryView } from '../../../modules/library/paths';
 
 /**
- * Everything the user uploaded: `?favorites=1` for only their favorites, `?unfiled=1` for only what's in
- * no album.
+ * Everything the user uploaded, or with `?unfiled=1`, only what's in no album.
  */
 export default async function LibraryPage({
   searchParams,
