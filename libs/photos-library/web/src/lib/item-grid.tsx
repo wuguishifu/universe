@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { PlayIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, type ReactNode, useState } from 'react';
+import { type ComponentProps, Fragment, type ReactNode, useState } from 'react';
 
 import { formatDuration } from '@libs/photos-library-client';
 import type { AlbumItemSummary } from '@libs/photos-library-contracts';
@@ -128,12 +128,16 @@ export function PageLinks({
   );
 }
 
-/** A square thumbnail; anything that moves plays its loop while it's hovered. */
+/**
+ * A square thumbnail; anything that moves plays its loop while it's hovered. With `onSelect`, hovering
+ * it also shows an empty circle where a selected one's is, to start selecting with it.
+ */
 export function ItemTile({
   item,
   href,
   mark,
   waiting = false,
+  onSelect,
 }: {
   item: AlbumItemSummary;
   href: string;
@@ -141,16 +145,15 @@ export function ItemTile({
   mark?: ReactNode;
   /** Whether to hold off loading its thumbnail. */
   waiting?: boolean;
+  onSelect?: () => void;
 }) {
   const [hovering, setHovering] = useState(false);
   const [looping, setLooping] = useState(false);
   const moves = item.hover !== null;
 
   return (
-    <Link
-      href={href}
-      scroll={false}
-      className="group relative block aspect-square overflow-hidden bg-muted outline-none focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset"
+    <div
+      className="group relative aspect-square overflow-hidden bg-muted"
       onPointerEnter={(e) =>
         moves && e.pointerType === 'mouse' && setHovering(true)
       }
@@ -159,32 +162,49 @@ export function ItemTile({
         setLooping(false);
       }}
     >
-      {item.thumb && !waiting && (
-        <img
-          src={item.thumb.url}
-          alt={item.name}
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+      <Link
+        href={href}
+        scroll={false}
+        className="block size-full outline-none focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset"
+      >
+        {item.thumb && !waiting && (
+          <img
+            src={item.thumb.url}
+            alt={item.name}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        )}
+        {hovering && item.hover && (
+          <video
+            src={item.hover.url}
+            autoPlay
+            muted
+            loop
+            playsInline
+            onPlaying={() => setLooping(true)}
+            className={cn(
+              'absolute inset-0 size-full scale-[1.03] object-cover transition-opacity',
+              looping ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )}
+        <TileHighlight />
+        <TileBadges item={item} mark={mark} />
+      </Link>
+      {onSelect && (
+        <SelectCircle
+          checked={false}
+          aria-label={`Select ${item.name}`}
+          // The page's Select is there for the keyboard, which would stop twice on every square.
+          tabIndex={-1}
+          // Nor is it there for a finger, which would hit it without having seen it.
+          className="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
+          onClick={onSelect}
         />
       )}
-      {hovering && item.hover && (
-        <video
-          src={item.hover.url}
-          autoPlay
-          muted
-          loop
-          playsInline
-          onPlaying={() => setLooping(true)}
-          className={cn(
-            'absolute inset-0 size-full scale-[1.03] object-cover transition-opacity',
-            looping ? 'opacity-100' : 'opacity-0',
-          )}
-        />
-      )}
-      <TileHighlight />
-      <TileBadges item={item} mark={mark} />
-    </Link>
+    </div>
   );
 }
 
@@ -231,12 +251,24 @@ export function SelectableTile({
       )}
       <TileHighlight />
       <TileBadges item={item} mark={mark} />
-      <Checkbox
-        checked={selected}
-        aria-label={item.name}
-        className="absolute top-1.5 right-1.5 size-5 rounded-full bg-background/85"
-      />
+      <SelectCircle checked={selected} aria-label={item.name} />
     </label>
+  );
+}
+
+/** In the corner of a square. Always light on dark until it's checked, whatever's in the photo. */
+function SelectCircle({
+  className,
+  ...props
+}: ComponentProps<typeof Checkbox>) {
+  return (
+    <Checkbox
+      className={cn(
+        'absolute top-1.5 right-1.5 size-5 rounded-full border-2 border-white/90 bg-black/35 shadow-sm dark:bg-black/35 data-[state=unchecked]:hover:bg-black/55',
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

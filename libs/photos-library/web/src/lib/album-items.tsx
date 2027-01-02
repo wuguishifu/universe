@@ -32,6 +32,7 @@ function AllItems({ album }: { album: Album }) {
       key={album.id}
       source={source}
       selection={selection}
+      selectable={false}
       hrefFor={(item) => itemHref(basePath, album.slug, item.id)}
       empty={<EmptyList />}
     />

@@ -31,7 +31,7 @@ user's Convex token. Everything needs a `memories` grant.
   `/collections/<id>`, where files can be uploaded straight into it, and `/collections` lists them all,
   newest first. Any of the album's members can change them, and deleting one leaves its items in the
   album. The album pages are memories' own, made of the photos library's parts.
-- **Selecting:** **Select**, in an album's header or at the top of the library and favorites, lets items be selected,
+- **Selecting:** **Select**, in an album's header or at the top of the library and favorites, or the circle on an item that's hovered, lets items be selected,
   however many there are (shift-click for a range, or a month's checkbox for all of it), and added to an album (one of theirs, or a **New album**) or deleted from every
   album they're in; in an album, also grouped, moved to another, or removed from it without being deleted.
   Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's
