@@ -1,28 +1,31 @@
 'use client';
 
 import { cn } from 'cn';
-import { CheckIcon, CircleCheckIcon } from 'lucide-react';
+import { CircleCheckIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import type { ItemSelection } from '@libs/photos-library-client';
 import { Button } from '@libs/web-ui';
 
 /**
- * Buttons over the bottom right of a grid, there however far it's scrolled. They stay clear of the
- * date bar beside it, and above the upload tray while that's open.
+ * Buttons at the top right of a page with a `Timeline`, level with its title, which stay under the
+ * app's header (`--album-sticky-top`) as the grid scrolls. It goes right before the title, in the
+ * element that holds the grid too, and takes no room. `SelectionBar` goes in the same place, so only
+ * one of them should be there at a time.
  */
 export function FloatingBar({ children }: { children: ReactNode }) {
   return (
-    <>
-      {/* Room at the end of the page, so they never cover the last row. */}
-      <div aria-hidden className="h-10" />
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(var(--upload-tray-top,0px),env(safe-area-inset-bottom))+1rem)] z-20">
-        {/* As wide as the page, so they stay with the grid on a wide screen. */}
-        <div className="mx-auto flex max-w-7xl justify-end gap-2 pr-12 pl-4 *:pointer-events-auto sm:pr-18 sm:pl-6">
-          {children}
-        </div>
-      </div>
-    </>
+    <div
+      className={cn(
+        'pointer-events-none sticky top-(--album-sticky-top,0px) z-20 flex h-0 items-start justify-end gap-2 *:pointer-events-auto *:mt-3',
+        // Over the grid, clear of the date bar if there is one.
+        'pr-2 has-[~*_[data-date-bar]]:pr-6 sm:has-[~*_[data-date-bar]]:pr-12',
+        // The grid's notices go under it on a phone, where they'd overlap.
+        'max-sm:[&~*]:[--floating-bar-height:3rem]',
+      )}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -46,19 +49,16 @@ export function FloatingButton({
   );
 }
 
-/** Starts and stops selecting, from the `FloatingBar`. */
+/** Starts selecting, from the `FloatingBar`. `SelectionBar` stops it. */
 export function FloatingSelectButton({
   selection,
+  disabled,
 }: {
   selection: ItemSelection;
+  disabled?: boolean;
 }) {
-  return selection.active ? (
-    <FloatingButton onClick={() => selection.end()}>
-      <CheckIcon data-icon="inline-start" />
-      Done
-    </FloatingButton>
-  ) : (
-    <FloatingButton onClick={() => selection.start()}>
+  return (
+    <FloatingButton disabled={disabled} onClick={() => selection.start()}>
       <CircleCheckIcon data-icon="inline-start" />
       Select
     </FloatingButton>

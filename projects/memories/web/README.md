@@ -21,7 +21,7 @@ user's Convex token. Everything needs a `memories` grant.
   and an item opened there links to the albums it's in. It all
   scrolls in one grid, with a date bar to jump by. It's memories' own page, made of the photos
   library's `Timeline`, viewer and upload queue, as the album pages are; every section shares a layout, so uploads keep going
-  from one to another. Its buttons float over the bottom right of the grid: **Select**, and a menu to add photos
+  from one to another. Its buttons are beside the title, and stay at the top as the grid scrolls: **Select**, and a menu to add photos
   or change what's shown.
 - **Favorites:** a heart in the viewer, and **Favorite** for what's selected, mark items the signed-in user
   uploaded. Their squares have a heart in every grid, albums' too, which only that user sees. `/favorites` is the library with only them in it.
@@ -31,7 +31,7 @@ user's Convex token. Everything needs a `memories` grant.
   `/collections/<id>`, where files can be uploaded straight into it, and `/collections` lists them all,
   newest first. Any of the album's members can change them, and deleting one leaves its items in the
   album. The album pages are memories' own, made of the photos library's parts.
-- **Selecting:** **Select**, in an album's header or floating over the library and favorites, lets items be selected,
+- **Selecting:** **Select**, in an album's header or at the top of the library and favorites, lets items be selected,
   however many there are (shift-click for a range, or a month's checkbox for all of it), and added to an album (one of theirs, or a **New album**) or deleted from every
   album they're in; in an album, also grouped, moved to another, or removed from it without being deleted.
   Someone can only do that to the items they uploaded, except that an album's owner can remove anyone's

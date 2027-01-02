@@ -443,7 +443,7 @@ function Notices({
         'pointer-events-none sticky z-10 flex h-0 flex-col items-center gap-2 *:pointer-events-auto',
         lower
           ? 'top-[calc(var(--album-sticky-top,0px)+5.25rem)]'
-          : 'top-[calc(var(--album-sticky-top,0px)+0.75rem)]',
+          : 'top-[calc(var(--album-sticky-top,0px)+var(--floating-bar-height,0px)+0.75rem)]',
       )}
       role="status"
     >

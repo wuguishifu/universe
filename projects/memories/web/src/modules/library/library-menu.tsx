@@ -33,12 +33,7 @@ export function LibraryMenu({ view }: { view: LibraryView }) {
             <EllipsisIcon />
           </FloatingButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="top"
-          align="end"
-          sideOffset={8}
-          className="w-52"
-        >
+        <DropdownMenuContent align="end" sideOffset={8} className="w-52">
           <DropdownMenuItem onSelect={open}>
             <PlusIcon />
             Add photos

@@ -46,7 +46,6 @@ export function UploadTray() {
       {/* Room at the end of the page, so the tray never covers the last row. */}
       <div aria-hidden className="h-28" />
       <section
-        ref={publishTop}
         aria-label="Uploads"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96 sm:rounded-xl sm:border sm:pb-0"
       >
@@ -99,23 +98,6 @@ export function UploadTray() {
       </section>
     </>
   );
-}
-
-/** Keeps how far up the screen the tray reaches in `--upload-tray-top`, for what floats above it. */
-function publishTop(tray: HTMLElement | null) {
-  if (!tray) return;
-  const { style } = document.documentElement;
-  const publish = () => {
-    const bottom = parseFloat(getComputedStyle(tray).bottom) || 0;
-    style.setProperty('--upload-tray-top', `${bottom + tray.offsetHeight}px`);
-  };
-  publish();
-  const observer = new ResizeObserver(publish);
-  observer.observe(tray);
-  return () => {
-    observer.disconnect();
-    style.removeProperty('--upload-tray-top');
-  };
 }
 
 function StatusIcon({ busy, failed }: { busy: boolean; failed: boolean }) {

@@ -170,6 +170,7 @@ export function DateBar({
   return (
     <div
       role="slider"
+      data-date-bar
       tabIndex={0}
       aria-label="Date"
       aria-orientation="vertical"

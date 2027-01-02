@@ -53,7 +53,18 @@ export function LibraryItems({ view }: { view: LibraryView }) {
 
   return (
     <>
-      <header className="mb-6">
+      {!selection.active && (
+        <FloatingBar>
+          {/* What's uploaded wouldn't show up among the favorites. */}
+          {view !== 'favorites' && <LibraryMenu view={view} />}
+          {total !== 0 && (
+            <FloatingSelectButton selection={selection} disabled={!total} />
+          )}
+        </FloatingBar>
+      )}
+
+      {/* Beside the buttons. */}
+      <header className="mb-6 pr-42">
         <h1 className="font-display text-3xl font-semibold tracking-tight">
           {view === 'favorites' ? 'Favorites' : 'Library'}
         </h1>
@@ -90,16 +101,6 @@ export function LibraryItems({ view }: { view: LibraryView }) {
         renderMark={view === 'favorites' ? undefined : renderMark}
         empty={<NothingHere view={view} />}
       />
-
-      <FloatingBar>
-        {/* What's uploaded wouldn't show up among the favorites. */}
-        {view !== 'favorites' && !selection.active && (
-          <LibraryMenu view={view} />
-        )}
-        {(!!total || selection.active) && (
-          <FloatingSelectButton selection={selection} />
-        )}
-      </FloatingBar>
     </>
   );
 }
