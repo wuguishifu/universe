@@ -1,10 +1,10 @@
-import { ImagesIcon } from 'lucide-react';
+import { HeartIcon, ImagesIcon } from 'lucide-react';
 import Link from 'next/link';
 
 import { AccountMenu } from '../account/account-menu';
 import { ALBUMS_PATH } from '../albums/paths';
 import { COLLECTIONS_PATH } from '../collections/paths';
-import { LIBRARY_PATH } from '../library/paths';
+import { FAVORITES_PATH, LIBRARY_PATH } from '../library/paths';
 
 import { NavLink } from './nav-link';
 
@@ -21,8 +21,14 @@ export function AppHeader() {
           {/* The sections need the room on a phone. */}
           <span className="max-sm:sr-only">Memories</span>
         </Link>
-        <nav className="flex items-center gap-1">
+        <nav className="flex items-center sm:gap-1">
           <NavLink href={LIBRARY_PATH} label="Library" />
+          {/* Only its heart on a phone, where the names don't all fit. */}
+          <NavLink
+            href={FAVORITES_PATH}
+            label="Favorites"
+            phoneIcon={<HeartIcon className="size-5" />}
+          />
           <NavLink href={ALBUMS_PATH} label="Albums" />
           <NavLink href={COLLECTIONS_PATH} label="Collections" />
         </nav>

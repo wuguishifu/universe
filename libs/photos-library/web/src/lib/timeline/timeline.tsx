@@ -76,6 +76,7 @@ function offsetOf(grid: HTMLElement): number {
 export function Timeline<Other extends { id: string } = never>({
   source,
   selection,
+  selectable = true,
   hrefFor,
   renderMark,
   renderOther,
@@ -84,6 +85,8 @@ export function Timeline<Other extends { id: string } = never>({
   /** Give it a `key` that changes with the list. */
   source: TimelineSource<Other>;
   selection: ItemSelection;
+  /** Whether selecting can start from a square, by the circle that hovering it shows. */
+  selectable?: boolean;
   hrefFor: (item: AlbumItemSummary) => string;
   /** The app's own badge over an item, if it has one. */
   renderMark?: (item: AlbumItemSummary) => ReactNode;
@@ -183,19 +186,27 @@ export function Timeline<Other extends { id: string } = never>({
 
   // What's on screen stays where it is when squares above it come or go, the grid changes width, or
   // something over the grid (the selection's bar) does.
-  const place = useRef<{ layout: Layout; top: number }>(null);
+  const place = useRef<{ layout: Layout; top: number; active: boolean }>(null);
+  /** Whether selecting started from a square, which has to stay under the pointer. */
+  const fromSquare = useRef(false);
   const goToNext = useRef<string>(null);
   useLayoutEffect(() => {
+    const { active } = selection;
+    // Even if the grid went first, with the last of what was in it.
+    if (!active) fromSquare.current = false;
     if (!grid || width === 0) return;
     const top = grid.getBoundingClientRect().top + window.scrollY;
     const was = place.current;
-    place.current = { layout, top };
+    place.current = { layout, top, active };
     if (was && (was.layout !== layout || was.top !== top)) {
       // Where it would be if the grid hadn't moved.
       const offset = offsetOf(grid) + top - was.top;
-      if (offset > 0) {
+      // At the top of the page, the grid can move with what's above it, other than for the selection's
+      // bar when a square was clicked. Once that goes, the page goes back.
+      const holds = was.active !== active && (!active || fromSquare.current);
+      if (offset > 0 || holds) {
         goTo(
-          was.layout === layout
+          was.layout === layout || offset <= 0
             ? offset
             : samePlace(was.layout, layout, offset),
         );
@@ -396,6 +407,14 @@ export function Timeline<Other extends { id: string } = never>({
                           mark={renderMark?.(item)}
                           waiting={waiting}
                           href={hrefFor(item)}
+                          onSelect={
+                            selectable
+                              ? () => {
+                                  fromSquare.current = true;
+                                  onSelect(item, row.month, false);
+                                }
+                              : undefined
+                          }
                         />
                       )}
                     </li>
@@ -443,7 +462,7 @@ function Notices({
         'pointer-events-none sticky z-10 flex h-0 flex-col items-center gap-2 *:pointer-events-auto',
         lower
           ? 'top-[calc(var(--album-sticky-top,0px)+5.25rem)]'
-          : 'top-[calc(var(--album-sticky-top,0px)+0.75rem)]',
+          : 'top-[calc(var(--album-sticky-top,0px)+var(--floating-bar-height,0px)+0.75rem)]',
       )}
       role="status"
     >

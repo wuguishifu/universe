@@ -4,6 +4,7 @@ export * from './lib/album-items';
 export * from './lib/album-list';
 export { useWatchAlbum } from './lib/album-live';
 export * from './lib/empty-list';
+export * from './lib/floating-bar';
 export * from './lib/item-grid';
 export * from './lib/item-viewer';
 export * from './lib/new-album-button';

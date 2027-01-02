@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import {
   formatCount,
@@ -10,7 +9,8 @@ import {
   useItemSelection,
 } from '@libs/photos-library-client';
 import {
-  SelectButton,
+  FloatingBar,
+  FloatingSelectButton,
   SelectionBar,
   Timeline,
   UploadButton,
@@ -23,9 +23,6 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Tabs,
-  TabsList,
-  TabsTrigger,
 } from '@libs/web-ui';
 import { useLibraryTimeline } from '@projects/memories-client';
 
@@ -35,6 +32,7 @@ import { useFavoriteMark } from '../favorites/use-favorite-mark';
 import { AddItemsButton } from '../items/add-items-button';
 import { DeleteItemsButton } from '../items/delete-items-button';
 
+import { LibraryMenu } from './library-menu';
 import {
   filterOf,
   libraryHref,
@@ -42,18 +40,11 @@ import {
   type LibraryView,
 } from './paths';
 
-const TABS: { view: LibraryView; label: string }[] = [
-  { view: 'all', label: 'Everything' },
-  { view: 'favorites', label: 'Favorites' },
-  { view: 'unfiled', label: 'Not in an album' },
-];
-
 /**
  * Everything the user uploaded, newest first, by month; or only their favorites, or what's in no album.
  * Opening an item shows it over the grid, as an album's does.
  */
 export function LibraryItems({ view }: { view: LibraryView }) {
-  const router = useRouter();
   const source = useLibraryTimeline(filterOf(view));
   const { data } = useQuery(timelineMonths(source));
   const total = data?.months.reduce((sum, { count }) => sum + count, 0);
@@ -62,42 +53,27 @@ export function LibraryItems({ view }: { view: LibraryView }) {
 
   return (
     <>
-      <header className="mb-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <h1 className="flex-1 basis-32 font-display text-3xl font-semibold tracking-tight">
-            Library
-          </h1>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {!!total && <SelectButton selection={selection} />}
-            {/* What's uploaded wouldn't show up among the favorites. */}
-            {view !== 'favorites' && <UploadButton album={null} />}
-          </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Tabs
-            value={view}
-            onValueChange={(value) => {
-              const next = TABS.find((tab) => tab.view === value);
-              if (!next) return;
-              // What's selected may not be in the other list.
-              selection.end();
-              router.push(libraryHref(next.view));
-            }}
-          >
-            <TabsList>
-              {TABS.map((tab) => (
-                <TabsTrigger key={tab.view} value={tab.view}>
-                  {tab.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          {!!total && (
-            <p className="text-muted-foreground">
-              {formatCount(total, 'item')}
-            </p>
+      {!selection.active && (
+        <FloatingBar>
+          {/* What's uploaded wouldn't show up among the favorites. */}
+          {view !== 'favorites' && <LibraryMenu view={view} />}
+          {total !== 0 && (
+            <FloatingSelectButton selection={selection} disabled={!total} />
           )}
-        </div>
+        </FloatingBar>
+      )}
+
+      {/* Beside the buttons. */}
+      <header className="mb-6 pr-42">
+        <h1 className="font-display text-3xl font-semibold tracking-tight">
+          {view === 'favorites' ? 'Favorites' : 'Library'}
+        </h1>
+        {!!total && (
+          <p className="mt-1 text-muted-foreground">
+            {view === 'unfiled' && 'Not in an album · '}
+            {formatCount(total, 'item')}
+          </p>
+        )}
       </header>
 
       {selection.active && (
@@ -157,16 +133,18 @@ function NothingHere({ view }: { view: LibraryView }) {
         </EmptyTitle>
         <EmptyDescription className="text-base">{body}</EmptyDescription>
       </EmptyHeader>
-      {view !== 'all' && (
-        <EmptyContent>
+      <EmptyContent>
+        {view === 'all' ? (
+          <UploadButton album={null} />
+        ) : (
           <Link
             href={libraryHref('all')}
             className={buttonVariants({ variant: 'link' })}
           >
             See everything
           </Link>
-        </EmptyContent>
-      )}
+        )}
+      </EmptyContent>
     </Empty>
   );
 }

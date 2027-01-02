@@ -36,7 +36,8 @@ export function LibraryItemViewer({
       mode={mode}
       back={{
         href: libraryHref(view),
-        label: 'Back to your library',
+        label:
+          view === 'favorites' ? 'Back to favorites' : 'Back to your library',
       }}
       hrefFor={(id) => libraryItemHref(id, view)}
       buttons={item && <FavoriteButton item={item} />}

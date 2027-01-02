@@ -25,7 +25,8 @@ service client, queries, and the upload queue) are
   `@modal/(.)[itemId]` route that opens an item over the grid.
 - **For an app's own pages** there are the parts those are made of: `AlbumFrame` (an album's header,
   around whatever the app shows in it) and `PageHeader`, `Timeline`, `EmptyList`, `PageLinks`, `SelectButton` and
-  `SelectionBar`, `UploadButton` (with no album, files go only to the uploader's
+  `SelectionBar`, `FloatingBar` (with `FloatingButton` and `FloatingSelectButton`, for buttons that stay over the
+  grid as it scrolls), `UploadButton` (or `useUploadPicker`, for a button of the app's own; with no album, files go only to the uploader's
   library, if the service takes those), `ItemLightbox` (with room for `buttons` of the app's own), and `NewAlbumForm` for making an album inside
   another dialog.
 - **`Timeline`** shows all of a long list in one scrolling grid, from a `TimelineSource`. What's in it,
@@ -33,6 +34,8 @@ service client, queries, and the upload queue) are
   - A long list has a date bar down its side, to drag or to click a date on. It stands in for the
     browser's scrollbar, which is hidden while it's there.
   - What's added while the grid is open waits behind a button.
+  - Hovering an item shows a circle that starts selecting with it, unless the app turns that off
+    (`selectable`).
   - A shift-click selects a range and a month's checkbox selects the month, both as the service has them
     just then, so nothing added later is selected.
   - An app can put squares of its own among the items (`renderOther`). They can't be selected, and
