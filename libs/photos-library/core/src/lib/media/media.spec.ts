@@ -352,12 +352,22 @@ describe('buildItemRequest', () => {
     const built = build({
       kind: 'video',
       format: 'mp4',
-      media: { durationMs: 30 * 60_000, hdr: true },
+      media: { durationMs: 2 * 60_000, hdr: true },
       derivatives: ['hover'],
     });
     assert.equal(built.request.steps.length, 1);
     assert.match(allArgs(built), /\{\{ in:src \}\}.*tonemap/);
-    assert.equal(built.request.timeoutMs, 90 * 60_000);
+    assert.equal(built.request.timeoutMs, 30 * 60_000);
+  });
+
+  it("caps a very long video's timeout", () => {
+    const built = build({
+      kind: 'video',
+      format: 'mp4',
+      media: { durationMs: 30 * 60_000 },
+      derivatives: ['hover'],
+    });
+    assert.equal(built.request.timeoutMs, PRESETS.timeout.maxMs);
   });
 
   it('names derivative keys by item, job and kind', () => {
